@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -63,7 +64,8 @@ import com.arunprakashg.pitwall.designsystem.Shapes
 
 private class Perm(val permission: String, val key: String, val title: String, val need: String, val body: String, val icon: ImageVector)
 
-private val PERMS = listOf(
+// Android 12 has no notification permission: notifications are on until the rider turns them off.
+private val PERMS = listOfNotNull(
     Perm(
         Manifest.permission.BLUETOOTH_CONNECT, "nearby", "Nearby devices", "REQUIRED",
         "Connects to your bike's cluster. Twistgrip only talks to the bike you pair.", Icons.Outlined.Bluetooth,
@@ -72,7 +74,7 @@ private val PERMS = listOf(
         Manifest.permission.ACCESS_FINE_LOCATION, "location", "Location", "RECOMMENDED",
         "Draws your route and saves where you parked. Used only while a ride records.", Icons.Outlined.LocationOn,
     ),
-    Perm(
+    if (Build.VERSION.SDK_INT < 33) null else Perm(
         Manifest.permission.POST_NOTIFICATIONS, "notifications", "Notifications", "RECOMMENDED",
         "A live ride notification, plus alerts like an indicator left on.", Icons.Outlined.Notifications,
     ),
@@ -115,7 +117,7 @@ internal fun PermissionsStep(onBack: () -> Unit, onContinue: () -> Unit) {
         StepHeader(1, onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             Spacer(Modifier.height(28.dp))
-            StepTitle("Three permissions, each with a job", "Change any of them later in Settings.")
+            StepTitle(if (PERMS.size == 3) "Three permissions, each with a job" else "Two permissions, each with a job", "Change any of them later in Settings.")
             Spacer(Modifier.height(24.dp))
             Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PERMS.forEach { p -> PermCard(p, granted[p.permission] == true) { ask(p) } }

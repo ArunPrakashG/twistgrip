@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.flows
 
+import android.os.Build
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -21,9 +22,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** A fresh install: welcome, permissions, pairing, a first look at the bike, then accent and name. */
 @OptIn(ExperimentalTestApi::class)
@@ -48,6 +51,19 @@ class FirstRunFlowTest {
         rule.onNodeWithText("Stop the demo bike").performScrollTo().assertExists()
         assertTrue(settings.onboarded)
         assertTrue(settings.demoBike)
+    }
+
+    /** Android 12 has no notification permission, so the step shows two cards. */
+    @Config(sdk = [31])
+    @Test fun androidTwelveAsksForTwoPermissions() {
+        assumeTrue(Build.VERSION.SDK_INT < 33)   // a real device on 13 or later runs the three-card test instead
+        rule.onNodeWithTag("firstrun-pair").performClick()
+        waitForTag("firstrun-permissions")
+        rule.onNodeWithText("Two permissions, each with a job").assertExists()
+        rule.onAllNodesWithText("Allowed", useUnmergedTree = true).assertCountEquals(2)
+        rule.onNodeWithText("Notifications").assertDoesNotExist()
+        rule.onNodeWithTag("firstrun-continue").performClick()
+        waitForTag("firstrun-model")
     }
 
     @Test fun riderPairsMeetsTheBikeAndMakesItTheirs() {

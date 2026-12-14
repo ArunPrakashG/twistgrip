@@ -8,6 +8,8 @@ import kotlinx.coroutines.launch
 
 import android.companion.AssociationInfo
 import android.companion.CompanionDeviceService
+import android.os.Build
+import androidx.annotation.RequiresApi
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.LinkState
@@ -21,13 +23,25 @@ import com.arunprakashg.pitwall.data.Settings
  * It must not tear down a live link; the service stops later, when the link itself drops.
  */
 class BikePresenceService : CompanionDeviceService() {
-    override fun onDeviceAppeared(associationInfo: AssociationInfo) {
+    @RequiresApi(33)
+    override fun onDeviceAppeared(associationInfo: AssociationInfo) = appeared(associationInfo.deviceMacAddress?.toString())
+
+    @RequiresApi(33)
+    override fun onDeviceDisappeared(associationInfo: AssociationInfo) = disappeared(associationInfo.deviceMacAddress?.toString())
+
+    /** Android 12 calls these with the address; 13 and later call the AssociationInfo ones above. */
+    @Deprecated("Android 12 path")
+    override fun onDeviceAppeared(address: String) { if (Build.VERSION.SDK_INT < 33) appeared(address) }
+
+    @Deprecated("Android 12 path")
+    override fun onDeviceDisappeared(address: String) { if (Build.VERSION.SDK_INT < 33) disappeared(address) }
+
+    private fun appeared(mac: String?) {
         BikeLog.i(TAG, "bike appeared")
         if (!Settings(this).autoConnect) {
             BikeLog.i(TAG, "auto-connect is off, not linking")
             return
         }
-        val mac = associationInfo.deviceMacAddress?.toString()
         val app = applicationContext
         scope.launch {
             // With two bikes, the one switched on becomes the active one, unless the other is being ridden.
@@ -37,8 +51,7 @@ class BikePresenceService : CompanionDeviceService() {
         }
     }
 
-    override fun onDeviceDisappeared(associationInfo: AssociationInfo) {
-        val mac = associationInfo.deviceMacAddress?.toString()
+    private fun disappeared(mac: String?) {
         if (mac != null && !mac.equals(Settings(this).bikeAddress, ignoreCase = true)) return   // not the bike we follow
         BikeService.bikeGone = true
         if (BikeRepository.link.value == LinkState.STREAMING) {

@@ -16,7 +16,7 @@ Twistgrip is an independent project. It is not made, endorsed or supported by TV
 | `services/api/` | The optional backend for groups and live group rides: one Rust binary on Postgres. See its README and `docs/BACKEND-PLAN.md` |
 | `releases/` | Release notes and checksums for each app version |
 | `store/` | Play Store listing text and graphics, Instagram carousel and story, and `compose.py` that lays them out from emulator captures |
-| `apps/android/` | The Gradle project (Kotlin, Compose, minSdk 33): `app/`, `core/protocol/` (plain-Kotlin decoder, frame builder, replay source, demo ride), `core/designsystem/` (Night Circuit theme, fonts, components) |
+| `apps/android/` | The Gradle project (Kotlin, Compose, minSdk 31: Android 12): `app/`, `core/protocol/` (plain-Kotlin decoder, frame builder, replay source, demo ride), `core/designsystem/` (Night Circuit theme, fonts, components) |
 | `research/tools/rtr310.py` | Mac/Linux CLI client (Python + bleak): connect, decode, `--watch` changed-bytes mode, `--replay` of captures |
 | `research/tools/capture-scripts/` | Scan, probe and guided-capture scripts used for the live tests |
 | `research/captures/` | Raw notification logs from the live sessions (`guided*.out` = spoken-prompt control mapping), plus the phone-side log of the first ignition off/on test. The VIN, MAC and Bluetooth name in them are replaced with made-up values |

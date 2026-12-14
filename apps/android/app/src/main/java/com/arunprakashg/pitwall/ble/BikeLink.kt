@@ -8,6 +8,7 @@ import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import com.arunprakashg.pitwall.data.BikeLog
@@ -181,7 +182,14 @@ class BikeLink(
         if (g != gatt) return
         g.setCharacteristicNotification(r, true)
         val cccd = r.getDescriptor(Frames.CCCD)
-        val rc = if (cccd == null) -1 else g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+        val rc = when {
+            cccd == null -> -1
+            Build.VERSION.SDK_INT >= 33 -> g.writeDescriptor(cccd, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE)
+            else -> @Suppress("DEPRECATION") run {
+                cccd.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
+                if (g.writeDescriptor(cccd)) BluetoothGatt.GATT_SUCCESS else -1
+            }
+        }
         if (rc != BluetoothGatt.GATT_SUCCESS) {
             BikeLog.w(TAG, "CCCD write not queued rc=$rc (attempt $attempt)")
             if (attempt < 5) main.postDelayed({ enableNotify(g, attempt + 1) }, 300) else g.disconnect()
@@ -241,7 +249,13 @@ class BikeLink(
         val frame = if (keepAlive) Cluster.statusFrame() else Cluster.poll() ?: return
         val plain = frame.copyOf()
         Frame.xorInPlace(frame, key)
-        val rc = g.writeCharacteristic(c, frame, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+        val rc = if (Build.VERSION.SDK_INT >= 33) {
+            g.writeCharacteristic(c, frame, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+        } else @Suppress("DEPRECATION") run {
+            c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            c.value = frame
+            if (g.writeCharacteristic(c)) BluetoothGatt.GATT_SUCCESS else -1
+        }
         if (rc == BluetoothGatt.GATT_SUCCESS) {
             writeSentMs = System.currentTimeMillis()
             FrameTap.add(true, plain, Source.Bike)
@@ -334,6 +348,13 @@ class BikeLink(
                 else if (acks == 1) BikeLog.i(TAG, "first keep-alive ack after $waited ms")
                 writeNext()
             }
+        }
+
+        /** Android 12 delivers notifications here only; 13 and later call the overload with the value. */
+        @Deprecated("Android 12 path")
+        @Suppress("DEPRECATION")
+        override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic) {
+            if (Build.VERSION.SDK_INT < 33) onCharacteristicChanged(g, c, c.value?.copyOf() ?: return)
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {

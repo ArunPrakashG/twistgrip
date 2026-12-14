@@ -1,6 +1,6 @@
 # Twistgrip
 
-A free Android app (with a Wear OS watch app and watch face) for TVS bikes with a Bluetooth cluster. The TVS Apache RTR 310 is the first model tested on a real bike; others are listed in the app's model picker, marked by how far along they are. It talks to the bike's cluster over Bluetooth LE and shows live telemetry, logs rides, and raises alerts, with no wake locks and no always-on location. It's on [Google Play](https://play.google.com/store/apps/details?id=com.arunprakashg.twistgrip), and the site is [twistgrip.arunprakashg.com](https://twistgrip.arunprakashg.com).
+A free Android app (with a Wear OS watch app and watch face) for TVS bikes with a Bluetooth cluster. The TVS Apache RTR 310 is the first model tested on a real bike; others are listed in the app's model picker, marked by how far along they are. It talks to the bike's cluster over Bluetooth LE and shows live telemetry, logs rides, and raises alerts, with no wake locks and no always-on location. It's on [Google Play](https://play.google.com/store/apps/details?id=com.arunprakashg.twistgrip), and the site is [twistgrip.arunprakashg.com](https://twistgrip.arunprakashg.com). Made by [Arun Prakash](https://arunprakashg.com).
 
 This repository also holds the BLE protocol notes, the capture logs and tools used to work it out, and the optional group-ride server.
 
@@ -57,7 +57,7 @@ Issues and pull requests are welcome. Captures from other TVS models are especia
 
 ## License
 
-Copyright (C) 2026 Arun Prakash.
+Copyright (C) 2026 [Arun Prakash](https://arunprakashg.com).
 
 - The app, the protocol library, the tools, the site and the docs: [GPL-3.0-or-later](LICENSE).
 - The server in `services/api/`: [AGPL-3.0-or-later](services/api/LICENSE).

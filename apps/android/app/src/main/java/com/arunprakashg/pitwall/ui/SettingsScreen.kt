@@ -18,6 +18,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -713,7 +714,8 @@ internal object HistoryWipe {
 }
 
 private fun appVersion(context: Context): String = try {
-    context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0)).versionName ?: "?"
+    (if (Build.VERSION.SDK_INT >= 33) context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+    else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0)).versionName ?: "?"
 } catch (e: PackageManager.NameNotFoundException) {
     "?"
 }

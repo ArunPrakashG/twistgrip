@@ -12,7 +12,7 @@ android {
 
     defaultConfig {
         applicationId = "com.arunprakashg.twistgrip"
-        minSdk = 33          // CompanionDeviceService presence + POST_NOTIFICATIONS; S21 FE runs Android 14+
+        minSdk = 31          // Android 12: CompanionDeviceService presence; 13+ APIs behind SDK_INT checks
         targetSdk = 36
         versionCode = 16
         versionName = "0.16"

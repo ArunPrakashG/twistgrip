@@ -1,0 +1,6 @@
+<en-US>
+What's new in 0.17
+• Runs on Android 12 as well as 13 and later.
+• On Android 12, Android shows its pairing list once it finds your bike. If none turns up in 25 seconds, Twistgrip says so and you can try again with the key at ON.
+• Everything from 0.16: no sign-in, more than one bike, trips, fuel stops and a new rider score.
+</en-US>

@@ -1,0 +1,291 @@
+openapi: 3.1.0
+info:
+  title: Twistgrip API
+  version: "1"
+  description: Accounts and ride backup. All errors are `{ "error": "<stable code>" }`.
+servers:
+  - url: https://twistgrip.arunprakashg.com/api/v1
+security:
+  - bearer: []
+paths:
+  /auth/nonce:
+    post:
+      summary: A sign-in nonce, valid for 10 minutes and usable once
+      security: []
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, required: [nonce], properties: { nonce: { type: string } } } } } }
+  /auth/google:
+    post:
+      summary: Exchange a Google ID token, requested with that nonce, for a session token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [id_token, nonce], properties: { id_token: { type: string }, nonce: { type: string } } }
+      responses:
+        "200":
+          description: Signed in
+          content:
+            application/json:
+              schema: { type: object, required: [token, created, user], properties: { token: { type: string }, created: { type: boolean }, user: { $ref: "#/components/schemas/Me" } } }
+        "401": { description: Bad token, nonce, or replay }
+  /auth/device:
+    post:
+      summary: "A new account that needs only a display name: no email, no provider. The secret is shown once; the app keeps it to get new sessions. 20 an hour per address"
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [display_name], properties: { display_name: { type: string } } }
+      responses:
+        "200":
+          description: Made
+          content:
+            application/json:
+              schema: { type: object, required: [token, secret, user], properties: { token: { type: string }, secret: { type: string }, user: { $ref: "#/components/schemas/Me" } } }
+        "400": { description: bad_display_name }
+        "429": { description: too_many }
+  /auth/device/session:
+    post:
+      summary: A new session for the account a device secret belongs to
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [secret], properties: { secret: { type: string } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, required: [token, created, user], properties: { token: { type: string }, created: { type: boolean }, user: { $ref: "#/components/schemas/Me" } } } } } }
+        "401": { description: Unknown secret }
+  /auth/device/attach:
+    post:
+      summary: "A device secret for the signed-in account, replacing any earlier one: how a Google account moves to device sign-in"
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, required: [secret], properties: { secret: { type: string } } } } } }
+  /auth/refresh:
+    post:
+      summary: A new session token. The old one lasts 24 hours more, in case this reply is lost
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string } } } } } }
+  /auth/logout:
+    post:
+      summary: Ends this session
+      responses: { "204": { description: Done } }
+  /me:
+    get:
+      summary: The signed-in rider
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+    patch:
+      summary: Change the display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [display_name], properties: { display_name: { type: string, minLength: 1, maxLength: 40 } } }
+      responses:
+        "200": { description: OK, content: { application/json: { schema: { $ref: "#/components/schemas/Me" } } } }
+        "400": { description: bad_display_name }
+    delete:
+      summary: Delete the account and everything under it, straight away
+      responses: { "204": { description: Done } }
+  /me/score:
+    get:
+      summary: The rider's efficiency score per bike, over the last 90 days. Private to them
+      responses:
+        "200":
+          description: "`score` and `parts` stay null until 300 km and 5 rides. See docs/BACKEND-PLAN.md"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [formula, window_days, min_km, min_rides, bikes]
+                properties:
+                  formula: { type: integer }
+                  window_days: { type: integer }
+                  min_km: { type: number }
+                  min_rides: { type: integer }
+                  bikes:
+                    type: array
+                    items:
+                      type: object
+                      required: [model, provisional, km, rides]
+                      properties:
+                        model: { type: string }
+                        provisional: { type: boolean, description: This model hasn't been ridden with the app }
+                        km: { type: number }
+                        rides: { type: integer }
+                        score: { type: [integer, "null"] }
+                        parts: { type: [object, "null"], additionalProperties: { type: integer } }
+                        hard_brakes_per_100km: { type: [number, "null"] }
+  /rides/{uuid}:
+    parameters: [{ $ref: "#/components/parameters/Uuid" }]
+    put:
+      summary: Upload a ride's figures. Idempotent; a higher `rev` wins
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/RidePut" } } }
+      responses:
+        "200": { description: Applied or ignored, content: { application/json: { schema: { $ref: "#/components/schemas/PutReply" } } } }
+        "400": { description: bad_rev, bad_origin, bad_ride or bad_meta }
+        "409": { description: "deleted: a tombstone is final" }
+    delete:
+      summary: Tombstone a ride. Works before the ride was ever uploaded
+      responses: { "204": { description: Done } }
+  /rides/{uuid}/samples:
+    parameters: [{ $ref: "#/components/parameters/Uuid" }]
+    put:
+      summary: Upload the samples blob for a revision, after the figures. See spec/ride-blob.md
+      parameters: [{ name: rev, in: query, required: true, schema: { type: integer } }]
+      requestBody:
+        required: true
+        content: { application/octet-stream: { schema: { type: string, format: binary } } }
+      responses:
+        "200": { description: Applied or ignored, content: { application/json: { schema: { $ref: "#/components/schemas/PutReply" } } } }
+        "400": { description: bad_blob }
+        "404": { description: Figures not uploaded yet }
+        "409": { description: "deleted or metadata_first" }
+        "507": { description: "quota: 512 MB per account" }
+    get:
+      summary: Download the samples blob
+      responses:
+        "200": { description: OK, content: { application/octet-stream: { schema: { type: string, format: binary } } } }
+        "404": { description: None }
+  /items/{kind}/{uuid}:
+    parameters:
+      - { name: kind, in: path, required: true, schema: { type: string, enum: [fill_up, alert_event, parking_spot] } }
+      - { $ref: "#/components/parameters/Uuid" }
+    put:
+      summary: Upload a small record. Stored encrypted and returned as sent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, required: [rev, body], properties: { rev: { type: integer, minimum: 1 }, body: { type: object } } }
+      responses:
+        "200": { description: Applied or ignored, content: { application/json: { schema: { $ref: "#/components/schemas/PutReply" } } } }
+        "409": { description: "deleted: a tombstone is final" }
+    delete:
+      summary: Tombstone a record
+      responses: { "204": { description: Done } }
+  /changes:
+    get:
+      summary: What changed after a cursor, oldest first. Carries figures and tombstones, not samples
+      parameters:
+        - { name: since, in: query, schema: { type: integer, default: 0 } }
+        - { name: limit, in: query, schema: { type: integer, default: 200, maximum: 500 } }
+      responses:
+        "200":
+          description: Keep calling with `cursor` while `more` is true
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [rides, items, cursor, more]
+                properties:
+                  rides: { type: array, items: { $ref: "#/components/schemas/RideChange" } }
+                  items: { type: array, items: { $ref: "#/components/schemas/ItemChange" } }
+                  cursor: { type: integer }
+                  more: { type: boolean }
+  /groups:
+    get: { summary: The caller's groups, responses: { "200": { description: "{ groups: [...] }" } } }
+    post: { summary: Create a group, with title and description, responses: { "200": { description: The group } } }
+  /groups/{id}:
+    get: { summary: A group with its members. 404 unless the caller is a member, responses: { "200": { description: The group } } }
+    patch: { summary: Change title or description (owner or admin), responses: { "200": { description: The group } } }
+    delete: { summary: Delete the group and its history (owner), responses: { "204": { description: Deleted } } }
+  /groups/{id}/avatar:
+    get: { summary: The group picture, responses: { "200": { description: PNG, JPEG or WebP bytes } } }
+    put: { summary: Set the picture (owner or admin), 256 KB at most, responses: { "204": { description: Set } } }
+  /groups/{id}/leave:
+    post: { summary: Leave. Removes the caller's rides from the group, responses: { "204": { description: Left } } }
+  /groups/{id}/members/{user}:
+    delete: { summary: Remove a member (owner or admin), responses: { "204": { description: Removed } } }
+    put: { summary: "Set role to admin or member (owner)", responses: { "204": { description: Set } } }
+  /groups/{id}/link:
+    post: { summary: A share link that works for 30 days (owner or admin), responses: { "200": { description: "{ token, url, days }" } } }
+    delete: { summary: Revoke every share link, responses: { "204": { description: Revoked } } }
+  /groups/{id}/leaderboard:
+    get: { summary: Efficiency scores from group rides only. No minimum distance, responses: { "200": { description: "{ riders: [...] }" } } }
+  /groups/{id}/rides:
+    get: { summary: The history of rides done together, responses: { "200": { description: "{ sessions: [...] }" } } }
+  /groups/{id}/rides/{session}:
+    delete: { summary: "Take the caller's ride out of the group, for good", responses: { "204": { description: Removed } } }
+  /groups/{id}/rides/{session}/{user}/{ride}/route:
+    get: { summary: "A ride's route, clipped to the session and less a kilometre at each end", responses: { "200": { description: "{ route: [[lat, lon], ...] }" } } }
+  /groups/{id}/sessions:
+    post: { summary: Start a group ride. The starter leads. 409 already_live if one is running, responses: { "200": { description: The session } } }
+  /join/{token}:
+    get: { summary: What a share link leads to, responses: { "200": { description: "{ group, title, description, member_count }" } } }
+    post: { summary: Join through a share link, responses: { "200": { description: The group } } }
+  /reports:
+    post: { summary: "Report a group or rider, with a reason", responses: { "204": { description: Filed } } }
+  /blocks:
+    get: { summary: Riders the caller has blocked, responses: { "200": { description: "{ blocked: [...] }" } } }
+  /blocks/{user}:
+    put: { summary: Block a rider, responses: { "204": { description: Blocked } } }
+    delete: { summary: Unblock, responses: { "204": { description: Unblocked } } }
+  /sessions/{id}:
+    get: { summary: "A group ride, with who's riding", responses: { "200": { description: The session } } }
+    patch: { summary: "Hand over lead or sweep; null for nobody. Starter, lead, owner or admin", responses: { "200": { description: The session } } }
+  /sessions/{id}/join:
+    post: { summary: Join the ride. A ride synced with meta.session then links to the group, responses: { "200": { description: The session } } }
+  /sessions/{id}/leave:
+    post: { summary: "Leave. The last one out ends it", responses: { "204": { description: Left } } }
+  /sessions/{id}/end:
+    post: { summary: End the ride for everyone, responses: { "204": { description: Ended } } }
+  /live/{id}:
+    get: { summary: "The live room, a WebSocket. Frames are in spec/live.md", responses: { "101": { description: Upgraded }, "403": { description: Not riding }, "409": { description: Ended } } }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    Uuid: { name: uuid, in: path, required: true, schema: { type: string, format: uuid } }
+  schemas:
+    Me:
+      type: object
+      required: [id, name, display_name, storage_bytes]
+      properties:
+        id: { type: string, format: uuid }
+        email: { type: [string, "null"] }
+        name: { type: string }
+        display_name: { type: string }
+        storage_bytes: { type: integer }
+    RidePut:
+      type: object
+      required: [rev, origin, start_ms, end_ms, duration_s, distance_km]
+      properties:
+        rev: { type: integer, minimum: 1 }
+        origin: { type: string, enum: [bike, import], description: Demo rides never upload }
+        start_ms: { type: integer }
+        end_ms: { type: integer }
+        duration_s: { type: integer }
+        distance_km: { type: number }
+        meta: { type: object, description: "max_speed_kmh, avg_speed_kmh, max_rpm, brake_count, fuel_used_pct, has_route, upshifts, clutchless_upshifts, model" }
+    PutReply:
+      type: object
+      required: [applied, rev, seq]
+      properties: { applied: { type: boolean }, rev: { type: integer }, seq: { type: integer } }
+    RideChange:
+      allOf:
+        - $ref: "#/components/schemas/RidePut"
+        - type: object
+          required: [uuid, seq, deleted, samples_bytes]
+          properties:
+            uuid: { type: string, format: uuid }
+            seq: { type: integer }
+            deleted: { type: boolean }
+            samples_rev: { type: [integer, "null"] }
+            samples_bytes: { type: integer }
+    ItemChange:
+      type: object
+      required: [kind, uuid, rev, seq, deleted]
+      properties:
+        kind: { type: string }
+        uuid: { type: string, format: uuid }
+        rev: { type: integer }
+        seq: { type: integer }
+        deleted: { type: boolean }
+        body: { type: [object, "null"] }

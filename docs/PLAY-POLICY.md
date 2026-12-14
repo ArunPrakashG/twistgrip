@@ -1,0 +1,71 @@
+# Play policy: what to declare
+
+What the Play Console asks for when Twistgrip (`com.arunprakashg.twistgrip`; Pitwall is the codename and the Kotlin namespace) goes up, and the answers. Written 2026-10-20 against the phase 6 build; data safety and privacy updated 2026-11-08 for accounts, groups and live group rides. Public ranking is built but shut (server flag); do not open it until this file and the privacy page cover it. Play's policies change, so check each item again on the day of submission.
+
+## Sensitive permissions
+
+### Call log (`READ_CALL_LOG`): dropped
+
+Declared as "Connected device companion app" and refused on 2026-11-05 ("Unable to verify core functionality of app": the reviewer did not accept that showing the caller on the cluster enables sending and receiving calls). The 0.7 submission was rejected with it.
+
+- **What changed (0.8):** `READ_CALL_LOG` and `READ_CONTACTS` are removed from the manifest. Since Android 9 the number of a ringing call goes only to holders of `READ_CALL_LOG`, so the cluster now shows "Call" instead of the caller. Ringing, missed-call count and handlebar answer and reject are unchanged.
+- **Getting the name back later:** resubmit the declaration with a video and verification steps (a 5 to 8 day review), or read the dialler's notification through the notification listener the Labs features already use. Neither is done.
+
+The remaining call permissions are not restricted:
+
+- `READ_PHONE_STATE`: ringing, off-hook, idle.
+- `ANSWER_PHONE_CALLS`: handlebar answer and reject.
+
+Both are requested together, in context, when the rider turns on the first call switch on the Cluster screen. Nothing is asked for at install.
+
+### Background location (`ACCESS_BACKGROUND_LOCATION`): location declaration
+
+- **Feature:** GPS tracks for ride logs when a ride starts with the app closed. The bike wakes the app over Bluetooth (companion device presence) while the phone is in a pocket.
+- **Prominent disclosure:** Settings → Background location → *Allow background location* shows the disclosure dialog before any system prompt. The dialog says:
+  - "collects location data … even when the app is closed or not in use";
+  - what the location is used for;
+  - that it stays on the phone, except for rides taken on a group ride, whose route that group sees; and that it is never used for ads.
+
+  Declining leaves the app fully usable. Rides started from the app still get GPS through the foreground location service.
+- **Video:** the disclosure, the system prompt with "Allow all the time", then a ride started with the screen off whose log has a GPS track.
+- **Fallback if refused:** drop the permission and record routes only for rides started from the app, a widget or the notification. This is already listed as an open question in TECH-STACK.md.
+
+### Notification access
+
+This isn't a Play declaration, but reviewers check it. `LabsListener` reads only:
+
+- the ongoing notification from `com.google.android.apps.maps`, with Turn-by-turn arrows on;
+- the active media session, with Now playing on.
+
+It ignores every other notification. Settings shows a disclosure before sending the rider to the system screen. Every one of these switches is off by default.
+
+## Foreground service types
+
+| Type | Service | Declaration text |
+|---|---|---|
+| `connectedDevice` | `BikeService` | Keeps the Bluetooth link to the motorcycle's instrument cluster while it is on: live speed, fuel and alerts, and calls and navigation sent to the cluster. Starts when the paired bike comes in range (CompanionDeviceManager presence). |
+| `location` | `BikeService` while a ride records | Records the route of a ride the rider is on. Stops when the ride ends. |
+
+Video for both: the bike turning on, the ride notification appearing, and the ride ending.
+
+## Data safety form
+
+| Question | Answer |
+|---|---|
+| Does the app collect or share user data? | **Collects, does not share**. There is no sign-in. Everything below is optional: it applies only when the rider makes a group account (a display name and a random key) to use groups. Without one nothing is collected. Map tiles come from OpenFreeMap with no identifiers, and there is no analytics or crash SDK. |
+| Data collected, all "optional", purpose "App functionality" and "Account management" | Personal info: name (the display name the rider picks). Location: precise location (routes of rides taken on a group ride, and your position during a live group ride, which is held in memory only). App activity: other actions (rides taken on a group ride, with their once-a-second engine and speed readings, and the efficiency score worked out from them). Riders who used the Google sign-in backup in versions up to 0.15 keep that data, including their email address, until they delete the account; declare email address while any such accounts remain. Photos and videos: a group picture you upload. User IDs: our own account ID. Other user-generated content: display name, group titles and descriptions, reports. Device or other IDs: none. The VIN and raw Bluetooth captures never upload. |
+| Shared with other users (groups) | Only inside a group the rider joined, by their own action: display name, role, and for each group ride the rider joined, its date, distance, duration, efficiency score and route; during a live group ride, name, speed rounded to 5 km/h, moving or stopped, low fuel and distance away (no coordinates). Never email address or solo rides. This is a user-initiated in-app feature between riders, not a transfer to a third party, so the form keeps "does not share". Say so in the Console's optional notes if the form allows it. |
+| Data types processed on the device only | Location (precise), phone calls (ringing state only; no number, call log or contacts since 0.8), app activity (ride logs). None leaves the device unless the rider exports or shares a ride. Sharing is user-initiated and goes through the Android share sheet, which Play does not count as sharing. |
+| Ride events for automation apps | Off by default; the rider switches them on in Settings. They are implicit broadcasts that any app on the phone can receive, with ride figures (distance, time, speeds, fuel, cost) and no location. Because the rider turns them on to feed an app they chose, this reads as user-initiated sharing. If Play review disagrees, declare "App activity: other actions" as shared, for app functionality, optional. |
+| Encrypted in transit | Yes. HTTPS only |
+| Deletion | Yes. Settings → Groups → Delete group account, or the public page https://twistgrip.arunprakashg.com/delete-account/ (Play's account deletion URL). Delete rides in the logbook; uninstall removes local data. A group ride's data is removed from the group when the rider leaves it or removes the ride. Android's own backup is on (rides, garage records, settings and the group account key; no frame logs, no pairing, no session token). |
+
+## Content and store listing
+
+- **Category:** Auto & Vehicles. **Target audience:** 18+ (riders).
+- **Ads:** none. **In-app purchases:** none.
+- **Trademark:** "TVS", "Apache" and "RTR" are TVS marks. The app name, Twistgrip, uses none of them; keep them out of the title and icon too, since Play removes listings for impersonation or trademark complaints. Search India's trademark registry (class 9) for "Twistgrip" before publishing. Don't use TVS or Apache logos in the listing. Name the bike only to describe compatibility, e.g. "for the TVS Apache RTR 310". The demo VIN and MAC in screenshots are invented: DEMO310RTR0000001 and 02:00:00:31:00:01.
+
+## Privacy policy text
+
+The policy is the live page, `apps/site/privacy/index.html`, at https://twistgrip.arunprakashg.com/privacy/. Paste that URL in the Console. Change the page, and this file's data safety table, whenever the app changes what it collects.

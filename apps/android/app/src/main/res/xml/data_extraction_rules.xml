@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android's own backup, written by backup/DeviceBackup.kt: a snapshot of rides and garage records, and the
+  settings. Left out: the live database (the snapshot stands in for it), raw frame logs, caches, widget state,
+  and the group session token. The group account key goes too, so groups come back on a new phone; to the cloud
+  only when the backup is end-to-end encrypted with the screen lock.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="snapshot/" />
+        <include domain="sharedpref" path="rtr310.xml" />
+        <include domain="sharedpref" path="rtr310_ui.xml" />
+        <include domain="sharedpref" path="trips.xml" />
+        <include domain="sharedpref" path="battery_log.xml" />
+        <include domain="sharedpref" path="engine_hours.xml" />
+        <include domain="sharedpref" path="last_known.xml" />
+        <include domain="sharedpref" path="group_account.xml" requireFlags="clientSideEncryption" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="snapshot/" />
+        <include domain="sharedpref" path="rtr310.xml" />
+        <include domain="sharedpref" path="rtr310_ui.xml" />
+        <include domain="sharedpref" path="trips.xml" />
+        <include domain="sharedpref" path="battery_log.xml" />
+        <include domain="sharedpref" path="engine_hours.xml" />
+        <include domain="sharedpref" path="last_known.xml" />
+        <include domain="sharedpref" path="group_account.xml" />
+    </device-transfer>
+</data-extraction-rules>

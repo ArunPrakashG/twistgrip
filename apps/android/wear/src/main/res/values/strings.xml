@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Twistgrip</string>
+    <string name="tile_parked">Parked bike</string>
+    <string name="tile_live_ride">Live ride</string>
+    <string name="complication_ride">Ride: revs, gear, speed</string>
+    <string name="complication_signals">Ride: indicators</string>
+    <string name="complication_fuel">Fuel and range</string>
+    <!-- The Twistgrip face may use these complications by default, without asking. -->
+    <string name="safe_watch_faces" translatable="false">com.arunprakashg.twistgrip.watchface</string>
+</resources>

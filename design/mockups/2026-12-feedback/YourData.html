@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset=utf-8><link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Martian+Mono:wght@400..700&display=swap" rel=stylesheet></head><body style="margin:0;background:#07080B">
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#07080B}
+.lb{font-family:Archivo,sans-serif;font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-family:Archivo,sans-serif;font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:32px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06);text-decoration:none;color:inherit;width:100%;background:none;border-left:0;border-right:0;border-bottom:0;font:inherit;text-align:left}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600;color:#F4F5F8}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none;border:0;padding:0}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+a{color:#D0FA40}
+</style>
+
+<div style="width:390px;min-height:1080px;box-sizing:border-box;background:#07080B;color:#F4F5F8;font-family:Archivo,sans-serif;padding:16px 16px 40px">
+<a href="Main.dc.html" style="display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;text-decoration:none;font-size:15px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>Settings</a>
+<h1 style="margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em">Your data</h1>
+<p style="margin:6px 4px 20px;font-size:14px;line-height:20px;color:#BABEC6">Where your rides live, and how to take them with you.</p>
+
+<div style="background:#0F1014;border-radius:24px;padding:18px 16px">
+<div style="display:flex;gap:12px;align-items:flex-start">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#D0FA40" stroke-width="1.8" stroke-linejoin="round" style="flex:none;margin-top:2px" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>
+<p style="margin:0;font-size:14px;line-height:20px;color:#BABEC6">Your rides stay on this phone and in your phone's own backup. Only rides from group rides go to that group. No ads.</p>
+</div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:16px">
+<div style="background:#18191D;border-radius:16px;padding:10px 12px"><div class="lb">Rides</div><div class="num" style="font-size:24px;line-height:28px;margin-top:4px">63</div></div>
+<div style="background:#18191D;border-radius:16px;padding:10px 12px"><div class="lb">Distance</div><div class="num" style="font-size:24px;line-height:28px;margin-top:4px">2,275<span class="lb" style="margin-left:3px">km</span></div></div>
+<div style="background:#18191D;border-radius:16px;padding:10px 12px"><div class="lb">On phone</div><div class="num" style="font-size:24px;line-height:28px;margin-top:4px">28<span class="lb" style="margin-left:3px">MB</span></div></div>
+</div>
+</div>
+
+<h2 class="sh">EXPORT</h2>
+<div class="card" style="padding:16px">
+<div class="t">Every ride, in one zip</div>
+<div class="s">A GPX route and a CSV of the bike's data for each ride. Opens in Strava, Google Earth or a spreadsheet.</div>
+<a href="#" style="display:flex;align-items:center;justify-content:center;gap:8px;height:52px;border-radius:26px;background:#D0FA40;color:#0B0C08;font-weight:700;font-size:16px;text-decoration:none;margin-top:14px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Export 63 rides</a>
+<button class="row" style="margin-top:10px"><span class="tx"><span class="t">Logbook summary</span><span class="s">One line per ride, for a spreadsheet</span></span><span class="lb">CSV</span></button>
+</div>
+
+<h2 class="sh">BACKUP</h2>
+<div class="card">
+<div class="row f"><span class="tx"><span class="t">Phone backup</span><span class="s">Rides and settings go in your phone's own backup. A new phone gets them back when you restore it.</span></span></div>
+</div>
+
+<h2 class="sh">DELETE</h2>
+<div class="card">
+<button class="row f"><span class="tx"><span class="t" style="color:#FC4B44">Delete ride history</span><span class="s">Removes every ride from this phone and your groups. You get 5 seconds to undo.</span></span></button>
+</div>
+</div>
+</body></html>

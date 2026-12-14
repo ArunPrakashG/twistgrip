@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Twistgrip</string>
+    <string name="widget_bike">Your bike at a glance. Range when it\'s parked; ride time, distance and fuel on a ride.</string>
+    <string name="widget_fuel">Fuel and range. Opens the fuel log.</string>
+    <string name="widget_find_bike">Where you parked. Opens Find my bike.</string>
+    <string name="tile_label">Twistgrip</string>
+    <string name="shortcut_cockpit">Cockpit</string>
+    <string name="shortcut_cockpit_long">Open the cockpit</string>
+    <string name="shortcut_find_bike">Find my bike</string>
+    <string name="shortcut_find_bike_long">Where you parked</string>
+    <string name="shortcut_fuel">Fuel</string>
+    <string name="shortcut_fuel_long">Fuel and fill-ups</string>
+    <string name="shortcut_launch_timer">Launch timer</string>
+    <string name="shortcut_launch_timer_long">Time 0 to 60</string>
+</resources>

@@ -1,0 +1,6 @@
+<en-US>
+What's new in 0.9
+• Miles and mph, if you prefer them (Settings).
+• The watch and the bike widget show what your last ride cost, next to range and fuel when you are parked.
+• The bike wakes the app more reliably after a phone restart or an app update.
+</en-US>

@@ -1,0 +1,132 @@
+package com.arunprakashg.pitwall.flows
+
+import android.content.Context
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideMath
+import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.data.rides.Sample
+import com.arunprakashg.pitwall.live.Source
+import com.arunprakashg.pitwall.protocol.Field
+import com.arunprakashg.pitwall.protocol.Frame
+import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.rides.Recorder
+import com.arunprakashg.pitwall.rides.RideJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** A stop for fuel or tea does not split the ride in two: the recorder carries on, and old split rides are joined. */
+@RunWith(AndroidJUnit4::class)
+class RideJoinFlowTest {
+
+    @get:Rule val freshApp = FreshApp()
+
+    private val context: Context get() = freshApp.context
+    private val dao get() = PitwallDb.get(context).rides()
+    private var now = 1_800_000_000_000L
+
+    @After fun restoreClock() { Recorder.clock = System::currentTimeMillis }
+
+    /** 90 s at 60 km/h, 1.8 km, from the odometer reading [odoDeci]; the clock ends up at the last frame. */
+    private fun ride(odoDeci: Int) {
+        for (i in 0 until 90) {
+            val t = Telemetry()
+            t.values[Field.SPEED_KMH] = 60
+            t.values[Field.ODO_DECI_KM] = odoDeci + i / 5
+            t.values[Field.RPM] = 5_000
+            Recorder.onFrame(Source.Bike, ByteArray(Frame.SIZE), t, now)
+            now += 1_000
+        }
+    }
+
+    /** Silence long enough for the recorder to end the ride, then wait until it is saved. */
+    private fun waitForSaved(count: Int) = runBlocking {
+        withTimeout(15_000) {
+            while (Recorder.recording.value == null) delay(50)   // the frames have been taken up
+            now += 31_000
+            while (Recorder.recording.value != null || dao.allFinished().size != count) delay(100)
+        }
+    }
+
+    private fun startRecorder() {
+        Recorder.clock = { now }
+        Recorder.start(context)
+    }
+
+    @Test fun aStopKeepsOneRideAndLeavesTheBreakOutOfTheTime() {
+        startRecorder()
+        ride(1_000); waitForSaved(1)
+        now += 8 * 60_000           // eight minutes at the pump; the odometer has not moved
+        ride(1_018); waitForSaved(1)
+
+        val rides = runBlocking { dao.allFinished() }
+        assertEquals("one ride, not two", 1, rides.size)
+        val r = rides.single()
+        val samples = runBlocking { dao.samples(r.id) }
+        val stops = RideMath.stops(samples)
+        assertEquals("n=${samples.size} span=${samples.last().tMs - samples.first().tMs} ts=${samples.map { it.tMs - samples.first().tMs }.filterIndexed { i, _ -> i % 15 == 0 }}", 1, stops.size)
+        assertTrue("stop of ${stops[0].seconds} s", stops[0].seconds in 480..540)
+        assertTrue("riding time ${r.durationS} s leaves the break out", r.durationS in 170..190)
+        assertTrue("distance ${r.distanceKm}", r.distanceKm in 3.3..3.9)
+    }
+
+    @Test fun aLongBreakIsANewRide() {
+        startRecorder()
+        ride(1_000); waitForSaved(1)
+        now += 45 * 60_000          // past the 30 minute window
+        ride(1_018); waitForSaved(2)
+        assertEquals(2, runBlocking { dao.allFinished() }.size)
+    }
+
+    @Test fun joiningCanBeTurnedOff() {
+        Settings(context).joinStopMin = 0
+        startRecorder()
+        ride(1_000); waitForSaved(1)
+        now += 5 * 60_000
+        ride(1_018); waitForSaved(2)
+        assertEquals(2, runBlocking { dao.allFinished() }.size)
+    }
+
+    @Test fun movingTheBikeDuringTheBreakIsANewRide() {
+        startRecorder()
+        ride(1_000); waitForSaved(1)
+        now += 5 * 60_000
+        ride(1_400); waitForSaved(2)   // the odometer says it went 40 km in between: someone else rode it
+        assertEquals(2, runBlocking { dao.allFinished() }.size)
+    }
+
+    @Test fun theLogbookIsSweptOnceForRidesAStopSplit() = runBlocking {
+        suspend fun leg(start: Long, odo0: Double, source: String = RideOrigin.BIKE): Long {
+            val s = (0 until 90).map { i ->
+                Sample(rideId = 0, tMs = start + i * 1_000L, speedKmh = 60, rpm = 5_000, throttlePct = null, gear = 3, brake = false,
+                    fuelPct = 80, odoKm = odo0 + i * 0.02, lat = null, lon = null, altM = null, batteryV = null, engineTempRaw = null)
+            }
+            val ride = RideMath.summarise(Ride(origin = source, startMs = start), s)
+            return dao.insertWithSamples(ride, s)
+        }
+        val t = 1_700_000_000_000L
+        leg(t, 100.0)                                   // out
+        leg(t + 90_000 + 12 * 60_000, 101.78)           // back after a 12 minute stop, odometer carried on
+        leg(t + 4 * 3_600_000, 150.0)                   // a different ride, hours later
+        leg(t + 5 * 3_600_000, 150.0, RideOrigin.DEMO)  // a demo ride never joins a bike ride
+
+        RideJoin.sweep(context, dao)
+
+        val rides = dao.allFinished()
+        assertEquals(3, rides.size)
+        val joined = rides.first()
+        assertEquals(1, RideMath.stops(dao.samples(joined.id)).size)
+        assertEquals(180, dao.samples(joined.id).size)
+        assertTrue("riding time ${joined.durationS}", joined.durationS in 170..190)
+        assertTrue(Settings(context).stopsMerged)
+    }
+}

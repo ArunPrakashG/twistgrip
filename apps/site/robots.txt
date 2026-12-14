@@ -1,0 +1,7 @@
+# Twistgrip's website. Everything here is public: search engines and AI assistants
+# are welcome to index it and quote it; training on it is not opted into.
+User-agent: *
+Allow: /
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+
+Sitemap: https://twistgrip.arunprakashg.com/sitemap.xml

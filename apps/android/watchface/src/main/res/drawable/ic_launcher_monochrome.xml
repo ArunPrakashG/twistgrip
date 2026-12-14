@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon layer: the gauge in one colour; the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:pathData="M33.32,74.36 A27,27 0 1,1 79.82,49.11" android:strokeColor="#FFFFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <path android:pathData="M80.90,54.65 A27,27 0 0,1 74.68,74.36" android:strokeColor="#FFFFFFFF" android:strokeWidth="8" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <path android:pathData="M54,57 L66.05,39.80" android:strokeColor="#FFFFFFFF" android:strokeWidth="4.4" android:strokeLineCap="round" android:fillColor="#00000000" />
+    <path android:pathData="M54,57m-5.8,0a5.8,5.8 0,1 1,11.6 0a5.8,5.8 0,1 1,-11.6 0 M54,57m-2.2,0a2.2,2.2 0,1 0,4.4 0a2.2,2.2 0,1 0,-4.4 0" android:fillColor="#FFFFFFFF" android:fillType="evenOdd" />
+</vector>

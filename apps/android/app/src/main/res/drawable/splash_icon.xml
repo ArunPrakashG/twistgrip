@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Splash icon: the launcher gauge comes alive. The sweep draws in while the needle
+    flicks up to the redline, then settles back to cruise. 900 ms, inside the 1 s budget.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+            <path android:pathData="M40.59,68.25 L38.30,70.18" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M35.76,61.55 L34.11,61.96" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M36.88,53.36 L33.95,52.74" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M39.19,45.43 L37.85,44.38" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M46.33,41.27 L45.01,38.57" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M54.00,38.20 L54.00,36.50" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M61.67,41.27 L62.99,38.57" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M68.81,45.43 L70.15,44.38" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M71.12,53.36 L74.05,52.74" android:strokeColor="#5A5D64" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M72.24,61.55 L73.89,61.96" android:strokeColor="#FC4B44" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:pathData="M67.41,68.25 L69.70,70.18" android:strokeColor="#FC4B44" android:strokeWidth="1.8" android:strokeLineCap="round" android:fillColor="#00000000" />
+            <path android:name="sweep" android:pathData="M33.32,74.36 A27,27 0 1,1 79.82,49.11" android:strokeColor="#D0FA40" android:strokeWidth="8" android:strokeLineCap="round" android:fillColor="#00000000" android:trimPathEnd="0" />
+            <path android:name="redline" android:pathData="M80.90,54.65 A27,27 0 0,1 74.68,74.36" android:strokeColor="#FC4B44" android:strokeWidth="8" android:strokeLineCap="round" android:fillColor="#00000000" android:strokeAlpha="0" />
+            <group android:name="needle" android:pivotX="54" android:pivotY="57" android:rotation="-165">
+                <path android:pathData="M54,57 L66.05,39.80" android:strokeColor="#F4F5F8" android:strokeWidth="4.4" android:strokeLineCap="round" android:fillColor="#00000000" />
+            </group>
+            <path android:pathData="M54,57m-5.8,0a5.8,5.8 0,1 1,11.6 0a5.8,5.8 0,1 1,-11.6 0 M54,57m-2.2,0a2.2,2.2 0,1 0,4.4 0a2.2,2.2 0,1 0,-4.4 0" android:fillColor="#F4F5F8" android:fillType="evenOdd" />
+        </vector>
+    </aapt:attr>
+    <target android:name="sweep">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="trimPathEnd" android:valueFrom="0" android:valueTo="1"
+                android:duration="520" android:interpolator="@android:interpolator/fast_out_slow_in" />
+        </aapt:attr>
+    </target>
+    <target android:name="redline">
+        <aapt:attr name="android:animation">
+            <objectAnimator android:propertyName="strokeAlpha" android:valueFrom="0" android:valueTo="1"
+                android:startOffset="380" android:duration="200" android:interpolator="@android:interpolator/linear" />
+        </aapt:attr>
+    </target>
+    <target android:name="needle">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator android:propertyName="rotation" android:valueFrom="-165" android:valueTo="88"
+                    android:duration="520" android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator android:propertyName="rotation" android:valueFrom="88" android:valueTo="0"
+                    android:duration="380" android:interpolator="@android:interpolator/overshoot" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

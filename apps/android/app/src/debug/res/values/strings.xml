@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug installs next to the Play build; the name tells them apart on the home screen. -->
+<resources>
+    <string name="app_name">Twistgrip debug</string>
+</resources>

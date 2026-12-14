@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twistgrip watch face</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px 16px; background: #0b0c08; color: #babec6; font: 15px/1.5 Archivo, Inter, system-ui, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 20px; font-weight: 500; color: #fff; margin: 0 0 4px; }
+  p { margin: 0 0 16px; color: #8e929b; }
+  .stage { background: #131410; border-radius: 16px; padding: 16px 8px 8px; }
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  button { font: inherit; font-size: 14px; color: #fff; background: #18191d; border: 1px solid #2a2b30; border-radius: 10px; padding: 6px 14px; cursor: pointer; }
+  button[aria-pressed="true"] { border-color: #ffb02b; color: #ffb02b; }
+  ul { padding-left: 18px; color: #8e929b; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Twistgrip watch face</h1>
+  <p>Mockup. The time is the centrepiece, with the rev arc around it. The gear, speed and fuel come from the bike through the phone.</p>
+  <div class="stage" style="--label:#8E929B">
+    <svg id="wf" viewBox="0 0 700 300" width="100%" role="img" aria-label="Watch face riding, parked and always-on"></svg>
+  </div>
+  <div class="controls" role="group" aria-label="Indicator">
+    <button data-m="off">Indicators off</button>
+    <button data-m="left">Left</button>
+    <button data-m="right">Right</button>
+    <button data-m="hazard" aria-pressed="true">Hazards</button>
+  </div>
+  <ul>
+    <li>Indicators: a soft amber glow sweeps from the centre out to the bezel on that side, then fades out. Hazards light both sides.</li>
+    <li>Always-on shows the time, date and fuel only. It redraws once a minute, so gear, speed and indicators are left out.</li>
+    <li>Rev arc: 0 to 12,000 rpm, with a red zone from 10,000.</li>
+  </ul>
+</main>
+<script src="watch-face.js"></script>
+<script>
+  document.querySelectorAll('button[data-m]').forEach(b => b.onclick = () => {
+    document.querySelectorAll('button[data-m]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    setIndicator(b.dataset.m);
+  });
+</script>
+</body>
+</html>

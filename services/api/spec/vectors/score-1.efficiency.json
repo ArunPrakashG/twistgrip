@@ -1,0 +1,16 @@
+{
+  "five_rides_350_km": 76,
+  "hard_brakes": 2,
+  "moving_s": 1347,
+  "parts": {
+    "anticipation": 100,
+    "eco": 77,
+    "engine_braking": 65,
+    "gear_fit": 92,
+    "shifts": 100,
+    "smooth": 69,
+    "steady": 50,
+    "stop_smooth": 89,
+    "throttle": 64
+  }
+}

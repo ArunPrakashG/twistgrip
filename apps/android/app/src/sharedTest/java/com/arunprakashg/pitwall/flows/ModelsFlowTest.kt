@@ -1,0 +1,173 @@
+package com.arunprakashg.pitwall.flows
+
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.compose.ui.test.hasTestTag
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.protocol.Frame
+import com.arunprakashg.pitwall.protocol.FrameBuilder
+import com.arunprakashg.pitwall.protocol.FrameDecoder
+import com.arunprakashg.pitwall.protocol.Models
+import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.ui.MainActivity
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import org.junit.Assert.assertEquals
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.test.onNodeWithContentDescription
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Picking a bike model: what changes in Settings, the Garage and the Cluster screen. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class ModelsFlowTest {
+
+    @get:Rule(order = 0) val permissions = grantAppPermissions()
+    @get:Rule(order = 1) val freshApp = FreshApp()
+    @get:Rule(order = 2) val rule = createAndroidComposeRule<MainActivity>()
+
+    private val settings get() = Settings(freshApp.context)
+
+    @Test fun rr310CanBeAddedAndHoldsBackTheClusterExtras() {
+        assertEquals("rtr310", settings.modelId)
+        // Adding a bike picks its model; the pairing itself is the system's, so the bike is added directly here.
+        kotlinx.coroutines.runBlocking { com.arunprakashg.pitwall.data.Bikes.add(freshApp.context, "AA:BB:CC:00:0C:3D", "RR310_0C3D", "My RR 310", "rr310") }
+        assertEquals("rr310", settings.modelId)
+        rule.activityRule.scenario.recreate()
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-your-bike").scrollTap()
+        rule.onNodeWithTag("bike-name").assertTextEquals("My RR 310")
+
+        // Garage says it isn't tested and offers the check; the cluster extras are off.
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.tab("Garage").performClick()
+        rule.onNodeWithTag("garage-model-chip").performScrollTo().assertExists()
+        rule.onNodeWithTag("garage-learn").performScrollTo().assertExists()
+        rule.onNodeWithTag("garage-cluster-off").scrollTap()
+        rule.onNodeWithTag("cluster-held-back").assertExists()
+        rule.onNodeWithText("Extras are held back for the RR 310").assertExists()
+    }
+
+    /** On a narrow screen with large text, every model row keeps its chip and codes inside the row. */
+    @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
+    fun modelRowsStayInsideTheirCardsOnNarrowLargeTextScreens() {
+        RuntimeEnvironment.setFontScale(1.3f)
+        rule.activityRule.scenario.recreate()
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-your-bike").scrollTap()
+        rule.onNodeWithTag("add-bike").scrollTap()
+        Models.all.forEach { m ->
+            val row = rule.onNodeWithTag("model-${m.id}", useUnmergedTree = true).performScrollTo().fetchSemanticsNode().boundsInRoot
+            rule.onAllNodes(hasAnyAncestor(hasTestTag("model-${m.id}")), useUnmergedTree = true).fetchSemanticsNodes().forEach { n ->
+                val b = n.boundsInRoot
+                assertTrue("${m.id}: content ${b} spills out of its row $row", b.left >= row.left - 1f && b.right <= row.right + 1f)
+            }
+            // The status is one short word, so it fits beside the name even at large text on a narrow screen.
+            rule.onNode(hasText(m.support.chip, ignoreCase = true).and(hasAnyAncestor(hasTestTag("model-${m.id}"))), useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test fun rtr310KeepsEverythingOn() {
+        rule.tab("Garage").performClick()
+        rule.onNodeWithTag("garage").assertExists()
+        rule.onNodeWithTag("garage-learn").assertDoesNotExist()
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-cluster").scrollTap()
+        rule.onNodeWithTag("cluster-held-back").assertDoesNotExist()
+    }
+    /** The official app's per-model branches: tyre pressure in kPa and a standard ride-mode map off the RTR 310. */
+    @Test fun decodersFollowTheModelsOwnBranches() {
+        val frame = ByteArray(Frame.SIZE)
+        val sensor = byteArrayOf(1, 2, 3, 4, 5, 6)
+        fun tyrePsi(model: com.arunprakashg.pitwall.protocol.ModelProfile): Int {
+            val t = Telemetry()
+            // 220 on the wire: 22.0 psi to the RTR 310, 220 kPa (about 32 psi) to the others.
+            FrameBuilder.tpms(frame, sensor, rear = false, psi = 22, tempC = 30, battDeciV = 30)
+            assertTrue(FrameDecoder.decode(frame, t, 0L, model))
+            return t.values[com.arunprakashg.pitwall.protocol.Field.TPMS_FRONT_PSI]
+        }
+        fun mode(model: com.arunprakashg.pitwall.protocol.ModelProfile, raw: Int): Int {
+            val t = Telemetry()
+            FrameBuilder.status(frame, gear = 2, engineTempC = 80, batteryV = 12, rideMode = raw)
+            assertTrue(FrameDecoder.decode(frame, t, 0L, model))
+            return t.values[com.arunprakashg.pitwall.protocol.Field.RIDE_MODE]
+        }
+        assertEquals(22, tyrePsi(Models.RTR_310))
+        assertEquals(22, tyrePsi(Models.RR_310))
+        assertEquals(32, tyrePsi(Models.RTR_160_180))
+        assertEquals(32, tyrePsi(Models.APACHE_NEWER))
+
+        assertEquals(4, mode(Models.RTR_310, 10))
+        assertEquals(0, mode(Models.RTR_310, 7))
+        assertEquals(3, mode(Models.RTR_160_180, 10))
+        assertEquals(3, mode(Models.APACHE_NEWER, 12))
+        assertEquals(2, mode(Models.APACHE_NEWER, 2))
+        assertEquals(5, Models.APACHE_NEWER.gears)
+        assertEquals(6, Models.APACHE_N597.gears)
+        assertEquals(6, Models.RTR_310.gears)
+    }
+
+    /**
+     * The 5B 4A keep-alive is 20 bytes on every model, ending in FF with no checksum, and idle it is identical;
+     * only the call state moves (byte 15, absent, or byte 18). Layouts read from the official app's sendApacheMobileData.
+     */
+    @Test fun keepAliveFollowsTheModelsOwnLayout() {
+        fun status(model: com.arunprakashg.pitwall.protocol.ModelProfile, call: Int) = ByteArray(Frame.SIZE).also {
+            Frame.writePhoneStatus(it, 14, 5, 9, 3, 11, 2026, call, 2, model.statusLayout)
+        }
+        val ringing = com.arunprakashg.pitwall.protocol.CallStatus.IN_CALL
+        val idle = com.arunprakashg.pitwall.protocol.CallStatus.IDLE
+        Models.all.forEach { m ->
+            val f = status(m, ringing)
+            assertEquals(m.id, 0x5B, f[0].toInt() and 0xFF); assertEquals(m.id, 0x4A, f[1].toInt() and 0xFF)
+            assertEquals(m.id, 0xFF, f[19].toInt() and 0xFF)
+            assertEquals(m.id, 2, f[10].toInt()); assertEquals(m.id, 2, f[6].toInt())   // missed calls, 2 pm as 2
+            assertTrue(m.id, status(m, idle).contentEquals(status(Models.RTR_310, idle)))
+        }
+        assertEquals(ringing, status(Models.RTR_310, ringing)[15].toInt())
+        assertEquals(0, status(Models.RTR_160_180, ringing)[15].toInt())
+        assertTrue(status(Models.RTR_160_180, ringing).contentEquals(status(Models.RTR_160_180, idle)))
+        assertEquals(0, status(Models.APACHE_NEWER, ringing)[15].toInt())
+        assertEquals(ringing, status(Models.APACHE_NEWER, ringing)[18].toInt())
+        assertEquals(ringing, status(Models.APACHE_N597, ringing)[18].toInt())
+        // The wire form is the model's key over bytes 2..18; 0xEB for the RTR 160/180, 0xEA otherwise.
+        assertEquals(0xEB, Models.RTR_160_180.key)
+        assertEquals(0xEA, Models.APACHE_NEWER.key)
+    }
+
+    /** Every model leaves the garage, insights, logbook, cluster settings and cockpit standing. */
+    private fun drawsTheMainScreens(m: com.arunprakashg.pitwall.protocol.ModelProfile) {
+        rule.runOnUiThread { settings.modelId = m.id }
+        rule.tab("Garage").performClick()
+        rule.onNodeWithTag("garage").assertExists()
+        if (m != Models.RTR_310) rule.onNodeWithTag("garage-model-chip").performScrollTo().assertExists()
+        rule.tab("Insights").performClick()
+        rule.onNodeWithTag("insights").assertExists()
+        rule.tab("Logbook").performClick()
+        rule.onNodeWithTag("logbook").assertExists()
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-cluster").scrollTap()
+        // Only the RTR 310 may send cluster extras; the others show the held-back note.
+        if (m.clusterFeatures) rule.onNodeWithTag("cluster-held-back").assertDoesNotExist() else rule.onNodeWithTag("cluster-held-back").assertExists()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.tab("Cockpit").performClick()
+        rule.onNodeWithTag("cockpit").assertExists()
+        rule.onNodeWithTag("eco-bar").assertExists()
+    }
+
+    @Test fun rtr310DrawsTheMainScreens() = drawsTheMainScreens(Models.RTR_310)
+    @Test fun rr310DrawsTheMainScreens() = drawsTheMainScreens(Models.RR_310)
+    @Test fun rtr160DrawsTheMainScreens() = drawsTheMainScreens(Models.RTR_160_180)
+    @Test fun newerApacheDrawsTheMainScreens() = drawsTheMainScreens(Models.APACHE_NEWER)
+    @Test fun n597DrawsTheMainScreens() = drawsTheMainScreens(Models.APACHE_N597)
+}

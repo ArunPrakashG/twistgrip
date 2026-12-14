@@ -1,0 +1,9 @@
+<en-US>
+What's new in 0.11
+• Calls and media are now in Settings, in one place.
+• If a permission is missing, Settings tells you and fixes it in one tap.
+• Reworked how calls reach the bike when the phone is locked.
+• The garage shows your last odometer, fuel and battery readings with the bike off.
+• Optional Faster connect setting, off by default.
+• Ride economy no longer shows impossible figures on short rides.
+</en-US>

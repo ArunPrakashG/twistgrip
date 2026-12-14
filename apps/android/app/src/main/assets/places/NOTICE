@@ -1,0 +1,4 @@
+places.tsv is built from GeoNames (https://www.geonames.org) by tools/build-places.py.
+GeoNames data is licensed under the Creative Commons Attribution 4.0 License
+(https://creativecommons.org/licenses/by/4.0/). The file keeps only each place's name
+and position.

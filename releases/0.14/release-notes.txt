@@ -1,0 +1,8 @@
+<en-US>
+What's new in 0.14
+• Live fuel burn and economy estimates on the dashboard, tuned to your tank fills.
+• Trip meters: as many as you like, each with distance, time and fuel.
+• Records: personal bests, weekly score and gear use.
+• New alerts for hot engine, low tyre pressure and chain lube, plus service by engine hours.
+• Battery voltage trend. Live ride tile on Wear OS.
+</en-US>

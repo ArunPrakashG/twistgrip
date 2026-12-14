@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Why I built Twistgrip</title>
+<meta name="description" content="Why I built Twistgrip: the problems riders hit connecting phone to bike, how each one is solved, and what went into it.">
+<link rel="canonical" href="https://twistgrip.arunprakashg.com/why/">
+<meta name="author" content="Arun Prakash">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#07080B">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preload" href="/assets/fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/assets/site.css">
+<link rel="describedby" href="/llms.txt" type="text/markdown" title="Site index for LLMs">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Twistgrip">
+<meta property="og:locale" content="en_IN">
+<meta property="og:title" content="Why I built Twistgrip">
+<meta property="og:description" content="Battery drain, no auto-connect, constant notifications. The problems riders hit connecting phone to bike, and the engineering that solves each one.">
+<meta property="og:url" content="https://twistgrip.arunprakashg.com/why/">
+<meta property="og:image" content="https://twistgrip.arunprakashg.com/assets/img/og.jpg">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Twistgrip logo and the line &#x27;The pit wall in your pocket&#x27;, beside two phones showing the live cockpit at 99 km/h and a ride replay map">
+<meta name="twitter:card" content="summary_large_image">
+<meta property="article:published_time" content="2026-10-20">
+<meta property="article:author" content="Arun Prakash">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Person","@id":"https://twistgrip.arunprakashg.com/#arun","name":"Arun Prakash","url":"https://twistgrip.arunprakashg.com/why/","email":"mailto:support@arunprakashg.com","sameAs":["https://arunprakashg.com","https://github.com/ArunPrakashG"]},{"@type":"Article","@id":"https://twistgrip.arunprakashg.com/why/#article","headline":"A world-class bike deserves a world-class app.","description":"Why I built Twistgrip: the problems riders hit connecting phone to bike, how each one is solved, and what went into it.","image":"https://twistgrip.arunprakashg.com/assets/img/og.jpg","datePublished":"2026-10-20","dateModified":"2026-10-20","author":{"@id":"https://twistgrip.arunprakashg.com/#arun"},"publisher":{"@id":"https://twistgrip.arunprakashg.com/#arun"},"mainEntityOfPage":"https://twistgrip.arunprakashg.com/why/","inLanguage":"en","about":{"@id":"https://twistgrip.arunprakashg.com/#app"}},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://twistgrip.arunprakashg.com/"},{"@type":"ListItem","position":2,"name":"Why I built it","item":"https://twistgrip.arunprakashg.com/why/"}]}]}</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="wrap">
+<header class="site-header">
+<a class="brand" href="/" aria-label="Twistgrip home">
+<img src="/assets/img/icon.png" alt="" width="36" height="36">
+<span class="wordmark">TWIST<span>GRIP</span></span>
+</a>
+<nav class="nav" aria-label="Main">
+<a href="/#features">Features</a>
+<a href="/#watch">Watch</a>
+<a href="/why/" aria-current="page">Why</a>
+<a href="/privacy/">Privacy</a>
+<a href="/support/">Support</a>
+<a class="btn btn-primary" href="https://play.google.com/store/apps/details?id=com.arunprakashg.twistgrip">Get the app</a>
+</nav>
+</header>
+</div>
+
+<main id="main" class="doc">
+<div class="doc-head">
+<p class="kicker">Why I built it</p>
+<h1>A world-class bike deserves a world-class app.</h1>
+<p>Twistgrip is my answer to one question: what should a motorcycle's connected app feel like? Connected the moment you turn the key, silent when you don't, and instant everywhere in between. I built it to prove it can be done, and then I built it properly.</p>
+</div>
+
+<section aria-labelledby="story">
+<h2 id="story">How it started</h2>
+<p>I ride an Apache RTR 310, and it's an outstanding machine. It's fast, precise, and packed with technology that riders feel every time they twist the grip. Its Bluetooth-connected cluster sends a stream of live data to the phone. But the app experience didn't match the bike. Connecting was manual, the battery took a hit, and the phone kept getting nudged long after the ride was over.</p>
+<p>So I went to the source. I mapped the bike's Bluetooth protocol frame by frame, worked out what every field means, and rebuilt the connected experience from the ground up. The aim was an app that feels engineered as tightly as the motorcycle it talks to.</p>
+</section>
+
+<section aria-labelledby="fixes">
+<h2 id="fixes">The problems, and how Twistgrip solves them</h2>
+<p>Each of these is something I hit as a rider. Each fix is a deliberate engineering decision, built into the app and tested end to end.</p>
+<div class="fixes">
+<article class="fix">
+<h3>Battery drain between rides</h3>
+<div class="fix-row">
+<div><span class="label">The problem</span><p>The phone's battery drained even on days the bike stayed parked, because the connection work carried on in the background whether or not the bike was nearby.</p></div>
+<div><span class="label">The solution</span><p>Zero work between rides: no Bluetooth scanning, no wake locks, no polling. Twistgrip hands presence detection to Android's companion device framework, so the operating system wakes the app only when the bike starts advertising. When the bike leaves, the app shuts itself down.</p></div>
+</div>
+</article>
+<article class="fix">
+<h3>No auto-connect when the bike starts</h3>
+<div class="fix-row">
+<div><span class="label">The problem</span><p>Every ride began the same way: unlock the phone, open the app, tap connect, wait. Starting a paired bike didn't bring the app up.</p></div>
+<div><span class="label">The solution</span><p>Pair once, then just turn the key. Twistgrip connects in the background with no tap needed. It dials directly with a short timeout, then falls back to Android's controller-level reconnect. Dropped links, silent streams and the radio's own error states are all handled automatically.</p></div>
+</div>
+</article>
+<article class="fix">
+<h3>Constant pings and notifications with the bike off</h3>
+<div class="fix-row">
+<div><span class="label">The problem</span><p>With the app open and the bike paired but switched off, the phone kept getting messages every few seconds and notifications piled up.</p></div>
+<div><span class="label">The solution</span><p>One quiet notification, updated only when the connection actually changes. When the bike goes silent, retries back off from 10 seconds to a minute. Once Android confirms the bike has gone, everything stops. Alerts fire exactly once per event, never on a loop.</p></div>
+</div>
+</article>
+<article class="fix">
+<h3>Location running around the clock</h3>
+<div class="fix-row">
+<div><span class="label">The problem</span><p>Location tracking stayed on in the background all day, costing battery even when no one was riding.</p></div>
+<div><span class="label">The solution</span><p>GPS runs only while a ride is recording, and stops the moment it ends. It powers the route map and Find my bike, never leaves the phone, and background access is optional.</p></div>
+</div>
+</article>
+<article class="fix">
+<h3>Slow to open, slow to show data</h3>
+<div class="fix-row">
+<div><span class="label">The problem</span><p>Getting from tapping the icon to live numbers took long enough to lose interest before the ride began.</p></div>
+<div><span class="label">The solution</span><p>Performance is a design requirement, with explicit budgets: under half a second to the cockpit, a tenth of a second from the bike's answer to the first number, and zero memory allocations per Bluetooth frame. Baseline profiles ship with the app, and a benchmark suite keeps startup measured.</p></div>
+</div>
+</article>
+<article class="fix">
+<h3>Data the bike sends but riders never see</h3>
+<div class="fix-row">
+<div><span class="label">The problem</span><p>The cluster streams far more than riders were ever shown, including battery voltage, throttle position, brake, side stand, indicators and fault lights.</p></div>
+<div><span class="label">The solution</span><p>Decoded and put to work: a live cockpit, battery health with charging checks, an indicator-left-on reminder, engine and sensor fault alerts kept in a history, and real fuel costs from your own fill-ups.</p></div>
+</div>
+</article>
+</div>
+</section>
+
+<section aria-labelledby="built">
+<h2 id="built">What went into it</h2>
+<div class="specs">
+<div class="spec"><span class="label">SURFACES</span><span class="value">Phone, watch and watch face</span><span class="note">An Android app, a Wear OS app with a tile, and a Watch Face Format face</span></div>
+<div class="spec"><span class="label">PROTOCOL</span><span class="value">14 hidden data points</span><span class="note">Mapped from the bike's own Bluetooth stream and put on screen</span></div>
+<div class="spec"><span class="label">CODE</span><span class="value">20,000 lines of Kotlin</span><span class="note">Jetpack Compose, a modular protocol core and a custom design system</span></div>
+<div class="spec"><span class="label">QUALITY</span><span class="value">40+ end-to-end flow tests</span><span class="note">Every screen driven the way a rider uses it, plus startup benchmarks</span></div>
+<div class="spec"><span class="label">PRIVACY</span><span class="value">Yours to keep</span><span class="note">No account needed, no analytics, no trackers. Backup is opt-in, encrypted and deletable</span></div>
+<div class="spec"><span class="label">RELEASE</span><span class="value">Play-ready</span><span class="note">Signed bundles for phone, watch and face, with store listings and a privacy policy</span></div>
+</div>
+</section>
+
+<section class="author" aria-labelledby="author">
+<p class="kicker">Built by</p>
+<h2 id="author">Arun Prakash</h2>
+<p>I designed and built Twistgrip end to end: the protocol work, the Android and Wear OS apps, the watch face, the design system, the test suite and the release. It's the kind of product I want to build for riders, and it shows the standard I bring to connected vehicles.</p>
+<p>If you're building the next generation of connected motorcycles, I'd love to talk: <a class="mail" href="mailto:support@arunprakashg.com?subject=Twistgrip">support@arunprakashg.com</a></p>
+</section>
+
+<div class="panel">
+<h2>Not a product. A proof.</h2>
+<p>Twistgrip is a personal, non-commercial project, made for educational purposes. It's free, with no ads, no subscriptions and no in-app purchases, and it will never try to make money or raise funds. It exists to show what's possible when the bike and the phone are designed to work as one.</p>
+</div>
+</main>
+
+<footer class="site-footer">
+<div class="wrap">
+<div class="footer-top">
+<span class="wordmark">TWIST<span>GRIP</span></span>
+<nav aria-label="Footer">
+<a href="/why/">Why Twistgrip</a>
+<a href="/privacy/">Privacy policy</a>
+<a href="/support/">Support</a>
+<a href="mailto:support@arunprakashg.com">support@arunprakashg.com</a>
+</nav>
+</div>
+<p class="notice">Designed and built by Arun Prakash as a personal, non-commercial project for educational purposes. Free, with no ads, and never made to earn money.</p>
+<p class="fine">Twistgrip is an independent app. It is not made, affiliated with or endorsed by TVS Motor Company. “TVS”, “Apache” and “RTR” are trademarks of their owners. Google Play and Wear OS are trademarks of Google LLC.</p>
+</div>
+</footer>
+</body>
+</html>

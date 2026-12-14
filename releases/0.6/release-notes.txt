@@ -1,0 +1,8 @@
+<en-US>
+What's new in 0.6
+• Fill-ups log themselves: Twistgrip spots a jump in the fuel gauge while parked and records it. Enter fill-ups by the money you paid; litres follow from the price.
+• Fuel cost now shows beside mileage in the logbook, garage, ride summary and share card.
+• Insights: best economy speed and "Ride better" tips based on your own rides.
+• Quickshifter estimate per ride.
+• Fewer false low-battery alerts when starting the bike.
+</en-US>

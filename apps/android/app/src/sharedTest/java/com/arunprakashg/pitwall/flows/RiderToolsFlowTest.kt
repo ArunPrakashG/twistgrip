@@ -1,0 +1,126 @@
+package com.arunprakashg.pitwall.flows
+
+import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.garage.AlertEvent
+import com.arunprakashg.pitwall.data.garage.AlertKind
+import com.arunprakashg.pitwall.data.garage.AlertSource
+import com.arunprakashg.pitwall.data.garage.ParkingSpot
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.data.rides.Sample
+import com.arunprakashg.pitwall.ui.MainActivity
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/** Alerts, insights, find my bike and the launch timer, as a rider reaches them from the garage. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class RiderToolsFlowTest {
+
+    // Invented data only: a demo-origin ride this month starting at 07:00 with clean upshifts at
+    // 6,000 rpm, an overspeed warning from the cluster on it, and a spot near the demo loop.
+    private val rideStart = Calendar.getInstance().apply {
+        set(Calendar.HOUR_OF_DAY, 7); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    private val parkedAt = System.currentTimeMillis() - 20 * 60_000L
+
+    @get:Rule(order = 0) val permissions = grantAppPermissions()
+    @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context -> runBlocking { seed(ctx) } }
+    @get:Rule(order = 2) val rule = createAndroidComposeRule<MainActivity>()
+
+    private suspend fun seed(ctx: Context) {
+        val db = PitwallDb.get(ctx)
+        val samples = (0 until 600).map { i ->
+            val gear = 1 + (i / 20) % 5                // up a gear every 20 s, back to first after fifth
+            val rpm = 3_000 + (i % 20) * 158            // climbs to 6,002 just before each change
+            Sample(0, rideStart + i * 1_000L, speedKmh = 20 + gear * 10, rpm = rpm, throttlePct = 40, gear = gear,
+                brake = false, fuelPct = 60, odoKm = 12_000.0 + i * 0.01)
+        }
+        val id = db.rides().insertWithSamples(
+            Ride(origin = RideOrigin.DEMO, startMs = rideStart, endMs = rideStart + 599_000, durationS = 599, distanceKm = 5.99,
+                maxSpeedKmh = 70, avgSpeedKmh = 50, maxRpm = 6_002, brakeCount = 4, hasRoute = false),
+            samples,
+        )
+        db.garage().insert(AlertEvent(atMs = rideStart + 300_000, kind = AlertKind.OVERSPEED, source = AlertSource.CLUSTER,
+            origin = RideOrigin.DEMO, title = "Over 110 km/h for 2 min 10 s", detail = "Peak 126 km/h. The cluster warned you.", rideId = id))
+        db.garage().insert(ParkingSpot(atMs = parkedAt, lat = 12.9716, lon = 77.5946, origin = RideOrigin.DEMO, odoKm = 12_006.0, rideId = id))
+    }
+
+    @Test fun alertsListHistoryAndRulesCanBeSwitchedOff() {
+        rule.onNodeWithTag("garage-alerts").performClick()
+        rule.onNodeWithTag("alerts").assertExists()
+        rule.onNodeWithText("Over 110 km/h for 2 min 10 s").assertExists()
+        rule.onNodeWithText("1 new since your last look").assertExists()
+        rule.onNodeWithText("WHAT TWISTGRIP WATCHES").performScrollTo().assertExists()
+
+        // The newest alert opens with its ride a tap away.
+        rule.onNodeWithText("See it on the replay").scrollTap()
+        rule.onNodeWithTag("ride-detail").assertExists()
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        // Turn off the indicator rule; it stays off.
+        rule.onNodeWithText("Indicator left on").scrollTap()
+        assertFalse(Settings(rule.activity).flag(Settings.KEY_ALERT_INDICATOR))
+    }
+
+    @Test fun insightsSummariseTheMonth() {
+        rule.tab("Insights").performClick()
+        rule.onNodeWithTag("insights").assertExists()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Typical upshift at 6,000 rpm")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("From 24 upshifts.").assertExists()
+        rule.onNodeWithContentDescription("Busiest hour 7 am").performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("100% of your riding before 10 am").assertExists()
+    }
+
+    @Test fun findMyBikeShowsWhereTheRideEnded() {
+        val time = SimpleDateFormat("HH:mm", Locale.UK).format(Date(parkedAt))
+        // Garage shows the spot saved at key-off, and opens Find my bike from it.
+        rule.onNodeWithText("Saved at $time at key-off", substring = true).performScrollTo().assertExists()
+        rule.onNodeWithTag("parked-card").tap()
+        rule.onNodeWithTag("find-bike").assertExists()
+        rule.onNodeWithContentDescription("Map with the bike parked at $time").assertExists()
+        rule.onNodeWithTag("spot-headline").assertExists()
+        rule.onNodeWithText("Saved at $time at key-off", substring = true).assertExists()
+        rule.onNodeWithText("Walk there").assertExists()
+    }
+
+    private val runTime = SemanticsMatcher("a finished run") { node ->
+        node.config.getOrNull(SemanticsProperties.ContentDescription)?.firstOrNull()?.startsWith("Run took") == true
+    }
+
+    @Test fun launchTimerTimesTheDemoPullingAway() {
+        // The demo idles for 8 s, then pulls away like the real bike: about 0-60 in 2.9 s.
+        rule.onNodeWithTag("demo-toggle").scrollTap()
+        rule.onNodeWithTag("tile-launch").scrollTap()
+        rule.onNodeWithText("Arm the timer").scrollTap()
+        rule.waitUntil(30_000) { rule.onAllNodes(runTime).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("NEW BEST").assertExists()
+        val secs = rule.onNode(runTime).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
+            .removePrefix("Run took ").removeSuffix(" seconds").toDouble()
+        assertTrue("0-60 took $secs s", secs in 2.4..3.4)
+        rule.onNodeWithText("The cluster's own 0–60 timer says 4.80 s.").performScrollTo().assertExists()
+    }
+}

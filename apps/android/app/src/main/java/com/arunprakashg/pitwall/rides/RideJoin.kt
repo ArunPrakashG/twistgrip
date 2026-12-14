@@ -1,0 +1,152 @@
+package com.arunprakashg.pitwall.rides
+
+import android.content.Context
+import com.arunprakashg.pitwall.data.BikeLog
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideDao
+import com.arunprakashg.pitwall.data.rides.RideMath
+import com.arunprakashg.pitwall.protocol.FrameFile
+import java.io.File
+
+/** Joins rides that a stop split in two: the same journey with a break for fuel or tea in the middle. */
+object RideJoin {
+    private const val TAG = "RideJoin"
+
+    /**
+     * Frames of [first] followed by frames of [second], written to [first]'s file. The second file's
+     * header start time is absolute, so each frame keeps its own wall-clock time across the gap.
+     */
+    fun joinFrames(dir: File, first: Ride, second: Ride) {
+        val name = first.framesFile ?: run { second.framesFile?.let { File(dir, it).delete() }; return }
+        val a = FrameFile.read(File(dir, name))
+        val b = second.framesFile?.let { FrameFile.read(File(dir, it)) }
+        val tmp = File(dir, "$name.join")
+        FrameFile.Writer(tmp, a.first).use { w ->
+            a.second.forEach { w.write(a.first + it.atMs, it.bytes) }
+            b?.let { (start, frames) -> frames.forEach { w.write(start + it.atMs, it.bytes) } }
+        }
+        tmp.renameTo(File(dir, name))
+        second.framesFile?.let { File(dir, it).delete() }
+    }
+
+    /** Folds [second] into [first] and returns the joined ride. */
+    suspend fun join(app: Context, first: Ride, second: Ride): Ride {
+        val db = PitwallDb.get(app)
+        val dao = db.rides()
+        val garage = db.garage()
+        joinFrames(Recorder.ridesDir(app), first, second)
+        dao.moveSamples(second.id, first.id)
+        garage.deleteSpotsOfRide(first.id)   // the bike did not stay at the stop
+        garage.moveSpots(second.id, first.id)
+        garage.moveAlerts(second.id, first.id)
+        dao.delete(second.id)
+        val merged = RideMath.summarise(
+            first.copy(endMs = null, upshifts = first.upshifts + second.upshifts, clutchlessUpshifts = first.clutchlessUpshifts + second.clutchlessUpshifts),
+            dao.samples(first.id),
+        ).copy(endMs = second.endMs)
+        dao.update(merged)
+        return merged
+    }
+
+    /**
+     * Undoes a join: from [atMs], a time inside one of [ride]'s stops, the rest becomes a ride of its
+     * own, with its frames, parking spot and alerts. Returns the new ride, or null when [atMs] leaves
+     * nothing on one side.
+     */
+    suspend fun split(app: Context, ride: Ride, atMs: Long): Ride? {
+        val db = PitwallDb.get(app)
+        val dao = db.rides()
+        val garage = db.garage()
+        val samples = dao.samples(ride.id)
+        val before = samples.filter { it.tMs < atMs }
+        val after = samples.filter { it.tMs >= atMs }
+        if (before.isEmpty() || after.isEmpty()) return null
+        // The frames counted the shifts; the samples only show them once a second, so they say how to share the counts out,
+        // and when they show none, the counts go by time.
+        val a = shiftsIn(before); val b = shiftsIn(after)
+        fun share(n: Int, x: Int, y: Int): Int {
+            val (p, q) = if (x + y > 0) x to y else before.size to after.size
+            return Math.round(n * p.toDouble() / (p + q)).toInt()
+        }
+        val firstUps = share(ride.upshifts, a.first, b.first)
+        val firstQs = share(ride.clutchlessUpshifts, a.second, b.second).coerceAtMost(firstUps)
+        val id = dao.insert(Ride(origin = ride.origin, startMs = after.first().tMs, endMs = ride.endMs ?: after.last().tMs, modelId = ride.modelId, bikeId = ride.bikeId))
+        dao.moveSamplesFrom(ride.id, id, atMs)
+        garage.moveSpotsFrom(ride.id, id, atMs)
+        garage.moveAlertsFrom(ride.id, id, atMs)
+        val dir = Recorder.ridesDir(app)
+        val secondFrames = ride.framesFile?.let { splitFrames(dir, it, "$id.pwf", atMs) }
+        val second = RideMath.summarise(Ride(id = id, origin = ride.origin, startMs = after.first().tMs, modelId = ride.modelId), after)
+            .copy(endMs = ride.endMs ?: after.last().tMs, framesFile = secondFrames, upshifts = ride.upshifts - firstUps,
+                clutchlessUpshifts = (ride.clutchlessUpshifts - firstQs).coerceAtMost(ride.upshifts - firstUps))
+        val created = dao.get(id) ?: return null
+        dao.update(second.copy(uuid = created.uuid, rev = created.rev, syncedRev = created.syncedRev))
+        dao.update(RideMath.summarise(ride.copy(endMs = null), before).copy(endMs = before.last().tMs, upshifts = firstUps, clutchlessUpshifts = firstQs))
+        BikeLog.i(TAG, "ride ${ride.id} split at $atMs into ${ride.id} and $id")
+        return dao.get(id)
+    }
+
+    /** Upshifts while moving between one sample and the next, and of those the ones with the throttle open. */
+    private fun shiftsIn(samples: List<com.arunprakashg.pitwall.data.rides.Sample>): Pair<Int, Int> {
+        var ups = 0; var qs = 0
+        for (k in 1 until samples.size) {
+            val g0 = samples[k - 1].gear ?: continue; val g1 = samples[k].gear ?: continue
+            if (g0 in 1..5 && g1 == g0 + 1 && (samples[k].speedKmh ?: 0) > 0) {
+                ups++
+                if ((samples[k - 1].throttlePct ?: 0) >= Recorder.QS_THROTTLE_PCT) qs++
+            }
+        }
+        return ups to qs
+    }
+
+    /** Moves the frames from [atMs] on out of [name] into [newName]; returns [newName], or null when none were left to move. */
+    fun splitFrames(dir: File, name: String, newName: String, atMs: Long): String? {
+        val (start, frames) = FrameFile.read(File(dir, name))
+        if (frames.isEmpty()) return null
+        val (early, late) = frames.partition { start + it.atMs < atMs }
+        if (late.isEmpty()) return null
+        FrameFile.Writer(File(dir, newName), start + late.first().atMs).use { w -> late.forEach { w.write(start + it.atMs, it.bytes) } }
+        val tmp = File(dir, "$name.split")
+        FrameFile.Writer(tmp, start).use { w -> early.forEach { w.write(start + it.atMs, it.bytes) } }
+        tmp.renameTo(File(dir, name))
+        return newName
+    }
+
+    /**
+     * Once, after the update that brings this: walks the logbook in order and joins rides that a stop
+     * split, using the rider's window (30 minutes unless they changed it).
+     */
+    suspend fun sweep(app: Context, dao: RideDao = PitwallDb.get(app).rides()) {
+        val settings = Settings(app)
+        val windowMs = settings.joinStopMin * 60_000L
+        if (settings.stopsMerged || windowMs <= 0) return
+        var head: Ride? = null
+        var joined = 0
+        for (r in dao.allFinished()) {
+            val h = head
+            val hEnd = h?.endMs
+            val ok = h != null && hEnd != null && h.origin == r.origin && h.bikeId == r.bikeId &&
+                RideMath.continues(hEnd, r.startMs, windowMs, dao.lastSample(h.id), dao.firstSample(r.id))
+            head = if (ok) { joined++; join(app, h!!, r) } else r
+        }
+        settings.stopsMerged = true
+        BikeLog.i(TAG, "logbook swept: $joined rides joined across stops")
+    }
+
+    /** Once, after the update that brings this: rides saved before fuel came from moving readings only. A ride without samples keeps its figure. */
+    suspend fun recountFuel(app: Context, dao: RideDao = PitwallDb.get(app).rides()) {
+        val settings = Settings(app)
+        if (settings.fuelRecounted) return
+        var changed = 0
+        for (r in dao.allFinished()) {
+            val samples = dao.samples(r.id)
+            if (samples.isEmpty()) continue
+            val used = RideMath.fuelUsedPct(samples)
+            if (used != r.fuelUsedPct) { dao.update(r.copy(fuelUsedPct = used)); changed++ }
+        }
+        settings.fuelRecounted = true
+        BikeLog.i(TAG, "fuel recounted: $changed rides changed")
+    }
+}

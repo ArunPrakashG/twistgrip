@@ -1,0 +1,9 @@
+<en-US>
+What's new in 0.16
+• No sign-in. Groups need only a name, and Android's own backup keeps your rides and settings.
+• More than one bike: each keeps its own rides, fuel log and figures.
+• Trips worked out from your rides. Rides joined at a stop show as legs.
+• Fuel stops on rides, with the fuel and price of each fill-up.
+• Rides named by where they went, a smoother logbook and a new rider score.
+• Settings split into pages.
+</en-US>

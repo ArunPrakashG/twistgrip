@@ -1,0 +1,75 @@
+10-18 12:26:43.822 I/CDM_DevicePresenceProcessor( 1892): onBleCompanionDeviceFound associationId( 6 )
+10-18 12:26:43.822 I/CDM_DevicePresenceProcessor( 1892): onDevicePresenceEvent() id=[6], event=[0]...
+10-18 12:26:43.822 I/CDM_DevicePresenceProcessor( 1892): UserId=[0], packageName=[com.arun.rtr310] is already bound.
+10-18 12:26:43.822 I/CDM_CompanionExemptionProcessor( 1892): Exempting package [com.arun.rtr310]...
+10-18 12:26:43.825 I/CDM_DevicePresenceProcessor( 1892): notifyCompanionDevicePresenceEvent userId=[0], packageName=[com.arun.rtr310], event=[ObservingDevicePresenceResult { Association Id= 6,ParcelUuid= null,Event= 0}]...
+10-18 12:26:43.827 I/CDM_DevicePresenceProcessor( 1892): legacyNotifyDevicePresenceEvent() association=[id=6, addr=<mac>, pkg=u0/com.arun.rtr310], isAppeared=[true]
+10-18 12:26:43.830 I/BikePresence( 7793): bike appeared
+10-18 12:26:48.191 I/CDM_DevicePresenceProcessor( 1892): onBleCompanionDeviceFound associationId( 6 )
+10-18 12:26:48.191 I/CDM_DevicePresenceProcessor( 1892): onDevicePresenceEvent() id=[6], event=[0]...
+10-18 12:26:48.192 I/CDM_DevicePresenceProcessor( 1892): UserId=[0], packageName=[com.arun.rtr310] is already bound.
+10-18 12:26:48.192 I/CDM_CompanionExemptionProcessor( 1892): Exempting package [com.arun.rtr310]...
+10-18 12:27:00.727 W/BikeLink( 7793): stream stalled, reconnecting
+10-18 12:27:00.727 D/BluetoothGatt( 7793): cancelOpen() - device: XX:XX:XX:XX:00:01
+10-18 12:27:00.738 D/BluetoothGatt( 7793): onClientConnectionState() - status=0 clientIf=159 connected=false device=XX:XX:XX:XX:00:01
+10-18 12:27:00.738 D/BluetoothGatt( 7793): unregisterApp() - mClientIf=159
+10-18 12:27:00.740 I/BikeLink( 7793): disconnected status=0
+10-18 12:27:00.745 D/BluetoothGatt( 7793): close()
+10-18 12:27:00.745 D/BluetoothGatt( 7793): connect() - device: XX:XX:XX:XX:00:01, auto: true
+10-18 12:27:00.745 D/BluetoothGatt( 7793): registerApp()
+10-18 12:27:00.745 D/BluetoothGatt( 7793): registerApp() - UUID=6aea705c-9cd5-469e-921d-5bdcd9c40ddc
+10-18 12:27:00.747 D/BluetoothGatt( 7793): onClientRegistered() - status=0 clientIf=160
+10-18 12:27:00.752 D/BluetoothGatt( 7793): onClientConnectionState() - status=0 clientIf=160 connected=true device=XX:XX:XX:XX:00:01
+10-18 12:27:00.753 I/BikeLink( 7793): connected status=0
+10-18 12:27:00.753 D/BluetoothGatt( 7793): discoverServices() - device: XX:XX:XX:XX:00:01
+10-18 12:27:00.755 D/BluetoothGatt( 7793): onSearchComplete() = address=XX:XX:XX:XX:00:01 status=0
+10-18 12:27:00.755 D/BluetoothGatt( 7793): setCharacteristicNotification() - uuid: 00005354-0000-1000-8000-00805f9b34fb enable: true
+10-18 12:27:00.799 I/BikeLink( 7793): notify enabled status=0, starting keep-alive
+10-18 12:27:29.143 I/CDM_DevicePresenceProcessor( 1892): onBleCompanionDeviceFound associationId( 6 )
+10-18 12:27:29.143 I/CDM_DevicePresenceProcessor( 1892): onDevicePresenceEvent() id=[6], event=[0]...
+10-18 12:27:29.143 I/CDM_DevicePresenceProcessor( 1892): UserId=[0], packageName=[com.arun.rtr310] is already bound.
+10-18 12:27:29.143 I/CDM_CompanionExemptionProcessor( 1892): Exempting package [com.arun.rtr310]...
+10-18 12:27:40.409 I/CDM_DevicePresenceProcessor( 1892): onBleCompanionDeviceFound associationId( 6 )
+10-18 12:27:40.409 I/CDM_DevicePresenceProcessor( 1892): onDevicePresenceEvent() id=[6], event=[0]...
+10-18 12:27:40.409 I/CDM_DevicePresenceProcessor( 1892): UserId=[0], packageName=[com.arun.rtr310] is already bound.
+10-18 12:27:40.409 I/CDM_CompanionExemptionProcessor( 1892): Exempting package [com.arun.rtr310]...
+10-18 12:28:03.018 W/BikeLink( 7793): stream stalled, reconnecting
+10-18 12:28:03.019 D/BluetoothGatt( 7793): cancelOpen() - device: XX:XX:XX:XX:00:01
+10-18 12:28:03.030 D/BluetoothGatt( 7793): onClientConnectionState() - status=0 clientIf=160 connected=false device=XX:XX:XX:XX:00:01
+10-18 12:28:03.031 I/BikeLink( 7793): disconnected status=0
+10-18 12:28:03.046 D/BluetoothGatt( 7793): close()
+10-18 12:28:03.047 D/BluetoothGatt( 7793): unregisterApp() - mClientIf=160
+10-18 12:28:03.051 D/BluetoothGatt( 7793): connect() - device: XX:XX:XX:XX:00:01, auto: true
+10-18 12:28:03.051 D/BluetoothGatt( 7793): registerApp()
+10-18 12:28:03.052 D/BluetoothGatt( 7793): registerApp() - UUID=231fcdae-bf7c-4c8b-bcfa-0c26b7964631
+10-18 12:28:03.089 D/BluetoothGatt( 7793): onClientRegistered() - status=0 clientIf=161
+10-18 12:28:03.100 D/BluetoothGatt( 7793): onClientConnectionState() - status=0 clientIf=161 connected=true device=XX:XX:XX:XX:00:01
+10-18 12:28:03.104 I/BikeLink( 7793): connected status=0
+10-18 12:28:03.105 D/BluetoothGatt( 7793): discoverServices() - device: XX:XX:XX:XX:00:01
+10-18 12:28:03.109 D/BluetoothGatt( 7793): onSearchComplete() = address=XX:XX:XX:XX:00:01 status=0
+10-18 12:28:03.109 D/BluetoothGatt( 7793): setCharacteristicNotification() - uuid: 00005354-0000-1000-8000-00805f9b34fb enable: true
+10-18 12:28:03.142 I/BikeLink( 7793): notify enabled status=0, starting keep-alive
+10-18 12:28:38.116 D/BluetoothGatt( 7793): onClientConnectionState() - status=8 clientIf=161 connected=false device=XX:XX:XX:XX:00:01
+10-18 12:28:38.120 I/BikeLink( 7793): disconnected status=8
+10-18 12:28:38.120 D/BluetoothGatt( 7793): close()
+10-18 12:28:38.122 D/BluetoothGatt( 7793): unregisterApp() - mClientIf=161
+10-18 12:28:38.130 D/BluetoothGatt( 7793): connect() - device: XX:XX:XX:XX:00:01, auto: true
+10-18 12:28:38.130 D/BluetoothGatt( 7793): registerApp()
+10-18 12:28:38.131 D/BluetoothGatt( 7793): registerApp() - UUID=75767df8-d002-4871-b4a8-d4059f3e202b
+10-18 12:28:38.143 I/CDM_DevicePresenceProcessor( 1892): onBluetoothCompanionDeviceDisconnected associationId( 6 )
+10-18 12:28:38.144 I/CDM_DevicePresenceProcessor( 1892): onDevicePresenceEvent() id=[6], event=[3]...
+10-18 12:28:38.144 I/CDM_DevicePresenceProcessor( 1892): notifyCompanionDevicePresenceEvent userId=[0], packageName=[com.arun.rtr310], event=[ObservingDevicePresenceResult { Association Id= 6,ParcelUuid= null,Event= 3}]...
+10-18 12:28:38.145 I/CDM_DevicePresenceProcessor( 1892): legacyNotifyDevicePresenceEvent() association=[id=6, addr=<mac>, pkg=u0/com.arun.rtr310], isAppeared=[false]
+10-18 12:28:38.149 I/BikePresence( 7793): bike disappeared
+10-18 12:28:38.159 D/BluetoothGatt( 7793): onClientRegistered() - status=0 clientIf=162
+10-18 12:28:38.192 D/BluetoothGatt( 7793): cancelOpen() - device: XX:XX:XX:XX:00:01
+10-18 12:28:38.225 D/BluetoothGatt( 7793): close()
+10-18 12:28:38.228 D/BluetoothGatt( 7793): unregisterApp() - mClientIf=162
+10-18 12:29:14.551 I/CDM_DevicePresenceProcessor( 1892): onDevicePresenceEvent() id=[6], event=[1]...
+10-18 12:29:14.551 I/CDM_DevicePresenceProcessor( 1892): notifyCompanionDevicePresenceEvent userId=[0], packageName=[com.arun.rtr310], event=[ObservingDevicePresenceResult { Association Id= 6,ParcelUuid= null,Event= 1}]...
+10-18 12:29:14.552 I/CDM_DevicePresenceProcessor( 1892): legacyNotifyDevicePresenceEvent() association=[id=6, addr=<mac>, pkg=u0/com.arun.rtr310], isAppeared=[false]
+10-18 12:29:14.556 I/BikePresence( 7793): bike disappeared
+10-18 12:29:14.558 I/CDM_CompanionAppBinder( 1892): Unbinding user=[0], package=[com.arun.rtr310]...
+10-18 12:29:14.558 I/CDM_CompanionExemptionProcessor( 1892): Exempting package [com.arun.rtr310]...
+10-18 12:29:14.563 I/CDM_CompanionExemptionProcessor( 1892): Update SpAccess:com.arun.rtr310 Unrestricted:true
+10-18 12:30:02.198 D/CDM_CompanionServiceConnector( 1892): onServiceConnectionStatusChanged() {com.arun.rtr310/com.arun.rtr310.ble.BikePresenceService} connected=false

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press shortcuts. Samsung Routines ("Open an app or do an app action") and Assistant can run them too. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="cockpit"
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_cockpit"
+        android:shortcutShortLabel="@string/shortcut_cockpit"
+        android:shortcutLongLabel="@string/shortcut_cockpit_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arunprakashg.twistgrip"
+            android:targetClass="com.arunprakashg.pitwall.ui.MainActivity">
+            <extra android:name="com.arunprakashg.pitwall.ROUTE" android:value="Cockpit" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="find_bike"
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_find_bike"
+        android:shortcutShortLabel="@string/shortcut_find_bike"
+        android:shortcutLongLabel="@string/shortcut_find_bike_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arunprakashg.twistgrip"
+            android:targetClass="com.arunprakashg.pitwall.ui.MainActivity">
+            <extra android:name="com.arunprakashg.pitwall.ROUTE" android:value="FindBike" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="fuel"
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_fuel"
+        android:shortcutShortLabel="@string/shortcut_fuel"
+        android:shortcutLongLabel="@string/shortcut_fuel_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arunprakashg.twistgrip"
+            android:targetClass="com.arunprakashg.pitwall.ui.MainActivity">
+            <extra android:name="com.arunprakashg.pitwall.ROUTE" android:value="Fuel" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="launch_timer"
+        android:enabled="true"
+        android:icon="@mipmap/ic_shortcut_launch_timer"
+        android:shortcutShortLabel="@string/shortcut_launch_timer"
+        android:shortcutLongLabel="@string/shortcut_launch_timer_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.arunprakashg.twistgrip"
+            android:targetClass="com.arunprakashg.pitwall.ui.MainActivity">
+            <extra android:name="com.arunprakashg.pitwall.ROUTE" android:value="LaunchTimer" />
+        </intent>
+    </shortcut>
+</shortcuts>

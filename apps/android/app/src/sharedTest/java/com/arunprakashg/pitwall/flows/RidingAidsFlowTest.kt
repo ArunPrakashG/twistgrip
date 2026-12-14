@@ -1,0 +1,297 @@
+package com.arunprakashg.pitwall.flows
+
+import kotlinx.coroutines.flow.first
+import com.arunprakashg.pitwall.protocol.Indicator
+import com.arunprakashg.pitwall.live.Live
+import android.content.Context
+import android.os.SystemClock
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.arunprakashg.pitwall.alerts.SpeedAlert
+import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.live.Source
+import com.arunprakashg.pitwall.protocol.Frame
+import com.arunprakashg.pitwall.protocol.FrameBuilder
+import com.arunprakashg.pitwall.protocol.FrameDecoder
+import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.ui.Appearance
+import com.arunprakashg.pitwall.ui.MainActivity
+import com.arunprakashg.pitwall.ui.cockpit.AutoTheme
+import com.arunprakashg.pitwall.ui.common.EconomyUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** Settings' speed alert, economy unit and Auto cockpit theme, from the setting to where the rider sees it. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class RidingAidsFlowTest {
+
+    @get:Rule(order = 0) val permissions = grantAppPermissions()
+    @get:Rule(order = 1) val freshApp = FreshApp(seed = ::seedRide)
+    @get:Rule(order = 2) val rule = createAndroidComposeRule<MainActivity>()
+
+    private val settings get() = Settings(freshApp.context)
+    private val telemetry = Telemetry()
+    private val frame = ByteArray(Frame.SIZE)
+
+    private fun openSettings() {
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("settings").assertExists()
+    }
+
+    /** One live frame at [speed] through the decoder and the alert rules, as the link thread would hand it over. */
+    private fun ride(speed: Int, from: Source = Source.Demo) = rule.runOnUiThread {
+        FrameBuilder.live(frame, speed, 120_000, fuelPct = 60, topSpeedKmh = 120, throttlePct = 40, zeroTo60DeciS = 48, avgKmpl = 34, rpm = 6_000)
+        FrameDecoder.decode(frame, telemetry, System.currentTimeMillis())
+        Watch.onFrame(from, telemetry, System.currentTimeMillis())
+    }
+
+    @Test fun speedAlertStepsShowsTheBikesLimitAndFlashesTheCockpit() {
+        // The bike reports its own over-speed limit, 110 km/h; Pitwall keeps it for Settings.
+        rule.runOnUiThread {
+            FrameBuilder.trip(frame, rangeKm = 200, tripDeciKm = 0, tripHours = 0, tripMinutes = 0, tripKmpl = 34, overspeedLimit = 110)
+            FrameDecoder.decode(frame, telemetry, System.currentTimeMillis())
+            Watch.onFrame(Source.Bike, telemetry, System.currentTimeMillis())
+        }
+        assertEquals(110, settings.clusterSpeedLimit)
+
+        openSettings()
+        rule.onNodeWithTag("open-speed-alert").scrollTap()
+        rule.onNodeWithTag("speed-alert").performScrollTo()
+        rule.onNodeWithTag("speed-alert-value").assertTextEquals("100")
+        rule.onNodeWithText("Chime and flash at 100 km/h").assertExists()
+        rule.onNodeWithText("The bike's own warning stays at 110 km/h. Only the bike can change that.").assertExists()
+
+        // Above the bike's limit, the note says the bike warns first.
+        repeat(3) { rule.onNodeWithTag("speed-alert-raise").tap() }
+        rule.onNodeWithTag("speed-alert-value").assertTextEquals("115")
+        rule.onNodeWithText("Your bike warns first, at 110 km/h. Only the bike can change that.").assertExists()
+        assertEquals(115, settings.speedAlertKmh)
+
+        // Down in fives to 60, then off; off can only go back up, to 60.
+        repeat(11) { rule.onNodeWithTag("speed-alert-lower").tap() }
+        rule.onNodeWithTag("speed-alert-value").assertTextEquals("60")
+        rule.onNodeWithTag("speed-alert-lower").tap()
+        rule.onNodeWithTag("speed-alert-value").assertTextEquals("OFF")
+        rule.onNodeWithText("Off").assertExists()
+        rule.onNodeWithTag("speed-alert-lower").assertIsNotEnabled()
+        assertEquals(0, settings.speedAlertKmh)
+        rule.onNodeWithTag("speed-alert-raise").tap()
+        rule.onNodeWithTag("speed-alert-value").assertTextEquals("60")
+        assertEquals(60, settings.speedAlertKmh)
+
+        // Switching it off and on again returns to the last speed, and a preset jumps straight there.
+        rule.onNodeWithTag("speed-alert-toggle").tap()
+        assertEquals(0, settings.speedAlertKmh)
+        rule.onNodeWithTag("speed-alert-toggle").tap()
+        rule.onNodeWithTag("speed-alert-value").assertTextEquals("60")
+        rule.onNodeWithTag("speed-alert-preset-80").tap()
+        rule.onNodeWithTag("speed-alert-value").assertTextEquals("80")
+        rule.onNodeWithTag("speed-alert-preset-60").tap()
+        assertEquals(60, settings.speedAlertKmh)
+
+        // Riding with the cockpit open: crossing 60 flashes the screen edge.
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.tab("Cockpit").performClick()
+        rule.onNodeWithTag("cockpit").assertExists()
+        rule.mainClock.autoAdvance = false
+        ride(50)
+        rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithTag("speed-alert-flash").assertDoesNotExist()
+        ride(65)
+        rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithContentDescription("Speed alert, 65 km/h").assertExists()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.onNodeWithTag("speed-alert-flash").assertDoesNotExist()
+
+        // Hovering around the limit doesn't fire again; easing off 5 km/h below re-arms it.
+        ride(57); ride(64)
+        assertEquals(65, SpeedAlert.firedAtKmh.intValue)
+        ride(50); ride(61)
+        assertEquals(61, SpeedAlert.firedAtKmh.intValue)
+        rule.mainClock.advanceTimeBy(300)
+        rule.onNodeWithContentDescription("Speed alert, 61 km/h").assertExists()
+        rule.mainClock.autoAdvance = true
+    }
+
+    @Test fun economyUnitChangesEveryReadout() {
+        val month = SimpleDateFormat("MMMM", Locale.UK).format(Date())
+        openSettings()
+        // 33 km on 10% of the 11 l tank: 30.0 km/l, or 3.3 L/100 km.
+        rule.onNodeWithTag("economy-sub").performScrollTo().assertTextEquals("$month: 30.0 km/l")
+        rule.onNodeWithTag("economy-L/100 km").performClick()
+        rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 3.3 L/100 km")
+        assertEquals(EconomyUnit.LitresPer100Km.name, settings.economyUnit)
+
+        rule.tab("Logbook").performClick()
+        // The Logbook reads its rides from the database off the main thread: wait for them.
+        val monthEconomy = hasText("3.3").and(hasAnyAncestor(hasTestTag("month-so-far")))
+        rule.waitUntil(5_000) { rule.onAllNodes(monthEconomy).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(monthEconomy).assertExists()
+        rule.onNode(hasText("L/100 km", substring = true).and(hasAnyAncestor(hasTestTag("month-so-far")))).assertExists()
+
+        rule.tab("Garage").performClick()
+        rule.onNodeWithText("3.3 L/100 km", substring = true).performScrollTo().assertExists()
+
+        // It sticks across a restart, and km/l comes back the same way.
+        rule.activityRule.scenario.recreate()
+        assertEquals(EconomyUnit.LitresPer100Km, Appearance.economy)
+        openSettings()
+        rule.onNodeWithTag("economy-km/l").scrollTap()
+        rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 30.0 km/l")
+        rule.tab("Garage").performClick()
+        rule.onNodeWithText("30.0 km/l", substring = true).performScrollTo().assertExists()
+    }
+
+    @Test fun autoThemeFollowsTheLightOnlyInTheCockpit() {
+        openSettings()
+        rule.onNodeWithText("Auto switches to Sunlight in bright light.").performScrollTo().assertExists()
+        rule.onNodeWithTag("theme-Auto").scrollTap()
+        assertEquals("Auto", settings.cockpitTheme)
+
+        rule.tab("Cockpit").performClick()
+        rule.onNodeWithTag("cockpit").assertExists()
+        rule.onNodeWithContentDescription("Sunlight colours").assertExists()   // Night until it's bright
+
+        // Bright sun on the phone, held: Sunlight.
+        val t0 = SystemClock.elapsedRealtime()
+        rule.runOnUiThread { AutoTheme.onLux(20_000f, t0); AutoTheme.onLux(20_000f, t0 + AutoTheme.HOLD_MS) }
+        rule.onNodeWithContentDescription("Night colours").assertExists()
+
+        // Shade and a brief dark patch don't flip it back; staying dark does.
+        rule.runOnUiThread { AutoTheme.onLux(4_000f, t0 + 4_000); AutoTheme.onLux(500f, t0 + 5_000); AutoTheme.onLux(20_000f, t0 + 6_000) }
+        rule.onNodeWithContentDescription("Night colours").assertExists()
+        rule.runOnUiThread { AutoTheme.onLux(500f, t0 + 7_000); AutoTheme.onLux(500f, t0 + 7_000 + AutoTheme.HOLD_MS) }
+        rule.onNodeWithContentDescription("Sunlight colours").assertExists()
+
+        // Leaving the cockpit (back, here) stops listening; Settings still says Auto.
+        rule.runOnUiThread { AutoTheme.onLux(20_000f, t0 + 11_000); AutoTheme.onLux(20_000f, t0 + 11_000 + AutoTheme.HOLD_MS) }
+        rule.onNodeWithContentDescription("Night colours").assertExists()
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithTag("cockpit").assertDoesNotExist()
+        assertEquals(false, AutoTheme.sunlight)
+        assertEquals("Auto", settings.cockpitTheme)
+
+        // The cockpit's own button picks a theme outright.
+        rule.tab("Cockpit").performClick()
+        rule.onNodeWithContentDescription("Sunlight colours").performClick()
+        rule.onNodeWithContentDescription("Night colours").assertExists()
+        assertEquals("Sunlight", settings.cockpitTheme)
+        assertNotEquals("Auto", settings.cockpitTheme)
+    }
+
+    @Test fun alertThresholdsStepAndTheRulesFollowThemWithTheSideStand() {
+        // Fuel 60% with 200 km of range, upright, from the demo: 20% of the tank is about 66 km.
+        rule.runOnUiThread {
+            Live.switchTo(Source.Demo)
+            val now = System.currentTimeMillis()
+            FrameBuilder.status(frame, gear = 3, engineTempC = 80, batteryV = 13, sideStandDown = false)
+            FrameDecoder.decode(frame, telemetry, now)
+            FrameBuilder.trip(frame, rangeKm = 200, tripDeciKm = 0, tripHours = 0, tripMinutes = 0, tripKmpl = 34)
+            FrameDecoder.decode(frame, telemetry, now)
+            FrameBuilder.live(frame, 30, 120_000, fuelPct = 60, topSpeedKmh = 80, throttlePct = 20, zeroTo60DeciS = -1, avgKmpl = 34, rpm = 4_000)
+            FrameDecoder.decode(frame, telemetry, now)
+            Live.publish(telemetry, Source.Demo)
+        }
+
+        rule.onNodeWithTag("garage-alerts").scrollTap()
+        rule.onNodeWithTag("threshold-indicator").performScrollTo().assertTextEquals("25 s")
+        rule.onNodeWithTag("threshold-indicator").performClick()
+        rule.onNodeWithTag("threshold-indicator").assertTextEquals("30 s")
+        rule.onNodeWithTag("threshold-indicator").performClick()   // round to the first
+        rule.onNodeWithTag("threshold-indicator").assertTextEquals("15 s")
+        assertEquals(15, settings.indicatorAlertS)
+
+        rule.onNodeWithTag("threshold-fuel_low").performScrollTo().assertTextEquals("10%")
+        rule.onNodeWithText("Tank below this level, read upright · ≈ 33 km of range").assertExists()
+        repeat(2) { rule.onNodeWithTag("threshold-fuel_low").performClick() }
+        rule.onNodeWithTag("threshold-fuel_low").assertTextEquals("20%")
+        rule.onNodeWithText("Tank below this level, read upright · ≈ 66 km of range").assertExists()
+        assertEquals(20, settings.lowFuelAlertPct)
+        // The rider's own choices are still switched on.
+        assertEquals(true, settings.alertIndicator)
+        assertEquals(true, settings.alertFuel)
+
+        // Left indicator blinking at 30 km/h: 15 s is now enough.
+        val t0 = System.currentTimeMillis() - 20_000
+        rule.runOnUiThread {
+            FrameBuilder.status(frame, gear = 3, engineTempC = 80, batteryV = 13, sideStandDown = false, indicator = Indicator.LEFT)
+            FrameDecoder.decode(frame, telemetry, t0)
+            Watch.onFrame(Source.Demo, telemetry, t0)
+            Watch.onFrame(Source.Demo, telemetry, t0 + 15_000)
+            // 18% of fuel, moving and upright, is under the new 20% line.
+            FrameBuilder.live(frame, 30, 120_010, fuelPct = 18, topSpeedKmh = 80, throttlePct = 20, zeroTo60DeciS = -1, avgKmpl = 34, rpm = 4_000)
+            FrameDecoder.decode(frame, telemetry, t0 + 16_000)
+            Watch.onFrame(Source.Demo, telemetry, t0 + 16_000)
+            // And the side stand drops at 30 km/h.
+            FrameBuilder.status(frame, gear = 3, engineTempC = 80, batteryV = 13, sideStandDown = true)
+            FrameDecoder.decode(frame, telemetry, t0 + 17_000)
+            Watch.onFrame(Source.Demo, telemetry, t0 + 17_000)
+        }
+        val dao = PitwallDb.get(freshApp.context).garage()
+        rule.waitUntil(5_000) {
+            val titles = runBlocking { dao.alerts().first() }.map { it.title }
+            "Left indicator on for 15 s" in titles && "Fuel at 18%" in titles && "Side stand down" in titles
+        }
+    }
+
+    /** The MIL is lit at key-on as a bulb check. Only a light that stays on with the engine running is an alert. */
+    @Test fun engineLightAlertsOnlyOnceTheEngineIsRunning() {
+        val dao = PitwallDb.get(freshApp.context).garage()
+        fun milAlerts() = runBlocking { dao.alerts().first() }.count { it.title == "Engine warning light" }
+        fun frames(at: Long, rpm: Int, mil: Boolean) = rule.runOnUiThread {
+            FrameBuilder.status(frame, gear = 0, engineTempC = 40, batteryV = 12, sideStandDown = true, mil = mil)
+            FrameDecoder.decode(frame, telemetry, at)
+            Watch.onFrame(Source.Bike, telemetry, at)
+            FrameBuilder.live(frame, 0, 120_000, fuelPct = 60, topSpeedKmh = 120, throttlePct = 0, zeroTo60DeciS = -1, avgKmpl = 34, rpm = rpm)
+            FrameDecoder.decode(frame, telemetry, at)
+            Watch.onFrame(Source.Bike, telemetry, at)
+        }
+        val t0 = System.currentTimeMillis() - 120_000
+        // Key on, engine off: the light is on for a minute, and nothing fires.
+        for (s in 0..60 step 5) frames(t0 + s * 1_000L, rpm = 0, mil = true)
+        // Started: the bulb check clears within a few seconds, still nothing.
+        frames(t0 + 61_000, rpm = 1_400, mil = true)
+        frames(t0 + 64_000, rpm = 1_400, mil = false)
+        frames(t0 + 70_000, rpm = 1_400, mil = false)
+        Thread.sleep(1_000)
+        assertEquals(0, milAlerts())
+        // Now it comes on with the engine running, and stays on: that's a real warning.
+        frames(t0 + 80_000, rpm = 1_400, mil = true)
+        frames(t0 + 92_000, rpm = 1_400, mil = true)
+        rule.waitUntil(5_000) { milAlerts() == 1 }
+    }
+
+    private companion object {
+        fun seedRide(context: Context) = runBlocking(Dispatchers.IO) {
+            val start = System.currentTimeMillis() - 60_000
+            PitwallDb.get(context).rides().insert(
+                Ride(origin = RideOrigin.DEMO, startMs = start - 600_000, endMs = start, durationS = 600, distanceKm = 33.0, avgSpeedKmh = 40, fuelUsedPct = 10),
+            )
+            Unit
+        }
+    }
+}

@@ -1,0 +1,70 @@
+package com.arunprakashg.pitwall.flows
+
+import android.content.Context
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.arunprakashg.pitwall.data.garage.FillUp
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.MainActivity
+import kotlinx.coroutines.runBlocking
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Health and fuel, read from the demo bike, and a fill-up logged by hand. */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+class BikeCareFlowTest {
+
+    @get:Rule(order = 0) val permissions = grantAppPermissions()
+    // A full tank logged 300 km before the demo bike's odometer, so the next fill-up has a leg to measure.
+    @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context ->
+        runBlocking { PitwallDb.get(ctx).garage().insert(FillUp(atMs = System.currentTimeMillis() - 86_400_000L * 9, odoKm = 12_045.0, litres = 10.5, full = true)) }
+    }
+    @get:Rule(order = 2) val rule = createAndroidComposeRule<MainActivity>()
+
+    @Test fun riderChecksHealthThenLogsAFillUp() {
+        rule.onNodeWithTag("demo-toggle").scrollTap()
+
+        // Health: battery charging with the engine running, tyres from the TPMS frames, the demo's VIN masked.
+        rule.onNodeWithTag("health-card").scrollTap()
+        rule.onNodeWithTag("health").assertExists()
+        rule.waitUntil(15_000) { rule.onAllNodes(hasContentDescription("Battery 14 volts, charging")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithTextCompat("30 psi · 29 °C").isNotEmpty() }
+        rule.onNodeWithText("33 psi · 31 °C").assertExists()
+        rule.onNodeWithText("•••••••••••• 001").performScrollTo().assertExists()
+        rule.onNodeWithText("Demo bike: every value here is invented.").assertExists()
+        rule.onNodeWithContentDescription("Back").scrollTap()
+
+        // Fuel: the upright reading, and no ride economy before any rides.
+        rule.onNodeWithTag("fuel-card").scrollTap()
+        rule.onNodeWithTag("fuel").assertExists()
+        rule.onNode(hasContentDescription("Fuel 64 percent", substring = true)).assertExists()
+        rule.onNodeWithText("Ride a couple of times to see what the bike returns.").assertExists()
+
+        // Log 10 litres at ₹ 105; the odometer comes from the bike. 300 km on 10 litres is 30 km/l.
+        rule.onNodeWithTag("fill-amount").performScrollTo().performTextInput("1050")
+        // The price arrives filled in with today's Bengaluru price; the rider types what they paid.
+        rule.onNodeWithTag("fill-price").assert(hasText("111.68"))
+        rule.onNodeWithTag("fill-price").performTextReplacement("105")
+        rule.onNodeWithTag("fill-litres").assertTextEquals("10.00 L")
+        rule.onNodeWithText("Save fill-up").scrollTap()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTextCompat("300 km since the last fill").isNotEmpty() }
+        rule.onNodeWithText("₹ 1,050 · 30.0 km/l").performScrollTo().assertExists()
+    }
+
+    private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCompat(text: String) =
+        onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes()
+}

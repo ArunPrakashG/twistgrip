@@ -1,0 +1,158 @@
+package com.arunprakashg.pitwall.ui.common
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.designsystem.Pitwall
+import com.arunprakashg.pitwall.designsystem.Shapes
+
+// Grouped-list pieces shared by the Cluster and Settings screens, shaped like the canvas boards.
+
+@Composable internal fun rowTitle() = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = Pitwall.colors.text1)
+@Composable internal fun rowSub() = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Pitwall.colors.text3)
+
+@Composable
+internal fun SectionHeader(text: String, color: Color = Pitwall.colors.text3) {
+    Spacer(Modifier.height(32.dp))
+    BasicText(text, Modifier.padding(start = 8.dp, bottom = 8.dp), style = Pitwall.type.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = color))
+}
+
+@Composable
+internal fun GroupCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Pitwall.colors.bg1).padding(horizontal = 16.dp),
+        content = content,
+    )
+}
+
+@Composable
+internal fun RowDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Pitwall.colors.bg2))
+
+@Composable
+internal fun TextEntry(value: String, onChange: (String) -> Unit, placeholder: String, tag: String) {
+    val c = Pitwall.colors
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = Pitwall.type.body.copy(fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = c.text1),
+        cursorBrush = SolidColor(c.accent),
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, autoCorrectEnabled = false),
+        modifier = Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.bg2).testTag(tag),
+        decorationBox = { inner ->
+            Box(Modifier.padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                if (value.isEmpty()) BasicText(placeholder, style = Pitwall.type.body.copy(fontSize = 17.sp, color = c.text4))
+                inner()
+            }
+        },
+    )
+}
+
+@Composable
+internal fun SwitchRow(
+    title: String, subtitle: String?, checked: Boolean, tag: String,
+    first: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null, badge: String? = null, onChange: (Boolean) -> Unit,
+) {
+    if (!first) RowDivider()
+    Switchable(title, subtitle, checked, tag, enabled = enabled, icon = icon, badge = badge, modifier = Modifier.heightIn(min = 64.dp), onChange = onChange)
+}
+
+/** Title, optional line under it, and a switch; the whole row toggles. */
+@Composable
+internal fun Switchable(
+    title: String, subtitle: String?, checked: Boolean, tag: String,
+    modifier: Modifier = Modifier, enabled: Boolean = true, track: Color = Pitwall.colors.accentFill,
+    icon: ImageVector? = null, badge: String? = null, onChange: (Boolean) -> Unit,
+) {
+    val c = Pitwall.colors
+    val x by animateFloatAsState(if (checked) 20f else 0f, tween(160), label = "knob")
+    Row(
+        modifier.fillMaxWidth().toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .alpha(if (enabled) 1f else 0.4f).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { IconTile(icon); Spacer(Modifier.width(14.dp)) }
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BasicText(title, style = rowTitle())
+                if (badge != null) {
+                    Spacer(Modifier.width(8.dp))
+                    BasicText(badge, style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.warn))
+                }
+            }
+            if (subtitle != null) BasicText(subtitle, style = rowSub())
+        }
+        Spacer(Modifier.width(12.dp))
+        Box(Modifier.size(52.dp, 32.dp).clip(Shapes.pill).background(if (checked) track else c.bg4).padding(3.dp)) {
+            Box(Modifier.offset(x = x.dp).size(26.dp).clip(CircleShape).background(if (checked) c.onAccent else c.text2))
+        }
+    }
+}
+
+/** A 40 dp rounded tile holding a row's icon. */
+@Composable
+internal fun IconTile(icon: ImageVector, tint: Color = Pitwall.colors.text2, background: Color = Pitwall.colors.bg2) {
+    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(background), contentAlignment = Alignment.Center) {
+        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A row that opens another screen: icon, title, line under it, chevron. */
+@Composable
+internal fun NavRow(
+    title: String, subtitle: String?, icon: ImageVector?, tag: String, onClick: () -> Unit,
+    first: Boolean = false, titleColor: Color = Pitwall.colors.text1, trailing: String? = null, chevron: Boolean = true,
+    trailingColor: Color = Pitwall.colors.text3,
+) {
+    val c = Pitwall.colors
+    if (!first) RowDivider()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick).testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { IconTile(icon); Spacer(Modifier.width(14.dp)) }
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            BasicText(title, style = rowTitle().copy(color = titleColor))
+            if (subtitle != null) BasicText(subtitle, style = rowSub())
+        }
+        if (trailing != null) BasicText(trailing, Modifier.padding(start = 8.dp), style = Pitwall.type.label.copy(fontSize = 10.sp, color = trailingColor))
+        if (chevron) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.text4)
+    }
+}

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="1024" height="1024">
+<defs><radialGradient id="glow" cx="54" cy="57" r="48" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#D0FA40" stop-opacity="0.20"/><stop offset="0.55" stop-color="#D0FA40" stop-opacity="0.05"/><stop offset="1" stop-color="#D0FA40" stop-opacity="0"/></radialGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="108" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#17191E"/><stop offset="1" stop-color="#07080B"/></linearGradient></defs>
+<rect width="108" height="108" fill="url(#bg)"/><rect width="108" height="108" fill="url(#glow)"/>
+<path d="M40.59,68.25 L38.30,70.18" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M35.76,61.55 L34.11,61.96" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M36.88,53.36 L33.95,52.74" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M39.19,45.43 L37.85,44.38" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M46.33,41.27 L45.01,38.57" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M54.00,38.20 L54.00,36.50" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M61.67,41.27 L62.99,38.57" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M68.81,45.43 L70.15,44.38" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M71.12,53.36 L74.05,52.74" stroke="#5A5D64" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M72.24,61.55 L73.89,61.96" stroke="#FC4B44" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M67.41,68.25 L69.70,70.18" stroke="#FC4B44" stroke-width="1.8" stroke-linecap="round"/>
+<path d="M33.32,74.36 A27,27 0 1,1 79.82,49.11" fill="none" stroke="#D0FA40" stroke-width="8" stroke-linecap="round"/>
+<path d="M80.90,54.65 A27,27 0 0,1 74.68,74.36" fill="none" stroke="#FC4B44" stroke-width="8" stroke-linecap="round"/>
+<path d="M54,57 L66.05,39.80" stroke="#F4F5F8" stroke-width="4.4" stroke-linecap="round"/>
+<circle cx="54" cy="57" r="5.8" fill="#F4F5F8"/><circle cx="54" cy="57" r="2.2" fill="#07080B"/>
+</svg>

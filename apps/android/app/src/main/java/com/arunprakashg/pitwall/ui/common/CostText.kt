@@ -1,0 +1,33 @@
+package com.arunprakashg.pitwall.ui.common
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+import com.arunprakashg.pitwall.data.FuelPrice
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import java.util.Locale
+
+/** How money reads everywhere in the app, next to the economy it comes from. */
+object CostText {
+    /** "₹ 1,250" */
+    fun rs(v: Double): String = "₹ %,.0f".format(Locale.US, v)
+
+    /** The number alone: "1,250". */
+    fun value(v: Double): String = "%,.0f".format(Locale.US, v)
+
+    /** Rupees a kilometre, to one decimal: "₹ 3.4/km". */
+    fun perKm(rsPerKm: Double): String = "₹ %.1f/km".format(Locale.US, rsPerKm)
+}
+
+/** The price of a litre of the usual fuel now: the newer of its last priced fill-up and the one set in Settings. */
+@Composable
+fun rememberFuelPrice(): FuelPrice {
+    val context = LocalContext.current
+    val settings = remember { Settings(context) }
+    val usual = settings.usualFuel
+    val lastPriced by remember(usual) { PitwallDb.get(context).garage().lastPriced(usual) }.collectAsState(initial = null)
+    return FuelPrice.current(settings, lastPriced)
+}

@@ -1,0 +1,618 @@
+package com.arunprakashg.pitwall.ui.cockpit
+
+import com.arunprakashg.pitwall.data.Units
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import kotlinx.coroutines.withContext
+import com.arunprakashg.pitwall.designsystem.ReduceMotion
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.MotionDurationScale
+import androidx.compose.runtime.produceState
+import androidx.compose.animation.core.animateFloatAsState
+import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material.icons.Icons
+import com.arunprakashg.pitwall.rides.Recorder
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.analytics.Eco
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.designsystem.Motion
+import com.arunprakashg.pitwall.ui.Appearance
+import com.arunprakashg.pitwall.designsystem.Pitwall
+import com.arunprakashg.pitwall.designsystem.PitwallTheme
+import com.arunprakashg.pitwall.designsystem.Touch
+import com.arunprakashg.pitwall.designsystem.component.DataLabel
+import com.arunprakashg.pitwall.designsystem.component.HoldButton
+import com.arunprakashg.pitwall.alerts.SpeedAlert
+import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.live.Source
+import com.arunprakashg.pitwall.protocol.Indicator
+import com.arunprakashg.pitwall.protocol.Telemetry
+import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+
+enum class CockpitLayout { Full, Focus }
+
+/** The 10 s throttle trace: one sample every 300 ms, like the board. */
+private class Trace {
+    val throttle = FloatArray(SAMPLES)
+    val brake = BooleanArray(SAMPLES)
+    var head = 0
+    val tick = mutableIntStateOf(0)
+
+    fun push(t: Int, b: Boolean) {
+        head = (head + 1) % SAMPLES
+        throttle[head] = t.toFloat()
+        brake[head] = b
+        tick.intValue++
+    }
+
+    /** i = 0 is the oldest sample. */
+    fun at(i: Int) = (head + 1 + i) % SAMPLES
+
+    companion object { const val SAMPLES = 34 }
+}
+
+@Composable
+fun CockpitScreen(
+    layout: CockpitLayout,
+    theme: CockpitTheme,
+    onLayoutChange: (CockpitLayout) -> Unit,
+    onThemeChange: (CockpitTheme) -> Unit,
+    onLeave: () -> Unit,
+) {
+    val context = LocalContext.current
+    val shiftRpm = remember { Settings(context).shiftRpm }
+    val awake = remember { Settings(context).keepScreenOn }
+    if (theme == CockpitTheme.Auto) AmbientLight()
+    val sunlight = when (theme) {
+        CockpitTheme.Night -> false
+        CockpitTheme.Sunlight -> true
+        CockpitTheme.Auto -> AutoTheme.sunlight
+    }
+    // The top-bar button picks the other colours outright, leaving Auto until Settings turns it back on.
+    val onSunlightChange = { on: Boolean -> onThemeChange(if (on) CockpitTheme.Sunlight else CockpitTheme.Night) }
+    PitwallTheme(night = !sunlight, accent = Appearance.accent) {
+        val reduced = ReduceMotion.on()
+        val rpmAnim = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            // The needle glides even under Reduce Motion: one that teleports is harder to read.
+            withContext(FullSpeed) {
+                snapshotFlow { Live.rpm.intValue }.collectLatest {
+                    rpmAnim.animateTo(it.toFloat(), tween(Motion.STREAM, easing = Motion.Stream))
+                }
+            }
+        }
+        // The economy bar: the live score, smoothed over about a second of frames.
+        LaunchedEffect(Unit) {
+            val meter = Eco.Meter()
+            val sweet = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
+            // A steady tick, not a change flow: a steady cruise sends the same numbers and must keep the average settling.
+            while (true) {
+                delay(300)
+                EcoLive.level.floatValue = meter.push(android.os.SystemClock.elapsedRealtime(), Live.speed.intValue, Live.rpm.intValue, Live.gear.intValue, Live.throttle.intValue, Live.brake.intValue != 0, sweet)
+                    ?: -1f.also { meter.reset() }
+            }
+        }
+        // The cluster's self-test when a bike or the demo connects: out to the limiter and back.
+        val selfTest = remember { Animatable(0f) }
+        var testing by remember { mutableStateOf(false) }
+        LaunchedEffect(Live.source, reduced) {
+            if (Live.source == Source.None || reduced) return@LaunchedEffect
+            testing = true
+            selfTest.snapTo(0f)
+            selfTest.animateTo(MAX_RPM.toFloat(), tween(SWEEP_OUT_MS, easing = Motion.Out))
+            selfTest.animateTo(0f, tween(SWEEP_BACK_MS, easing = Motion.Standard))
+            testing = false
+        }
+        val rpm = { if (testing) maxOf(selfTest.value, rpmAnim.value) else rpmAnim.value }
+        val stale = staleSeconds()
+        val dim by animateFloatAsState(if (stale != null) STALE_ALPHA else 1f, tween(Motion.LONG, easing = Motion.Standard), label = "stale")
+        val trace = remember { Trace() }
+        LaunchedEffect(Unit) {
+            while (true) {
+                delay(300)
+                trace.push(Live.throttle.intValue, Live.brake.intValue != 0)
+            }
+        }
+
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .background(Pitwall.colors.bg0)
+                .then(if (awake) Modifier.keepScreenOn() else Modifier)
+                .systemBarsPadding()
+                .testTag("cockpit"),
+        ) {
+            val landscape = maxWidth > maxHeight
+            if (landscape) {
+                LandscapeCockpit(rpm, shiftRpm, onLeave, steady = reduced, dim = { dim })
+            } else {
+                Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
+                    TopBar(layout, sunlight, onLayoutChange, onSunlightChange)
+                    Spacer(Modifier.height(8.dp))
+                    ShiftLights(rpm, shiftRpm, Modifier.graphicsLayer { alpha = dim }, thick = layout == CockpitLayout.Focus, steady = reduced)
+                    Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { alpha = dim }) {
+                        if (layout == CockpitLayout.Full) FullBody(rpm, trace, testing) else FocusBody(rpm)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    HoldButton("Hold to leave cockpit", "Keep holding", onLeave, Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(16.dp))
+                }
+            }
+            if (stale != null) StaleNote(stale, Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 40.dp else 92.dp))
+            IndicatorAlert(Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 40.dp else 92.dp))
+            SpeedFlash()
+        }
+    }
+}
+
+@Composable
+private fun TopBar(
+    layout: CockpitLayout,
+    sunlight: Boolean,
+    onLayoutChange: (CockpitLayout) -> Unit,
+    onSunlightChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        SessionPill()
+        Spacer(Modifier.weight(1f))
+        RoundButton(
+            if (sunlight) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+            if (sunlight) "Night colours" else "Sunlight colours",
+        ) { onSunlightChange(!sunlight) }
+        Spacer(Modifier.width(8.dp))
+        RoundButton(
+            if (layout == CockpitLayout.Full) Icons.Outlined.Fullscreen else Icons.Outlined.GridView,
+            if (layout == CockpitLayout.Full) "Focus layout" else "Full layout",
+        ) { onLayoutChange(if (layout == CockpitLayout.Full) CockpitLayout.Focus else CockpitLayout.Full) }
+    }
+}
+
+@Composable
+private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val c = Pitwall.colors
+    Box(
+        Modifier.size(Touch.cockpit).clip(CircleShape).background(c.bg2).clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = label, tint = c.text1) }
+}
+
+/** REC (or DEMO) with the session clock, and how many frames a second the bike is sending. */
+@Composable
+private fun SessionPill() {
+    val c = Pitwall.colors
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var rate by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        // A two-second window, so the rate settles instead of flickering between whole numbers.
+        val seen = ArrayDeque<Pair<Long, Long>>()
+        while (true) {
+            now = SystemClock.elapsedRealtime()
+            seen.addLast(now to Live.frames)
+            while (seen.size > 3) seen.removeFirst()
+            val (t0, f0) = seen.first()
+            rate = if (now > t0) (Live.frames - f0) * 1000f / (now - t0) else 0f
+            delay(1_000)
+        }
+    }
+    val start = Live.sessionStartMs.longValue
+    val sec = if (start == 0L) 0L else (now - start) / 1000
+    val recording = Recorder.currentRideId != null
+    val label = when (Live.source) { Source.Demo -> "DEMO"; Source.Bike -> if (recording) "REC" else "LIVE"; Source.None -> "NO BIKE" }
+    val dot = when (Live.source) { Source.Demo -> c.gaugeFill; Source.Bike -> c.danger; Source.None -> c.text4 }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.height(36.dp).clip(CircleShape).background(c.bg2).padding(start = 12.dp, end = 14.dp)
+                .semantics(mergeDescendants = true) { stateDescription = label },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
+            DataLabel(label, color = c.text2)
+            BasicText(clock(sec), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
+        }
+        if (Live.source != Source.None) {
+            Spacer(Modifier.width(10.dp))
+            Row(
+                Modifier.semantics(mergeDescendants = true) { contentDescription = "%.1f frames a second".format(Locale.US, rate) },
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                // Four signal bars: lit by how close the link is to its usual rate.
+                val lit = when { rate >= 3f -> 4; rate >= 2f -> 3; rate >= 1f -> 2; rate > 0f -> 1; else -> 0 }
+                for (k in 0 until 4) {
+                    Box(Modifier.padding(end = 1.5.dp).size(2.5.dp, (4 + k * 2.5f).dp).background(if (k < lit) c.gaugeFill else c.text4))
+                }
+                Spacer(Modifier.width(6.dp))
+                DataLabel("%.1f/s".format(Locale.US, rate), color = c.text3)
+            }
+        }
+    }
+}
+
+private fun clock(sec: Long): String {
+    val h = sec / 3600; val m = (sec / 60) % 60; val s = sec % 60
+    return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, s) else String.format(Locale.US, "%d:%02d", m, s)
+}
+
+@Composable
+private fun FullBody(rpm: () -> Float, trace: Trace, testing: Boolean) {
+    val c = Pitwall.colors
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+        // Readouts stack in one column inside the arc, so speed and gear can never overlap.
+        Box(Modifier.fillMaxWidth()) {
+            RevArc(rpm, Modifier.fillMaxWidth().aspectRatio(390f / 300f))
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                Spacer(Modifier.fillMaxWidth().aspectRatio(390f / 66f))
+                if (testing) MonoText("SELF-TEST", c.text2, modifier = Modifier.testTag("self-test")) else MonoText("× 1000 RPM", c.text3)
+                Spacer(Modifier.height(8.dp))
+                ModeChip()
+                Spacer(Modifier.height(4.dp))
+                SpeedReadout(88.sp)
+                MonoText("KM/H", c.text3, size = 11.sp)
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier.size(56.dp, 60.dp).clip(RoundedCornerShape(16.dp)).background(c.bg1).border(1.dp, c.bg3, RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center,
+                ) { GearReadout(42.sp) }
+                Spacer(Modifier.height(6.dp))
+                MonoText("GEAR", c.text3)
+            }
+        }
+        ThrottleTrace(trace)
+        EcoBar()
+        StatGrid()
+    }
+}
+
+@Composable
+private fun ThrottleTrace(trace: Trace) {
+    val c = Pitwall.colors
+    val braking = Live.brake.intValue != 0
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            MonoText("THROTTLE", c.text3)
+            Spacer(Modifier.width(8.dp))
+            BasicText("${Live.throttle.intValue}%", style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1, fontFeatureSettings = "tnum"))
+            Spacer(Modifier.weight(1f))
+            MonoText("LAST 10 S", c.text3)
+            Spacer(Modifier.width(12.dp))
+            Box(Modifier.size(8.dp).clip(RoundedCornerShape(2.dp)).background(if (braking) c.danger else c.bg3))
+            Spacer(Modifier.width(6.dp))
+            MonoText("BRAKE", if (braking) c.danger else c.text3)
+        }
+        Spacer(Modifier.height(8.dp))
+        val fill = c.gaugeFill
+        val areaAlpha = if (c.isNight) 0.14f else 0.08f
+        Canvas(Modifier.fillMaxWidth().height(52.dp).clip(RoundedCornerShape(12.dp)).background(c.bg1).semantics { contentDescription = "Throttle and brake over the last 10 seconds" }) {
+            trace.tick.intValue   // redraw on every new sample
+            val n = Trace.SAMPLES
+            val dx = (size.width - 8.dp.toPx()) / (n - 1)
+            val top = 7.dp.toPx(); val bottom = size.height - 5.dp.toPx()
+            fun y(i: Int) = bottom - trace.throttle[trace.at(i)] / 100f * (bottom - top)
+            drawLine(c.bg4, Offset(0f, size.height / 2), Offset(size.width, size.height / 2), 1f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(4f, 8f)))
+            for (i in 0 until n) if (trace.brake[trace.at(i)]) {
+                drawRect(c.danger.copy(alpha = 0.18f), Offset(i * dx - dx / 2, 0f), Size(dx, size.height))
+                drawRect(c.danger, Offset(i * dx - dx / 2, size.height - 4.dp.toPx()), Size(dx, 4.dp.toPx()))
+            }
+            val line = Path().apply { moveTo(0f, y(0)); for (i in 1 until n) lineTo(i * dx, y(i)) }
+            val area = Path().apply { addPath(line); lineTo((n - 1) * dx, size.height); lineTo(0f, size.height); close() }
+            drawPath(area, fill, alpha = areaAlpha)
+            drawPath(line, fill, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawCircle(fill, 3.5.dp.toPx(), Offset((n - 1) * dx, y(n - 1)))
+        }
+    }
+}
+
+@Composable
+private fun StatGrid() {
+    val c = Pitwall.colors
+    val fuel = Live.fuelPct.intValue
+    val temp = Live.engineTempC.intValue
+    val hot = temp != Telemetry.UNKNOWN && temp > 110
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard("THIS RIDE", rideKm(), Modifier.weight(1f), unit = Units.distUnit)
+            StatCard("RANGE", fmtUnknown(Live.rangeKm.intValue, true), Modifier.weight(1f), unit = Units.distUnit)
+            StatCard("FUEL", fmtUnknown(fuel), Modifier.weight(1f), unit = "%", valueColor = if (fuel in 0..15) c.warn else c.text1) {
+                fractionBar(if (fuel < 0) 0f else fuel / 100f, c.bg3, if (fuel in 0..15) c.warn else c.gaugeFill)
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatCard(
+                "ENGINE", if (temp == Telemetry.UNKNOWN) "--" else if (hot) "Hot" else "Normal", Modifier.weight(1f),
+                valueColor = if (hot) c.warn else c.text1,
+            ) {
+                val seg = when { temp == Telemetry.UNKNOWN -> -1; temp < 60 -> 0; hot -> 2; else -> 1 }
+                val w = (size.width - 6.dp.toPx()) / 3
+                for (i in 0..2) drawRoundRect(
+                    if (i == seg) (if (hot) c.warn else c.gaugeFill) else c.bg3,
+                    Offset(i * (w + 3.dp.toPx()), 0f), Size(w, size.height),
+                    androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
+                )
+            }
+            StatCard("BATTERY", fmtUnknown(Live.batteryV.intValue), Modifier.weight(1f), unit = "V")
+            StatCard("TOP SPEED", Units.speed(Live.topSpeed.intValue).toString(), Modifier.weight(1f), unit = Units.speedUnit)
+        }
+    }
+}
+
+private fun rideKm(): String = String.format(Locale.US, "%.1f", Units.dist(Live.sessionDeciKm / 10.0))
+
+@Composable
+private fun FocusBody(rpm: () -> Float) {
+    val c = Pitwall.colors
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            SpeedReadout(180.sp)
+            MonoText("KM/H", c.text3, size = 12.sp)
+        }
+        Column {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                BasicText(String.format(Locale.US, "%,d", Live.rpm.intValue), style = Pitwall.type.numM.copy(color = c.text1))
+                Spacer(Modifier.width(8.dp))
+                MonoText("RPM", c.text3)
+                Spacer(Modifier.weight(1f))
+                ModeChip()
+            }
+            Spacer(Modifier.height(10.dp))
+            RevBar(rpm)
+            Spacer(Modifier.height(10.dp))
+            EcoBar()
+        }
+        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f).height(240.dp).clip(RoundedCornerShape(24.dp)).background(c.bg1)) {
+                MonoText("GEAR", c.text3, modifier = Modifier.padding(start = 18.dp, top = 16.dp))
+                GearReadout(150.sp, Modifier.align(Alignment.Center).padding(top = 20.dp))
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                StatCard("RANGE", fmtUnknown(Live.rangeKm.intValue, true), Modifier.fillMaxWidth(), unit = Units.distUnit, height = 74.dp, valueSize = 28.sp)
+                val fuel = Live.fuelPct.intValue
+                StatCard("FUEL", fmtUnknown(fuel), Modifier.fillMaxWidth(), unit = "%", height = 74.dp, valueSize = 28.sp) {
+                    fractionBar(if (fuel < 0) 0f else fuel / 100f, c.bg3, if (fuel in 0..15) c.warn else c.gaugeFill)
+                }
+                StatCard("THIS RIDE", rideKm(), Modifier.fillMaxWidth(), unit = Units.distUnit, height = 74.dp, valueSize = 28.sp)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Unit, steady: Boolean, dim: () -> Float) {
+    val c = Pitwall.colors
+    val faded = Modifier.graphicsLayer { alpha = dim() }
+    Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 16.dp)) {
+        ShiftLights(rpm, shiftRpm, faded, thick = true, steady = steady)
+        Spacer(Modifier.height(16.dp))
+        Row(Modifier.weight(1f).fillMaxWidth().then(faded), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.width(176.dp).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(c.bg1)) {
+                MonoText("GEAR", c.text3, modifier = Modifier.padding(start = 18.dp, top = 16.dp))
+                GearReadout(130.sp, Modifier.align(Alignment.Center).padding(top = 16.dp))
+            }
+            Column(
+                Modifier.weight(1f).fillMaxHeight().drawBehind {
+                    if (c.isNight) drawCircle(Brush.radialGradient(listOf(c.accent.copy(alpha = 0.07f), Color.Transparent), center, size.minDimension * 0.7f), size.minDimension * 0.7f)
+                },
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                SpeedReadout(150.sp)
+                MonoText("KM/H", c.text3, size = 11.sp)
+            }
+            Column(
+                Modifier.width(176.dp).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(c.bg1).padding(horizontal = 16.dp, vertical = 4.dp),
+            ) {
+                RecRow()
+                LandscapeRow("RIDE", rideKm(), Units.distUnit)
+                LandscapeRow("RANGE", fmtUnknown(Live.rangeKm.intValue, true), Units.distUnit)
+                // The board has lean here; the bike doesn't send it, so fuel keeps the slot.
+                LandscapeRow("FUEL", fmtUnknown(Live.fuelPct.intValue), "%", last = true)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Column(Modifier.weight(1f).then(faded)) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    MonoText("× 1000 RPM", c.text3)
+                    Spacer(Modifier.weight(1f))
+                    BasicText(String.format(Locale.US, "%,d", Live.rpm.intValue), style = Pitwall.type.numM.copy(fontSize = 18.sp, lineHeight = 18.sp, color = c.text1))
+                    Spacer(Modifier.width(6.dp))
+                    MonoText("RPM", c.text3)
+                }
+                Spacer(Modifier.height(8.dp))
+                RevBar(rpm, height = 12.dp, labels = 0..12)
+                Spacer(Modifier.height(6.dp))
+                EcoBar(height = 8.dp)
+            }
+            HoldButton("Hold to leave", "Keep holding", onLeave, Modifier.width(176.dp))
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.RecRow() {
+    val c = Pitwall.colors
+    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); delay(1_000) } }
+    val start = Live.sessionStartMs.longValue
+    val label = when (Live.source) { Source.Demo -> "DEMO"; Source.Bike -> if (Recorder.currentRideId != null) "REC" else "LIVE"; Source.None -> "NO BIKE" }
+    Row(Modifier.weight(1f).fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(when (Live.source) { Source.Bike -> c.danger; Source.Demo -> c.gaugeFill; Source.None -> c.text4 }))
+        Spacer(Modifier.width(8.dp))
+        MonoText(label, c.text3)
+        Spacer(Modifier.weight(1f))
+        BasicText(clock(if (start == 0L) 0L else (now - start) / 1000), style = Pitwall.type.numM.copy(fontSize = 22.sp, lineHeight = 22.sp, color = c.text1))
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(c.bg2))
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.ColumnScope.LandscapeRow(label: String, value: String, unit: String, last: Boolean = false) {
+    val c = Pitwall.colors
+    Row(Modifier.weight(1f).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        MonoText(label, c.text3)
+        Spacer(Modifier.weight(1f))
+        BasicText(value, style = Pitwall.type.numM.copy(fontSize = 22.sp, lineHeight = 22.sp, color = c.text1))
+        BasicText(" $unit", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+    }
+    if (!last) Box(Modifier.fillMaxWidth().height(1.dp).background(c.bg2))
+}
+
+/** "LAST FRAME 4 S AGO": the values behind it are dimmed, so a stale number never looks live. */
+@Composable
+private fun StaleNote(seconds: Int, modifier: Modifier = Modifier) {
+    val c = Pitwall.colors
+    Row(
+        modifier.clip(RoundedCornerShape(50)).background(c.bg2).padding(horizontal = 14.dp, vertical = 8.dp)
+            .semantics(mergeDescendants = true) { contentDescription = "No frame from the bike for $seconds seconds" }
+            .testTag("stale-note"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(7.dp).clip(CircleShape).border(1.5.dp, c.text3, CircleShape))
+        Spacer(Modifier.width(8.dp))
+        MonoText("LAST FRAME $seconds S AGO", c.text2, size = 11.sp)
+    }
+}
+
+/** [Live.staleSeconds], checked a few times a second. */
+@Composable
+private fun staleSeconds(): Int? {
+    val stale by produceState<Int?>(null) {
+        while (true) {
+            value = Live.staleSeconds()
+            delay(250)
+        }
+    }
+    return stale
+}
+
+/** Runs animations at full length even when the system has removed animations. */
+private val FullSpeed = object : MotionDurationScale { override val scaleFactor = 1f }
+
+private const val SWEEP_OUT_MS = 820
+private const val SWEEP_BACK_MS = 640
+private const val STALE_ALPHA = 0.45f
+
+/** Amber pill once an indicator has been on as long as the rider's indicator alert allows. */
+@Composable
+private fun IndicatorAlert(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val after = remember { Settings(context).indicatorAlertS }
+    val ind = Live.indicator.intValue
+    var since by remember { mutableLongStateOf(0L) }
+    var secs by remember { mutableIntStateOf(0) }
+    LaunchedEffect(ind) {
+        since = SystemClock.elapsedRealtime()
+        secs = 0
+        while (ind == Indicator.LEFT || ind == Indicator.RIGHT) {
+            delay(1_000)
+            secs = ((SystemClock.elapsedRealtime() - since) / 1000).toInt()
+        }
+    }
+    val show = (ind == Indicator.LEFT || ind == Indicator.RIGHT) && secs >= after
+    AnimatedVisibility(
+        show, modifier,
+        enter = fadeIn(tween(Motion.MEDIUM)) + slideInVertically(tween(Motion.LONG, easing = Motion.Out)) { -it / 3 },
+        exit = fadeOut(tween(Motion.MEDIUM)) + slideOutVertically(tween(Motion.LONG, easing = Motion.Out)) { -it / 3 },
+    ) {
+        val ink = com.arunprakashg.pitwall.designsystem.Palette.InkOnFill
+        Row(
+            Modifier.height(36.dp).clip(CircleShape).background(com.arunprakashg.pitwall.designsystem.Palette.Amber).padding(start = 12.dp, end = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = ink, modifier = Modifier.size(18.dp))
+            BasicText(
+                "${if (ind == Indicator.LEFT) "Left" else "Right"} indicator on · $secs s",
+                style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = ink),
+            )
+        }
+    }
+}
+
+/** The speed alert: the screen's edge flashes red three times when the rider's own speed is reached. */
+@Composable
+private fun SpeedFlash() {
+    val fired = SpeedAlert.fired.intValue
+    val glow = remember { Animatable(0f) }
+    var on by remember { mutableStateOf(false) }
+    LaunchedEffect(fired) {
+        // Only a fresh alert: opening the cockpit later doesn't replay an old one.
+        if (fired == 0 || SystemClock.elapsedRealtime() - SpeedAlert.firedAtMs.longValue > SpeedAlert.FRESH_MS) return@LaunchedEffect
+        on = true
+        repeat(3) {
+            glow.animateTo(1f, tween(Motion.SHORT))
+            glow.animateTo(0f, tween(Motion.MEDIUM))
+        }
+        on = false
+    }
+    if (!on) return
+    Box(
+        Modifier.fillMaxSize()
+            .semantics { contentDescription = "Speed alert, ${SpeedAlert.firedAtKmh.intValue} km/h" }
+            .testTag("speed-alert-flash")
+            .border(10.dp, Pitwall.colors.danger.copy(alpha = glow.value), RoundedCornerShape(28.dp)),
+    )
+}

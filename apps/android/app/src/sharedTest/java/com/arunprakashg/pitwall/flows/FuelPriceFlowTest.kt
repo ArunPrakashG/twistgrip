@@ -1,0 +1,92 @@
+package com.arunprakashg.pitwall.flows
+
+import android.content.Context
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ActivityScenario
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.garage.FillUp
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.surfaces.DeepLink
+import com.arunprakashg.pitwall.ui.MainActivity
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+/** No fill-ups yet: rides cost Bengaluru's price until the rider sets theirs, and a later fill-up takes over. */
+@RunWith(AndroidJUnit4::class)
+class FuelPriceFlowTest {
+
+    private var ride = 0L
+
+    @get:Rule(order = 0) val permissions = grantAppPermissions()
+    @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context -> runBlocking { seed(ctx) } }
+    @get:Rule(order = 2) val rule = createEmptyComposeRule()
+
+    private suspend fun seed(ctx: Context) {
+        // 5% of the 11 L tank: 0.55 L.
+        ride = PitwallDb.get(ctx).rides().insertWithSamples(
+            Ride(origin = RideOrigin.DEMO, startMs = System.currentTimeMillis() - 3_600_000, endMs = System.currentTimeMillis() - 1_800_000,
+                durationS = 1_800, distanceKm = 20.0, avgSpeedKmh = 40, fuelUsedPct = 5),
+            emptyList(),
+        )
+    }
+
+    private fun rideSays(burned: String, priced: String) =
+        ActivityScenario.launch<MainActivity>(DeepLink.intent(freshApp.context, DeepLink.ride(ride))).use {
+            rule.onNodeWithTag("ride-fuel").performScrollTo()
+            rule.onNodeWithText(burned).assertExists()
+            rule.onNodeWithText(priced).assertExists()
+        }
+
+    @Test fun theRiderSetsWhatPetrolCosts() {
+        val context = freshApp.context
+        val today = SimpleDateFormat("d MMM", Locale.UK).format(Date())
+
+        // 0.55 L at ₹ 111.68 is ₹ 61.
+        rideSays("0.55 L burned · ₹ 61", "At ₹ 111.68 a litre, Bengaluru's on 19 Oct; set yours in Settings")
+
+        ActivityScenario.launch<MainActivity>(DeepLink.intent(context, "Settings")).use {
+            rule.onNodeWithTag("fuel-price").performScrollTo().assert(hasText("111.68"))
+            rule.onNodeWithText("Bengaluru, 19 Oct. Type yours").assertExists()
+            rule.onNodeWithTag("fuel-price").performTextReplacement("100")
+            rule.onNodeWithText("Yours, set $today").assertExists()
+            assertEquals(100.0, Settings(context).fuelPrice!!, 0.0)
+            // Nonsense is not a price.
+            rule.onNodeWithTag("fuel-price").performTextReplacement("5")
+            assertEquals(100.0, Settings(context).fuelPrice!!, 0.0)
+        }
+
+        rideSays("0.55 L burned · ₹ 55", "At ₹ 100.00 a litre, your price from $today")
+
+        // The fill-up form starts from it.
+        ActivityScenario.launch<MainActivity>(DeepLink.intent(context, "Fuel")).use {
+            rule.onNodeWithTag("fill-price").performScrollTo().assert(hasText("100.00"))
+        }
+
+        // A fill-up logged after it is the newer price.
+        runBlocking { PitwallDb.get(context).garage().insert(FillUp(atMs = System.currentTimeMillis() + 1_000, odoKm = 12_000.0, litres = 8.0, pricePerLitre = 120.0)) }
+        rideSays("0.55 L burned · ₹ 66", "At ₹ 120.00 a litre, your fill-up on $today")
+
+        // One tank of a premium fuel doesn't reprice the rides: they burn the usual fuel.
+        runBlocking { PitwallDb.get(context).garage().insert(FillUp(atMs = System.currentTimeMillis() + 2_000, odoKm = 12_200.0, litres = 9.0, pricePerLitre = 135.0, fuel = "XP100")) }
+        rideSays("0.55 L burned · ₹ 66", "At ₹ 120.00 a litre, your fill-up on $today")
+
+        // Once XP100 is the usual fuel, its price is the one.
+        Settings(context).usualFuel = "XP100"
+        rideSays("0.55 L burned · ₹ 74", "At ₹ 135.00 a litre, your fill-up on $today")
+    }
+}

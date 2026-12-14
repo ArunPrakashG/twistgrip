@@ -1,0 +1,391 @@
+package com.arunprakashg.pitwall.alerts
+
+import com.arunprakashg.pitwall.surfaces.Automations
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import androidx.core.app.NotificationCompat
+import com.arunprakashg.pitwall.R
+import com.arunprakashg.pitwall.data.BikeLog
+import com.arunprakashg.pitwall.data.FuelPrice
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.garage.AlertEvent
+import com.arunprakashg.pitwall.data.garage.AlertKind
+import com.arunprakashg.pitwall.data.garage.AlertSource
+import com.arunprakashg.pitwall.data.garage.FillUp
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.live.Source
+import com.arunprakashg.pitwall.protocol.Field
+import com.arunprakashg.pitwall.protocol.Indicator
+import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.rides.Recorder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import com.arunprakashg.pitwall.surfaces.WearBridge
+
+/**
+ * Pitwall's own rules, plus the cluster's warnings, run on every decoded frame from either
+ * source. Each fires once per occurrence and lands in the alert history; only the real bike
+ * posts a notification, so the demo never buzzes the phone.
+ */
+object Watch {
+    private const val TAG = "Watch"
+    const val CHANNEL = "alerts"
+    const val NOT_CHARGING_MS = 30_000L
+    /** Starting the engine pulls the battery well under 11 V for a second or two; only a dip that lasts is a weak battery. */
+    const val WEAK_BATTERY_MS = 15_000L
+    private const val MANUAL_WINDOW_MS = 30 * 60_000L
+
+    /** Set from the ride notification; alerts are still logged, just not announced. Cleared when the ride ends. */
+    @Volatile var muted = false
+
+    const val SERVICE_WARN_KM = 1_500
+    /** Faster than walking the bike: the stand should be up by now. */
+    const val STAND_KMH = 5
+    /** A link that drops this soon after a frame dropped with the cluster still streaming, so the key was on. */
+    const val STREAMING_MS = 3_000L
+
+    /** A rule's setting the rider steps through by tapping its chip: one of [steps], shown with [unit]. */
+    class Threshold(val key: String, val steps: List<Int>, val default: Int, val unit: String)
+
+    /** One rule the alerts screen lists, with its switch when the rider can turn it off, and its threshold. */
+    class Rule(val kind: String, val name: String, val desc: String, val source: String, val key: String?, val threshold: Threshold? = null)
+
+    val rules = listOf(
+        Rule(AlertKind.WALKED_AWAY, "Walked away, ignition on", "The link drops with the key on", AlertSource.PITWALL, Settings.KEY_ALERT_WALKED_AWAY),
+        Rule(AlertKind.INDICATOR, "Indicator left on", "Blinking above 15 km/h", AlertSource.PITWALL, Settings.KEY_ALERT_INDICATOR,
+            Threshold(Settings.KEY_INDICATOR_S, Settings.INDICATOR_S_STEPS, 25, " s")),
+        Rule(AlertKind.FUEL_LOW, "Low fuel", "Tank below this level, read upright", AlertSource.PITWALL, Settings.KEY_ALERT_FUEL,
+            Threshold(Settings.KEY_LOW_FUEL_PCT, Settings.LOW_FUEL_STEPS, 10, "%")),
+        Rule(AlertKind.STAND, "Side stand down", "Still down once the bike is moving", AlertSource.PITWALL, Settings.KEY_ALERT_STAND),
+        Rule(AlertKind.BATTERY_LOW, "Weak battery", "Not charging, or 11 V or less for 15 s, engine off", AlertSource.PITWALL, Settings.KEY_ALERT_BATTERY),
+        Rule(AlertKind.SERVICE, "Service due", "%,d km before it's due".format(SERVICE_WARN_KM), AlertSource.PITWALL, Settings.KEY_ALERT_SERVICE),
+        Rule(AlertKind.OVERSPEED, "Over speed", "The limit set on the cluster", AlertSource.CLUSTER, null),
+        Rule(AlertKind.MIL, "Engine light", "When it stays on with the engine running", AlertSource.CLUSTER, Settings.KEY_ALERT_MIL),
+        Rule(AlertKind.SENSOR, "Sensor faults", "The cluster flags a sensor", AlertSource.CLUSTER, null),
+    )
+
+    @Volatile private var app: Context? = null
+    private var hotSince = 0L
+    private var hotFired = false
+    private var tyreSince = 0L
+    private var tyreFired = false
+    private const val ENGINE_HOT_C = 105
+    private const val ENGINE_HOT_MS = 20_000L
+    private const val TYRE_LOW_MS = 8_000L
+    /** Above cranking, below any idle: the RTR 310 idles near 1,400 rpm. */
+    private const val ENGINE_RUNNING_RPM = 500
+    /** How long the engine runs before a lit MIL counts. The bulb check ends within a few seconds of starting. */
+    private const val MIL_GRACE_MS = 10_000L
+    @Volatile private var settings: Settings? = null
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Frame-thread state. Each source owns the frames while it is live, so one set is enough.
+    private var source: Source? = null
+    private var indicatorSince = 0L
+    private var indicatorFired = false
+    private var notChargingSince = 0L
+    private var notChargingFired = false
+    private var lowBatteryFired = false
+    private var lowBatterySince = 0L
+    private var milFired = false
+    /** When the engine started running, or 0. The MIL lights at key-on as a bulb check and stays lit until the engine runs. */
+    private var runningSince = 0L
+    private var fuelFired = false
+    private var faultsFired = false
+    private var standFired = false
+    private var overSince = 0L
+    private var overPeak = 0
+    private var knownLimit = 0
+
+    // The real bike's last frame, for telling a walk-away from key-off. Kept across [reset]: the
+    // link coming back is what answers a walk-away.
+    private var bikeFrameMs = 0L
+    private var bikeSpeed = 0
+    private var walkedAtMs = 0L
+    /** The walk-away alert's row once saved, so coming back can add how long it took. */
+    @Volatile internal var walkedAlertId = 0L
+        private set
+
+    fun start(context: Context) {
+        val a = context.applicationContext
+        app = a
+        settings = Settings(a)
+        a.getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL, "Bike alerts", NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 300, 150, 300)
+            },
+        )
+    }
+
+    @Synchronized
+    fun reset() {
+        source = null
+        indicatorSince = 0; indicatorFired = false
+        notChargingSince = 0; notChargingFired = false
+        lowBatteryFired = false; lowBatterySince = 0; milFired = false; runningSince = 0; fuelFired = false; faultsFired = false; standFired = false
+        overSince = 0; overPeak = 0
+        hotSince = 0; hotFired = false; tyreSince = 0; tyreFired = false
+        SpeedAlert.reset()
+        FuelJump.reset()
+    }
+
+    @Synchronized
+    fun onFrame(from: Source, t: Telemetry, now: Long) {
+        val s = settings ?: return
+        if (from != source) { reset(); source = from }
+        val v = t.values
+        val speed = v[Field.SPEED_KMH].coerceAtLeast(0)
+        val rpm = v[Field.RPM].coerceAtLeast(0)
+
+        if (from == Source.Bike) {
+            bikeFrameMs = now; bikeSpeed = speed
+            if (walkedAtMs != 0L) back(now)
+            com.arunprakashg.pitwall.data.EngineHours.onFrame(now, rpm)
+            com.arunprakashg.pitwall.data.BatteryLog.onFrame(now, v[Field.BATTERY_V], rpm, speed)
+            FuelJump.onFrame(s, v[Field.FUEL_PCT], v[Field.SIDE_STAND_DOWN], speed, now)?.let { logFillUp(s, it, v[Field.ODO_DECI_KM]) }
+        }
+
+        val ind = v[Field.INDICATOR]
+        if (s.alertIndicator && (ind == Indicator.LEFT || ind == Indicator.RIGHT) && speed > 15) {
+            if (indicatorSince == 0L) indicatorSince = now
+            val after = s.indicatorAlertS
+            if (!indicatorFired && now - indicatorSince >= after * 1000L) {
+                indicatorFired = true
+                val side = if (ind == Indicator.LEFT) "Left" else "Right"
+                fire(from, now, AlertKind.INDICATOR, AlertSource.PITWALL, "$side indicator on for $after s", "Still blinking at $speed km/h, so Twistgrip pinged you.")
+            }
+        } else if (ind == Indicator.OFF) {
+            indicatorSince = 0; indicatorFired = false
+        }
+
+        // Side stand: down while moving, once until it goes up again.
+        val stand = v[Field.SIDE_STAND_DOWN]
+        if (s.alertStand && stand == 1 && speed >= STAND_KMH && !standFired) {
+            standFired = true
+            fire(from, now, AlertKind.STAND, AlertSource.PITWALL, "Side stand down", "Still down at $speed km/h")
+        } else if (stand == 0) standFired = false
+
+        val volts = v[Field.BATTERY_V]
+        if (s.alertBattery && volts != Telemetry.UNKNOWN) {
+            if (rpm > 2000 && volts < 13) {
+                if (notChargingSince == 0L) notChargingSince = now
+                if (!notChargingFired && now - notChargingSince >= NOT_CHARGING_MS) {
+                    notChargingFired = true
+                    fire(from, now, AlertKind.NOT_CHARGING, AlertSource.PITWALL, "Battery not charging", "$volts V with the engine running")
+                }
+            } else notChargingSince = 0
+            // The self-start dips the voltage with the engine not yet turning, so wait out the dip.
+            if (rpm == 0 && volts in 1..11) {
+                if (lowBatterySince == 0L) lowBatterySince = now
+                if (!lowBatteryFired && now - lowBatterySince >= WEAK_BATTERY_MS) {
+                    lowBatteryFired = true
+                    fire(from, now, AlertKind.BATTERY_LOW, AlertSource.PITWALL, "Battery low", "$volts V with the engine off")
+                }
+            } else lowBatterySince = 0
+        }
+
+        // Engine hot: sustained, because a brief spike in traffic is normal. Re-arms once it cools.
+        val temp = t.engineTempC
+        if (s.alertEngine && temp != Telemetry.UNKNOWN) {
+            if (temp >= ENGINE_HOT_C) {
+                if (hotSince == 0L) hotSince = now
+                if (!hotFired && now - hotSince >= ENGINE_HOT_MS) {
+                    hotFired = true
+                    fire(from, now, AlertKind.ENGINE_HOT, AlertSource.PITWALL, "Engine hot: $temp °C", if (speed < 15) "Crawling or stopped. Find some airflow, or switch off for a few minutes." else "Ease off for a while and let it cool.")
+                }
+            } else {
+                hotSince = 0
+                if (temp <= ENGINE_HOT_C - 10) hotFired = false
+            }
+        }
+
+        // Low tyre pressure, only for a paired sensor, held for a few seconds so a bump does not trip it.
+        if (s.alertTyre && speed > 10) {
+            val f = if (v[Field.TPMS_FRONT_PAIRED] == 0) Telemetry.UNKNOWN else v[Field.TPMS_FRONT_PSI]
+            val r = if (v[Field.TPMS_REAR_PAIRED] == 0) Telemetry.UNKNOWN else v[Field.TPMS_REAR_PSI]
+            val low = listOf("Front" to f, "Rear" to r).firstOrNull { it.second != Telemetry.UNKNOWN && it.second in 1 until s.tyreLowPsi }
+            if (low != null) {
+                if (tyreSince == 0L) tyreSince = now
+                if (!tyreFired && now - tyreSince >= TYRE_LOW_MS) {
+                    tyreFired = true
+                    fire(from, now, AlertKind.TYRE_LOW, AlertSource.PITWALL, "${low.first} tyre low: ${low.second} psi", "Below your ${s.tyreLowPsi} psi alert level. Check it at the next stop.")
+                }
+            } else {
+                tyreSince = 0; tyreFired = false
+            }
+        }
+
+        // Chain lube: once per logged lube, when the interval has run out.
+        val lubed = s.chainLubeKm
+        if (s.alertService && lubed != null && v[Field.ODO_DECI_KM] != Telemetry.UNKNOWN && s.chainAlertedFor != lubed) {
+            val left = (lubed + s.chainLubeIntervalKm - v[Field.ODO_DECI_KM] / 10f).toInt()
+            if (left <= 0) {
+                s.chainAlertedFor = lubed
+                fire(from, now, AlertKind.CHAIN_LUBE, AlertSource.PITWALL, "Chain lube due", "%,d km since you last lubed it".format(s.chainLubeIntervalKm - left))
+            }
+        }
+
+        // Only a light that stays on with the engine running counts: at key-on it's on as a bulb check.
+        runningSince = if (rpm >= ENGINE_RUNNING_RPM) (if (runningSince == 0L) now else runningSince) else 0L
+        val running = runningSince != 0L && now - runningSince >= MIL_GRACE_MS
+        if (s.alertMil && v[Field.MIL] == 1 && running && !milFired) {
+            milFired = true
+            fire(from, now, AlertKind.MIL, AlertSource.CLUSTER, "Engine warning light", "The cluster turned on the MIL")
+        }
+
+        // Fuel reads high on the side stand, so only trust it upright and moving.
+        val fuel = v[Field.FUEL_PCT]
+        if (s.alertFuel && fuel != Telemetry.UNKNOWN && speed > 0 && v[Field.SIDE_STAND_DOWN] == 0 && fuel <= s.lowFuelAlertPct && !fuelFired) {
+            fuelFired = true
+            val range = v[Field.RANGE_KM]
+            fire(from, now, AlertKind.FUEL_LOW, AlertSource.PITWALL, "Fuel at $fuel%", if (range > 0) "About $range km of range left" else "Range unknown")
+        }
+
+        // Service: once per logged service, when the next one is close.
+        val odo = v[Field.ODO_DECI_KM]
+        val last = s.serviceLastKm
+        if (s.alertService && odo != Telemetry.UNKNOWN && last != null && s.serviceAlertedFor != last) {
+            val left = (last + s.serviceIntervalKm - odo / 10f).toInt()
+            if (left <= SERVICE_WARN_KM) {
+                s.serviceAlertedFor = last
+                fire(from, now, AlertKind.SERVICE, AlertSource.PITWALL,
+                    if (left > 0) "Service due in %,d km".format(left) else "Service due",
+                    "At %,d km on the odometer".format(odo / 10))
+            }
+        }
+
+        // Service by engine hours, for riding the odometer undersells (traffic, idling). Off until the rider sets hours.
+        if (s.alertService && s.serviceIntervalHours > 0 && s.serviceHoursAlertedFor != s.serviceEngineMs) {
+            val h = (com.arunprakashg.pitwall.data.EngineHours.totalMs.longValue - s.serviceEngineMs) / 3_600_000.0
+            if (h >= s.serviceIntervalHours) {
+                s.serviceHoursAlertedFor = s.serviceEngineMs
+                fire(from, now, AlertKind.SERVICE, AlertSource.PITWALL, "Service due by engine hours", "%.0f engine hours since the last service".format(h))
+            }
+        }
+
+        val faults = v[Field.SENSOR_FAULTS]
+        if (faults > 0 && !faultsFired) {
+            faultsFired = true
+            fire(from, now, AlertKind.SENSOR, AlertSource.CLUSTER, "Sensor fault", "The cluster reports fault code $faults")
+        } else if (faults == 0) faultsFired = false
+
+        // Pitwall's own speed alert. It chimes only for the real bike, like the notifications.
+        SpeedAlert.onFrame(speed, s.speedAlertKmh, chime = from == Source.Bike && !muted)
+
+        // Keep the cluster's own limit for Settings, which shows it beside the speed alert.
+        val clusterLimit = v[Field.OVERSPEED_LIMIT]
+        if (from == Source.Bike && clusterLimit > 0 && clusterLimit != knownLimit) {
+            knownLimit = clusterLimit
+            if (s.clusterSpeedLimit != clusterLimit) s.clusterSpeedLimit = clusterLimit
+        }
+
+        // Overspeed: logged when the cluster's warning clears, with how long and how fast.
+        if (v[Field.OVERSPEED_ON] == 1) {
+            if (overSince == 0L) overSince = now
+            if (speed > overPeak) overPeak = speed
+        } else if (overSince != 0L) {
+            val secs = (now - overSince) / 1000
+            val limit = v[Field.OVERSPEED_LIMIT]
+            if (secs >= 5) {
+                fire(from, now, AlertKind.OVERSPEED, AlertSource.CLUSTER,
+                    "Over ${if (limit > 0) limit else "the limit"} km/h for ${duration(secs)}", "Peak $overPeak km/h. The cluster warned you.")
+            }
+            overSince = 0; overPeak = 0
+        }
+    }
+
+    /**
+     * The link to the real bike timed out (out of range, not key-off: at key-off the link stays up
+     * and the cluster goes quiet). If the cluster was still streaming with the bike stopped, the
+     * rider walked off with the key on.
+     */
+    @Synchronized
+    fun onLinkLost(now: Long) {
+        val s = settings ?: return
+        if (!s.alertWalkedAway || bikeFrameMs == 0L || now - bikeFrameMs > STREAMING_MS || bikeSpeed > 0 || walkedAtMs != 0L) return
+        walkedAtMs = now
+        walkedAlertId = 0L
+        fire(Source.Bike, now, AlertKind.WALKED_AWAY, AlertSource.PITWALL, "Walked away, ignition on",
+            "The link dropped with the cluster still on. Check the key.") { walkedAlertId = it }
+    }
+
+    /** Forget the bike's last frame and any walk-away; flows start from a fresh app. */
+    @Synchronized
+    internal fun forgetLink() { bikeFrameMs = 0L; bikeSpeed = 0; walkedAtMs = 0L; walkedAlertId = 0L }
+
+    /** Frames again after a walk-away: the rider is back, and the alert says how long it took. */
+    private fun back(now: Long) {
+        val mins = (now - walkedAtMs) / 60_000
+        walkedAtMs = 0L
+        val id = walkedAlertId
+        val a = app ?: return
+        if (id == 0L) return
+        scope.launch {
+            runCatching { PitwallDb.get(a).garage().setAlertDetail(id, if (mins < 1) "You were back within a minute" else "You were back in $mins min") }
+        }
+    }
+
+    /**
+     * A fill-up spotted from the gauge goes straight into the Fuel log, marked as detected so the
+     * rider can correct the litres or remove it. A fill-up logged by hand in the last half hour
+     * means they got there first.
+     */
+    private fun logFillUp(s: Settings, j: FuelJump.Jump, odoDeciKm: Int) {
+        val a = app ?: return
+        scope.launch {
+            runCatching {
+                val garage = PitwallDb.get(a).garage()
+                if (garage.fillUps().first().any { !it.auto && j.atMs - it.atMs in 0..MANUAL_WINDOW_MS }) return@runCatching
+                // The rider's usual fuel at its price; they can pick another on the fill-up.
+                val usual = s.usualFuel
+                val price = FuelPrice.current(s, garage.lastPriced(usual).first())
+                garage.insert(FillUp(
+                    atMs = j.atMs, odoKm = odoDeciKm.takeIf { it != Telemetry.UNKNOWN }?.let { it / 10.0 },
+                    litres = j.litres, pricePerLitre = price.perLitre, full = j.full, auto = true,
+                    fuel = usual, fromPct = j.fromPct, toPct = j.toPct, bikeId = com.arunprakashg.pitwall.data.Bikes.current(a),
+                ))
+                BikeLog.i(TAG, "fill-up logged: ${j.fromPct}% to ${j.toPct}%, ${j.litres} L")
+            }.onFailure { BikeLog.w(TAG, "fill-up not logged: $it") }
+        }
+    }
+
+    private fun duration(secs: Long) = if (secs < 60) "$secs s" else "${secs / 60} min ${secs % 60} s"
+
+    private fun fire(from: Source, now: Long, kind: String, src: String, title: String, detail: String, onSaved: ((Long) -> Unit)? = null) {
+        val a = app ?: return
+        val origin = if (from == Source.Demo) RideOrigin.DEMO else RideOrigin.BIKE
+        val rideId = Recorder.currentRideId
+        BikeLog.i(TAG, "$kind ($origin): $title")
+        scope.launch {
+            runCatching { PitwallDb.get(a).garage().insert(AlertEvent(atMs = now, kind = kind, source = src, origin = origin, title = title, detail = detail, rideId = rideId)) }
+                .onSuccess { onSaved?.invoke(it) }
+        }
+        Automations.alert(a, from == Source.Demo, kind, title, detail)
+        if (muted) return
+        if (from == Source.Bike) notify(a, kind.hashCode(), title, detail)
+        WearBridge.alert(a, kind)
+    }
+
+    /** Something about another rider in a group ride. Not an alert about this bike, so it isn't logged with them. */
+    internal fun groupAlert(a: Context, text: String) {
+        if (!muted) notify(a, text.hashCode(), "Group ride", text)
+    }
+
+    private fun notify(a: Context, id: Int, title: String, text: String) {
+        val n = NotificationCompat.Builder(a, CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_pitwall)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true)
+            .build()
+        runCatching { a.getSystemService(NotificationManager::class.java).notify(100 + (id and 0xFFFF), n) }
+    }
+}

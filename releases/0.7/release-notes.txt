@@ -1,0 +1,7 @@
+<en-US>
+What's new in 0.7
+• Hard stops are graded firm, hard or panic and shown on your ride with speed, time and distance.
+• Insights: stopping distance by speed, plus a rider score from smoothness, throttle, gear fit and economy.
+• Live ECO bar in the cockpit shows how close you are to your own best economy speed.
+• More bikes can be picked: RTR 160/180, newer Apache models and the N597. They are untested, so cluster extras stay off.
+• Cleaner bike picker with short status labels.

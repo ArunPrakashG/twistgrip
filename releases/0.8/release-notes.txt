@@ -1,0 +1,4 @@
+<en-US>
+What's new in 0.8
+• Calls on the cluster no longer read your call log or contacts. The bike shows "Call" while the phone rings. Handlebar answer and reject, and the missed-call count, work as before.
+</en-US>

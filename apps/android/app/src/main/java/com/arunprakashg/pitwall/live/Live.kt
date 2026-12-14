@@ -1,0 +1,273 @@
+package com.arunprakashg.pitwall.live
+
+import android.os.SystemClock
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.arunprakashg.pitwall.protocol.DemoRide
+import com.arunprakashg.pitwall.protocol.DemoRoute
+import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.cluster.FrameTap
+import com.arunprakashg.pitwall.launch.Launch
+import com.arunprakashg.pitwall.rides.Recorder
+import com.arunprakashg.pitwall.protocol.Field
+import com.arunprakashg.pitwall.protocol.FrameDecoder
+import com.arunprakashg.pitwall.protocol.Telemetry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+/** Where the numbers on screen come from. */
+enum class Source { None, Bike, Demo }
+
+/**
+ * Compose-observable live values for the cockpit and garage. Each field is its own
+ * primitive state, so a screen that reads only `rpm` inside a draw lambda redraws
+ * on rpm changes and nothing else recomposes. Written from the link thread.
+ */
+object Live {
+    /** The bike sends about three frames a second; this long without one and a value is no longer live. */
+    const val STALE_MS = 3_000L
+
+    var source by mutableStateOf(Source.None)
+        private set
+
+    val speed = mutableIntStateOf(0)
+    val rpm = mutableIntStateOf(0)
+    val gear = mutableIntStateOf(0)
+    val throttle = mutableIntStateOf(0)
+    val brake = mutableIntStateOf(0)
+    val indicator = mutableIntStateOf(0)
+    val rideMode = mutableIntStateOf(Telemetry.UNKNOWN)
+    val fuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
+    val rangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
+    val odoDeciKm = mutableIntStateOf(Telemetry.UNKNOWN)
+    val batteryV = mutableIntStateOf(Telemetry.UNKNOWN)
+    val engineTempC = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** The byte the cluster sent, before the offset; the cold-start check in Health reads it. */
+    val engineTempRaw = mutableIntStateOf(Telemetry.UNKNOWN)
+    val mil = mutableIntStateOf(0)
+    val serviceDueKm = mutableIntStateOf(Telemetry.UNKNOWN)
+    val sideStand = mutableIntStateOf(Telemetry.UNKNOWN)
+    val sensorFaults = mutableIntStateOf(Telemetry.UNKNOWN)
+    val clusterSw = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** Cluster backlight level, 1-9. */
+    val backlight = mutableIntStateOf(Telemetry.UNKNOWN)
+    val avgKmpl = mutableIntStateOf(Telemetry.UNKNOWN)
+    val tripKmpl = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** Estimated burn in millilitres an hour, and fuel used this session in millilitres (a model, see FuelFlow). */
+    val fuelFlowMlH = mutableIntStateOf(Telemetry.UNKNOWN)
+    val fuelUsedMl = mutableIntStateOf(0)
+    val fuelUsedKmX10 = mutableIntStateOf(0)
+    private val flowMeter = com.arunprakashg.pitwall.analytics.FuelFlow.Meter()
+    val tpmsFrontPsi = mutableIntStateOf(Telemetry.UNKNOWN)
+    val tpmsRearPsi = mutableIntStateOf(Telemetry.UNKNOWN)
+    val tpmsFrontTempC = mutableIntStateOf(Telemetry.UNKNOWN)
+    val tpmsRearTempC = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** Fuel and range last read with the bike upright; the sender reads high on the side stand. */
+    val uprightFuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
+    val uprightRangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** The last reading taken on the side stand, and when, to show how far it drifts from upright. */
+    val standFuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
+    val standRangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
+    val standAtMs = mutableLongStateOf(0L)
+    var vin by mutableStateOf<String?>(null)
+        private set
+    var clusterMac by mutableStateOf<String?>(null)
+        private set
+
+    /** Session figures, reset whenever the source changes. */
+    val sessionStartMs = mutableLongStateOf(0L)
+    val sessionStartOdoDeciKm = mutableIntStateOf(Telemetry.UNKNOWN)
+    val topSpeed = mutableIntStateOf(0)
+    /** Frames decoded since launch; the cockpit reads the rate from it. Not state, so it costs no recomposition. */
+    @Volatile var frames = 0L
+        private set
+    /** Elapsed-realtime of the last frame; 0 = nothing yet. */
+    val lastFrameMs = mutableLongStateOf(0L)
+
+    /** Wall-clock time of the source's last frame, changed or not; 0 = nothing yet. Read on a tick, so not state. */
+    @Volatile var seenMs = 0L
+        private set
+
+    /** Seconds since the last frame once it is [STALE_MS] old, while a source is live; null when fresh. */
+    fun staleSeconds(now: Long = System.currentTimeMillis()): Int? {
+        val seen = seenMs
+        if (source == Source.None || seen == 0L || now - seen < STALE_MS) return null
+        return ((now - seen) / 1000).toInt()
+    }
+
+    /** Called by a source for every frame it receives, changed or not. */
+    fun countFrame(from: Source) {
+        if (from != source) return
+        frames++
+        seenMs = System.currentTimeMillis()
+    }
+
+    /** Called by a source after decoding a frame that changed something. */
+    fun publish(t: Telemetry, from: Source) {
+        if (from != source) return
+        val v = t.values
+        val now = SystemClock.elapsedRealtime()
+        if (sessionStartMs.longValue == 0L) sessionStartMs.longValue = now
+        lastFrameMs.longValue = now
+        seenMs = System.currentTimeMillis()
+        if (t.changed and LIVE_MASK != 0L) {
+            speed.intValue = v[Field.SPEED_KMH].coerceAtLeast(0)
+            rpm.intValue = v[Field.RPM].coerceAtLeast(0)
+            throttle.intValue = v[Field.THROTTLE_PCT].coerceAtLeast(0)
+            fuelPct.intValue = v[Field.FUEL_PCT]
+            odoDeciKm.intValue = v[Field.ODO_DECI_KM]
+            if (sessionStartOdoDeciKm.intValue == Telemetry.UNKNOWN) sessionStartOdoDeciKm.intValue = v[Field.ODO_DECI_KM]
+            if (speed.intValue > topSpeed.intValue) topSpeed.intValue = speed.intValue
+            flowMeter.push(now, rpm.intValue, throttle.intValue, gear.intValue, speed.intValue)
+            fuelFlowMlH.intValue = ((flowMeter.lph ?: 0.0) * 1000).toInt()
+            fuelUsedMl.intValue = (flowMeter.litres * 1000).toInt()
+            fuelUsedKmX10.intValue = (flowMeter.km * 10).toInt()
+            if (from == Source.Bike || from == Source.Demo) com.arunprakashg.pitwall.data.Trips.onFrame(System.currentTimeMillis(), v[Field.ODO_DECI_KM], speed.intValue, flowMeter.litres)
+        }
+        if (t.changed and STATUS_MASK != 0L) {
+            gear.intValue = v[Field.GEAR].coerceAtLeast(0)
+            brake.intValue = v[Field.BRAKE].coerceAtLeast(0)
+            indicator.intValue = v[Field.INDICATOR].coerceAtLeast(0)
+            rideMode.intValue = v[Field.RIDE_MODE]
+            batteryV.intValue = v[Field.BATTERY_V]
+            engineTempC.intValue = t.engineTempC
+            engineTempRaw.intValue = v[Field.ENGINE_TEMP_RAW]
+            mil.intValue = v[Field.MIL].coerceAtLeast(0)
+            serviceDueKm.intValue = v[Field.SERVICE_DUE]
+            sideStand.intValue = v[Field.SIDE_STAND_DOWN]
+            sensorFaults.intValue = v[Field.SENSOR_FAULTS]
+            clusterSw.intValue = v[Field.CLUSTER_SW]
+            backlight.intValue = v[Field.BACKLIGHT_PCT].let { if (it <= 0) Telemetry.UNKNOWN else it / 10 }
+        }
+        if (t.changed and TRIP_MASK != 0L) {
+            rangeKm.intValue = v[Field.RANGE_KM]
+            tripKmpl.intValue = v[Field.TRIP_KMPL]
+        }
+        if (t.changed and TPMS_MASK != 0L) {
+            tpmsFrontPsi.intValue = if (v[Field.TPMS_FRONT_PAIRED] == 0) Telemetry.UNKNOWN else v[Field.TPMS_FRONT_PSI]
+            tpmsRearPsi.intValue = if (v[Field.TPMS_REAR_PAIRED] == 0) Telemetry.UNKNOWN else v[Field.TPMS_REAR_PSI]
+            tpmsFrontTempC.intValue = v[Field.TPMS_FRONT_TEMP_C]
+            tpmsRearTempC.intValue = v[Field.TPMS_REAR_TEMP_C]
+        }
+        if (t.changed and LIVE_MASK != 0L) avgKmpl.intValue = v[Field.AVG_KMPL]
+        // Only trust fuel and range with the stand up (or before the stand has been reported).
+        if (v[Field.SIDE_STAND_DOWN] != 1) {
+            if (v[Field.FUEL_PCT] != Telemetry.UNKNOWN) uprightFuelPct.intValue = v[Field.FUEL_PCT]
+            if (v[Field.RANGE_KM] != Telemetry.UNKNOWN) uprightRangeKm.intValue = v[Field.RANGE_KM]
+        } else if (v[Field.FUEL_PCT] != Telemetry.UNKNOWN) {
+            standFuelPct.intValue = v[Field.FUEL_PCT]
+            standRangeKm.intValue = v[Field.RANGE_KM]
+            standAtMs.longValue = System.currentTimeMillis()
+        }
+        if (t.vin != vin) vin = t.vin
+        if (t.clusterMac != clusterMac) clusterMac = t.clusterMac
+        if (from == Source.Bike) LastKnown.offer(odoDeciKm.intValue, uprightFuelPct.intValue, uprightRangeKm.intValue, batteryV.intValue, serviceDueKm.intValue)
+    }
+
+    /** The live reading, or the last one the bike gave when it is not connected. */
+    fun odoOrLast(): Int = odoDeciKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.odoDeciKm.intValue
+    fun batteryOrLast(): Int = batteryV.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.batteryV.intValue
+    fun serviceOrLast(): Int = serviceDueKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.serviceDue.intValue
+    fun fuelOrLast(): Int = fuelPct.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.fuelPct.intValue
+    fun rangeOrLast(): Int = rangeKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.rangeKm.intValue
+
+    /** True when the odometer on show is the remembered one, not the bike's. */
+    fun showingLast(): Boolean = odoDeciKm.intValue == Telemetry.UNKNOWN && LastKnown.odoDeciKm.intValue != Telemetry.UNKNOWN
+
+    /** Switch sources and clear everything the old one showed. */
+    fun switchTo(s: Source) {
+        if (source == s) return
+        source = s
+        for (st in listOf(speed, rpm, gear, throttle, brake, indicator, mil, topSpeed)) st.intValue = 0
+        vin = null
+        clusterMac = null
+        for (st in listOf(
+            rideMode, fuelPct, rangeKm, odoDeciKm, batteryV, engineTempC, engineTempRaw, serviceDueKm, sessionStartOdoDeciKm,
+            sideStand, sensorFaults, clusterSw, backlight, avgKmpl, tripKmpl, tpmsFrontPsi, tpmsRearPsi, tpmsFrontTempC, tpmsRearTempC,
+            uprightFuelPct, uprightRangeKm, standFuelPct, standRangeKm,
+        )) {
+            st.intValue = Telemetry.UNKNOWN
+        }
+        fuelFlowMlH.intValue = Telemetry.UNKNOWN
+        fuelUsedMl.intValue = 0
+        fuelUsedKmX10.intValue = 0
+        flowMeter.reset()
+        com.arunprakashg.pitwall.data.Trips.onSourceChanged()
+        sessionStartMs.longValue = 0L
+        standAtMs.longValue = 0L
+        lastFrameMs.longValue = 0L
+        seenMs = 0L
+    }
+
+    /** Distance since the session started, in 0.1 km. */
+    val sessionDeciKm: Int
+        get() {
+            val a = sessionStartOdoDeciKm.intValue
+            val b = odoDeciKm.intValue
+            return if (a == Telemetry.UNKNOWN || b == Telemetry.UNKNOWN) 0 else (b - a).coerceAtLeast(0)
+        }
+
+    private fun mask(vararg f: Int) = f.fold(0L) { m, i -> m or (1L shl i) }
+    private val LIVE_MASK = mask(Field.SPEED_KMH, Field.RPM, Field.THROTTLE_PCT, Field.FUEL_PCT, Field.ODO_DECI_KM)
+    private val STATUS_MASK = mask(
+        Field.GEAR, Field.BRAKE, Field.INDICATOR, Field.RIDE_MODE, Field.BATTERY_V,
+        Field.ENGINE_TEMP_RAW, Field.MIL, Field.SERVICE_DUE, Field.SIDE_STAND_DOWN, Field.SENSOR_FAULTS, Field.CLUSTER_SW,
+    )
+    private val TRIP_MASK = mask(Field.RANGE_KM, Field.TRIP_KMPL)
+    private val TPMS_MASK = mask(
+        Field.TPMS_FRONT_PSI, Field.TPMS_REAR_PSI, Field.TPMS_FRONT_TEMP_C, Field.TPMS_REAR_TEMP_C,
+        Field.TPMS_FRONT_PAIRED, Field.TPMS_REAR_PAIRED,
+    )
+}
+
+/** Plays [DemoRide] on a loop into [Live]. Invented VIN and MAC, so it is safe to ship. */
+object DemoBike {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
+
+    val running: Boolean get() = job?.isActive == true
+
+    @Synchronized
+    fun start() {
+        if (running) return
+        Live.switchTo(Source.Demo)
+        job = scope.launch {
+            val t = Telemetry()
+            // Invented GPS along DemoRoute, driven by the demo's own speed.
+            var distM = 0.0
+            var lastMs = 0L
+            var lastFixMs = 0L
+            DemoRide.source(loop = true).run { frame ->
+                val now = System.currentTimeMillis()
+                FrameTap.add(false, frame, Source.Demo)
+                Live.countFrame(Source.Demo)
+                if (FrameDecoder.decode(frame, t, now) && t.changed != 0L) Live.publish(t, Source.Demo)
+                Recorder.onFrame(Source.Demo, frame, t, now)
+                Watch.onFrame(Source.Demo, t, now)
+                Launch.onFrame(Source.Demo, t, now)
+                val speed = t[Field.SPEED_KMH]
+                if (lastMs != 0L && speed > 0) distM += speed / 3.6 * (now - lastMs) / 1000.0
+                lastMs = now
+                if (now - lastFixMs >= 1_000) {
+                    lastFixMs = now
+                    val (lat, lon) = DemoRoute.at(distM)
+                    Recorder.onLocation(now, lat, lon, 920.0, 8f)
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    fun stop() {
+        job?.cancel()
+        job = null
+        if (Live.source == Source.Demo) Live.switchTo(Source.None)
+        Recorder.onSourceEnded(Source.Demo)
+    }
+}

@@ -1,0 +1,8 @@
+<en-US>
+What's new in 0.13
+• Optional Google sign-in backs up your rides, so a reinstall or new phone keeps them.
+• Groups: invite riders by email and ride together with live speed and distance. Only rides you join are shared.
+• An efficiency score for your rides, private to you.
+• Helmet volume can follow your speed (off by default).
+• Ride economy ignores the side-stand fuel reading; saved rides are recounted.
+</en-US>

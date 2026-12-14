@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: lets adb play the phone's part, since an emulator watch can't pair without a Google account. adb shell holds DUMP; other apps don't. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <receiver
+            android:name=".debug.PhoneFeed"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.arunprakashg.pitwall.wear.debug.FEED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

@@ -1,0 +1,7 @@
+<en-US>
+What's new in 0.10
+• A break or a fuel stop no longer splits your journey into two rides. If the bike moves off again within 30 minutes (change the window in Settings), it carries on as one ride.
+• Rides already split by a stop in your logbook are joined automatically.
+• Stops show on the ride map and in Insights, and time off the bike is not counted in the ride time.
+• Fixed the ride map sometimes showing an empty grid.
+</en-US>

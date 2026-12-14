@@ -1,0 +1,92 @@
+package com.arunprakashg.pitwall.analytics
+
+/**
+ * An estimate of how fast the engine is burning fuel, from rpm and throttle. The bike does not
+ * report a fuel flow, so this is a model, not a measurement, and the UI says so.
+ *
+ * Injected fuel follows air, and air follows revs times load. So: a small idle burn, plus a term
+ * that grows with rpm and with how far the throttle is open. With the throttle shut in gear above
+ * idle the injectors cut fuel completely (overrun), so that burns nothing.
+ *
+ * The constants are first guesses for a 300 cc single (about 0.5 L/h at idle, about 1.7 L/h
+ * cruising at 60 km/h, about 9 L/h flat out at 9,000 rpm) and are meant to be tuned against tank
+ * fills. [Live.avgKmpl] from the cluster is the cross-check.
+ */
+object FuelFlow {
+    const val IDLE_LPH = 0.5
+    private const val K = 0.9
+
+    /** Multiplier fitted from rides where the gauge gave a trustworthy drop ([Calibration]); 1.0 until then. */
+    @Volatile var scale = 1.0
+
+    /** The model before [scale], so calibration compares like with like. */
+    fun rawLph(rpm: Int, throttlePct: Int, gear: Int, speedKmh: Int): Double {
+        if (rpm < 600) return 0.0
+        if (throttlePct <= THROTTLE_CLOSED_PCT && gear >= 1 && rpm > 1_500 && speedKmh >= 20) return 0.0
+        val load = 0.15 + 0.85 * throttlePct.coerceIn(0, 100) / 100.0
+        return IDLE_LPH + K * (rpm / 1_000.0) * load
+    }
+
+    /** Litres an hour at this instant, with the fitted [scale]. */
+    fun litresPerHour(rpm: Int, throttlePct: Int, gear: Int, speedKmh: Int): Double =
+        rawLph(rpm, throttlePct, gear, speedKmh) * scale
+
+    /**
+     * Smooths [litresPerHour] over about a second of frames and adds up what was burnt since
+     * [reset]. Frames more than [MAX_GAP_MS] apart (a dropout) are not integrated across.
+     */
+    class Meter(private val alpha: Double = 0.3) {
+        /** Smoothed litres an hour; null before the first frame. */
+        var lph: Double? = null
+            private set
+        var litres = 0.0
+            private set
+        var km = 0.0
+            private set
+        private var lastMs = 0L
+
+        fun push(nowMs: Long, rpm: Int, throttlePct: Int, gear: Int, speedKmh: Int) {
+            val x = litresPerHour(rpm, throttlePct, gear, speedKmh)
+            val prev = lph
+            lph = if (prev == null) x else prev + alpha * (x - prev)
+            val dtMs = nowMs - lastMs
+            if (lastMs != 0L && dtMs in 1..MAX_GAP_MS) {
+                val h = dtMs / 3_600_000.0
+                litres += x * h
+                km += speedKmh * h
+            }
+            lastMs = nowMs
+        }
+
+        fun reset() { lph = null; litres = 0.0; km = 0.0; lastMs = 0L }
+    }
+
+    const val MAX_GAP_MS = 1_500L
+
+    /** What the unscaled model says a ride burned, from its samples (about a second apart). */
+    fun rawLitres(samples: List<com.arunprakashg.pitwall.data.rides.Sample>): Double {
+        var litres = 0.0
+        for (i in 1 until samples.size) {
+            val a = samples[i - 1]; val b = samples[i]
+            val dt = b.tMs - a.tMs
+            if (dt <= 0 || dt > MAX_GAP_MS * 2) continue
+            litres += rawLph(a.rpm ?: 0, a.throttlePct ?: 0, a.gear ?: 0, a.speedKmh ?: 0) * dt / 3_600_000.0
+        }
+        return litres
+    }
+
+    /**
+     * Fits [scale] so the model matches the gauge. Only rides whose gauge dropped by at least
+     * [MIN_DROP_PCT] count (a smaller drop is mostly rounding), and it needs [MIN_RIDES] of them.
+     * Returns the new scale, or null when there is not enough to go on.
+     */
+    fun fit(pairs: List<Pair<Double, Double>>): Double? {
+        // pair = (gauge litres, raw model litres)
+        val good = pairs.filter { it.first > 0 && it.second > 0 }
+        if (good.size < MIN_RIDES) return null
+        return (good.sumOf { it.first } / good.sumOf { it.second }).coerceIn(0.6, 1.6)
+    }
+
+    const val MIN_DROP_PCT = 6
+    const val MIN_RIDES = 3
+}

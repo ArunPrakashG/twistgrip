@@ -1,0 +1,147 @@
+package com.arunprakashg.pitwall.analytics
+
+import com.arunprakashg.pitwall.data.rides.Sample
+import kotlin.math.abs
+import kotlin.math.exp
+import kotlin.math.sqrt
+
+/**
+ * How a ride was ridden, as scores from 0 to 100 (higher is smoother and cheaper to run), worked
+ * out from the recorded samples. Null means the ride had too little of that kind of riding to judge.
+ * Every score is a smooth curve of one measured quantity, so a small change in riding moves it a
+ * little, and the scales are first guesses to be tuned against real rides.
+ */
+class RiderMetrics(
+    /** Seconds of the ride spent moving; the weight for averaging several rides. */
+    val movingS: Int,
+    /** Jerk: how abruptly acceleration changes. Low means speed is eased up and down. */
+    val smooth: Int?,
+    /** Throttle twitchiness: how much the twist-grip moves from second to second. */
+    val throttle: Int?,
+    /** Whether the throttle closed before the brake went on, a sign of looking ahead. */
+    val anticipation: Int?,
+    /** How little speed wanders on a steady cruise. */
+    val steady: Int?,
+    /** Revs kept out of lugging and the top of the range for the gear. */
+    val gearFit: Int?,
+    /** Share of moving time scoring well on [Eco]. */
+    val eco: Int?,
+    /** How evenly ordinary stops are made: a smooth squeeze scores high, a grab and release low. */
+    val stopSmooth: Int?,
+    /** In emergency stops (over 0.5 g), the share of a [Braking.REFERENCE_G] stop's grip that was used. */
+    val grip: Int?,
+    val hardBrakes: Int,
+    val km: Double,
+) {
+    /** The headline: a weighted mean of whatever could be scored, with hard stops taken off. */
+    val overall: Int? get() {
+        val parts = listOf(smooth to 25, throttle to 10, anticipation to 15, steady to 15, gearFit to 15, eco to 20, stopSmooth to 10, grip to 5)
+            .mapNotNull { (v, w) -> v?.let { it to w } }
+        if (parts.sumOf { it.second } < 50) return null
+        val mean = parts.sumOf { it.first * it.second } / parts.sumOf { it.second }.toDouble()
+        val stops = if (km >= 1) hardBrakes * 100 / km else 0.0
+        return (mean - minOf(15.0, stops * 1.5)).coerceIn(0.0, 100.0).toInt()
+    }
+
+    companion object {
+        /** Distance-and-time weighted blend of several rides' metrics. */
+        fun combine(rides: List<RiderMetrics>): RiderMetrics {
+            fun mean(pick: (RiderMetrics) -> Int?): Int? {
+                val xs = rides.mapNotNull { r -> pick(r)?.let { it to r.movingS } }
+                val w = xs.sumOf { it.second }
+                return if (w <= 0) null else Math.round(xs.sumOf { it.first.toDouble() * it.second } / w).toInt()
+            }
+            return RiderMetrics(
+                rides.sumOf { it.movingS }, mean { it.smooth }, mean { it.throttle }, mean { it.anticipation },
+                mean { it.steady }, mean { it.gearFit }, mean { it.eco }, mean { it.stopSmooth }, mean { it.grip }, rides.sumOf { it.hardBrakes }, rides.sumOf { it.km },
+            )
+        }
+
+        private const val MIN_MOVING_S = 60
+        /** Jerk the speed sensor's rounding alone produces; taken off before scoring. */
+        private const val JERK_FLOOR = 0.35
+        private const val JERK_SCALE = 1.5
+        private const val TWITCH_SCALE = 12.0
+
+        fun of(list: List<Sample>, km: Double = 0.0, sweetKmh: Int = Eco.DEFAULT_SWEET_KMH): RiderMetrics {
+            val moving = list.count { (it.speedKmh ?: 0) > 5 }
+            val hard = Braking.detect(list).size
+            if (moving < MIN_MOVING_S) return RiderMetrics(moving, null, null, null, null, null, null, null, null, hard, km)
+
+            // Jerk and throttle twitch over consecutive moving seconds.
+            var jerk2 = 0.0; var jerkN = 0
+            var twitch = 0.0; var twitchN = 0
+            var prevA: Double? = null
+            for (i in 1 until list.size) {
+                val a = list[i - 1]; val b = list[i]
+                val sa = a.speedKmh; val sb = b.speedKmh
+                val dt = (b.tMs - a.tMs) / 1000.0
+                if (sa == null || sb == null || dt <= 0.0 || dt > 1.5 || (sa <= 5 && sb <= 5)) { prevA = null; continue }
+                val acc = (sb - sa) / 3.6 / dt
+                prevA?.let { jerk2 += ((acc - it) / dt).let { j -> j * j }; jerkN++ }
+                prevA = acc
+                val ta = a.throttlePct; val tb = b.throttlePct
+                if (ta != null && tb != null) { twitch += abs(tb - ta) / dt; twitchN++ }
+            }
+            val smooth = if (jerkN >= 30) {
+                val rms = sqrt(jerk2 / jerkN)
+                score(maxOf(0.0, rms - JERK_FLOOR) / JERK_SCALE)
+            } else null
+            val throttle = if (twitchN >= 30) score(twitch / twitchN / TWITCH_SCALE) else null
+
+            // Anticipation: each brake press, and whether the throttle was shut for the second before it.
+            var presses = 0; var led = 0
+            for (i in 1 until list.size) {
+                if (list[i].brake == true && list[i - 1].brake != true && (list[i].speedKmh ?: 0) > 15) {
+                    presses++
+                    val before = (maxOf(0, i - 2) until i).map { list[it].throttlePct ?: 0 }
+                    if (before.all { it <= THROTTLE_CLOSED_PCT }) led++
+                }
+            }
+            val anticipation = if (presses >= 3) Math.round(led * 100.0 / presses).toInt() else null
+
+            // Steadiness: on cruises of 20 s or more above 40 km/h, how far speed strays from its own running mean.
+            var devSum = 0.0; var devN = 0
+            var run = ArrayList<Int>()
+            fun flush() {
+                if (run.size >= 20) { val m = run.average(); devSum += run.sumOf { abs(it - m) / m }; devN += run.size }
+                run = ArrayList()
+            }
+            for (s in list) { val v = s.speedKmh; if (v != null && v >= 40 && (s.throttlePct ?: 0) <= 60) run += v else flush() }
+            flush()
+            val steady = if (devN >= 60) score(devSum / devN / 0.10) else null
+
+            // Gear fit: lugging (low revs, throttle open, in gear) and the top of the range.
+            var lug = 0; var over = 0; var inGear = 0
+            for (s in list) {
+                val v = s.speedKmh ?: continue; val r = s.rpm ?: continue
+                if (v <= 5 || (s.gear ?: 0) < 1) continue
+                inGear++
+                if (r < 2_800 && (s.throttlePct ?: 0) >= 35) lug++
+                if (r > 8_000) over++
+            }
+            val gearFit = if (inGear >= 60) (100 - 250.0 * lug / inGear - 150.0 * over / inGear).coerceIn(0.0, 100.0).toInt() else null
+
+            // Eco: replay the live meter over the ride and count the seconds it called economical.
+            val meter = Eco.Meter()
+            var ecoN = 0; var good = 0
+            for (s in list) {
+                val v = meter.push(s.tMs, s.speedKmh ?: 0, s.rpm ?: 0, s.gear ?: 0, s.throttlePct ?: 0, s.brake == true, sweetKmh)
+                if (v != null) { ecoN++; if (v >= Eco.GOOD) good++ }
+            }
+            val eco = if (ecoN >= 60) Math.round(good * 100.0 / ecoN).toInt() else null
+
+            // Stops: ordinary ones scored on how evenly the brake was squeezed, emergency ones on grip used.
+            val stops = Braking.stops(list)
+            val calm = stops.filter { it.peakG < 0.5 && it.jerkG != null }
+            val stopSmooth = if (calm.size >= 3) score(calm.map { it.jerkG!! }.average() / 0.25) else null
+            val emergency = stops.filter { it.peakG >= 0.5 }
+            val grip = if (emergency.isNotEmpty()) Math.round(emergency.map { it.gripUsed }.average() * 100).toInt() else null
+
+            return RiderMetrics(moving, smooth, throttle, anticipation, steady, gearFit, eco, stopSmooth, grip, hard, km)
+        }
+
+        /** 100 at zero, easing down: 1.0 of [x] is about 37. */
+        private fun score(x: Double): Int = Math.round(100 * exp(-x)).toInt().coerceIn(0, 100)
+    }
+}

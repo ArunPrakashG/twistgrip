@@ -1,0 +1,100 @@
+package com.arunprakashg.pitwall.flows
+
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.protocol.EngineTemp
+import com.arunprakashg.pitwall.designsystem.ReduceMotion
+import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.live.Source
+import android.Manifest
+import android.content.Context
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.performTouchInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.rule.GrantPermissionRule
+import com.arunprakashg.pitwall.data.BikeRepository
+import com.arunprakashg.pitwall.data.LinkState
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.cluster.FrameTap
+import com.arunprakashg.pitwall.live.DemoBike
+import com.arunprakashg.pitwall.rides.Recorder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.first
+import org.junit.rules.ExternalResource
+import java.io.File
+
+/** Skip the first-run permission prompts. */
+fun grantAppPermissions(): GrantPermissionRule = GrantPermissionRule.grant(
+    Manifest.permission.BLUETOOTH_CONNECT,
+    Manifest.permission.POST_NOTIFICATIONS,
+    Manifest.permission.ACCESS_FINE_LOCATION,
+)
+
+/**
+ * Every flow starts as a fresh install: no paired bike, demo off, no rides. [seed] runs before launch.
+ * The first-run screens are passed over unless [onboarded] is false.
+ */
+class FreshApp(private val onboarded: Boolean = true, private val seed: (Context) -> Unit = {}) : ExternalResource() {
+    val context: Context get() = ApplicationProvider.getApplicationContext()
+
+    override fun before() {
+        reset()
+        if (onboarded) Settings(context).onboarded = true
+        seed(context)
+    }
+    override fun after() = reset()
+
+    private fun reset() {
+        context.getSharedPreferences("account", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("group_account", Context.MODE_PRIVATE).edit().clear().commit()
+        DemoBike.stop()
+        runBlocking { com.arunprakashg.pitwall.groups.GroupRide.finish() }
+        FrameTap.clear()
+        Watch.forgetLink()
+        EngineTemp.offset = EngineTemp.OFFSET_A; EngineTemp.confirmed = false
+        ReduceMotion.forced = null
+        Live.switchTo(Source.None)
+        com.arunprakashg.pitwall.live.LastKnown.clear(context)
+        runBlocking(Dispatchers.IO) {
+            // Let a ride the last flow left recording finish before clearing it away.
+            withTimeoutOrNull(5_000) { Recorder.recording.first { it == null } }
+            PitwallDb.get(context).clearAllTables()
+        }
+        context.getSharedPreferences("rtr310", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("rtr310_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("ride_scores", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("record_moments", Context.MODE_PRIVATE).edit().clear().commit()
+        com.arunprakashg.pitwall.rides.RidePlaces.clear(context)
+        com.arunprakashg.pitwall.ui.insights.EfficiencyStore.clear(context)
+        BikeRepository.linkFlow.value = LinkState.NOT_PAIRED
+        BikeRepository.modelFlow.value = com.arunprakashg.pitwall.protocol.Models.DEFAULT
+        BikeRepository.stateFlow.value = com.arunprakashg.pitwall.data.BikeState()
+        File(context.filesDir, "rides").deleteRecursively()
+    }
+}
+
+/** A control in the floating bottom bar, by its label or icon description. */
+fun AndroidComposeTestRule<*, *>.tab(label: String): SemanticsNodeInteraction =
+    onNode((hasText(label).or(hasContentDescription(label))).and(hasAnyAncestor(hasTestTag("bottom-bar"))), useUnmergedTree = true)
+
+/** Press and keep holding until a hold-to-confirm button fires. */
+fun AndroidComposeTestRule<*, *>.hold(node: SemanticsNodeInteraction) {
+    node.performTouchInput { down(center) }
+    mainClock.advanceTimeBy(1_500)
+    waitForIdle()
+}
+
+/** Clicks through the node's own click action, so it doesn't depend on where the node sits on screen. */
+fun SemanticsNodeInteraction.tap(): SemanticsNodeInteraction = performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.OnClick)
+
+/** [tap], after scrolling the node into view. */
+fun SemanticsNodeInteraction.scrollTap(): SemanticsNodeInteraction = performScrollTo().tap()

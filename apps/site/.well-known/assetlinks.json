@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.arunprakashg.twistgrip",
+      "sha256_cert_fingerprints": [
+        "85:E3:67:42:70:3D:30:82:F4:C5:E8:72:D5:12:78:F0:4D:36:38:BB:F9:55:91:B3:FD:C0:97:60:B8:EF:E5:94"
+      ]
+    }
+  }
+]

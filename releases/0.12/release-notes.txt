@@ -1,0 +1,6 @@
+<en-US>
+What's new in 0.12
+• Helmet volume can follow your speed in a Bluetooth helmet. Optional, off by default.
+• Ride economy now ignores the fuel reading on the side stand, so the figures make more sense. Saved rides are recounted, so some numbers will change.
+• Directions and Now playing no longer need the Labs switch.
+</en-US>

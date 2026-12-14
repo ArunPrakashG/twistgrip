@@ -1,0 +1,27 @@
+# Local reverse-engineering workspace, never committed
+research/re/
+
+# Build outputs
+*.apk
+*.idsig
+.gradle/
+**/build/
+local.properties
+__pycache__/
+.DS_Store
+.idea/
+
+# Kotlin compiler session files
+.kotlin/
+
+# Play upload key
+keystore.properties
+*.jks
+*.keystore
+
+# Release bundles
+dist/
+*.aab
+
+# Local tooling
+.claude/

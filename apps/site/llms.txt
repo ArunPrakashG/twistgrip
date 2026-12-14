@@ -1,0 +1,20 @@
+# Twistgrip
+
+> Twistgrip is a free, non-commercial companion app for TVS motorcycles with a Bluetooth cluster, tested first on the Apache RTR 310, on Android and Wear OS. It connects to the bike's Bluetooth cluster the moment the ignition turns on, shows a live cockpit, records rides you can replay, works out real fuel costs from your own fill-ups, and does nothing between rides. The RR 310, RTR 160/180, newer Apache models and the N597 can be selected but have not been ridden with it yet; a guided read-only check lets riders teach it their own bike. Designed and built by Arun Prakash as a personal project for educational purposes.
+
+Rides stay on the phone unless the rider chooses to sign in and back them up. No account needed, no analytics, no ads. The app is not made, affiliated with or endorsed by TVS Motor Company.
+
+## Pages
+
+- [Home](https://twistgrip.arunprakashg.com/): What the app does: live cockpit, mounted mode, ride replay, logbook, fuel, bike health, automations, and the Wear OS app and watch face.
+- [Why I built it](https://twistgrip.arunprakashg.com/why/): The problems riders hit connecting phone to bike (battery drain, no auto-connect, constant notifications, always-on location, slow start, hidden data), how Twistgrip solves each one, and what went into building it.
+- [Privacy policy](https://twistgrip.arunprakashg.com/privacy/): What the app uses and why, where data lives, and what leaves the phone (only map tiles).
+- [Support](https://twistgrip.arunprakashg.com/support/): Requirements, common questions, and how to get in touch.
+
+## Get the app
+
+- [Google Play](https://play.google.com/store/apps/details?id=com.arunprakashg.twistgrip): Install Twistgrip on a phone and get updates automatically.
+
+## Contact
+
+- [Email](mailto:support@arunprakashg.com): support@arunprakashg.com

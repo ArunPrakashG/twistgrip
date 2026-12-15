@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.firstrun
 
+import com.arunprakashg.pitwall.account.RiderName
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -112,9 +113,13 @@ internal fun PersonalizeStep(
                 val shown = ClusterFrames.clusterText(name)
                 Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                        BasicText("Rider name", style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text1))
+                        BasicText("Your name", style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text1))
                         BasicText(
-                            if (shown.isEmpty()) "Add a name to show it on the cluster" else "Shows “$shown” on the cluster at switch-on",
+                            when {
+                                name.isBlank() -> "For your cluster and your groups"
+                                shown.isEmpty() -> "Your groups see it. The cluster shows plain letters only"
+                                else -> "Shows “$shown” on the cluster at switch-on"
+                            },
                             style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text3),
                         )
                     }
@@ -122,8 +127,8 @@ internal fun PersonalizeStep(
                     BasicTextField(
                         value = name,
                         onValueChange = { v ->
-                            name = v.filter { it.isLetterOrDigit() && it.code < 128 || it == ' ' }.take(ClusterFrames.TEXT_MAX)
-                            settings.riderName = name
+                            name = RiderName.typed(v)
+                            RiderName.set(context, name)
                         },
                         singleLine = true,
                         textStyle = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text1, textAlign = TextAlign.End),

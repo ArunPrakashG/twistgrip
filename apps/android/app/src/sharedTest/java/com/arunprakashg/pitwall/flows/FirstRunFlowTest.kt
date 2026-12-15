@@ -118,7 +118,7 @@ class FirstRunFlowTest {
         assertTrue(settings.onboarded)
         assertEquals("Ice", settings.accent)
         assertEquals(Accent.Ice, Appearance.accent)
-        assertEquals("Demo Rider", settings.riderName)
+        assertEquals("Demo Rider!", settings.riderName)   // the one name keeps it; the cluster gets plain letters
         assertEquals("Sunlight", settings.cockpitTheme)
         assertEquals(DEMO_MAC, settings.bikeAddress)
         assertEquals("rr310", settings.modelId)

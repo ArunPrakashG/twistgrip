@@ -67,6 +67,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.account.RiderName
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.SectionHeader
@@ -170,14 +171,14 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
             TextEntry(
                 value = name,
                 onChange = { v ->
-                    name = v.filter { it.isLetterOrDigit() && it.code < 128 || it == ' ' }.take(ClusterFrames.TEXT_MAX)
-                    settings.riderName = name
+                    name = RiderName.typed(v)
+                    RiderName.set(context, name)
                 },
                 placeholder = "Your name",
                 tag = "rider-name",
             )
             BasicText(
-                "Letters and numbers, shown in capitals.",
+                "Your one name: your groups see it too. The cluster shows its letters and numbers, in capitals, up to ${ClusterFrames.TEXT_MAX}.",
                 Modifier.padding(top = 8.dp, bottom = 12.dp),
                 style = rowSub(),
             )

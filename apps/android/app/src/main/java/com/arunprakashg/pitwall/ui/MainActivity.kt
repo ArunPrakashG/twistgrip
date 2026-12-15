@@ -82,6 +82,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         settings = Settings(this)
+        com.arunprakashg.pitwall.account.RiderName.mergeOnce(this)   // before the first screen reads the name
         Appearance.load(this)
         EngineTempCheck.load(this)
         // Installs from before the first-run screens: already paired, or already asked for permissions.
@@ -183,6 +184,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         lifecycleScope.launch {
             runCatching { com.arunprakashg.pitwall.account.Accounts.migrate(this@MainActivity) }
+            com.arunprakashg.pitwall.account.RiderName.mergeOnce(this@MainActivity)
             com.arunprakashg.pitwall.account.GroupSync.kick(this@MainActivity)
         }
         com.arunprakashg.pitwall.groups.GroupRide.resume(this)

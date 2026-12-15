@@ -246,10 +246,23 @@ class Settings(context: Context) {
         get() = p.getInt("helmet_speed_high", 90)
         set(v) = p.edit().putInt("helmet_speed_high", v).apply()
 
-    /** Shown under WELCOME at switch-on. Letters, numbers and spaces, up to 17. */
+    /**
+     * The rider's one name, up to 40 characters: the greeting, groups, and (cut to 17 plain letters at send time)
+     * the cluster's WELCOME line. Change it through [com.arunprakashg.pitwall.account.RiderName].
+     */
     var riderName: String
         get() = p.getString("rider_name", "") ?: ""
         set(v) = p.edit().putString("rider_name", v).apply()
+
+    /** A name change the group server hasn't had yet. */
+    var riderNamePending: Boolean
+        get() = p.getBoolean("rider_name_pending", false)
+        set(v) = p.edit().putBoolean("rider_name_pending", v).apply()
+
+    /** The one-time merge of the old rider and group names has run. */
+    var namesMerged: Boolean
+        get() = p.getBoolean("names_merged", false)
+        set(v) = p.edit().putBoolean("names_merged", v).apply()
 
     /** The rider name the bike was last sent; null before the first switch-on. */
     var sentRiderName: String?

@@ -80,6 +80,7 @@ class GroupsFlowTest {
         val account = Account(freshApp.context)
         assertNotNull(account.secret)
         assertEquals("Asha", account.displayName)
+        assertEquals("Asha", com.arunprakashg.pitwall.data.Settings(freshApp.context).riderName)
         rule.onNodeWithTag("group-new").assertExists()
     }
 
@@ -121,9 +122,19 @@ class GroupsFlowTest {
         val account = Account(freshApp.context)
         assertNotNull(account.secret)
         assertEquals("Second", account.displayName)
+        assertEquals("Second", com.arunprakashg.pitwall.data.Settings(freshApp.context).riderName)
         account.token = null
         assertTrue(Accounts.renew(freshApp.context))
         assertEquals("Old crew", Accounts.api(freshApp.context).group(group).getString("title"))
+    }
+
+    @Test fun a_new_name_reaches_the_server(): Unit = runBlocking {
+        server()
+        Accounts.create(freshApp.context, "Kiran")
+        com.arunprakashg.pitwall.account.RiderName.set(freshApp.context, "Kiran Raj")
+        assertTrue(com.arunprakashg.pitwall.account.RiderName.sync(freshApp.context))
+        assertEquals("Kiran Raj", Accounts.api(freshApp.context).me().getString("display_name"))
+        assertEquals("Kiran Raj", Account(freshApp.context).displayName)
     }
 
     @Test fun create_a_group_then_join_it_with_a_link() {

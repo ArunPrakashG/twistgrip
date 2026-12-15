@@ -44,9 +44,10 @@ object GroupSync {
     internal suspend fun runOnce(context: Context): Boolean {
         val app = context.applicationContext
         if (!Account(app).exists) return true
+        val named = RiderName.sync(app)
         return try {
             GroupSyncEngine(Accounts.api(app), PitwallDb.get(app), Settings(app).modelId).run()
-            true
+            named
         } catch (e: ApiError) {
             BikeLog.w(TAG, "stopped: ${e.message}")
             e.status >= 500 || e.status == 401

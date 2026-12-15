@@ -499,9 +499,7 @@ private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<P
     fun kmAt(t: Long) = samples[indexAt(samples, t)].odoKm?.let { o -> startOdo?.let { String.format(Locale.US, "km\u00A0%.1f", o - it) } }
     val out = ArrayList<Moment>()
     alerts.filter { it.rideId == r.id }.forEach { a ->
-        // Titles carry readings ("Fuel at 9%") and the tyre's side, so a group is named after its rule.
-        val name = if (a.kind == com.arunprakashg.pitwall.data.garage.AlertKind.TYRE_LOW) "Tyre low"
-            else com.arunprakashg.pitwall.alerts.Watch.rules.firstOrNull { it.kind == a.kind }?.name ?: a.title.substringBefore(':')
+        val name = com.arunprakashg.pitwall.alerts.Watch.groupName(a.kind, a.title)
         out += Moment(a.atMs, Icons.Outlined.WarningAmber, c.warn, a.title, listOfNotNull(a.detail.takeIf { it.isNotBlank() }, kmAt(a.atMs)).joinToString(SEP), "alert-${a.kind}", name)
     }
     val end = r.endMs ?: samples.last().tMs

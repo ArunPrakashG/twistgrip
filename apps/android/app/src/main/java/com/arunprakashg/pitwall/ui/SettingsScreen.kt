@@ -68,7 +68,6 @@ import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material.icons.outlined.Sensors
-import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
@@ -168,7 +167,6 @@ fun SettingsScreen(
     onPair: () -> Unit,
     onOpenYourBike: () -> Unit,
     onOpenCallsMusic: () -> Unit,
-    onOpenSpeedAlert: () -> Unit,
     onOpenYourData: () -> Unit,
     onOpenAlerts: () -> Unit,
     onOpenDiagnostics: () -> Unit,
@@ -245,11 +243,11 @@ fun SettingsScreen(
                 if (model.clusterFeatures) {
                     NavRow("Calls and music", "Call alert, handlebar answer, now playing", Icons.Outlined.MusicNote, "open-calls-music", onOpenCallsMusic)
                 }
+                // One row for every alert: the speed alert's controls sit in the alert settings, behind the gear on Alerts.
                 NavRow(
-                    "Speed alert", if (speedAlert > 0) "Chime and flash at $speedAlert km/h" else "Off", Icons.Outlined.Speed, "open-speed-alert",
-                    onOpenSpeedAlert, trailing = if (speedAlert > 0) "$speedAlert" else "OFF", trailingColor = if (speedAlert > 0) c.accent else c.text3,
+                    "Alerts", "${if (speedAlert > 0) "Speed alert at $speedAlert\u00A0km/h" else "Speed alert off"} · indicator, fuel, battery and more",
+                    Icons.Outlined.NotificationsActive, "open-alerts", onOpenAlerts,
                 )
-                NavRow("Alerts", "Indicator, battery, engine light and fuel", Icons.Outlined.NotificationsActive, "open-alerts", onOpenAlerts)
                 NavRow(
                     "Your data", "${historyCount(shown.size)} · export or delete", Icons.Outlined.FileDownload, "open-your-data", onOpenYourData,
                 )

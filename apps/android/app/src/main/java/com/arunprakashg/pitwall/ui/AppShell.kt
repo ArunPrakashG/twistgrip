@@ -80,6 +80,7 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.ui.cockpit.CockpitLayout
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import com.arunprakashg.pitwall.ui.cockpit.CockpitScreen
+import com.arunprakashg.pitwall.ui.alerts.AlertSettingsScreen
 import com.arunprakashg.pitwall.ui.alerts.AlertsScreen
 import com.arunprakashg.pitwall.ui.findbike.FindBikeScreen
 import com.arunprakashg.pitwall.ui.fuel.FuelScreen
@@ -126,7 +127,10 @@ sealed interface Route {
     data object AddBike : Route
     data object YourBike : Route
     data object CallsMusic : Route
+    /** The speed alert's old page; it now opens the alert settings, where its controls live. */
     data object SpeedAlert : Route
+    /** What raises an alert, behind the gear on Alerts. */
+    data object AlertSettings : Route
     data object YourData : Route
     data object Automations : Route
     data object Integrations : Route
@@ -169,7 +173,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Health, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, SpeedAlert, YourData, Automations, Integrations,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, SpeedAlert, AlertSettings, YourData, Automations, Integrations,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -312,7 +316,9 @@ fun AppShell(
                         Route.Fuel -> FuelScreen(onBack = { back() }, modifier = pushed, onOpenPrices = { go(Route.FuelPrices) })
                         Route.FuelPrices -> com.arunprakashg.pitwall.ui.fuel.FuelPricesScreen(onBack = { back() }, modifier = pushed)
                         Route.Health -> HealthScreen(onBack = { back() }, modifier = pushed)
-                        Route.Alerts -> AlertsScreen(onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, modifier = pushed)
+                        Route.Alerts -> AlertsScreen(
+                            onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, onOpenSettings = { go(Route.AlertSettings) }, modifier = pushed,
+                        )
                         Route.LaunchTimer -> LaunchScreen(onBack = { back() }, modifier = pushed)
                         Route.FindBike -> FindBikeScreen(onBack = { back() }, modifier = pushed)
                         Route.Diagnostics -> DiagnosticsScreen(onBack = { back() }, modifier = pushed)
@@ -331,7 +337,6 @@ fun AppShell(
                             onPair = { go(Route.AddBike) },
                             onOpenYourBike = { go(Route.YourBike) },
                             onOpenCallsMusic = { go(Route.CallsMusic) },
-                            onOpenSpeedAlert = { go(Route.SpeedAlert) },
                             onOpenYourData = { go(Route.YourData) },
                             onOpenAlerts = { go(Route.Alerts) },
                             onOpenDiagnostics = { go(Route.Diagnostics) },
@@ -348,7 +353,7 @@ fun AppShell(
                             onBack = { back() }, onDone = { actions.onBikeChanged(); back() }, modifier = pushed,
                         )
                         Route.CallsMusic -> com.arunprakashg.pitwall.ui.cluster.CallsMusicScreen(onBack = { back() }, modifier = pushed)
-                        Route.SpeedAlert -> SpeedAlertScreen(onBack = { back() }, modifier = pushed)
+                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed)
                         Route.YourData -> YourDataScreen(onBack = { back() }, modifier = pushed)
                         Route.Automations -> AutomationsScreen(onBack = { back() }, modifier = pushed)
                         Route.Integrations -> IntegrationsScreen(

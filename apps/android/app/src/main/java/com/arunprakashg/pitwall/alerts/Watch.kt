@@ -69,6 +69,13 @@ object Watch {
         Rule(AlertKind.SENSOR, "Sensor faults", "The cluster flags a sensor", AlertSource.CLUSTER, null),
     )
 
+    /**
+     * What alerts of one [kind] are called when they share a row: the rule's name. Titles carry readings
+     * ("Fuel at 9%") and the tyre's side, so they can't name a group.
+     */
+    fun groupName(kind: String, title: String): String =
+        if (kind == AlertKind.TYRE_LOW) "Tyre low" else rules.firstOrNull { it.kind == kind }?.name ?: title.substringBefore(':')
+
     @Volatile private var app: Context? = null
     private var hotSince = 0L
     private var hotFired = false

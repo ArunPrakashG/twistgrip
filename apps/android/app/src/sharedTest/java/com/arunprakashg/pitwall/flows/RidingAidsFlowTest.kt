@@ -78,11 +78,16 @@ class RidingAidsFlowTest {
         }
         assertEquals(110, settings.clusterSpeedLimit)
 
+        // Settings has one Alerts row, which names the speed alert; its controls sit behind the gear on Alerts.
         openSettings()
-        rule.onNodeWithTag("open-speed-alert").scrollTap()
+        rule.onNodeWithText("Speed alert at 100\u00A0km/h · indicator, fuel, battery and more").performScrollTo().assertExists()
+        rule.onNodeWithTag("open-alerts").scrollTap()
+        rule.onNodeWithTag("alerts").assertExists()
+        rule.onNodeWithContentDescription("Alert settings").tap()
+        rule.onNodeWithTag("alert-settings-page").assertExists()
         rule.onNodeWithTag("speed-alert").performScrollTo()
         rule.onNodeWithTag("speed-alert-value").assertTextEquals("100")
-        rule.onNodeWithText("Chime and flash at 100 km/h").assertExists()
+        rule.onNodeWithText("Chime and flash at 100\u00A0km/h").assertExists()
         rule.onNodeWithText("The bike's own warning stays at 110 km/h. Only the bike can change that.").assertExists()
 
         // Above the bike's limit, the note says the bike warns first.
@@ -114,6 +119,8 @@ class RidingAidsFlowTest {
         assertEquals(60, settings.speedAlertKmh)
 
         // Riding with the cockpit open: crossing 60 flashes the screen edge.
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithTag("alerts").assertExists()
         rule.onNodeWithContentDescription("Back").performClick()
         rule.tab("Cockpit").performClick()
         rule.onNodeWithTag("cockpit").assertExists()
@@ -218,6 +225,7 @@ class RidingAidsFlowTest {
         }
 
         rule.onNodeWithTag("garage-alerts").scrollTap()
+        rule.onNodeWithTag("alerts-settings").tap()
         rule.onNodeWithTag("threshold-indicator").performScrollTo().assertTextEquals("25 s")
         rule.onNodeWithTag("threshold-indicator").performClick()
         rule.onNodeWithTag("threshold-indicator").assertTextEquals("30 s")
@@ -226,10 +234,10 @@ class RidingAidsFlowTest {
         assertEquals(15, settings.indicatorAlertS)
 
         rule.onNodeWithTag("threshold-fuel_low").performScrollTo().assertTextEquals("10%")
-        rule.onNodeWithText("Tank below this level, read upright · ≈ 33 km of range").assertExists()
+        rule.onNodeWithText("Tank below this level, read upright · ≈ 33\u00A0km of range").assertExists()
         repeat(2) { rule.onNodeWithTag("threshold-fuel_low").performClick() }
         rule.onNodeWithTag("threshold-fuel_low").assertTextEquals("20%")
-        rule.onNodeWithText("Tank below this level, read upright · ≈ 66 km of range").assertExists()
+        rule.onNodeWithText("Tank below this level, read upright · ≈ 66\u00A0km of range").assertExists()
         assertEquals(20, settings.lowFuelAlertPct)
         // The rider's own choices are still switched on.
         assertEquals(true, settings.alertIndicator)

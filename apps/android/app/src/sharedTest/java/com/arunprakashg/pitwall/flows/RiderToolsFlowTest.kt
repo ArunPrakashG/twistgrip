@@ -6,11 +6,14 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -79,16 +82,56 @@ class RiderToolsFlowTest {
         // A demo alert carries the small demo mark, not a word.
         rule.onNodeWithTag("demo-mark", useUnmergedTree = true).assertContentDescriptionEquals("Demo")
         rule.onNodeWithText("1 new since your last look").assertExists()
-        rule.onNodeWithText("WHAT TWISTGRIP WATCHES").performScrollTo().assertExists()
+        // The switches sit behind the gear, not on the list.
+        rule.onNodeWithText("WHAT TWISTGRIP WATCHES").assertDoesNotExist()
 
         // The newest alert opens with its ride a tap away.
         rule.onNodeWithText("See it on the replay").scrollTap()
         rule.onNodeWithTag("ride-detail").assertExists()
         rule.onNodeWithContentDescription("Back").performClick()
 
-        // Turn off the indicator rule; it stays off.
+        // Turn off the indicator rule behind the gear; it stays off.
+        rule.onNodeWithContentDescription("Alert settings").performClick()
+        rule.onNodeWithTag("alert-settings-page").assertExists()
+        rule.onNodeWithText("WHAT TWISTGRIP WATCHES").assertExists()
         rule.onNodeWithText("Indicator left on").scrollTap()
         assertFalse(Settings(rule.activity).flag(Settings.KEY_ALERT_INDICATOR))
+    }
+
+    @Test fun repeatsOfOneAlertShareARowThatOpens() {
+        // Seven of the same indicator alert after the overspeed one, all from the demo, and two from a real bike.
+        val dao = PitwallDb.get(rule.activity).garage()
+        runBlocking {
+            repeat(7) { k ->
+                dao.insert(AlertEvent(atMs = rideStart + 400_000 + k * 60_000L, kind = AlertKind.INDICATOR, source = AlertSource.PITWALL,
+                    origin = RideOrigin.DEMO, title = "Left indicator on for 25 s", detail = "Blinking above 15 km/h. Cancel it if you're not turning."))
+            }
+            repeat(2) { k ->
+                dao.insert(AlertEvent(atMs = rideStart - 3_600_000 + k * 60_000L, kind = AlertKind.INDICATOR, source = AlertSource.PITWALL,
+                    origin = RideOrigin.BIKE, title = "Right indicator on for 25 s", detail = "Blinking above 15 km/h. Cancel it if you're not turning."))
+            }
+        }
+        rule.onNodeWithTag("garage-alerts").performClick()
+        rule.onNodeWithTag("alerts").assertExists()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("alert-group").fetchSemanticsNodes().isNotEmpty() }
+
+        // One row with a count, still marked as demo; the real bike's two keep a row of their own, with no demo
+        // mark; the overspeed alert keeps its own card.
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("alert-group").fetchSemanticsNodes().size == 2 }
+        rule.onNodeWithText("Indicator left on\u00A0×7").assertExists()
+        rule.onNodeWithText("Indicator left on\u00A0×2").assertExists()
+        rule.onAllNodes(hasTestTag("demo-mark").and(hasAnyAncestor(hasTestTag("alert-group"))), useUnmergedTree = true).assertCountEquals(1)
+        rule.onAllNodesWithText("Left indicator on for 25 s").assertCountEquals(0)
+        rule.onAllNodesWithTag("alert").assertCountEquals(1)
+
+        // A tap opens the seven; each is its own alert again.
+        rule.onNodeWithText("Indicator left on\u00A0×7").scrollTap()
+        rule.onAllNodesWithText("Left indicator on for 25 s").assertCountEquals(7)
+        rule.onAllNodesWithTag("alert").assertCountEquals(8)
+
+        // The speed alert is a tap away, behind the gear.
+        rule.onNodeWithContentDescription("Alert settings").performClick()
+        rule.onNodeWithTag("speed-alert").performScrollTo().assertExists()
     }
 
     @Test fun insightsSummariseTheMonth() {

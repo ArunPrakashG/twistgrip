@@ -1,0 +1,254 @@
+package com.arunprakashg.pitwall.ui.alerts
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Remove
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.garage.AlertKind
+import com.arunprakashg.pitwall.data.garage.AlertSource
+import com.arunprakashg.pitwall.designsystem.Pitwall
+import com.arunprakashg.pitwall.designsystem.Shapes
+import com.arunprakashg.pitwall.designsystem.component.DataLabel
+import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.rowSub
+import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
+import com.arunprakashg.pitwall.ui.speedAlertNote
+
+private val PRESETS = listOf(60, 80, 100, 120)
+
+/**
+ * What raises an alert, behind the settings icon on Alerts: the speed alert first, then every rule
+ * Twistgrip runs and the cluster's own warnings, each with its switch and threshold.
+ */
+@Composable
+fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Pitwall.colors
+    DetailScaffold(
+        title = "Alert settings",
+        tag = "alert-settings-page",
+        onBack = onBack,
+        modifier = modifier,
+        subtitle = "What Twistgrip watches for, and what the cluster sends.",
+    ) {
+        RuleCard(AlertSource.PITWALL, "WHAT TWISTGRIP WATCHES") { SpeedAlert() }
+        RuleCard(AlertSource.CLUSTER, "FROM THE CLUSTER")
+        Spacer(Modifier.height(14.dp))
+        BasicText(
+            "Cluster alerts reach the phone within a second. Twistgrip's own rules run on the phone, from the bike's live data, so they need the link.",
+            style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 18.sp, color = c.text3),
+        )
+    }
+}
+
+/**
+ * The speed alert: on or off, the speed, and what happens past it.
+ * Off, or 60 to 150 km/h in fives; lowering past 60 turns it off, and switching it on returns to the last speed.
+ */
+@Composable
+private fun SpeedAlert() {
+    val c = Pitwall.colors
+    val context = LocalContext.current
+    val settings = remember { Settings(context) }
+    var kmh by remember { mutableIntStateOf(settings.speedAlertKmh) }
+    val on = kmh > 0
+    fun set(v: Int) { kmh = v; settings.speedAlertKmh = v }
+
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp)
+            .toggleable(on, role = Role.Switch) { set(if (it) settings.speedAlertLastKmh else 0) }
+            .testTag("speed-alert-toggle")
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KindIcon(AlertKind.OVERSPEED, 36)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText("Speed alert", style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
+            BasicText("A chime and a flash when you pass a speed you pick", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+        }
+        Spacer(Modifier.width(10.dp))
+        PitSwitch(on)
+    }
+    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        DataLabel("ALERT AT")
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth().semantics { stateDescription = if (on) "$kmh km/h" else "Off" }.testTag("speed-alert"),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            BigStep(Icons.Outlined.Remove, "Lower", enabled = on, tag = "speed-alert-lower") {
+                set(if (kmh <= Settings.SPEED_ALERT_MIN) 0 else kmh - Settings.SPEED_ALERT_STEP)
+            }
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
+                BasicText(
+                    if (on) "$kmh" else "OFF",
+                    Modifier.testTag("speed-alert-value"),
+                    style = Pitwall.type.numL.copy(fontSize = 56.sp, lineHeight = 56.sp, color = if (on) c.accent else c.text3),
+                )
+                if (on) { Spacer(Modifier.width(6.dp)); DataLabel("KM/H", Modifier.padding(bottom = 8.dp)) }
+            }
+            BigStep(Icons.Outlined.Add, "Raise", enabled = kmh < Settings.SPEED_ALERT_MAX, tag = "speed-alert-raise") {
+                set(if (on) kmh + Settings.SPEED_ALERT_STEP else Settings.SPEED_ALERT_MIN)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PRESETS.forEach { p ->
+                val picked = on && kmh == p
+                BasicText(
+                    "$p",
+                    Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (picked) c.bg3 else c.bg2)
+                        .clickable(role = Role.RadioButton, onClickLabel = "Alert at $p km/h") { set(p) }
+                        .semantics { selected = picked }
+                        .heightIn(min = 48.dp).padding(vertical = 13.dp).testTag("speed-alert-preset-$p"),
+                    style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = if (picked) c.text1 else c.text2, textAlign = TextAlign.Center),
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        BasicText(
+            if (on) "Chime and flash at $kmh\u00A0km/h" else "Off",
+            Modifier.fillMaxWidth(),
+            style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = if (on) c.text1 else c.text3),
+        )
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            "Past it, the cockpit's edge flashes red three times and the phone or helmet chimes once. It chimes again once you drop 5\u00A0km/h below.",
+            Modifier.fillMaxWidth(),
+            style = rowSub().copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text2),
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().testTag("speed-alert-note"), verticalAlignment = Alignment.Top) {
+            Icon(Icons.Outlined.Info, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(10.dp))
+            BasicText(speedAlertNote(kmh, settings.clusterSpeedLimit), style = rowSub().copy(fontSize = 13.sp, lineHeight = 19.sp, color = c.text2))
+        }
+    }
+}
+
+@Composable
+private fun BigStep(icon: ImageVector, label: String, enabled: Boolean, tag: String, onClick: () -> Unit) {
+    val c = Pitwall.colors
+    Box(
+        Modifier.size(56.dp).clip(CircleShape).background(c.bg2)
+            .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }.testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, contentDescription = null, tint = if (enabled) c.text1 else c.text4, modifier = Modifier.size(22.dp)) }
+}
+
+/** One source's rules in a card under [heading], with [lead] on top of them. */
+@Composable
+private fun RuleCard(src: String, heading: String, lead: (@Composable ColumnScope.() -> Unit)? = null) {
+    val c = Pitwall.colors
+    val context = LocalContext.current
+    val settings = remember { Settings(context) }
+    DataLabel(heading)
+    Spacer(Modifier.height(10.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1)) {
+        if (lead != null) lead()
+        Watch.rules.filter { it.source == src }.forEachIndexed { i, r ->
+            if (i > 0 || lead != null) Box(Modifier.fillMaxWidth().padding(start = 70.dp).height(1.dp).background(c.text1.copy(alpha = 0.06f)))
+            val key = r.key
+            var on by remember { mutableStateOf(key == null || settings.flag(key)) }
+            val toggle = if (key != null) Modifier.toggleable(on, role = Role.Switch) { on = it; settings.setFlag(key, it) } else Modifier.semantics(mergeDescendants = true) {}
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(toggle).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                KindIcon(r.kind, 36)
+                Spacer(Modifier.width(14.dp))
+                val t = r.threshold
+                var level by remember { mutableIntStateOf(t?.let { settings.int(it.key, it.default) } ?: 0) }
+                Column(Modifier.weight(1f)) {
+                    BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
+                    val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level) else null
+                    BasicText(range?.let { "${r.desc} · ≈ $it\u00A0km of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+                }
+                if (t != null) {
+                    Spacer(Modifier.width(8.dp))
+                    // Tapping steps to the next setting, round to the first.
+                    Box(
+                        Modifier.clip(Shapes.pill).background(c.bg3)
+                            .clickable(role = Role.Button, onClickLabel = "Change") {
+                                level = t.steps[(t.steps.indexOf(level) + 1) % t.steps.size]
+                                settings.setInt(t.key, level)
+                            }
+                            .testTag("threshold-${r.kind}")
+                            .heightIn(min = 36.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center,
+                    ) {
+                        BasicText(
+                            "$level${t.unit}",
+                            style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(10.dp))
+                if (key != null) PitSwitch(on) else DataLabel("ALWAYS ON")
+            }
+        }
+    }
+    Spacer(Modifier.height(20.dp))
+}
+
+/** Roughly how far the bike goes on [pct] of the tank, from the cluster's own range when it has one. */
+private fun rangeAt(pct: Int): Int? {
+    val fuel = Live.uprightFuelPct.intValue
+    val range = Live.uprightRangeKm.intValue
+    val kmPerPct = when {
+        fuel > 0 && range > 0 -> range.toFloat() / fuel
+        Live.avgKmpl.intValue > 0 -> Live.avgKmpl.intValue * TANK_LITRES / 100f
+        else -> return null
+    }
+    return (kmPerPct * pct).toInt()
+}
+
+@Composable
+private fun PitSwitch(on: Boolean) {
+    val c = Pitwall.colors
+    Box(
+        Modifier.size(52.dp, 32.dp).clip(Shapes.pill).background(if (on) c.accentFill else c.bg3).padding(3.dp),
+        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
+    ) { Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) c.bg0 else c.text3)) }
+}

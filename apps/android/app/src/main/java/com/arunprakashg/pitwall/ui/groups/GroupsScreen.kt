@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.account.RiderName
 import com.arunprakashg.pitwall.account.Account
 import com.arunprakashg.pitwall.account.Accounts
 import com.arunprakashg.pitwall.account.ApiError
@@ -109,7 +110,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
     var reload by remember { mutableStateOf(0) }
     val account = remember { Account(context) }
     var hasAccount by remember { mutableStateOf(account.exists) }
-    var name by remember { mutableStateOf(account.displayName.orEmpty()) }
+    var name by remember { mutableStateOf(RiderName.get(context)) }
     var renaming by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
@@ -133,13 +134,14 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
         error?.let { Note(it, tag = "groups-error") }
         if (!hasAccount) {
             // No sign-in: a name is all a group needs. The account lives on this phone and in its backup.
-            Note("Groups let you ride together and compare efficiency on group rides. Pick the name other riders will see. No email or sign-in needed.", tag = "groups-signed-out")
+            Note("Groups let you ride together and compare efficiency on group rides. Other riders see your name. No email or sign-in needed.", tag = "groups-signed-out")
             Spacer(Modifier.height(10.dp))
-            Field(name, { name = it.take(40) }, "Your name", "account-name", words = true)
+            Field(name, { name = RiderName.typed(it) }, "Your name", "account-name", words = true)
             Spacer(Modifier.height(10.dp))
             PillButton(if (busy) "Setting up…" else "Continue", {
                 busy = true
                 scope.launch {
+                    RiderName.set(context, name)
                     runCatching { Accounts.create(context, name); hasAccount = true; error = null }.onFailure { error = it.say() }
                     busy = false
                 }
@@ -190,26 +192,30 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
         } else {
             PillButton("Join with a link", { joining = true; creating = false }, Modifier.fillMaxWidth().testTag("join-open"), style = PillStyle.Secondary)
         }
-        SectionHeader("YOUR NAME IN GROUPS")
+        SectionHeader("YOUR NAME")
         if (renaming) {
-            Field(name, { name = it.take(40) }, "Your name", "account-name", words = true)
+            Field(name, { name = RiderName.typed(it) }, "Your name", "account-name", words = true)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Cancel", { renaming = false; name = account.displayName.orEmpty() }, Modifier.weight(1f), style = PillStyle.Secondary)
+                PillButton("Cancel", { renaming = false; name = RiderName.get(context) }, Modifier.weight(1f), style = PillStyle.Secondary)
                 PillButton("Save", {
-                    scope.launch { runCatching { Accounts.rename(context, name); renaming = false }.onFailure { error = it.say() } }
+                    RiderName.set(context, name.trim())
+                    renaming = false
+                    scope.launch {
+                        error = if (RiderName.sync(context)) null else "Saved on this phone. Your groups see it once you're online."
+                    }
                 }, Modifier.weight(1f).testTag("account-rename-save"), enabled = name.isNotBlank())
             }
         } else {
             GroupCard {
-                NavRow(account.displayName.orEmpty(), "What other riders see. Tap to change", Icons.Outlined.Groups, "account-rename", { renaming = true }, first = true, chevron = false)
+                NavRow(name, "Your groups and your cluster show it. Tap to change", Icons.Outlined.Groups, "account-rename", { renaming = true }, first = true, chevron = false)
                 NavRow("Delete group account", "Leaves every group. Your rides on this phone stay", Icons.Outlined.DeleteOutline, "account-delete", { deleting = !deleting }, titleColor = Pitwall.colors.danger, chevron = false)
             }
             if (deleting) {
                 Spacer(Modifier.height(8.dp))
                 Confirm("Delete your group account? You leave every group, and your group rides go from them.", "Delete", "account-delete-yes", onCancel = { deleting = false }) {
                     scope.launch {
-                        runCatching { Accounts.delete(context); hasAccount = false; groups = null; name = ""; deleting = false }.onFailure { error = it.say() }
+                        runCatching { Accounts.delete(context); hasAccount = false; groups = null; name = RiderName.get(context); deleting = false }.onFailure { error = it.say() }
                     }
                 }
             }

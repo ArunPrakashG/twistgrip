@@ -177,7 +177,7 @@ class ClusterFlowTest {
 
         // A name typed here waits for the next switch-on; the preview shows it in capitals.
         rule.onNodeWithTag("rider-name").performScrollTo().performTextInput("Arun 310!")
-        rule.waitUntil(5_000) { Settings(context).riderName == "Arun 310" }
+        rule.waitUntil(5_000) { Settings(context).riderName == "Arun 310!" }   // the cluster still gets ARUN 310, below
         rule.onNodeWithText("1 change waiting").assertExists()
         rule.onNodeWithText("ARUN 310").assertExists()
         rule.onNodeWithText("8 / 17").assertExists()

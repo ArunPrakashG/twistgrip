@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.account
 import android.content.Context
 import com.arunprakashg.pitwall.BuildConfig
 import com.arunprakashg.pitwall.data.BikeLog
+import com.arunprakashg.pitwall.data.Settings
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -68,6 +69,8 @@ object Accounts {
             displayName = user.getString("display_name")
             token = reply.getString("token")
         }
+        Settings(context).riderNamePending = false
+        RiderName.fromServer(context, Account(context).displayName)
         GroupSync.kick(context)
     }
 
@@ -91,6 +94,7 @@ object Accounts {
             val reply = Api(base, { null }).deviceSession(secret)
             account.token = reply.getString("token")
             account.displayName = reply.getJSONObject("user").getString("display_name")
+            RiderName.fromServer(context, account.displayName)
             true
         } catch (e: ApiError) {
             // The account was deleted, from this phone or another one restored from the same backup.
@@ -114,6 +118,7 @@ object Accounts {
             account.userId = id
             account.displayName = name
             account.token = token
+            RiderName.mergeOnce(context)
         } catch (e: ApiError) {
             // The old session had lapsed: there's no way back to that account without Google, so start clean.
             if (e.status == 401) account.forget()

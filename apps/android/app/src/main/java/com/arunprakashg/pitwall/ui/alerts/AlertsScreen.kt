@@ -77,6 +77,7 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.logbook.DemoMark
 import com.arunprakashg.pitwall.ui.logbook.rideTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -244,10 +245,17 @@ private fun AlertCard(a: AlertEvent, ride: Ride?, isNew: Boolean, startOpen: Boo
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 BasicText(a.title, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                BasicText(
-                    listOfNotNull(whenText(a.atMs), ride?.let { rideTitle(it) }, if (a.origin == RideOrigin.DEMO) "Demo" else null).joinToString(" · "),
-                    style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        listOfNotNull(whenText(a.atMs), ride?.let { rideTitle(it) }).joinToString(" · "),
+                        Modifier.weight(1f, fill = false),
+                        style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
+                    )
+                    if (a.origin == RideOrigin.DEMO) {
+                        Spacer(Modifier.width(6.dp))
+                        DemoMark()
+                    }
+                }
             }
             if (isNew) {
                 Box(Modifier.size(7.dp).clip(CircleShape).background(c.warn))

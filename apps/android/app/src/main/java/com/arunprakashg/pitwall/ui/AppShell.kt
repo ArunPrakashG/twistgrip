@@ -20,6 +20,15 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.ui.text.style.TextOverflow
+import com.arunprakashg.pitwall.designsystem.Shapes
+import com.arunprakashg.pitwall.designsystem.Touch
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.ui.draw.shadow
@@ -254,7 +263,12 @@ fun AppShell(
                     val actions = actionsRef.value
                     val pushed = Modifier.statusBarsPadding().navigationBarsPadding()
                     val clearance = if (route.tab) BAR_CLEARANCE + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() else 0.dp
-                    Box(Modifier.fillMaxSize().background(Pitwall.colors.bg0)) { CompositionLocalProvider(LocalBarClearance provides clearance) {
+                    // While the demo bike runs, the tab screens carry one banner above them. It takes the status bar
+                    // inset, so the screen below doesn't pad for it again. The cockpit has its own DEMO chip.
+                    val banner = route.tab && state.demoOn
+                    Column(Modifier.fillMaxSize().background(Pitwall.colors.bg0)) {
+                    if (banner) DemoBanner(onStop = { actionsRef.value.onDemoToggle(false) }, modifier = Modifier.statusBarsPadding())
+                    Box(Modifier.fillMaxWidth().weight(1f).then(if (banner) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier)) { CompositionLocalProvider(LocalBarClearance provides clearance) {
                     when (route) {
                         Route.Garage -> GarageScreen(
                             modifier = Modifier,
@@ -365,6 +379,7 @@ fun AppShell(
                         )
                     }
                     } }
+                    }
                 }
             },
         )
@@ -374,6 +389,45 @@ fun AppShell(
             enter = fadeIn(tween(SLIDE_MS)), exit = fadeOut(tween(SLIDE_MS / 2)),
         ) {
             BottomBar(if (current.tab) current else lastTab, onSelect = { go(it) })
+        }
+    }
+}
+
+/** One thin line at the top of the tabs while the demo bike runs, with a way to stop it. */
+@Composable
+private fun DemoBanner(onStop: () -> Unit, modifier: Modifier = Modifier) {
+    val c = Pitwall.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .background(c.bg1)
+            .heightIn(min = Touch.standard + 8.dp)
+            .padding(start = 24.dp, end = 12.dp)
+            .testTag("demo-banner"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Outlined.Science, contentDescription = null, tint = c.text2, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(10.dp))
+        BasicText(
+            "Demo bike · invented data",
+            Modifier.weight(1f),
+            style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1),
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Spacer(Modifier.width(8.dp))
+        Box(
+            Modifier
+                .heightIn(min = Touch.standard)
+                .clip(Shapes.pill)
+                .clickable(role = Role.Button, onClickLabel = "Stop the demo bike", onClick = onStop)
+                .padding(horizontal = 4.dp)
+                .testTag("demo-banner-stop"),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(Modifier.clip(Shapes.pill).background(c.bg3).padding(horizontal = 14.dp, vertical = 6.dp)) {
+                BasicText("Stop", style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1), maxLines = 1, softWrap = false)
+            }
         }
     }
 }

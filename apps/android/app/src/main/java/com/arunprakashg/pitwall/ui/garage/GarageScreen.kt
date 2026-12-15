@@ -210,8 +210,11 @@ fun GarageScreen(
             Tile(Icons.Outlined.Route, "Trips", if (running > 0) "$running RUNNING" else "AUTOMATIC", onOpenTrips, Modifier.weight(1f).testTag("tile-trips"))
             Tile(Icons.Outlined.EmojiEvents, "Records", "BESTS", onOpenRecords, Modifier.weight(1f).testTag("tile-records"))
         }
-        Spacer(Modifier.height(8.dp))
-        DemoRow(demoOn, onDemoToggle)
+        // While the demo runs, the banner above the tabs stops it; this row only starts it.
+        if (!demoOn) {
+            Spacer(Modifier.height(8.dp))
+            DemoRow(demoOn, onDemoToggle)
+        }
         if (model.support != ModelProfile.Support.VERIFIED || !model.clusterFeatures) {
             Spacer(Modifier.height(8.dp))
             GroupCard {

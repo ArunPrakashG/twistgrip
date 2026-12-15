@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -73,6 +74,8 @@ class RiderToolsFlowTest {
         rule.onNodeWithTag("garage-alerts").performClick()
         rule.onNodeWithTag("alerts").assertExists()
         rule.onNodeWithText("Over 110 km/h for 2 min 10 s").assertExists()
+        // A demo alert carries the small demo mark, not a word.
+        rule.onNodeWithTag("demo-mark", useUnmergedTree = true).assertContentDescriptionEquals("Demo")
         rule.onNodeWithText("1 new since your last look").assertExists()
         rule.onNodeWithText("WHAT TWISTGRIP WATCHES").performScrollTo().assertExists()
 

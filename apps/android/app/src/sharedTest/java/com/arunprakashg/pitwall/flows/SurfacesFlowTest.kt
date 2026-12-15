@@ -68,7 +68,7 @@ class SurfacesFlowTest {
         rule.waitUntil(10_000) { runBlocking { PitwallDb.get(context).garage().latestSpot() }?.rideId == ride }
 
         // Stopping the demo ends the ride: the notification goes, and mute resets.
-        rule.onNodeWithTag("demo-toggle").scrollTap()
+        rule.onNodeWithTag("demo-banner-stop").tap()
         rule.waitUntil(10_000) { rideNotification() == null }
         rule.waitUntil(10_000) { !Watch.muted }
     }

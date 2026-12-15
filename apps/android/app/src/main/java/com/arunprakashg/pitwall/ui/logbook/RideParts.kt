@@ -3,6 +3,9 @@ package com.arunprakashg.pitwall.ui.logbook
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.Units
 import androidx.compose.foundation.Canvas
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -88,6 +91,15 @@ internal fun OriginChip(text: String) {
     }
 }
 
+/** The small mark on a demo ride or alert in a list: invented data still looks invented, without a word on every row. */
+@Composable
+internal fun DemoMark(modifier: Modifier = Modifier) {
+    Icon(
+        Icons.Outlined.Science, contentDescription = "Demo",
+        tint = Pitwall.colors.text3, modifier = modifier.size(16.dp).testTag("demo-mark"),
+    )
+}
+
 /**
  * One ride in a list: route, title, when and how long, distance, what the fuel cost and top speed. A ride
  * that carried on after stops is a stack: the edges of cards beneath it, and a strip of its legs.
@@ -121,11 +133,13 @@ fun RideRow(r: Ride, fresh: Boolean, onClick: () -> Unit, modifier: Modifier = M
                             rideTitle(r), fresh, Modifier.weight(1f),
                             chip = when {
                                 record -> { { com.arunprakashg.pitwall.ui.records.RecordChip() } }
+                                r.origin == RideOrigin.DEMO -> { { DemoMark() } }
                                 tag != null -> { { OriginChip(tag) } }
                                 else -> null
                             },
                             // Where a ride came from matters less than where it went: IMPORTED goes before the name is cut.
-                            chipYields = !record,
+                            // The demo mark is small and keeps its place, so invented data never passes as real.
+                            chipYields = !record && r.origin != RideOrigin.DEMO,
                         )
                         Spacer(Modifier.width(8.dp))
                         Row(verticalAlignment = Alignment.Bottom) {

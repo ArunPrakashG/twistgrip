@@ -49,6 +49,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.FastRewind
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.LocationOff
@@ -89,8 +91,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -122,8 +124,11 @@ import java.util.Locale
 /** Playback rates: ride seconds per real second. */
 private val RATES = listOf(30, 60, 120)
 
-/** Something worth jumping to on the timeline. */
-private class Moment(val atMs: Long, val icon: ImageVector, val tone: Color, val title: String, val detail: String, val stop: Boolean = false)
+/**
+ * Something worth jumping to on the timeline. Moments of the same [kind] share one row in the list, headed [group]
+ * ("Firm stops"), and open to show each one.
+ */
+private class Moment(val atMs: Long, val icon: ImageVector, val tone: Color, val title: String, val detail: String, val kind: String, val group: String, val stop: Boolean = false)
 
 @Composable
 fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modifier, autoShare: Boolean = false) {
@@ -267,10 +272,15 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             val pins = remember(rp, moments) { moments.filter { !it.stop }.map { indexAt(rp.samples, it.atMs) to it.tone } }
             val stopPins = remember(rp) { rp.stops.map { indexAt(rp.samples, it.fromMs) to it.seconds } }
 
-            Box(Modifier.fillMaxWidth().bringIntoViewRequester(replayView).clip(RoundedCornerShape(20.dp)).background(c.bg1)) {
-                // Without a route the card keeps its size and says why, rather than shrinking to a strip.
-                if (route != null) RouteMap(rp, route, cursorNow, pins, stopPins) else NoRoute(remember(rp) { noRouteReason(rp.samples, rp.route) })
-                ReplayHead(rp, cursorNow, routed = route != null)
+            val card = Modifier.fillMaxWidth().bringIntoViewRequester(replayView).clip(RoundedCornerShape(20.dp)).background(c.bg1)
+            if (route != null) {
+                Box(card) {
+                    RouteMap(rp, route, cursorNow, pins, stopPins)
+                    ReplayHead(rp, cursorNow)
+                }
+            } else {
+                // The header already says there is no route: no empty map, only the readout and one line on why.
+                NoRouteReplay(rp, cursorNow, remember(rp) { noRouteReason(rp.samples, rp.route) }, card)
             }
             Spacer(Modifier.height(16.dp))
             Timeline(rp, cursorNow, moments, onCursor = { cursor = it; playing = false })
@@ -333,11 +343,15 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             Spacer(Modifier.height(10.dp))
             val t0 = samples.firstOrNull()?.tMs ?: r.startMs
             val total = ((samples.lastOrNull()?.tMs ?: r.startMs) - t0).coerceAtLeast(1)
+            // Same-kind moments share a row, placed at the first of them; the timeline and map still pin each one.
+            val groups = remember(moments) { moments.groupBy { it.kind }.values.toList() }
+            val pointOf = { m: Moment -> outline?.let { o -> replay?.let { o.pointAt(indexAt(it.samples, m.atMs)) } } }
+            val jump = { m: Moment -> cursor = ((m.atMs - t0).toFloat() / total).coerceIn(0f, 1f); playing = false }
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).padding(horizontal = 12.dp).testTag("moments")) {
-                moments.forEachIndexed { i, m ->
-                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
-                    val point = outline?.let { o -> replay?.let { o.pointAt(indexAt(it.samples, m.atMs)) } }
-                    MomentRow(m, outline, point) { cursor = ((m.atMs - t0).toFloat() / total).coerceIn(0f, 1f); playing = false }
+                groups.forEachIndexed { i, group ->
+                    if (i > 0) MomentDivider()
+                    if (group.size == 1) MomentRow(group[0], outline, pointOf(group[0])) { jump(group[0]) }
+                    else MomentGroup(group, outline, pointOf, jump)
                 }
             }
         }
@@ -485,22 +499,26 @@ private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<P
     fun kmAt(t: Long) = samples[indexAt(samples, t)].odoKm?.let { o -> startOdo?.let { String.format(Locale.US, "km\u00A0%.1f", o - it) } }
     val out = ArrayList<Moment>()
     alerts.filter { it.rideId == r.id }.forEach { a ->
-        out += Moment(a.atMs, Icons.Outlined.WarningAmber, c.warn, a.title, listOfNotNull(a.detail.takeIf { it.isNotBlank() }, kmAt(a.atMs)).joinToString(SEP))
+        // Titles carry readings ("Fuel at 9%") and the tyre's side, so a group is named after its rule.
+        val name = if (a.kind == com.arunprakashg.pitwall.data.garage.AlertKind.TYRE_LOW) "Tyre low"
+            else com.arunprakashg.pitwall.alerts.Watch.rules.firstOrNull { it.kind == a.kind }?.name ?: a.title.substringBefore(':')
+        out += Moment(a.atMs, Icons.Outlined.WarningAmber, c.warn, a.title, listOfNotNull(a.detail.takeIf { it.isNotBlank() }, kmAt(a.atMs)).joinToString(SEP), "alert-${a.kind}", name)
     }
     val end = r.endMs ?: samples.last().tMs
     spots.filter { it.rideId == r.id && it.atMs < end - 5_000 }.forEach { s ->
-        out += Moment(s.atMs, Icons.Outlined.Place, c.accent, "Location tag", listOfNotNull("Marked from the notification", kmAt(s.atMs)).joinToString(SEP))
+        out += Moment(s.atMs, Icons.Outlined.Place, c.accent, "Location tag", listOfNotNull("Marked from the notification", kmAt(s.atMs)).joinToString(SEP), "tag", "Location tags")
     }
     rp.brakes.forEach { b ->
         out += Moment(b.atMs, Icons.Outlined.WarningAmber, if (b.level == com.arunprakashg.pitwall.analytics.BrakeLevel.FIRM) c.warn else c.danger,
-            "${b.level.label} stop, %.2f g".format(Locale.US, b.peakG), listOfNotNull("${b.fromKmh} to ${b.toKmh} km/h in ${b.seconds} s, ${b.distanceM} m", kmAt(b.atMs)).joinToString(SEP))
+            "${b.level.label} stop, %.2f g".format(Locale.US, b.peakG), listOfNotNull("${b.fromKmh} to ${b.toKmh} km/h in ${b.seconds} s, ${b.distanceM} m", kmAt(b.atMs)).joinToString(SEP),
+            "brake-${b.level.name}", "${b.level.label} stops")
     }
     rp.stops.forEach { st ->
         val m = st.seconds / 60
-        out += Moment(st.fromMs, Icons.Outlined.Pause, c.warn, "Stopped for ${if (m >= 1) "$m min" else "${st.seconds} s"}", listOfNotNull(kmAt(st.fromMs), "Off the bike until ${Clock.time(st.toMs)}").joinToString(SEP), stop = true)
+        out += Moment(st.fromMs, Icons.Outlined.Pause, c.warn, "Stopped for ${if (m >= 1) "$m min" else "${st.seconds} s"}", listOfNotNull(kmAt(st.fromMs), "Off the bike until ${Clock.time(st.toMs)}").joinToString(SEP), "break", "Breaks", stop = true)
     }
     samples.maxByOrNull { it.speedKmh ?: 0 }?.takeIf { (it.speedKmh ?: 0) > 0 }?.let { top ->
-        out += Moment(top.tMs, Icons.Outlined.Speed, c.danger, "Top speed, ${Units.speed(top.speedKmh ?: 0)}\u00A0${Units.speedUnit.replace("/", "\u2060/\u2060")}", kmAt(top.tMs) ?: "")
+        out += Moment(top.tMs, Icons.Outlined.Speed, c.danger, "Top speed, ${Units.speed(top.speedKmh ?: 0)}\u00A0${Units.speedUnit.replace("/", "\u2060/\u2060")}", kmAt(top.tMs) ?: "", "top", "Top speed")
     }
     return out.sortedBy { it.atMs }
 }
@@ -650,40 +668,44 @@ private fun noRouteReason(samples: List<Sample>, route: RouteShape?): String {
     }
 }
 
-/** Stands in for the map: the same size, with the reason in the middle. */
+/** The replay without a map: the clock, the readout and why there is no route, in one short card. */
 @Composable
-private fun NoRoute(reason: String) {
+private fun NoRouteReplay(rp: Replay, cursor: () -> Float, reason: String, modifier: Modifier) {
     val c = Pitwall.colors
-    Column(
-        Modifier.fillMaxWidth().aspectRatio(0.95f).padding(horizontal = 32.dp).testTag("no-route"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(Icons.Outlined.LocationOff, contentDescription = null, tint = c.text3, modifier = Modifier.size(28.dp))
+    val s = rp.sampleAt(cursor())
+    Column(modifier.padding(12.dp)) {
+        ReplayClock(rp, s)
+        Spacer(Modifier.height(8.dp))
+        Readout(s, Modifier)
         Spacer(Modifier.height(10.dp))
-        BasicText("No route for this ride", Modifier.semantics { heading() }, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, textAlign = TextAlign.Center))
-        Spacer(Modifier.height(4.dp))
-        BasicText(
-            "$reason The replay still plays the speed, gear and revs.",
-            style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2, textAlign = TextAlign.Center),
-        )
+        Row(Modifier.padding(horizontal = 2.dp).semantics(mergeDescendants = true) {}.testTag("no-route"), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.LocationOff, contentDescription = null, tint = c.text3, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(8.dp))
+            BasicText(reason, style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
+        }
     }
 }
 
 /** The clock and distance at the top of the route card, and the readout at its foot. */
 @Composable
-private fun BoxScope.ReplayHead(rp: Replay, cursor: () -> Float, routed: Boolean) {
-    val c = Pitwall.colors
+private fun BoxScope.ReplayHead(rp: Replay, cursor: () -> Float) {
     val s = rp.sampleAt(cursor())
     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Top) {
-        Column(Modifier.clip(RoundedCornerShape(10.dp)).background(c.bg0.copy(alpha = 0.8f)).border(1.dp, c.text1.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
-            BasicText(Clock.format(Clock.hms, s.tMs), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
-            if (rp.startOdo != null && s.odoKm != null) DataLabel(String.format(Locale.US, "KM %.1f", s.odoKm!! - rp.startOdo))
-        }
+        ReplayClock(rp, s)
         Spacer(Modifier.weight(1f))
-        if (routed) SpeedLegend()
+        SpeedLegend()
     }
     Readout(s, Modifier.align(Alignment.BottomStart).padding(12.dp))
+}
+
+/** The time of the replay position, and how far into the ride it is when the odometer was read. */
+@Composable
+private fun ReplayClock(rp: Replay, s: Sample) {
+    val c = Pitwall.colors
+    Column(Modifier.clip(RoundedCornerShape(10.dp)).background(c.bg0.copy(alpha = 0.8f)).border(1.dp, c.text1.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
+        BasicText(Clock.format(Clock.hms, s.tMs), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
+        if (rp.startOdo != null && s.odoKm != null) DataLabel(String.format(Locale.US, "KM %.1f", s.odoKm!! - rp.startOdo))
+    }
 }
 
 /** Speed, gear and rpm at the replay position. */
@@ -851,7 +873,7 @@ private fun DrawScope.cursorLine(cursor: Float, color: Color) {
 private fun MomentRow(m: Moment, outline: RideOutline?, point: Int?, onClick: () -> Unit) {
     val c = Pitwall.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClickLabel = "Jump to ${m.title}", onClick = onClick).padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClickLabel = "Jump to ${m.title}", onClick = onClick).padding(vertical = 10.dp).testTag("moment"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (outline != null && point != null) {
@@ -869,6 +891,46 @@ private fun MomentRow(m: Moment, outline: RideOutline?, point: Int?, onClick: ()
         }
         Spacer(Modifier.width(8.dp))
         BasicText(hm(m.atMs), maxLines = 1, softWrap = false, style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2, fontFeatureSettings = "tnum"))
+    }
+}
+
+@Composable
+private fun MomentDivider() = Box(Modifier.fillMaxWidth().height(1.dp).background(Pitwall.colors.text1.copy(alpha = 0.06f)))
+
+/** Several moments of one kind as one row with a count ("Firm stops ×13"); a tap opens each of them, and each still jumps the replay. */
+@Composable
+private fun MomentGroup(group: List<Moment>, outline: RideOutline?, pointOf: (Moment) -> Int?, onJump: (Moment) -> Unit) {
+    val c = Pitwall.colors
+    val first = group.first()
+    var open by rememberSaveable(first.kind) { mutableStateOf(false) }
+    val point = pointOf(first)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 72.dp)
+            .clickable(onClickLabel = if (open) "Hide the ${group.size} ${first.group.lowercase()}" else "Show the ${group.size} ${first.group.lowercase()}") { open = !open }
+            .semantics { stateDescription = if (open) "Open" else "Closed" }
+            .padding(vertical = 10.dp).testTag("moment-group"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (outline != null && point != null) {
+            MomentThumb(outline, point)
+            Spacer(Modifier.width(12.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(first.icon, contentDescription = null, tint = first.tone, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                BasicText("${first.group}\u00A0×${group.size}", style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            BasicText("${hm(first.atMs)} to ${hm(group.last().atMs)}", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.width(8.dp))
+        Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = c.text3, modifier = Modifier.size(20.dp))
+    }
+    if (open) Column(Modifier.padding(start = 12.dp)) {
+        group.forEach { m ->
+            MomentDivider()
+            MomentRow(m, outline, pointOf(m)) { onJump(m) }
+        }
     }
 }
 

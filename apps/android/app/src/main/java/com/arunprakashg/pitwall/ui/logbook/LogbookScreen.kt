@@ -11,7 +11,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.LinearEasing
 import com.arunprakashg.pitwall.data.Units
-import com.arunprakashg.pitwall.ui.common.EconomyText
 import com.arunprakashg.pitwall.ui.common.LocalBarClearance
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,12 +22,10 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,7 +39,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.Icon
@@ -75,11 +71,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Settings
-import com.arunprakashg.pitwall.data.FuelCost
-import com.arunprakashg.pitwall.data.FuelPrice
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.ui.common.CostText
-import com.arunprakashg.pitwall.ui.common.rememberFuelPrice
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.ui.records.Kind
 import com.arunprakashg.pitwall.ui.records.RecordsGrid
@@ -97,7 +90,7 @@ import kotlinx.coroutines.launch
 
 private const val DAY = 24 * 3600 * 1000L
 
-/** The month so far, a calendar of riding days, records, then every finished ride grouped by week. */
+/** The month's distance, a calendar of riding days, records, then every finished ride grouped by week. */
 @Composable
 fun LogbookScreen(
     onOpenRide: (Long) -> Unit,
@@ -119,7 +112,6 @@ fun LogbookScreen(
     val fillsFlow = remember { PitwallDb.get(context).garage().fillUps() }
     val everyFill by fillsFlow.collectAsState(initial = emptyList())
     val fills = remember(everyFill, bikes) { everyFill.filter { bikes.shows(it.bikeId) } }
-    val price = rememberFuelPrice()
     val scope = rememberCoroutineScope()
     var fixing by remember { mutableStateOf<FillUp?>(null) }   // the fill-up open in the sheet
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -151,8 +143,7 @@ fun LogbookScreen(
             }
         }
         val list = rides ?: return@LazyColumn
-        val kmpl = FuelCost.longRunKmpl(own.orEmpty())
-        item { MonthSoFar(list, fills, price) }
+        item { MonthSoFar(list) }
         item { HeatMap(list, fills) }
         if (list.isEmpty()) {
             item {
@@ -165,7 +156,6 @@ fun LogbookScreen(
             return@LazyColumn
         }
         val newest = list.first()
-        if (newest.startMs >= dayStart(System.currentTimeMillis())) item { TodayCard(newest, FuelCost.rupees(newest, kmpl, price)) { onOpenRide(newest.id) } }
         if (book != null && book.anyRides) item(key = "records") { RecordsGrid(book, onOpenRecord, onOpenLaunch, Modifier.padding(top = 20.dp)) }
 
         // A fill-up made at one of a ride's stops is drawn on that ride; one made while parked has a row of its own.
@@ -204,7 +194,7 @@ fun LogbookScreen(
                 when (e) {
                     is Entry.OfRide -> Column(Modifier.animateItem()) {
                         val own = fillsOf[e.ride.id].orEmpty()
-                        RideRow(e.ride, fresh = e.ride.id == newest.id, onClick = { onOpenRide(e.ride.id) }, costRs = FuelCost.rupees(e.ride, kmpl, price), fills = own, record = book?.holders?.contains(e.ride.id) == true)
+                        RideRow(e.ride, fresh = e.ride.id == newest.id, onClick = { onOpenRide(e.ride.id) }, fills = own, record = book?.holders?.contains(e.ride.id) == true)
                         // One the ride's stops don't account for still gets a row, under the ride, once its legs are known.
                         val legs = if (own.isEmpty()) null else rememberRowFacts(e.ride)?.legs
                         if (legs != null) {
@@ -293,9 +283,9 @@ private fun monthStart(ms: Long, back: Int = 0) = Calendar.getInstance().apply {
     timeInMillis = dayStart(ms); set(Calendar.DAY_OF_MONTH, 1); add(Calendar.MONTH, -back)
 }.timeInMillis
 
-/** "October so far": distance, the change against last month, then rides, saddle time and economy. */
+/** "October so far": the month's distance and how it compares with last month. What it cost is on Fuel. */
 @Composable
-private fun MonthSoFar(rides: List<Ride>, fills: List<FillUp>, price: FuelPrice) {
+private fun MonthSoFar(rides: List<Ride>) {
     val c = Pitwall.colors
     val now = System.currentTimeMillis()
     val start = monthStart(now)
@@ -303,10 +293,6 @@ private fun MonthSoFar(rides: List<Ride>, fills: List<FillUp>, price: FuelPrice)
     val last = rides.filter { it.startMs in monthStart(now, 1) until start }
     val dist = month.sumOf { it.distanceKm }
     val lastDist = last.sumOf { it.distanceKm }
-    val saddleMin = month.sumOf { it.durationS } / 60
-    val kmpl = EconomyText.ofRides(month)
-    val cost = FuelCost.rupees(month, rides, price)
-    val paid = FuelCost.paid(fills, start)
     val lastName = SimpleDateFormat("MMMM", Locale.UK).format(Date(monthStart(now, 1)))
     Column(Modifier.fillMaxWidth().testTag("month-so-far")) {
         DataLabel("${SimpleDateFormat("MMMM", Locale.UK).format(Date(now))} so far")
@@ -328,44 +314,11 @@ private fun MonthSoFar(rides: List<Ride>, fills: List<FillUp>, price: FuelPrice)
                 }
                 Spacer(Modifier.width(8.dp))
                 BasicText(
-                    if (dist >= lastDist) "already more than all of $lastName" else "${km(lastDist - dist)} ${Units.distUnit} behind $lastName",
+                    if (dist >= lastDist) "already more than all of $lastName" else "${km(lastDist - dist)}\u00A0${Units.distUnit} behind $lastName",
+                    Modifier.testTag("month-change"),
                     style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2),
                 )
             }
-        }
-        Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Stat("RIDES", month.size.toString(), null, Modifier.weight(1f))
-            Rule()
-            Stat("SADDLE TIME", if (saddleMin >= 60) "${saddleMin / 60} h ${saddleMin % 60}" else "$saddleMin", "min", Modifier.weight(1.2f).padding(start = 12.dp))
-            Rule()
-            Stat("ECONOMY", kmpl?.let { EconomyText.value(it) } ?: "--", EconomyText.unit, Modifier.weight(1.1f).padding(start = 12.dp))
-            Rule()
-            Stat("FUEL COST", cost?.let { CostText.rs(it) } ?: "--", null, Modifier.weight(1.1f).padding(start = 12.dp).testTag("month-cost"))
-        }
-        if (paid > 0) {
-            Spacer(Modifier.height(8.dp))
-            BasicText(
-                "${CostText.rs(paid)} paid at the pump this month",
-                Modifier.testTag("month-paid"),
-                style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3),
-            )
-        }
-    }
-}
-
-@Composable
-private fun Rule() = Box(Modifier.width(1.dp).fillMaxHeight().background(Pitwall.colors.text1.copy(alpha = 0.08f)))
-
-@Composable
-private fun Stat(label: String, value: String, unit: String?, modifier: Modifier) {
-    val c = Pitwall.colors
-    Column(modifier) {
-        DataLabel(label)
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            BasicText(value, style = Pitwall.type.bodyStrong.copy(fontSize = 19.sp, color = c.text1))
-            unit?.let { BasicText(" $it", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3)) }
         }
     }
 }
@@ -449,30 +402,6 @@ private fun Drop(modifier: Modifier) {
             cubicTo(0f, h * 0.6f, w * 0.1f, h * 0.45f, w / 2, 0f)
             close()
         }, tone)
-    }
-}
-
-@Composable
-private fun TodayCard(r: Ride, costRs: Double?, onClick: () -> Unit) {
-    val c = Pitwall.colors
-    Row(
-        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(20.dp)).background(c.bg1)
-            .clickable(onClickLabel = "Open today's ride", onClick = onClick).padding(16.dp).testTag("today-ride"),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f)) {
-            DataLabel("${SimpleDateFormat("EEE d MMM", Locale.UK).format(Date(r.startMs))} · TODAY")
-            Spacer(Modifier.height(4.dp))
-            BasicText(rideTitle(r), style = Pitwall.type.bodyStrong.copy(fontSize = 17.sp, color = c.text1))
-            BasicText(
-                listOfNotNull(Clock.time(r.startMs), duration(r.durationS), costRs?.let { CostText.rs(it) }, "top ${r.maxSpeedKmh}").joinToString(" · "),
-                style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
-            )
-        }
-        BasicText(km(r.distanceKm), style = Pitwall.type.numM.copy(fontSize = 22.sp, color = c.text1))
-        BasicText(" ${Units.distUnit}", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
-        Spacer(Modifier.width(8.dp))
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.text3)
     }
 }
 

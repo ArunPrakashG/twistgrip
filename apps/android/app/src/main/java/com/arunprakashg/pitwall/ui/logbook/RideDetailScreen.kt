@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.FastRewind
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.IosShare
+import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Place
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -289,7 +290,8 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             val stopPins = remember(rp) { rp.stops.map { indexAt(rp.samples, it.fromMs) to it.seconds } }
 
             Box(Modifier.fillMaxWidth().bringIntoViewRequester(replayView).clip(RoundedCornerShape(20.dp)).background(c.bg1)) {
-                if (route != null) RouteMap(rp, route, cursorNow, pins, stopPins)
+                // Without a route the card keeps its size and says why, rather than shrinking to a strip.
+                if (route != null) RouteMap(rp, route, cursorNow, pins, stopPins) else NoRoute(remember(rp) { noRouteReason(rp.samples, rp.route) })
                 ReplayHead(rp, cursorNow, routed = route != null)
             }
             Spacer(Modifier.height(16.dp))
@@ -655,6 +657,36 @@ private fun RouteMap(rp: Replay, route: RouteShape, cursor: () -> Float, pins: L
 
 private const val ROUTE_DRAW_MS = 1_600
 
+/** Why there is no map, from what the samples hold. Location off, no permission and an import all look the same here, so it doesn't guess which. */
+private fun noRouteReason(samples: List<Sample>, route: RouteShape?): String {
+    val fixes = samples.count { it.lat != null && it.lon != null }
+    return when {
+        fixes == 0 -> "No location was recorded on this ride."
+        route == null && fixes >= 2 -> "You didn't move far enough to draw a route."
+        else -> "Too few location fixes to draw a route."
+    }
+}
+
+/** Stands in for the map: the same size, with the reason in the middle. */
+@Composable
+private fun NoRoute(reason: String) {
+    val c = Pitwall.colors
+    Column(
+        Modifier.fillMaxWidth().aspectRatio(0.95f).padding(horizontal = 32.dp).testTag("no-route"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(Icons.Outlined.LocationOff, contentDescription = null, tint = c.text3, modifier = Modifier.size(28.dp))
+        Spacer(Modifier.height(10.dp))
+        BasicText("No route for this ride", Modifier.semantics { heading() }, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, textAlign = TextAlign.Center))
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            "$reason The replay still plays the speed, gear and revs.",
+            style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2, textAlign = TextAlign.Center),
+        )
+    }
+}
+
 /** The clock and distance at the top of the route card, and the readout at its foot. */
 @Composable
 private fun BoxScope.ReplayHead(rp: Replay, cursor: () -> Float, routed: Boolean) {
@@ -668,7 +700,7 @@ private fun BoxScope.ReplayHead(rp: Replay, cursor: () -> Float, routed: Boolean
         Spacer(Modifier.weight(1f))
         if (routed) SpeedLegend()
     }
-    Readout(s, Modifier.align(Alignment.BottomStart).padding(12.dp).let { if (routed) it else it.padding(top = 60.dp) })
+    Readout(s, Modifier.align(Alignment.BottomStart).padding(12.dp))
 }
 
 /** Speed, gear and rpm at the replay position. */

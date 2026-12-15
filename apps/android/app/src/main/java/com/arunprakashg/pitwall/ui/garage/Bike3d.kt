@@ -39,14 +39,46 @@ internal object Bike3d {
     /** After a failure to load, the rest of this run stays on the line drawing rather than trying again. */
     fun failed() { usable = false }
 
+    /**
+     * The Garage is the start screen, and a GPU that passes [probe] could still crash while SceneView sets up its
+     * surface, where nothing can catch it. So a mark is written before the first 3D frame and cleared once the bike
+     * has drawn (or the Garage is left first). A mark still there at the next launch means that run died on the
+     * way: this version of the app then keeps the line drawing, and the next version tries again.
+     */
+    private const val PREFS = "bike3d"
+    private const val PENDING = "pending"
+    private const val OFF_FOR = "off_for_version"
+
+    private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun version(context: Context): Long = try {
+        context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
+    } catch (_: Exception) { -1L }
+
+    /** Clears the mark: the bike drew, or the Garage was left without a crash. */
+    fun settled(context: Context) {
+        val p = prefs(context)
+        if (p.getBoolean(PENDING, false)) p.edit().putBoolean(PENDING, false).apply()
+    }
+
     private fun probe(context: Context): Boolean {
         if (Build.FINGERPRINT == "robolectric") return false
         val gles = context.getSystemService(ActivityManager::class.java)?.deviceConfigurationInfo?.reqGlEsVersion ?: 0
         if (gles < 0x30000) return false
+        val p = prefs(context)
+        val v = version(context)
+        if (p.getBoolean(PENDING, false)) {
+            Log.w(TAG, "The last 3D start didn't finish; keeping the line drawing for this version")
+            p.edit().putBoolean(PENDING, false).putLong(OFF_FOR, v).commit()
+            return false
+        }
+        if (p.getLong(OFF_FOR, Long.MIN_VALUE) == v) return false
         return try {
             Gltfio.init()
             Filament.init()
             Utils.init()
+            // Written synchronously: if what follows takes the process down, the mark must already be on disk.
+            p.edit().putBoolean(PENDING, true).commit()
             // Prepares the GL context on its own thread, so the Garage's first 3D frame doesn't pay for it.
             Bike3dScene.warmUp()
             true

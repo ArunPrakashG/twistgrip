@@ -45,6 +45,7 @@ import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material3.Icon
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -59,13 +60,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -319,12 +324,27 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
         var failed by remember { mutableStateOf(false) }
         var shown by remember { mutableStateOf(false) }
         val anchor = remember { mutableStateOf<Offset?>(null) }
+        val ground = remember { mutableStateOf<Offset?>(null) }
         val in3d = can3d && !failed
+        // Leaving the Garage before the bike drew isn't a crash: clear the start-up mark (see Bike3d).
+        if (in3d) DisposableEffect(Unit) { onDispose { Bike3d.settled(context) } }
         val reveal by animateFloatAsState(if (in3d && shown) 1f else 0f, if (reduce) snap() else tween(Motion.MEDIUM), label = "bike-3d")
+        // The stage, behind whichever bike is showing: the 3D one's projected ground once it has drawn, else the
+        // drawing's floor line. Read in draw, so it never recomposes the Garage.
+        Canvas(
+            Modifier.fillMaxWidth().height(k * BikeArt.H)
+                // Its own layer, so the fade at the edges (see drawStage) masks only the stage.
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .testTag("garage-bike-stage"),
+        ) {
+            val u = k.toPx()
+            val g = (if (in3d && shown) ground.value else null) ?: Offset(left.toPx() + u * BikeArt.W / 2, u * BikeArt.FLOOR_Y)
+            drawStage(g, u * BikeArt.W, c.accent, c.text2, if (stale) 0.55f else 1f)
+        }
         if (in3d) {
             Bike3dScene.View(
                 level = { level }, known = known, tone = tone, stale = stale, reduceMotion = reduce, turnable = shown,
-                onShown = { shown = true }, onFailed = { failed = true; Bike3d.failed() }, anchor = anchor,
+                onShown = { shown = true; Bike3d.settled(context) }, onFailed = { failed = true; Bike3d.failed(); Bike3d.settled(context) }, anchor = anchor, ground = ground,
                 // Not faded in: a TextureView in a layer at alpha 0 may never be drawn, so never get its surface.
                 // The scene is clear until the bike is in it, and the drawing on top fades out once it is.
                 modifier = Modifier.fillMaxWidth().height(k * BikeArt.H).testTag("garage-bike-3d"),
@@ -661,4 +681,42 @@ private fun DemoRow(onToggle: (Boolean) -> Unit) {
             Box(Modifier.size(18.dp).clip(CircleShape).background(c.text3))
         }
     }
+}
+
+/**
+ * The stage the Garage's bike stands on, so it doesn't float on the bare background: a soft glow of the rider's
+ * accent from above and behind, and a floor in perspective with turntable rings, centred on [ground] and faded
+ * out before the card's edge. Still, so it costs nothing after it's drawn and needs nothing for Reduce Motion.
+ */
+private fun DrawScope.drawStage(ground: Offset, bikeWidth: Float, glow: Color, line: Color, alpha: Float) {
+    drawRect(
+        Brush.radialGradient(
+            0f to glow.copy(alpha = 0.16f * alpha), 0.5f to glow.copy(alpha = 0.05f * alpha), 1f to Color.Transparent,
+            center = Offset(ground.x, ground.y - bikeWidth * 0.36f), radius = bikeWidth * 0.72f,
+        ),
+    )
+    // Seen from a little above, a circle on the floor is an ellipse this much flatter.
+    val squash = 0.28f
+    val rx = bikeWidth * 0.6f
+    withTransform({ scale(1f, squash, ground) }) {
+        drawCircle(
+            Brush.radialGradient(0f to line.copy(alpha = 0.16f * alpha), 0.7f to line.copy(alpha = 0.05f * alpha), 1f to Color.Transparent, center = ground, radius = rx),
+            radius = rx, center = ground,
+        )
+    }
+    val stroke = Stroke(1.dp.toPx())
+    for ((r, a) in listOf(0.5f to 0.22f, 0.75f to 0.14f, 0.98f to 0.07f)) {
+        val w = rx * r
+        drawOval(line, Offset(ground.x - w, ground.y - w * squash), Size(2 * w, 2 * w * squash), alpha = a * alpha, style = stroke)
+    }
+    // Everything fades out before the edges, so the stage has no outline of its own and the card's corner and
+    // bottom never cut it off hard.
+    drawRect(
+        Brush.horizontalGradient(0f to Color.Transparent, 0.18f to Color.Black, 0.82f to Color.Black, 1f to Color.Transparent),
+        blendMode = BlendMode.DstIn,
+    )
+    drawRect(
+        Brush.verticalGradient(0f to Color.Transparent, 0.15f to Color.Black, 0.8f to Color.Black, 1f to Color.Transparent),
+        blendMode = BlendMode.DstIn,
+    )
 }

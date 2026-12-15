@@ -48,6 +48,12 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures { compose = true; buildConfig = true }
+
+    // SceneView ships a 1.5 MB skybox nothing loads: the Garage bike draws on a clear background.
+    // The rest is aapt's default list.
+    androidResources {
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!neutral_skybox.ktx"
+    }
     testOptions { unitTests.isIncludeAndroidResources = true }
     // MapLibre asks for fragment 1.0.0, which resolves to 1.8.9, but lint reads the requested version and
     // fails the release build. MainActivity is a ComponentActivity, so the check doesn't apply anyway.

@@ -60,6 +60,9 @@ internal object Bike3dScene {
     /** The point the fuel leader starts from: the top of the tank, at the filler cap, in model space. */
     val TANK_TOP = Position(-0.02f, 0.99f, 0f)
 
+    /** The model's origin: on the ground, under the middle of the wheelbase. */
+    private val GROUND = Position(0f, 0f, 0f)
+
     /** The camera: three quarters from the front right, a touch above the tank, on a 50 mm lens. */
     private val TARGET = Position(0f, 0.6f, 0f)   // a little above mid-height, so the label clears the tank
     private const val DISTANCE = 3.0f
@@ -88,7 +91,8 @@ internal object Bike3dScene {
      * The 3D bike. [level] is the fuel from 0 to 1, already animated (or snapped, with Reduce Motion) by the
      * caller; with no reading ([known] false) the fuel is hidden and the glass stays. [tone] colours the fuel.
      * [onShown] fires once the bike has been drawn, [onFailed] if it can't be. [anchor] gets the tank top's
-     * position in this view, in pixels, each time a frame is drawn, for the percentage's leader.
+     * position in this view, in pixels, each time a frame is drawn, for the percentage's leader, and [ground]
+     * the point on the ground under the middle of the wheelbase, for the stage drawn behind the bike.
      */
     @Composable
     fun View(
@@ -101,6 +105,7 @@ internal object Bike3dScene {
         onShown: () -> Unit,
         onFailed: () -> Unit,
         anchor: MutableState<Offset?>,
+        ground: MutableState<Offset?>,
         modifier: Modifier = Modifier,
     ) {
         val context = LocalContext.current
@@ -173,6 +178,13 @@ internal object Bike3dScene {
                             val was = anchor.value
                             if (was == null || (was - p).getDistance() > 0.5f) anchor.value = p
                         }
+                        // The bike turns about this point, so it only moves if the view is resized.
+                        val g = cameraNode.worldToView(node.getWorldPosition(GROUND))
+                        if (g != null) {
+                            val p = Offset(g.x * size.width, (1f - g.y) * size.height)
+                            val was = ground.value
+                            if (was == null || (was - p).getDistance() > 0.5f) ground.value = p
+                        }
                     }
                 },
             ) {
@@ -182,7 +194,15 @@ internal object Bike3dScene {
                     // The fuel is looked up in the effects, which run once the node exists, not while it's composed.
                     LaunchedEffect(model) {
                         val node = holder[0] ?: return@LaunchedEffect
-                        setUpTank(node, model.looks)
+                        try {
+                            setUpTank(node, model.looks)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (t: Throwable) {
+                            Log.w(TAG, "Couldn't set up the tank, keeping the line drawing", t)
+                            failed()
+                            return@LaunchedEffect
+                        }
                         invalidator.requestRender()
                     }
                     // The fuel's colour follows the accent, amber when low; no reading hides it and keeps the glass.
@@ -256,9 +276,10 @@ internal object Bike3dScene {
         if (shell != null) {
             val parts = looks["tank_shell"].orEmpty()
             val count = shell.primitiveCount
+            // The file says BLEND; where Filament also reports the material (it may not), it must agree.
             val blended = count > 0 && parts.size == count && (0 until count).all { i ->
-                parts[i].blend && shell.getMaterialInstanceAt(i).material.blendingMode.let {
-                    it != Material.BlendingMode.OPAQUE && it != Material.BlendingMode.MASKED
+                parts[i].blend && runCatching { shell.getMaterialInstanceAt(i).material?.blendingMode }.getOrNull().let {
+                    it == null || (it != Material.BlendingMode.OPAQUE && it != Material.BlendingMode.MASKED)
                 }
             }
             if (blended) {

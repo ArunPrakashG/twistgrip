@@ -41,6 +41,9 @@ internal object BikeArt {
     const val TANK_TOP = 50f
     const val TANK_BOTTOM = 108f
 
+    /** The floor line the wheels stand on. */
+    const val FLOOR_Y = 205.5f
+
     private val parts: List<Part> by lazy {
         listOf(
             Part(p("M8 205.5 L352 205.5"), FLOOR),

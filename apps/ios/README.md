@@ -38,6 +38,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-openCockpit` | Opens the cockpit |
 | `-openFirstRide` | Opens the newest ride (with `-tab logbook`) |
 | `-openHealth` | Opens Bike health |
+| `-openAlerts` | Opens Alerts; add `-openAlertSettings` for its settings |
 | `-exportRide` | With `-openFirstRide`, writes that ride's GPX and CSV to the app's Documents folder (`xcrun simctl get_app_container booted com.arunprakashg.twistgrip data`) |
 
 Signing uses the Twistgrip Apple team set in `project.yml` (`DEVELOPMENT_TEAM`). A fork that builds for a device needs its own team and bundle ID there.
@@ -46,6 +47,7 @@ Signing uses the Twistgrip Apple team set in `project.yml` (`DEVELOPMENT_TEAM`).
 
 - **Background.** iOS suspends a backgrounded app, and the cluster stops streaming about 9 s after the last keep-alive. Two things keep the link going: each keep-alive's write acknowledgement wakes the app to send the next one, and, if the rider turns it on, background location while a ride records. Neither has been checked on a real bike yet.
 - **Cockpit colours** are Night or Sunlight, from the sun button or Settings. Android's Auto reads the light sensor, which iOS doesn't give apps, so the iPhone has no Auto. As on Android, every other screen is Night.
+- **Alerts** run Android's rules with its thresholds. Service due and chain lube wait for service tracking on iOS, and there is no speed chime yet. Notifications are asked for the first time the bike streams; the demo bike's alerts are logged and never notify.
 - **Pairing** is an in-app scan for the cluster's service. iOS has no companion-device picker.
 - **Ride storage** is one sample a second in SwiftData. The Android frame file, GPX and CSV export, insights, records, groups, alerts, the Live Activity and Shortcuts are not here yet.
 - **Not possible on iOS**: answering calls from the handlebar, navigation and now playing on the cluster for other apps.

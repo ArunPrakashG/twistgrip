@@ -1,0 +1,168 @@
+import Foundation
+import Observation
+import SwiftData
+import TwistgripProtocol
+import TwistgripRides
+import UserNotifications
+
+/// The rider's alert switches, under Android's preference keys and defaults.
+enum AlertPrefs {
+    static let indicator = "alert_indicator"
+    static let indicatorS = "indicator_alert_s"
+    static let fuel = "alert_fuel"
+    static let lowFuelPct = "low_fuel_alert_pct"
+    static let stand = "alert_stand"
+    static let battery = "alert_battery"
+    static let mil = "alert_mil"
+    static let engine = "alert_engine"
+    static let tyre = "alert_tyre"
+    static let tyreLowPsi = "tyre_low_psi"
+    static let walkedAway = "alert_walked_away"
+
+    static func load(_ d: UserDefaults = .standard) -> AlertSettings {
+        func on(_ k: String) -> Bool { d.object(forKey: k) as? Bool ?? true }
+        var s = AlertSettings()
+        s.indicator = on(indicator)
+        s.indicatorS = d.object(forKey: indicatorS) as? Int ?? s.indicatorS
+        s.fuel = on(fuel)
+        s.lowFuelPct = d.object(forKey: lowFuelPct) as? Int ?? s.lowFuelPct
+        s.stand = on(stand)
+        s.battery = on(battery)
+        s.mil = on(mil)
+        s.engine = on(engine)
+        s.tyre = on(tyre)
+        s.tyreLowPsi = d.object(forKey: tyreLowPsi) as? Int ?? s.tyreLowPsi
+        s.walkedAway = on(walkedAway)
+        return s
+    }
+}
+
+/// Runs the alert rules on every frame, logs what fires, and posts a notification for the real bike. The demo bike's
+/// alerts are logged with a Demo tag and never notify, as on Android.
+@MainActor
+@Observable
+final class AlertCenter {
+    private(set) var notifications: UNAuthorizationStatus = .notDetermined
+    private let watch = AlertWatch()
+    private let context: ModelContext
+    private let bike: BikeModel
+    private let recorder: Recorder
+    private let presenter = NotificationPresenter()
+    private var lastSource: Source = .none
+    private var settings = AlertPrefs.load()
+    private var walkedAlert: AlertEvent?
+    private var askedForNotifications = false
+    private var prefsObserver: NSObjectProtocol?
+
+    init(context: ModelContext, bike: BikeModel, recorder: Recorder) {
+        self.context = context
+        self.bike = bike
+        self.recorder = recorder
+        UNUserNotificationCenter.current().delegate = presenter
+        bike.addTelemetryListener { [weak self] t, now in self?.onFrame(t, now) }
+        bike.onLinkLost = { [weak self] in self?.onLinkLost() }
+        prefsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.settings = AlertPrefs.load() }
+        }
+        Task { await refreshNotifications() }
+    }
+
+    func refreshNotifications() async {
+        notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
+    }
+
+    /// Asked the first time the real bike streams, so the rider sees why. Also from the alert settings.
+    func requestNotifications() {
+        Task {
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+            await refreshNotifications()
+        }
+    }
+
+    private func onFrame(_ t: Telemetry, _ now: Date) {
+        let src = bike.source
+        if src != lastSource { watch.reset(); lastSource = src }
+        let ms = Self.ms(now)
+        let fromBike = src == .bike
+        if fromBike {
+            if notifications == .notDetermined, !askedForNotifications { askedForNotifications = true; requestNotifications() }
+            if let back = watch.backAfterWalkAway(nowMs: ms), let a = walkedAlert {
+                a.detail = back
+                walkedAlert = nil
+                try? context.save()
+            }
+        }
+        for a in watch.onFrame(t, nowMs: ms, fromBike: fromBike, settings: settings) { log(a, demo: !fromBike) }
+    }
+
+    private func onLinkLost() {
+        guard let a = watch.onLinkLost(nowMs: Self.ms(.now), settings: settings) else { return }
+        walkedAlert = log(a, demo: false)
+    }
+
+    @discardableResult
+    private func log(_ a: FiredAlert, demo: Bool) -> AlertEvent {
+        let e = AlertEvent(at: Date(timeIntervalSince1970: Double(a.atMs) / 1000), kind: a.kind.rawValue, source: a.source.rawValue,
+                           title: a.title, detail: a.detail, demo: demo, ride: recorder.current)
+        context.insert(e)
+        try? context.save()
+        if !demo { notify(a) }
+        return e
+    }
+
+    private func notify(_ a: FiredAlert) {
+        let c = UNMutableNotificationContent()
+        c.title = a.title
+        c.body = a.detail
+        c.sound = .default
+        // One per kind, so a repeat replaces the last rather than stacking.
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "alert-\(a.kind.rawValue)", content: c, trigger: nil))
+    }
+
+    private static func ms(_ d: Date) -> Int64 { Int64(d.timeIntervalSince1970 * 1000) }
+}
+
+/// Shows alerts as banners while Twistgrip is open too: the rider is likely on the cockpit when one fires.
+private final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
+}
+
+/// Names and descriptions for the alert settings, in Android's order and words.
+struct AlertRule: Identifiable {
+    let kind: AlertKind
+    let name: String
+    let desc: String
+    let cluster: Bool
+    let key: String?
+    var id: String { kind.rawValue }
+
+    static let all: [AlertRule] = [
+        .init(kind: .walkedAway, name: "Walked away, ignition on", desc: "The link drops with the key on", cluster: false, key: AlertPrefs.walkedAway),
+        .init(kind: .indicator, name: "Indicator left on", desc: "Blinking above 15 km/h", cluster: false, key: AlertPrefs.indicator),
+        .init(kind: .fuelLow, name: "Low fuel", desc: "Tank below this level, read upright", cluster: false, key: AlertPrefs.fuel),
+        .init(kind: .stand, name: "Side stand down", desc: "Still down once the bike is moving", cluster: false, key: AlertPrefs.stand),
+        .init(kind: .batteryLow, name: "Weak battery", desc: "Not charging, or 11\u{00A0}V or less for 15\u{00A0}s, engine off", cluster: false, key: AlertPrefs.battery),
+        .init(kind: .engineHot, name: "Engine hot", desc: "105\u{00A0}°C or more for 20\u{00A0}s", cluster: false, key: AlertPrefs.engine),
+        .init(kind: .tyreLow, name: "Low tyre pressure", desc: "A paired sensor under 25\u{00A0}psi, for 8\u{00A0}s", cluster: false, key: AlertPrefs.tyre),
+        .init(kind: .overspeed, name: "Over speed", desc: "The limit set on the cluster", cluster: true, key: nil),
+        .init(kind: .mil, name: "Engine light", desc: "When it stays on with the engine running", cluster: true, key: AlertPrefs.mil),
+        .init(kind: .sensor, name: "Sensor faults", desc: "The cluster flags a sensor", cluster: true, key: nil),
+    ]
+
+    static func icon(_ kind: String) -> String {
+        switch AlertKind(rawValue: kind) {
+        case .walkedAway: return "key"
+        case .indicator: return "arrow.left.arrow.right"
+        case .fuelLow: return "fuelpump"
+        case .stand: return "exclamationmark.triangle"
+        case .batteryLow, .notCharging: return "minus.plus.batteryblock"
+        case .engineHot: return "thermometer.high"
+        case .tyreLow: return "circle.dashed"
+        case .overspeed: return "speedometer"
+        case .mil: return "engine.combustion"
+        case .sensor: return "sensor"
+        default: return "bell"
+        }
+    }
+}

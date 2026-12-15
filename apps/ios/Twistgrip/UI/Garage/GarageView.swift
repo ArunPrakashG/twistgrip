@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 import TwistgripProtocol
 
@@ -7,6 +8,14 @@ struct GarageView: View {
     @Environment(Recorder.self) private var recorder
     @AppStorage(Prefs.riderName) private var riderName = ""
     @State private var openHealth = LaunchArgs.has("-openHealth")
+    @State private var openAlerts = LaunchArgs.has("-openAlerts")
+    @Query(Self.latestAlert) private var latest: [AlertEvent]
+
+    private static var latestAlert: FetchDescriptor<AlertEvent> {
+        var d = FetchDescriptor<AlertEvent>(sortBy: [SortDescriptor(\.at, order: .reverse)])
+        d.fetchLimit = 1
+        return d
+    }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -40,6 +49,13 @@ struct GarageView: View {
                         .card()
                     }
                     .buttonStyle(.plain)
+                    NavigationLink { AlertsView() } label: {
+                        ListRow(title: "Alerts", detail: alertDetail(ctx.date), systemImage: "bell") {
+                            Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                        }
+                        .card()
+                    }
+                    .buttonStyle(.plain)
                 }
                 .padding(.horizontal, Space.s20)
                 .padding(.bottom, Space.s24)
@@ -49,6 +65,13 @@ struct GarageView: View {
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $openHealth) { HealthView() }
+        .navigationDestination(isPresented: $openAlerts) { AlertsView() }
+    }
+
+    private func alertDetail(_ now: Date) -> String {
+        guard let a = latest.first else { return "Indicator left on, low fuel, side stand and more. Nothing flagged yet." }
+        let when = a.at.formatted(.relative(presentation: .named))
+        return "Latest: \(a.title), \(when)\(a.demo ? " (demo)" : "")"
     }
 
     private func header(_ now: Date, live: Bool) -> some View {

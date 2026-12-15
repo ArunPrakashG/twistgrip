@@ -150,8 +150,8 @@ class RidingAidsFlowTest {
         rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 3.3 L/100 km")
         assertEquals(EconomyUnit.LitresPer100Km.name, settings.economyUnit)
 
-        rule.tab("Garage").performClick()
-        rule.onNodeWithText("3.3 L/100 km", substring = true).performScrollTo().assertExists()
+        rule.tab("Insights").performClick()   // the month's economy moved here from the Garage's Fuel card (#54)
+        rule.onNodeWithContentDescription("3.3 litres per 100 kilometres in $month").performScrollTo().assertExists()
 
         // It sticks across a restart, and km/l comes back the same way.
         rule.activityRule.scenario.recreate()
@@ -159,8 +159,8 @@ class RidingAidsFlowTest {
         openSettings()
         rule.onNodeWithTag("economy-km/l").scrollTap()
         rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 30.0 km/l")
-        rule.tab("Garage").performClick()
-        rule.onNodeWithText("30.0 km/l", substring = true).performScrollTo().assertExists()
+        rule.tab("Insights").performClick()
+        rule.onNodeWithContentDescription("30.0 kilometres per litre in $month").performScrollTo().assertExists()
     }
 
     @Test fun autoThemeFollowsTheLightOnlyInTheCockpit() {

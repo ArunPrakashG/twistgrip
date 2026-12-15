@@ -14,6 +14,9 @@ First run (Welcome, First contact, Pairing, Permissions, Personalize) and Settin
 - [done] Nav bar icons: the board uses a garage outline, a document, a bar chart and sliders, and the centre button is a record mark, not a play triangle.
 
 ## Garage (home)
+
+Since #54 the Garage is one screen, built to the "less is more" board: the bike in line art with a see-through tank, "210 km to empty", three chips (battery, engine, odometer), the cockpit button, four tools (Launch, Trips, Records, Find bike) and the last ride. The items below describe the earlier Garage. What moved: the greeting and status line became the dot in the top row; the callouts and the Fuel and Health cards became the tank and the chips, which open Fuel and Health; Last 7 days lives in the Logbook's weeks, and the 7-day economy figure is gone (Insights keeps the month's); the Last parked card is the Find bike tool, with the time under it; recent rides went from three to one; the demo switch only starts the demo now, below the last ride, and the banner stops it.
+
 - [done] Header: an alerts bell with an unread dot and the rider's initial, in place of the settings gear.
 - [done] Greeting: uses the rider name from the Cluster screen. It also says "Good evening" at 01:46, so the time-of-day bands need checking.
 - [done] Status line when parked: "Parked for 41 min · synced at 18:24".

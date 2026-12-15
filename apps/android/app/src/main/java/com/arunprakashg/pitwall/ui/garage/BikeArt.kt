@@ -34,6 +34,13 @@ internal object BikeArt {
     private fun p(d: String) = PathParser().parsePathString(d).toPath()
     private fun circle(cx: Float, cy: Float, r: Float) = Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(cx, cy), r)) }
 
+    /** The fuel tank's outline, in drawing units. The Garage draws it as glass, with the fuel level inside. */
+    val tank: Path by lazy { p("M186 68 C 198 54, 226 48, 246 58 L 256 70 L 262 102 L 250 108 L 236 100 C 222 96, 204 92, 190 86 Z") }
+
+    /** The tank's top and bottom, in drawing units: an empty tank fills from [TANK_BOTTOM], a full one to [TANK_TOP]. */
+    const val TANK_TOP = 50f
+    const val TANK_BOTTOM = 108f
+
     private val parts: List<Part> by lazy {
         listOf(
             Part(p("M8 205.5 L352 205.5"), FLOOR),
@@ -70,7 +77,7 @@ internal object BikeArt {
             Part(p("M112 66 L100 86"), LINE),
             Part(p("M90 84 L104 86 L102 97 L88 95 Z"), LINE),
             // Tank and shroud.
-            Part(p("M186 68 C 198 54, 226 48, 246 58 L 256 70 L 262 102 L 250 108 L 236 100 C 222 96, 204 92, 190 86 Z"), LINE, fill = FILL_C),
+            Part(tank, LINE, fill = FILL_C),
             Part(p("M246 60 C 242 74, 240 88, 240 100"), MID),
             Part(p("M200 64 C 214 56, 230 55, 242 62"), DIM),
             // Forks, mudguard, bars, mirror, headlamp.
@@ -96,16 +103,22 @@ internal object BikeArt {
         )
     }
 
-    /** Where the callouts meet the bike, in drawing units: battery (under the seat), fuel (tank), engine (sump). */
-    val BATTERY = Offset(120f, 60f)
+    /** Where the fuel callout meets the top of the tank, in drawing units. */
     val FUEL = Offset(226f, 52f)
-    val ENGINE = Offset(208f, 176f)
 
-    /** Draws the bike [width] px wide from [topLeft], with [alpha] for the fade in. */
-    fun DrawScope.drawBike(topLeft: Offset, width: Float, alpha: Float, withFairing: Boolean = false) {
+    /** Draws the bike [width] px wide from [topLeft], with [alpha] for the fade in. Without [withTank], the caller draws the tank. */
+    fun DrawScope.drawBike(topLeft: Offset, width: Float, alpha: Float, withFairing: Boolean = false, withTank: Boolean = true) {
+        draw(if (withTank) parts else parts.filter { it.path !== tank }, topLeft, width, alpha)
+        if (withFairing) drawFairing(topLeft, width, alpha)
+    }
+
+    /** The RR's fairing alone, for a caller that draws something between the bike and it. */
+    fun DrawScope.drawFairing(topLeft: Offset, width: Float, alpha: Float) = draw(fairing, topLeft, width, alpha)
+
+    private fun DrawScope.draw(list: List<Part>, topLeft: Offset, width: Float, alpha: Float) {
         val s = width / W
         withTransform({ translate(topLeft.x, topLeft.y); scale(s, s, Offset.Zero) }) {
-            for (part in if (withFairing) parts + fairing else parts) {
+            for (part in list) {
                 part.fill?.let { drawPath(part.path, it, alpha = alpha) }
                 drawPath(
                     part.path, part.color, alpha = alpha,

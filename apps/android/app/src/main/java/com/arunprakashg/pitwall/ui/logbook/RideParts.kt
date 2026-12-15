@@ -101,10 +101,9 @@ internal fun DemoMark(modifier: Modifier = Modifier) {
 /**
  * One ride in a list: route, title, when and how long, and distance. What it cost and its top speed are on
  * the ride page. A ride that carried on after stops is a stack: the edges of cards beneath it, and a strip of its legs.
- * [costRs] is no longer shown; Garage still passes it.
  */
 @Composable
-fun RideRow(r: Ride, fresh: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") costRs: Double? = null, fills: List<FillUp> = emptyList(), record: Boolean = false) {
+fun RideRow(r: Ride, fresh: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, fills: List<FillUp> = emptyList(), record: Boolean = false) {
     val c = Pitwall.colors
     val facts = rememberRowFacts(r)
     val legs = facts?.legs?.takeIf { it.size >= 2 }

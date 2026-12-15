@@ -23,12 +23,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -72,6 +70,7 @@ import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -81,6 +80,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.BikeRepository
@@ -201,10 +201,10 @@ fun GarageScreen(
         Spacer(Modifier.height(14.dp))
         Chips(onOpenHealth, onOpenYourBike)
 
-        Spacer(Modifier.height(Space.m))
+        Spacer(Modifier.height(Space.s))
         RideStatus(paired, link, demoOn, onOpenCockpit)
 
-        Spacer(Modifier.height(Space.m))
+        Spacer(Modifier.height(Space.s))
         Row(Modifier.fillMaxWidth()) {
             Tool(Icons.Outlined.Timer, "Launch", null, onOpenLaunch, Modifier.weight(1f).testTag("tool-launch"))
             Tool(Icons.Outlined.Route, "Trips", null, onOpenTrips, Modifier.weight(1f).testTag("tool-trips"))
@@ -226,7 +226,7 @@ fun GarageScreen(
             }
         }
 
-        Spacer(Modifier.height(Space.m))
+        Spacer(Modifier.height(Space.s))
         if (last == null) {
             BasicText(
                 "No rides yet. Rides record themselves once the bike moves.",
@@ -245,6 +245,8 @@ fun GarageScreen(
         Spacer(Modifier.height(Space.xl + LocalBarClearance.current))   // room for the floating nav
     }
 }
+
+private val MAX_BIKE_HEIGHT = 156.dp
 
 /** The top row's dot, with words for TalkBack: connected, connecting, parked, demo, or no bike yet. */
 @Composable
@@ -301,8 +303,11 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
             .semantics(mergeDescendants = true) { contentDescription = words }
             .testTag("garage-tank"),
     ) {
-        val k = maxWidth / BikeArt.W
-        Canvas(Modifier.fillMaxWidth().height(k * BikeArt.H)) {
+        // Capped in height so the last ride still clears the floating bar on a normal phone, even with the
+        // demo banner showing; the drawing centres in the width it leaves.
+        val k = minOf(maxWidth / BikeArt.W, MAX_BIKE_HEIGHT / BikeArt.H)
+        val left = (maxWidth - k * BikeArt.W) / 2
+        Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H)) {
             val s = size.width / BikeArt.W
             val alpha = if (stale) 0.55f else 1f
             with(BikeArt) { drawBike(Offset.Zero, size.width, alpha, withTank = false) }
@@ -343,20 +348,28 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
         }
         if (known) {
             val f = BikeArt.FUEL
-            Row(
-                Modifier
-                    .offset(x = k * (f.x + 12f), y = 0.dp)
-                    .widthIn(max = maxWidth - k * (f.x + 12f))
-                    .height(k * (f.y - 19f))
+            // Sits on the leader's end, sliding left when large text needs more room than is left beside it.
+            val start = left + k * (f.x + 12f)
+            Layout(
+                content = {
+                    BasicText(
+                        "$fuel%" + if (low) " · low" else "",
+                        Modifier.testTag("garage-tank-level"),
+                        style = Pitwall.type.numM.copy(fontSize = 20.sp, lineHeight = 22.sp, color = tone),
+                        maxLines = 1,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = k * (f.y - 19f))
                     .graphicsLayer { this.alpha = if (stale) 0.7f else 1f },
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                BasicText(
-                    "$fuel%" + if (low) " · low" else "",
-                    Modifier.testTag("garage-tank-level"),
-                    style = Pitwall.type.numM.copy(fontSize = 20.sp, lineHeight = 22.sp, color = tone),
-                    maxLines = 1,
-                )
+            ) { measurables, constraints ->
+                // Measured at its own height: on a small drawing with large text it may reach a little below the
+                // leader's end rather than be cut.
+                val p = measurables.first().measure(Constraints(maxWidth = constraints.maxWidth))
+                val x = minOf(start.roundToPx(), constraints.maxWidth - p.width).coerceAtLeast(0)
+                val h = maxOf(constraints.minHeight, p.height)
+                layout(constraints.maxWidth, h) { p.place(x, h - p.height) }
             }
         }
     }

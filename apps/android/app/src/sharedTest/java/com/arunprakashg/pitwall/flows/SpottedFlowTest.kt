@@ -82,10 +82,17 @@ class SpottedFlowTest {
         bike { FrameBuilder.status(it, gear = 0, engineTempC = 40, batteryV = 12) }
         parked(fuelPct = 60)
 
-        rule.onNodeWithTag("health-card").performScrollTo().performClick()
+        // The raw value and the two offsets are on Diagnostics; Health keeps the band and the check.
+        openDiagnostics()
         rule.onNodeWithTag("temp-offset-note").performScrollTo()
         rule.onNodeWithText("A band, not a number: the cluster sends raw 0x41 and its offset is unconfirmed (40 or 25 °C).").assertExists()
+        rule.onNodeWithText("OFFSET UNSURE").assertExists()
+        rule.onNodeWithContentDescription("Back").performScrollTo().performClick()
 
+        rule.tab("Garage").performClick()
+        rule.onNodeWithTag("health-card").performScrollTo().performClick()
+        rule.onNodeWithTag("temp-offset-note").assertDoesNotExist()
+        rule.onNodeWithText("Help confirm it").assertExists()
         rule.onNodeWithTag("temp-confirm").performScrollTo().performClick()
         rule.onNodeWithTag("cold-start-check").performScrollTo()
         rule.onNodeWithText("The cluster sends 0x41.").assertExists()
@@ -101,13 +108,25 @@ class SpottedFlowTest {
         // 25 °C air fits +40.
         repeat(8) { rule.onNodeWithTag("temp-air-lower").performClick() }
         rule.onNodeWithText("Check").performScrollTo().performClick()
-        val day = SimpleDateFormat("d MMM", Locale.UK).format(Date())
-        rule.onNodeWithText("The cluster sends °C + 40. Confirmed by a cold start on $day: raw 0x41 with 25 °C air.").performScrollTo().assertExists()
         rule.onNodeWithTag("cold-start-check").assertDoesNotExist()
         assertEquals(40, settings.engineTempOffset)
         assertEquals(25, Live.engineTempC.intValue)
         rule.onNodeWithContentDescription("Engine temperature cold").assertExists()
         rule.onNodeWithText("Check again").assertExists()
+
+        // Diagnostics now says how it was settled.
+        rule.onNodeWithContentDescription("Back").performScrollTo().performClick()
+        openDiagnostics()
+        val day = SimpleDateFormat("d MMM", Locale.UK).format(Date())
+        rule.onNodeWithText("The cluster sends °C + 40. Confirmed by a cold start on $day: raw 0x41 with 25 °C air.").performScrollTo().assertExists()
+        rule.onNodeWithText("CONFIRMED").assertExists()
+        rule.onNodeWithText("OFFSET UNSURE").assertDoesNotExist()
+    }
+
+    private fun openDiagnostics() {
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-diagnostics").performScrollTo().performClick()
+        rule.onNodeWithTag("diagnostics").assertExists()
     }
 
     private fun fillUps() = runBlocking { PitwallDb.get(freshApp.context).garage().fillUps().first() }

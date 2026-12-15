@@ -62,9 +62,12 @@ import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.FactRow
+import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.IconTile
 import com.arunprakashg.pitwall.ui.common.NavRow
@@ -189,6 +192,7 @@ fun YourBikeScreen(
                 style = rowSub().copy(fontSize = 13.sp, lineHeight = 19.sp),
             )
         }
+        AboutThisBike()
 
         SectionHeader("YOUR BIKES")
         GroupCard(Modifier.testTag("your-bikes")) {
@@ -278,6 +282,26 @@ private fun Fact(title: String, sub: String, value: String?, unit: String?, trai
             if (unit != null) { Spacer(Modifier.width(4.dp)); DataLabel(unit) }
         }
         if (trailing != null) BasicText(trailing, Modifier.padding(start = 8.dp), style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text1))
+    }
+}
+
+/** What the cluster says about itself, moved here from Health. Shown once the bike or the demo has sent any of it. */
+@Composable
+private fun AboutThisBike() {
+    val vin = Live.vin
+    val mac = Live.clusterMac
+    val sw = Live.clusterSw.intValue
+    if (vin == null && mac == null && sw == Telemetry.UNKNOWN) return
+    SectionHeader("ABOUT THIS BIKE")
+    GroupCard(Modifier.testTag("about-bike")) {
+        Spacer(Modifier.height(6.dp))
+        FactRow("VIN", vin?.let { "•••••••••••• " + it.takeLast(3) } ?: "--")
+        RowDivider()
+        FactRow("Cluster software", if (sw == Telemetry.UNKNOWN) "--" else "Version $sw")
+        RowDivider()
+        FactRow("Bluetooth", mac?.let { "••:••:••:••:" + it.takeLast(5) } ?: "--")
+        if (Live.source == Source.Demo) Note("Demo bike: every value here is invented.", Modifier.padding(bottom = 4.dp))
+        Spacer(Modifier.height(10.dp))
     }
 }
 

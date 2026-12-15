@@ -39,14 +39,19 @@ class BikeCareFlowTest {
     @Test fun riderChecksHealthThenLogsAFillUp() {
         rule.onNodeWithTag("demo-toggle").scrollTap()
 
-        // Health: battery charging with the engine running, tyres from the TPMS frames, the demo's VIN masked.
+        // Health: battery charging with the engine running, and every sensor fine, so one line that opens to the rows.
         rule.onNodeWithTag("health-card").scrollTap()
         rule.onNodeWithTag("health").assertExists()
         rule.waitUntil(15_000) { rule.onAllNodes(hasContentDescription("Battery 14 volts, charging")).fetchSemanticsNodes().isNotEmpty() }
-        rule.waitUntil(15_000) { rule.onAllNodesWithTextCompat("30 psi · 29 °C").isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithTextCompat("6 sensors OK").isNotEmpty() }
+        rule.onNodeWithText("30 psi · 29 °C").assertDoesNotExist()
+        rule.onNodeWithTag("sensors-ok").scrollTap()
+        rule.onNodeWithText("30 psi · 29 °C").performScrollTo().assertExists()
         rule.onNodeWithText("33 psi · 31 °C").assertExists()
-        rule.onNodeWithText("•••••••••••• 001").performScrollTo().assertExists()
-        rule.onNodeWithText("Demo bike: every value here is invented.").assertExists()
+        // No trend before a few days of riding, and the bike's details are on Your bike now.
+        rule.onNodeWithTag("battery-trend").assertDoesNotExist()
+        rule.onNodeWithText("About this bike").assertDoesNotExist()
+        rule.onNodeWithText("Demo bike: every value here is invented.").performScrollTo().assertExists()
         rule.onNodeWithContentDescription("Back").scrollTap()
 
         // Fuel: the upright reading. Why the stand reads high sits behind the ⓘ by the stand switch.
@@ -73,6 +78,14 @@ class BikeCareFlowTest {
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("log-fill-sheet")).fetchSemanticsNodes().isEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodesWithTextCompat("300 km since the last fill").isNotEmpty() }
         rule.onNodeWithText("₹ 1,050 · 30.0 km/l").performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("Back").scrollTap()
+
+        // Your bike: the demo's VIN and Bluetooth address masked, and marked as demo.
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-your-bike").scrollTap()
+        rule.onNodeWithTag("about-bike").performScrollTo()
+        rule.onNodeWithText("•••••••••••• 001").performScrollTo().assertExists()
+        rule.onNodeWithText("Demo bike: every value here is invented.").performScrollTo().assertExists()
     }
 
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCompat(text: String) =

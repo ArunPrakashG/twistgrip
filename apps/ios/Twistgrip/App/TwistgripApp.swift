@@ -44,5 +44,17 @@ final class AppServices {
             DemoHistory.seed(into: container.mainContext)
             bike.startDemo()
         }
+
+        // Recording check on the real store: the same calls as "Explore with a demo bike" and the Garage's Stop.
+        if args.contains("-startDemo") {
+            UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
+            bike.startDemo()
+            if let i = args.firstIndex(of: "-stopDemoAfter"), i + 1 < args.count, let s = Double(args[i + 1]) {
+                Task { @MainActor [bike] in
+                    try? await Task.sleep(for: .seconds(s))
+                    bike.stopDemo()
+                }
+            }
+        }
     }
 }

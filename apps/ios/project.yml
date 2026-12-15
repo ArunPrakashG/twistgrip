@@ -39,11 +39,9 @@ targets:
         LSApplicationCategoryType: public.app-category.navigation
         UILaunchScreen:
           UIColorName: LaunchBackground
-        UIRequiresFullScreen: false
+        UIRequiresFullScreen: true
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
-          - UIInterfaceOrientationLandscapeLeft
-          - UIInterfaceOrientationLandscapeRight
         UIAppFonts:
           - archivo.ttf
           - martian_mono.ttf

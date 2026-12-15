@@ -11,4 +11,4 @@ Written by the Android app's Kotlin core (`apps/android/core/protocol`) and repl
 
 Every identifier in them is invented, like the demo bike's VIN and cluster address.
 
-To regenerate after changing the Kotlin decoder, add a throwaway `main` to `core/protocol` that writes these files (the first commit of this folder shows one), build the jar with `./gradlew :core:protocol:jar`, and run it with the Kotlin standard library on the classpath. Then run `swift test` in `apps/ios/TwistgripKit` and port the change until it passes.
+To regenerate after changing the Kotlin decoder, run `gen/regenerate.sh`. It copies `gen/FixtureDump.kt` into `core/protocol` for one build, writes these files and removes the copy again, so the app never ships it. Then run `swift test` in `apps/ios/TwistgripKit` and port the change until it passes.

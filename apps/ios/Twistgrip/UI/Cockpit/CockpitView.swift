@@ -18,7 +18,8 @@ struct CockpitView: View {
                     IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
                     RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
                              gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
-                        .frame(height: min(geo.size.width - Space.s32, geo.size.height * 0.42))
+                        // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
+                        .frame(height: min(geo.size.width - Space.s32, max(180, geo.size.height - 450)))
                     ThrottleTrace(samples: bike.throttleTrace, now: ctx.date, current: live ? t.value(Field.throttlePct) : nil)
                     tiles(t, live: live)
                     Spacer(minLength: 0)

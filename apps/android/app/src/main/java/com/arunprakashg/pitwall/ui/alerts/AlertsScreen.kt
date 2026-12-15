@@ -2,9 +2,6 @@ package com.arunprakashg.pitwall.ui.alerts
 
 import androidx.compose.material.icons.outlined.TwoWheeler
 import com.arunprakashg.pitwall.data.Clock
-import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
-import com.arunprakashg.pitwall.live.Live
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
@@ -21,7 +18,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -37,6 +33,7 @@ import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.ReportProblem
 import androidx.compose.material.icons.outlined.Sensors
+import androidx.compose.material.icons.outlined.Settings as Gear
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -62,6 +59,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.alerts.Watch
@@ -74,6 +73,7 @@ import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.designsystem.Pitwall
+import com.arunprakashg.pitwall.designsystem.ReduceMotion
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
@@ -89,7 +89,7 @@ import java.util.Locale
 private const val DAY_MS = 86_400_000L
 
 @Composable
-fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val settings = remember { Settings(context) }
@@ -115,8 +115,15 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, modifier: Modif
         ) {
             Icon(Icons.Outlined.Check, contentDescription = null, tint = c.text1, modifier = Modifier.size(16.dp))
             Spacer(Modifier.width(8.dp))
-            BasicText("Mark all read", style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1))
+            BasicText("Mark all read", style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1), maxLines = 1)
         }
+        Spacer(Modifier.width(8.dp))
+        // What raises an alert, the speed alert among them, sits behind the gear.
+        Box(
+            Modifier.size(48.dp).clip(CircleShape).background(c.bg2)
+                .clickable(role = Role.Button, onClick = onOpenSettings).testTag("alerts-settings"),
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Outlined.Gear, contentDescription = "Alert settings", tint = c.text1, modifier = Modifier.size(22.dp)) }
     }) {
         Spacer(Modifier.height(8.dp))
         Strip(alerts)
@@ -135,27 +142,77 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, modifier: Modif
                 }
             }
             Spacer(Modifier.height(10.dp))
-            fresh.forEachIndexed { i, a ->
-                AlertCard(a, a.rideId?.let { byId[it] }, isNew = true, startOpen = i == 0, onOpenRide = onOpenRide)
-                Spacer(Modifier.height(10.dp))
-            }
+            Alerts(fresh, byId, isNew = true, openFirst = true, onOpenRide = onOpenRide)
             Spacer(Modifier.height(10.dp))
         }
         if (earlier.isNotEmpty()) {
             DataLabel("EARLIER")
             Spacer(Modifier.height(10.dp))
-            earlier.forEachIndexed { i, a ->
-                AlertCard(a, a.rideId?.let { byId[it] }, isNew = false, startOpen = fresh.isEmpty() && i == 0, onOpenRide = onOpenRide)
-                Spacer(Modifier.height(10.dp))
-            }
-            Spacer(Modifier.height(10.dp))
+            Alerts(earlier, byId, isNew = false, openFirst = fresh.isEmpty(), onOpenRide = onOpenRide)
         }
-        Rules()
-        Spacer(Modifier.height(14.dp))
-        BasicText(
-            "Cluster alerts reach the phone within a second. Twistgrip's own rules run on the phone, from the bike's live data, so they need the link.",
-            style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 18.sp, color = c.text3),
-        )
+    }
+}
+
+/**
+ * Alerts newest first, those of one kind sharing a row with a count ("Indicator left on ×7") placed at
+ * the newest of them; a tap opens each one. A lone alert keeps its own card, and the first opens when [openFirst].
+ */
+@Composable
+private fun Alerts(alerts: List<AlertEvent>, byId: Map<Long, Ride>, isNew: Boolean, openFirst: Boolean, onOpenRide: (Long) -> Unit) {
+    // Demo and real alerts never share a row, so the demo mark on a group is true of all of it.
+    val groups = remember(alerts) { alerts.groupBy { it.kind to it.origin }.values.toList() }
+    groups.forEachIndexed { i, group ->
+        if (group.size == 1) AlertCard(group[0], group[0].rideId?.let { byId[it] }, isNew, startOpen = openFirst && i == 0, onOpenRide = onOpenRide)
+        else AlertGroup(group, byId, isNew, onOpenRide)
+        Spacer(Modifier.height(10.dp))
+    }
+}
+
+@Composable
+private fun AlertGroup(group: List<AlertEvent>, byId: Map<Long, Ride>, isNew: Boolean, onOpenRide: (Long) -> Unit) {
+    val c = Pitwall.colors
+    val newest = group.first()
+    val name = Watch.groupName(newest.kind, newest.title)
+    var open by rememberSaveable(newest.kind, newest.origin, isNew) { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1)
+            .then(if (ReduceMotion.on()) Modifier else Modifier.animateContentSize()).testTag("alert-group"),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                .clickable(onClickLabel = if (open) "Hide the ${group.size} alerts" else "Show the ${group.size} alerts") { open = !open }
+                .semantics { stateDescription = if (open) "Open" else "Closed" }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KindIcon(newest.kind)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                BasicText("$name\u00A0×${group.size}", style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText(
+                        spanText(group.last().atMs, newest.atMs),
+                        Modifier.weight(1f, fill = false),
+                        style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (newest.origin == RideOrigin.DEMO) {
+                        Spacer(Modifier.width(6.dp))
+                        DemoMark()
+                    }
+                }
+            }
+            if (isNew) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(c.warn))
+                Spacer(Modifier.width(12.dp))
+            }
+            Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = c.text3, modifier = Modifier.size(20.dp))
+        }
+        if (open) Column(Modifier.padding(start = 12.dp)) {
+            group.forEach { a ->
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
+                AlertCard(a, a.rideId?.let { byId[it] }, isNew, startOpen = false, onOpenRide = onOpenRide, nested = true)
+            }
+        }
     }
 }
 
@@ -181,7 +238,7 @@ private fun look(kind: String): Look {
 }
 
 @Composable
-private fun KindIcon(kind: String, size: Int = 40) {
+internal fun KindIcon(kind: String, size: Int = 40) {
     val l = look(kind)
     Box(Modifier.size(size.dp).clip(RoundedCornerShape(12.dp)).background(l.tone.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
         Icon(l.icon, contentDescription = null, tint = l.tone, modifier = Modifier.size((size * 0.45f).dp))
@@ -230,12 +287,14 @@ private fun Strip(alerts: List<AlertEvent>) {
 }
 
 @Composable
-private fun AlertCard(a: AlertEvent, ride: Ride?, isNew: Boolean, startOpen: Boolean, onOpenRide: (Long) -> Unit) {
+private fun AlertCard(a: AlertEvent, ride: Ride?, isNew: Boolean, startOpen: Boolean, onOpenRide: (Long) -> Unit, nested: Boolean = false) {
     val c = Pitwall.colors
     var open by rememberSaveable(a.id) { mutableStateOf(startOpen) }
     val cluster = a.source == AlertSource.CLUSTER
+    // Inside a group the card is a plain row of the group's own card.
+    val card = if (nested) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).animateContentSize().testTag("alert"),
+        card.animateContentSize().testTag("alert"),
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClickLabel = if (open) "Hide details" else "Show details") { open = !open }.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -339,74 +398,10 @@ private fun whenText(ms: Long): String {
     }
 }
 
-@Composable
-private fun Rules() {
-    val c = Pitwall.colors
-    val context = LocalContext.current
-    val settings = remember { Settings(context) }
-    listOf(AlertSource.PITWALL to "WHAT TWISTGRIP WATCHES", AlertSource.CLUSTER to "FROM THE CLUSTER").forEach { (src, heading) ->
-        DataLabel(heading)
-        Spacer(Modifier.height(10.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1)) {
-            Watch.rules.filter { it.source == src }.forEachIndexed { i, r ->
-                if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 70.dp).height(1.dp).background(c.text1.copy(alpha = 0.06f)))
-                val key = r.key
-                var on by remember { mutableStateOf(key == null || settings.flag(key)) }
-                val toggle = if (key != null) Modifier.toggleable(on, role = Role.Switch) { on = it; settings.setFlag(key, it) } else Modifier.semantics(mergeDescendants = true) {}
-                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(toggle).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    KindIcon(r.kind, 36)
-                    Spacer(Modifier.width(14.dp))
-                    val t = r.threshold
-                    var level by remember { mutableIntStateOf(t?.let { settings.int(it.key, it.default) } ?: 0) }
-                    Column(Modifier.weight(1f)) {
-                        BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                        val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level) else null
-                        BasicText(range?.let { "${r.desc} · ≈ $it km of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
-                    }
-                    if (t != null) {
-                        Spacer(Modifier.width(8.dp))
-                        // Tapping steps to the next setting, round to the first.
-                        Box(
-                            Modifier.clip(Shapes.pill).background(c.bg3)
-                                .clickable(role = Role.Button, onClickLabel = "Change") {
-                                    level = t.steps[(t.steps.indexOf(level) + 1) % t.steps.size]
-                                    settings.setInt(t.key, level)
-                                }
-                                .testTag("threshold-${r.kind}")
-                                .heightIn(min = 36.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center,
-                        ) {
-                            BasicText(
-                                "$level${t.unit}",
-                                style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1),
-                            )
-                        }
-                    }
-                    Spacer(Modifier.width(10.dp))
-                    if (key != null) PitSwitch(on) else DataLabel("ALWAYS ON")
-                }
-            }
-        }
-        Spacer(Modifier.height(20.dp))
-    }
-}
-
-/** Roughly how far the bike goes on [pct] of the tank, from the cluster's own range when it has one. */
-private fun rangeAt(pct: Int): Int? {
-    val fuel = Live.uprightFuelPct.intValue
-    val range = Live.uprightRangeKm.intValue
-    val kmPerPct = when {
-        fuel > 0 && range > 0 -> range.toFloat() / fuel
-        Live.avgKmpl.intValue > 0 -> Live.avgKmpl.intValue * TANK_LITRES / 100f
-        else -> return null
-    }
-    return (kmPerPct * pct).toInt()
-}
-
-@Composable
-private fun PitSwitch(on: Boolean) {
-    val c = Pitwall.colors
-    Box(
-        Modifier.size(52.dp, 32.dp).clip(Shapes.pill).background(if (on) c.accentFill else c.bg3).padding(3.dp),
-        contentAlignment = if (on) Alignment.CenterEnd else Alignment.CenterStart,
-    ) { Box(Modifier.size(26.dp).clip(CircleShape).background(if (on) c.bg0 else c.text3)) }
+/** From the oldest alert of a group to the newest; one day is named once ("Today 9:10 AM to 10:02 AM"). */
+private fun spanText(from: Long, to: Long): String {
+    val a = Calendar.getInstance().apply { timeInMillis = from }
+    val b = Calendar.getInstance().apply { timeInMillis = to }
+    val sameDay = a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+    return "${whenText(from)} to ${if (sameDay) Clock.time(to) else whenText(to)}"
 }

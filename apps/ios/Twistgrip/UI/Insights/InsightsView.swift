@@ -1,0 +1,221 @@
+import SwiftData
+import SwiftUI
+import TwistgripRides
+
+/// What a month of rides says about how you ride: revs, shifting, slowing, gearing and when you ride. Demo rides
+/// count here, as on Android; they never count towards records.
+struct InsightsView: View {
+    @Query(sort: \Ride.start) private var rides: [Ride]
+    @Environment(Recorder.self) private var recorder
+    @State private var lastMonth = false
+    @State private var data: Insights?
+
+    private var month: DateInterval {
+        let cal = Calendar.current
+        let now = cal.dateInterval(of: .month, for: .now)!
+        return lastMonth ? cal.dateInterval(of: .month, for: now.start.addingTimeInterval(-1))! : now
+    }
+
+    var body: some View {
+        let inMonth = rides.filter { $0 !== recorder.current && month.contains($0.start) }
+        ScrollViewReader { proxy in
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.s20) {
+                ScreenHeader(title: "Insights", subtitle: "How you ride, from the bike's own speed, revs and gear.")
+                Picker("Month", selection: $lastMonth) {
+                    Text("This month").tag(false)
+                    Text("Last month").tag(true)
+                }
+                .pickerStyle(.segmented)
+                if let d = data, d.rides > 0 {
+                    totals(d, demo: inMonth.allSatisfy(\.demo))
+                    revs(d)
+                    shifting(d)
+                    slowing(d)
+                    gearing(d).id("gearing")
+                    when(d).id("end")
+                } else {
+                    Text("No rides in \(month.start.formatted(.dateTime.month(.wide))). Insights appear once you've ridden.")
+                        .font(TGFont.bodyS).foregroundStyle(Pal.tx2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .card(padding: Space.s16)
+                }
+            }
+            .padding(.horizontal, Space.s20)
+            .padding(.bottom, Space.s24)
+        }
+        .scrollIndicators(.hidden)
+        .onChange(of: data?.rides) {
+            if let id = LaunchArgs.value("-scrollTo") { proxy.scrollTo(id, anchor: .bottom) }
+        }
+        }
+        .background(Pal.bg0)
+        .toolbarBackground(Pal.bg0, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: "\(lastMonth)-\(inMonth.count)") { data = Self.compute(inMonth) }
+    }
+
+    static func compute(_ rides: [Ride]) -> Insights {
+        InsightMath.of(rides.map { r in
+            (RideFacts(id: r.persistentModelID, start: r.start, km: r.distanceKm, seconds: r.duration, topSpeedKmh: r.topSpeedKmh),
+             r.sortedSamples.map { s in
+                 // The recorder keeps 0 for a reading the bike didn't send; a running engine never reads 0 rpm.
+                 InsightSample(speedKmh: s.speedKmh, rpm: s.rpm > 0 ? s.rpm : nil, gear: s.gear > 0 ? s.gear : nil, brake: s.brake)
+             })
+        })
+    }
+
+    // MARK: Sections
+
+    private func totals(_ d: Insights, demo: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Space.s12) {
+            HStack(spacing: Space.s8) {
+                Text(month.start.formatted(.dateTime.month(.wide).year())).labelStyle()
+                if demo { Chip(text: "Demo", color: Pal.tx3) }
+            }
+            Reading(value: Fmt.km(d.km), unit: "km", font: TGFont.numL)
+            HStack(alignment: .top, spacing: 0) {
+                stat("Rides", "\(d.rides)")
+                stat("Saddle time", Fmt.duration(d.ridingS))
+                stat("At 90+ km/h", d.fastPct.map { "\($0)%" } ?? "–")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: Space.s16)
+    }
+
+    private func revs(_ d: Insights) -> some View {
+        section("Where the revs sit", note: "Time at each band of revs, from every second of riding.") {
+            if d.revBands.isEmpty { missing("The bike didn't send revs on these rides.") }
+            ForEach(d.revBands, id: \.label) { b in
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(b.label).font(TGFont.caption).foregroundStyle(Pal.tx2)
+                        Spacer()
+                        Text("\(b.pct)%").font(TGFont.label).foregroundStyle(Pal.tx3).monospacedDigit()
+                    }
+                    bar(Double(b.pct) / 100, Pal.volt)
+                }
+            }
+        }
+    }
+
+    private func shifting(_ d: Insights) -> some View {
+        section("Shifting up", note: "The revs just before the gear goes up by one, typical for each gear.") {
+            if let all = d.upshiftRpm {
+                HStack(alignment: .firstTextBaseline, spacing: Space.s8) {
+                    Reading(value: all.formatted(), unit: "rpm", font: TGFont.numM)
+                    Text("over \(d.upshiftCount) upshifts").font(TGFont.caption).foregroundStyle(Pal.tx3)
+                }
+                ForEach(d.upshifts.keys.sorted(), id: \.self) { g in
+                    row("\(g) → \(g + 1)", "\(d.upshifts[g]!.formatted())\u{00A0}rpm")
+                }
+            } else {
+                missing("No upshifts yet: the bike sends its gear on a ride.")
+            }
+        }
+    }
+
+    private func slowing(_ d: Insights) -> some View {
+        section("Slowing down", note: "Speed shed with the throttle closed against speed shed with the brake on. The bike sends one brake signal for both brakes.") {
+            if let e = d.enginePct {
+                GeometryReader { geo in
+                    HStack(spacing: 2) {
+                        Rectangle().fill(Pal.volt).frame(width: max(0, geo.size.width * Double(e) / 100 - 1))
+                        Rectangle().fill(Pal.coolant)
+                    }
+                }
+                .frame(height: 10)
+                .clipShape(Capsule())
+                HStack {
+                    legend(Pal.volt, "Engine braking \(e)%")
+                    Spacer()
+                    legend(Pal.coolant, "Brakes \(100 - e)%")
+                }
+            } else {
+                missing("No slowing down recorded yet.")
+            }
+        }
+    }
+
+    private func gearing(_ d: Insights) -> some View {
+        section("Gearing", note: "Road speed for every 1,000 rpm in each gear, from the bike's own speed and revs.") {
+            if d.ratios.isEmpty { missing("Needs a little riding in each gear.") }
+            ForEach(d.ratios.keys.sorted(), id: \.self) { g in
+                row("Gear \(g)", "\(Fmt.km(d.ratios[g]!))\u{00A0}km/h")
+            }
+        }
+    }
+
+    private func when(_ d: Insights) -> some View {
+        let peak = max(d.hourS.max() ?? 0, 1)
+        return section("When you ride", note: "Riding time by the hour a ride started.") {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(0..<24, id: \.self) { h in
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(d.hourS[h] > 0 ? Pal.volt : Pal.bg3)
+                        .frame(height: max(3, 64 * d.hourS[h] / peak))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: 64, alignment: .bottom)
+            .accessibilityLabel("Riding time by hour of day")
+            HStack {
+                ForEach(["00", "06", "12", "18"], id: \.self) { Text($0).font(TGFont.label).foregroundStyle(Pal.tx3); Spacer() }
+            }
+            if let b = d.before10Pct { row("Before 10 am", "\(b)%") }
+            if let e = d.earliestStart { row("Earliest start", e.formatted(date: .omitted, time: .shortened)) }
+        }
+    }
+
+    // MARK: Pieces
+
+    private func section<C: View>(_ title: String, note: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: Space.s8) {
+            Text(title).labelStyle()
+            VStack(alignment: .leading, spacing: Space.s12) {
+                content()
+                Text(note).font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(padding: Space.s16)
+        }
+    }
+
+    private func stat(_ label: String, _ value: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.s4) {
+            Text(label).labelStyle()
+            Text(value).font(TGFont.numS).foregroundStyle(Pal.tx1)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func row(_ label: String, _ value: String) -> some View {
+        HStack {
+            Text(label).font(TGFont.bodyS).foregroundStyle(Pal.tx2)
+            Spacer()
+            Text(value).font(TGFont.button).foregroundStyle(Pal.tx1).monospacedDigit()
+        }
+    }
+
+    private func bar(_ f: Double, _ c: Color) -> some View {
+        GeometryReader { geo in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Pal.bg3)
+                Capsule().fill(c).frame(width: max(f > 0 ? 6 : 0, geo.size.width * f))
+            }
+        }
+        .frame(height: 6)
+    }
+
+    private func legend(_ c: Color, _ text: String) -> some View {
+        HStack(spacing: 6) {
+            Circle().fill(c).frame(width: 8, height: 8)
+            Text(text).font(TGFont.caption).foregroundStyle(Pal.tx2)
+        }
+    }
+
+    private func missing(_ text: String) -> some View {
+        Text(text).font(TGFont.bodyS).foregroundStyle(Pal.tx3)
+    }
+}

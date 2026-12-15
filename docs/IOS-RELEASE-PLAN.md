@@ -2,6 +2,8 @@
 
 Status: draft, 2026-12-08. Phone app only: no widgets, no watch.
 
+Changed 2026-12-15 (#88): **the iOS app is native Swift and SwiftUI**, in `apps/ios`, not Kotlin Multiplatform with Compose Multiplatform. The protocol is ported to Swift (`apps/ios/TwistgripKit`) and kept in step with the Kotlin core by shared fixtures (`shared/protocol-fixtures`) that both test suites read, which covers the main risk the KMP route was chosen for. The approach and UI sections below are kept for the record; the milestones, testers and background strategy still apply. #9 and #10 are superseded by #88.
+
 Changed 2026-12-13 (#133): the Android app dropped Google sign-in and server backup for a device account used only by groups. iOS follows: no Google Sign-In SDK and no Sign in with Apple, since the app offers no third-party login. Read the sign-in items below with that in mind.
 
 **Constraint that shapes everything: there will be no iPhone in the team.** Builds, the simulator and the Mac (an M5 MacBook Air) cover everything except one thing: how iOS treats the app in a locked phone next to the bike. Only testers' iPhones can show that. This plan supersedes the "needs a real iPhone" assumption in `IOS-SPIKE-PLAN.md`: the spike's checks still apply, but testers run them through TestFlight.

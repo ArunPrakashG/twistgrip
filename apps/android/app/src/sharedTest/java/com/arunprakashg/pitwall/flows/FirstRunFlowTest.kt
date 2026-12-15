@@ -48,7 +48,7 @@ class FirstRunFlowTest {
 
         rule.onNodeWithTag("firstrun-demo").performClick()
         waitForTag("garage")
-        rule.onNodeWithText("Stop the demo bike").performScrollTo().assertExists()
+        rule.onNodeWithTag("demo-banner").assertExists()
         assertTrue(settings.onboarded)
         assertTrue(settings.demoBike)
     }

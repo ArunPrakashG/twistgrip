@@ -7,6 +7,7 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -41,14 +42,14 @@ class RideLogbookFlowTest {
         rule.onNodeWithTag("demo-toggle").scrollTap()
         val t0 = System.currentTimeMillis()
         rule.waitUntil(90_000) { System.currentTimeMillis() - t0 > 75_000 }
-        rule.onNodeWithTag("demo-toggle").scrollTap()
+        rule.onNodeWithTag("demo-banner-stop").tap()
 
         // The ride lands in the logbook, marked as demo data.
         rule.tab("Logbook").performClick()
         rule.waitUntil(15_000) {
             runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row")) }.isSuccess
         }
-        rule.onNodeWithText("DEMO").assertExists()
+        rule.onNodeWithTag("demo-mark", useUnmergedTree = true).assertContentDescriptionEquals("Demo")
         rule.onNodeWithTag("ride-row").tap()
 
         // Detail: distance, the invented GPS route, and a replay that scrubs through the ride.

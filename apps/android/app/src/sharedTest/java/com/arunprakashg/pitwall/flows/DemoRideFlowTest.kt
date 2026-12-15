@@ -44,14 +44,21 @@ class DemoRideFlowTest {
         rule.onNodeWithTag("garage").assertExists()
         rule.onNodeWithText("No bike paired yet").assertExists()
 
-        // Turn on the demo bike: the garage starts showing bike data.
+        // Turn on the demo bike: the garage starts showing bike data, and one banner says it's the demo.
         rule.onNodeWithTag("demo-toggle").scrollTap()
-        rule.onNodeWithText("Stop the demo bike").assertExists()
+        rule.onNodeWithTag("demo-banner").assertExists()
+        rule.onNodeWithText("Demo bike · invented data").assertExists()
+        rule.onNodeWithTag("demo-toggle").assertDoesNotExist()
         rule.onNodeWithText("Demo bike running · invented data").assertExists()
+        // The banner follows the tabs.
+        rule.tab("Logbook").performClick()
+        rule.onNodeWithTag("demo-banner").assertExists()
+        rule.tab("Garage").performClick()
 
-        // Into the cockpit; the demo ride pulls away after its idle and the speed climbs.
+        // Into the cockpit: no banner there, the cockpit's own DEMO chip says it. The demo ride pulls away after its idle and the speed climbs.
         rule.onNodeWithTag("ride-status").scrollTap()
         rule.onNodeWithTag("cockpit").assertExists()
+        rule.onNodeWithTag("demo-banner").assertDoesNotExist()
         rule.onNodeWithText("DEMO").assertExists()
         rule.waitUntil(30_000) { rule.onAllNodes(speedAbove(20)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasContentDescription("Gear", substring = true).or(hasContentDescription("Neutral"))).assertExists()
@@ -68,6 +75,13 @@ class DemoRideFlowTest {
         rule.hold(leave)   // the cockpit closes while the finger is still down
         rule.onNodeWithTag("garage").assertExists()
         rule.onNodeWithTag("cockpit").assertDoesNotExist()
+
+        // Stop ends the demo: the banner goes and the garage offers the demo again. A tap through the click
+        // action, since the hold above still has its finger down.
+        rule.onNodeWithTag("demo-banner").assertExists()
+        rule.onNodeWithTag("demo-banner-stop").tap()
+        rule.onNodeWithTag("demo-banner").assertDoesNotExist()
+        rule.onNodeWithText("Explore with a demo bike").performScrollTo().assertExists()
     }
 
     @Test fun cockpitWithoutABikeSaysSo() {

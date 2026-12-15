@@ -108,7 +108,6 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.HoldButton
-import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.rides.Recorder
 import com.arunprakashg.pitwall.rides.RideJoin
 import kotlinx.coroutines.Dispatchers
@@ -188,6 +187,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
         val outline = remember(replay) { replay?.let { rp -> rp.route?.takeIf { r.hasRoute }?.let(RideOutline::route) ?: RideOutline.speed(rp.samples) } }
         val heroStops = remember(outline) { replay?.let { rp -> outline?.takeIf { it.isRoute }?.let { o -> rp.stops.map { o.pointAt(indexAt(rp.samples, it.fromMs)) } } } ?: emptyList() }
         RideHero(r, rideTitle(r), outline, heroStops, sidePadding = 24.dp, onBack = onBack) {
+            HeroButton(Icons.Outlined.IosShare, "Share this ride") { sharing = true }
             var menu by remember { mutableStateOf(false) }
             Box {
                 HeroButton(Icons.Outlined.FileDownload, "Export the ride") { menu = true }
@@ -349,8 +349,6 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
         }
 
         Spacer(Modifier.height(20.dp))
-        PillButton("Share this ride", onClick = { sharing = true }, Modifier.fillMaxWidth())
-        Spacer(Modifier.height(12.dp))
         HoldButton("Hold to delete ride", "Keep holding", onConfirm = {
             scope.launch {
                 withContext(Dispatchers.IO) {

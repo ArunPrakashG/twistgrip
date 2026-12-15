@@ -20,8 +20,8 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $cockpit) { CockpitView() }
         .onAppear {
-            if ProcessInfo.processInfo.arguments.contains("-openCockpit") { cockpit = true }
-            if let t = ProcessInfo.processInfo.arguments.firstIndex(of: "-tab").map({ ProcessInfo.processInfo.arguments[$0 + 1] }) {
+            if LaunchArgs.has("-openCockpit") { cockpit = true }
+            if let t = LaunchArgs.value("-tab") {
                 tab = ["logbook": .logbook, "fuel": .fuel, "settings": .settings][t] ?? .garage
             }
         }

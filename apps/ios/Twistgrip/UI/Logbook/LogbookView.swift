@@ -8,7 +8,7 @@ struct LogbookView: View {
     @Environment(Recorder.self) private var recorder
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!
     /// Screenshot runs open the newest ride straight away.
-    @State private var openNewest = ProcessInfo.processInfo.arguments.contains("-openFirstRide")
+    @State private var openNewest = LaunchArgs.has("-openFirstRide")
 
     var body: some View {
         let done = rides.filter { $0 !== recorder.current }

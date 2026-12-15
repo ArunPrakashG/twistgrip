@@ -29,7 +29,7 @@ xcrun simctl launch booted com.arunprakashg.twistgrip -uiPreview
 
 `swift test` checks the Swift decoder against fixtures written by the Kotlin core: the demo ride must match byte for byte, and a real ride capture must decode to the same values. If you change the Kotlin protocol, regenerate them (see `shared/protocol-fixtures/README.md`).
 
-Launch arguments for looking at screens in the simulator:
+Launch arguments for looking at screens in the simulator. They work in Debug builds only; a Release build ignores them.
 
 | Argument | What it does |
 |---|---|
@@ -38,6 +38,8 @@ Launch arguments for looking at screens in the simulator:
 | `-openCockpit` | Opens the cockpit |
 | `-openFirstRide` | Opens the newest ride (with `-tab logbook`) |
 | `-openHealth` | Opens Bike health |
+
+Signing uses the Twistgrip Apple team set in `project.yml` (`DEVELOPMENT_TEAM`). A fork that builds for a device needs its own team and bundle ID there.
 
 ## How it differs from Android
 

@@ -27,8 +27,7 @@ final class AppServices {
     let recorder: Recorder
 
     init() {
-        let args = ProcessInfo.processInfo.arguments
-        let inMemory = args.contains("-uiPreview")
+        let inMemory = LaunchArgs.has("-uiPreview")
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         do {
             container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, configurations: config)
@@ -39,17 +38,17 @@ final class AppServices {
         bike.ble.configure(profile: bike.profile)
 
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.
-        if args.contains("-uiPreview") {
+        if inMemory {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
             DemoHistory.seed(into: container.mainContext)
             bike.startDemo()
         }
 
         // Recording check on the real store: the same calls as "Explore with a demo bike" and the Garage's Stop.
-        if args.contains("-startDemo") {
+        if LaunchArgs.has("-startDemo") {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
             bike.startDemo()
-            if let i = args.firstIndex(of: "-stopDemoAfter"), i + 1 < args.count, let s = Double(args[i + 1]) {
+            if let s = LaunchArgs.value("-stopDemoAfter").flatMap(Double.init) {
                 Task { @MainActor [bike] in
                     try? await Task.sleep(for: .seconds(s))
                     bike.stopDemo()

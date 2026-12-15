@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -328,7 +329,11 @@ internal fun StatCard(
         modifier.height(height).clip(RoundedCornerShape(16.dp)).background(c.bg1).padding(start = 12.dp, end = 12.dp, top = 11.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        DataLabel(label)
+        // One line, shrinking a little before it would wrap: a wrapped label pushes the value out of a narrow tile.
+        BasicText(
+            label.uppercase(), style = Pitwall.type.label.copy(color = c.text3), maxLines = 1,
+            autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = Pitwall.type.label.fontSize, stepSize = 0.5.sp),
+        )
         Row(verticalAlignment = Alignment.Bottom) {
             BasicText(value, style = Pitwall.type.numM.copy(fontSize = valueSize, lineHeight = valueSize, color = valueColor))
             if (unit != null) {

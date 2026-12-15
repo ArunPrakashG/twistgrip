@@ -30,6 +30,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.MonitorHeart
+import com.arunprakashg.pitwall.ui.common.GroupCard
+import com.arunprakashg.pitwall.ui.common.NavRow
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -105,7 +108,7 @@ private fun FrameTap.Tapped.matches(filter: String?) = when (filter) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenLiveData: (() -> Unit)? = null) {
     val context = LocalContext.current
     val c = Pitwall.colors
     val sent by Cluster.sent.collectAsState()
@@ -136,10 +139,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         selected
     }
 
-    DetailScaffold(
-        "Diagnostics", "diagnostics", onBack, modifier,
-        subtitle = "What the bike and Twistgrip say, decoded.",
-    ) {
+    DetailScaffold("Diagnostics", "diagnostics", onBack, modifier) {
         val (dot, words) = when (Live.source) {
             Source.Bike -> c.ok to "Live from the bike"
             Source.Demo -> c.coolant to "Demo bike: replaying the demo ride"
@@ -155,6 +155,13 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             Modifier.padding(top = 4.dp),
             style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3),
         )
+        // Settings has one row for both: the raw readout opens from here, in debug builds.
+        if (com.arunprakashg.pitwall.BuildConfig.DEBUG && onOpenLiveData != null) {
+            Spacer(Modifier.height(16.dp))
+            GroupCard {
+                NavRow("Live data", "Debug builds only", Icons.Outlined.MonitorHeart, "open-live-data", onOpenLiveData, first = true)
+            }
+        }
 
         Section("STREAM · ${when (Live.source) { Source.Bike -> "LIVE"; Source.Demo -> "REPLAY"; Source.None -> "IDLE" }}")
         Card {

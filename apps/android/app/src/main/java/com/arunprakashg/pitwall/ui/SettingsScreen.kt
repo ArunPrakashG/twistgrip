@@ -12,7 +12,6 @@ import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.surfaces.Surfaces
 import com.arunprakashg.pitwall.ui.common.ModelPicker
-import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.TwoWheeler
 import com.arunprakashg.pitwall.data.BikeRepository
 import android.Manifest
@@ -24,14 +23,11 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -41,12 +37,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -54,13 +47,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.FactCheck
-import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Remove
-import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MyLocation
@@ -101,17 +91,18 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arunprakashg.pitwall.ble.Pairing
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.rides.PitwallDb
-import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.FuelPrice
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.outlined.LocalGasStation
-import com.arunprakashg.pitwall.designsystem.Accent
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.FiberManualRecord
+import androidx.compose.material.icons.outlined.Flare
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Straighten
+import androidx.compose.material.icons.outlined.WaterDrop
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
@@ -129,7 +120,6 @@ import com.arunprakashg.pitwall.ui.common.SwitchRow
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 import com.arunprakashg.pitwall.ui.firstrun.Segments
-import com.arunprakashg.pitwall.ui.firstrun.Swatch
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import com.arunprakashg.pitwall.ui.common.EconomyText
 import com.arunprakashg.pitwall.ui.common.EconomyUnit
@@ -163,15 +153,15 @@ fun SettingsScreen(
     bikeAddress: String?,
     link: LinkState,
     theme: CockpitTheme,
-    onTheme: (CockpitTheme) -> Unit,
     onPair: () -> Unit,
     onOpenYourBike: () -> Unit,
     onOpenCallsMusic: () -> Unit,
     onOpenYourData: () -> Unit,
     onOpenAlerts: () -> Unit,
     onOpenDiagnostics: () -> Unit,
-    onOpenLiveData: () -> Unit,
     onOpenIntegrations: () -> Unit,
+    onOpenFuelPrices: () -> Unit,
+    onOpenPersonalize: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Pitwall.colors
@@ -192,9 +182,11 @@ fun SettingsScreen(
     var keepOn by remember { mutableStateOf(settings.keepScreenOn) }
     var shift by remember { mutableFloatStateOf(settings.shiftRpm.toFloat()) }
     val speedAlert = remember { settings.speedAlertKmh }
-    val lastPriced by remember { PitwallDb.get(context).garage().lastPriced(settings.usualFuel) }.collectAsState(initial = null)
-    var fuelSet by remember { mutableStateOf(settings.fuelPrice) }
-    val fuelPrice = remember(lastPriced, fuelSet) { FuelPrice.current(settings, lastPriced) }
+    // Read again on return: the price and the usual fuel are set on Fuel prices.
+    var resumed by remember { mutableIntStateOf(0) }
+    val usualFuel = remember(resumed) { settings.usualFuel }
+    val lastPriced by remember(usualFuel) { PitwallDb.get(context).garage().lastPriced(usualFuel) }.collectAsState(initial = null)
+    val fuelPrice = remember(lastPriced, resumed) { FuelPrice.current(settings, lastPriced) }
     var showBgDisclosure by remember { mutableStateOf(false) }
     var bgGranted by remember { mutableStateOf(context.has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) }
     val rides by remember { PitwallDb.get(context).rides().finished() }.collectAsState(initial = emptyList())
@@ -208,6 +200,7 @@ fun SettingsScreen(
     LifecycleResumeEffect(Unit) {
         bgGranted = context.has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         autoConnect = settings.autoConnect   // the Quick Settings tile can change it
+        resumed++
         onPauseOrDispose { }
     }
 
@@ -228,7 +221,6 @@ fun SettingsScreen(
             title = "Settings",
             tag = "settings",
             onBack = null,
-            subtitle = "Your bike and its features first, then the preferences.",
             trailing = { DataLabel(remember { SimpleDateFormat("EEE d MMM", Locale.UK).format(Date()) }) },
         ) {
             BikeCard(paired, bikeAddress, link, model, learned, onOpen = if (paired) onOpenYourBike else onPair)
@@ -237,38 +229,34 @@ fun SettingsScreen(
             GroupCard {
                 IntegrationsRow(onOpenIntegrations)
                 NavRow(
-                    "Your bike", "Profile, pairing and the controls Twistgrip learned", Icons.Outlined.TwoWheeler, "open-your-bike",
+                    "Your bike", null, Icons.Outlined.TwoWheeler, "open-your-bike",
                     onOpenYourBike, trailing = "${learned.done}/${learned.total}",
                 )
                 if (model.clusterFeatures) {
-                    NavRow("Calls and music", "Call alert, handlebar answer, now playing", Icons.Outlined.MusicNote, "open-calls-music", onOpenCallsMusic)
+                    NavRow("Calls and music", null, Icons.Outlined.MusicNote, "open-calls-music", onOpenCallsMusic)
                 }
                 // One row for every alert: the speed alert's controls sit in the alert settings, behind the gear on Alerts.
                 NavRow(
-                    "Alerts", "${if (speedAlert > 0) "Speed alert at $speedAlert\u00A0km/h" else "Speed alert off"} · indicator, fuel, battery and more",
+                    "Alerts", "${if (speedAlert > 0) "Speed alert at $speedAlert km/h" else "Speed alert off"} · indicator, fuel, battery and more",
                     Icons.Outlined.NotificationsActive, "open-alerts", onOpenAlerts,
                 )
-                NavRow(
-                    "Your data", "${historyCount(shown.size)} · export or delete", Icons.Outlined.FileDownload, "open-your-data", onOpenYourData,
-                )
-                NavRow("Diagnostics", "Every frame to and from the bike, decoded", Icons.Outlined.Terminal, "open-diagnostics", onOpenDiagnostics)
-                if (com.arunprakashg.pitwall.BuildConfig.DEBUG) {
-                    NavRow("Live data", "Raw frames as they arrive. Debug builds only", Icons.Outlined.MonitorHeart, "open-live-data", onOpenLiveData)
-                }
+                NavRow("Your data", historyCount(shown.size), Icons.Outlined.FileDownload, "open-your-data", onOpenYourData)
+                // Live data, in debug builds, opens from Diagnostics.
+                NavRow("Diagnostics", null, Icons.Outlined.Terminal, "open-diagnostics", onOpenDiagnostics)
             }
 
             SectionHeader("RIDING")
             GroupCard {
-                SwitchRow("Record rides", "Save every ride to the logbook", recordRides, "record-rides", first = true) {
+                SwitchRow("Record rides", null, recordRides, "record-rides", first = true, icon = Icons.Outlined.FiberManualRecord) {
                     recordRides = it; settings.rideLogging = it
                 }
-                SwitchRow("Add GPS to rides", "Draws the route; needs location", gpsLogging, "gps-rides") {
+                SwitchRow("Add GPS to rides", null, gpsLogging, "gps-rides", icon = Icons.Outlined.Route) {
                     gpsLogging = it; settings.gpsLogging = it
                 }
                 NavRow(
                     "Background location",
-                    if (bgGranted) "Allowed all the time" else "GPS for rides that start with the screen off",
-                    null, "background-location",
+                    if (bgGranted) "Allowed all the time" else "Not allowed",
+                    Icons.Outlined.MyLocation, "background-location",
                     { if (!bgGranted) showBgDisclosure = true }, chevron = !bgGranted,
                 )
                 AnimatedVisibility(showBgDisclosure) {
@@ -288,42 +276,36 @@ fun SettingsScreen(
                 }
                 RowDivider()
                 JoinStopRow(joinStop) { joinStop = it; settings.joinStopMin = it }
-                RowDivider()
-                FuelPriceRow(fuelPrice, lastPriced) { fuelSet = it; settings.fuelPrice = it }
+                // The price lives on Fuel prices; this row says what rides are costed at and opens it.
+                NavRow(
+                    "Petrol price",
+                    if (fuelPrice.source == FuelPrice.Source.Default) {
+                        "${FuelPrice.DEFAULT_PLACE}'s, ${SimpleDateFormat("d MMM", Locale.UK).format(Date(fuelPrice.atMs))}. Set yours"
+                    } else {
+                        null
+                    },
+                    Icons.Outlined.LocalGasStation, "open-fuel-prices", onOpenFuelPrices,
+                    trailing = "₹ %.2f".format(Locale.US, fuelPrice.perLitre),
+                )
                 RowDivider()
                 ShiftLight(shift, onChange = { shift = it; settings.shiftRpm = it.roundToInt() })
             }
 
             SectionHeader("UNITS AND DISPLAY")
             GroupCard {
-                SwitchRow("Miles and mph", "Show distance and speed in miles", Units.miles, "units-miles", first = true) { settings.miles = it }
-                RowDivider()
-                SwitchRow("24-hour time", "Show times like 16:29 instead of 4:29\u00A0PM", Clock.twentyFour, "clock-24h") {
+                SwitchRow("Miles and mph", null, Units.miles, "units-miles", first = true, icon = Icons.Outlined.Straighten) { settings.miles = it }
+                SwitchRow("24-hour time", null, Clock.twentyFour, "clock-24h", icon = Icons.Outlined.Schedule) {
                     settings.clock24 = it
                     Surfaces.refreshNow(context)
                 }
                 RowDivider()
                 EconomyRow(EconomyText.ofRides(shown.filter { it.startMs >= monthStart }))
-                RowDivider()
-                Column(Modifier.padding(vertical = 14.dp)) {
-                    BasicText("Cockpit theme", style = rowTitle())
-                    BasicText("Auto switches to Sunlight in bright light.", style = rowSub())
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ThemeTile("Night", "Dark, for most rides", Icons.Outlined.DarkMode, theme == CockpitTheme.Night, Modifier.weight(1f)) { onTheme(CockpitTheme.Night) }
-                        ThemeTile("Sunlight", "Ink on paper, for glare", Icons.Outlined.LightMode, theme == CockpitTheme.Sunlight, Modifier.weight(1f)) { onTheme(CockpitTheme.Sunlight) }
-                        ThemeTile("Auto", "By the light sensor", Icons.Outlined.BrightnessAuto, theme == CockpitTheme.Auto, Modifier.weight(1f)) { onTheme(CockpitTheme.Auto) }
-                    }
-                }
-                RowDivider()
-                Column(Modifier.padding(vertical = 14.dp)) {
-                    BasicText("Accent", style = rowTitle())
-                    Spacer(Modifier.height(12.dp))
-                    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Accent.entries.forEach { a -> Swatch(a, a == Appearance.accent, size = 36) { Appearance.setAccent(context, a) } }
-                    }
-                }
-                SwitchRow("Keep the screen on", "While the cockpit is open", keepOn, "keep-screen-on") {
+                // Cockpit theme and accent live on Personalize, with the preview; this row says which are on.
+                NavRow(
+                    "Theme and accent", null, Icons.Outlined.Palette, "open-personalize", onOpenPersonalize,
+                    trailing = "${theme.name} · ${Appearance.accent.name}".uppercase(Locale.UK),
+                )
+                SwitchRow("Keep the cockpit screen on", null, keepOn, "keep-screen-on", icon = Icons.Outlined.ScreenLockPortrait) {
                     keepOn = it; settings.keepScreenOn = it
                 }
             }
@@ -331,12 +313,12 @@ fun SettingsScreen(
             if (paired) {
                 SectionHeader("CONNECTION")
                 GroupCard {
-                    SwitchRow("Auto-connect", "Link whenever the bike turns on", autoConnect, "auto-connect", first = true) {
+                    SwitchRow("Auto-connect", null, autoConnect, "auto-connect", first = true, icon = Icons.Outlined.Bluetooth) {
                         autoConnect = it; settings.autoConnect = it
                         com.arunprakashg.pitwall.ble.FastScan.arm(context)
                     }
                     if (autoConnect) {
-                        SwitchRow("Faster connect", "Notices the bike sooner with the phone locked. Uses a little battery while parked", fastConnect, "fast-connect") {
+                        SwitchRow("Faster connect", "Uses a little battery while parked", fastConnect, "fast-connect", icon = Icons.Outlined.Bolt) {
                             fastConnect = it; settings.fastConnect = it
                             if (!it) com.arunprakashg.pitwall.ble.FastScan.disarm(context)
                             else if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED) com.arunprakashg.pitwall.ble.FastScan.arm(context)
@@ -396,7 +378,8 @@ private fun BikeCard(paired: Boolean, address: String?, link: LinkState, model: 
             Spacer(Modifier.height(14.dp))
             val odo = Live.odoOrLast(); val fuel = Live.fuelOrLast(); val range = Live.rangeOrLast()
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Reading("ODOMETER", if (odo == Telemetry.UNKNOWN) "--" else String.format(Locale.US, "%,d", odo / 10), Modifier.weight(1f))
+                // ODO, as on the cluster: the full word breaks in two on a narrow phone with large text.
+                Reading("ODO", if (odo == Telemetry.UNKNOWN) "--" else String.format(Locale.US, "%,d", odo / 10), Modifier.weight(1f))
                 Reading("FUEL", if (fuel == Telemetry.UNKNOWN) "--" else "$fuel%", Modifier.weight(1f))
                 Reading("RANGE", if (range == Telemetry.UNKNOWN) "--" else "$range", Modifier.weight(1f))
             }
@@ -457,21 +440,25 @@ internal fun sizeText(bytes: Long): String = when {
     else -> "${(bytes / 1_000).coerceAtLeast(1)} KB"
 }
 
-/** Avatar, rider name and the paired bike; opens the accent and name screen. */
+/** Where the shift lights start to flash, with the rpm they start filling from. */
 @Composable
 private fun ShiftLight(rpm: Float, onChange: (Float) -> Unit) {
     val c = Pitwall.colors
     val shown = (rpm / 100f).roundToInt() * 100
     Column(Modifier.padding(vertical = 14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(Icons.Outlined.Flare)
+            Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 BasicText("Shift light", style = rowTitle())
                 BasicText("Flashes here; fills from ${String.format(Locale.US, "%,d", shown - Settings.SHIFT_FILL_RPM)}", style = rowSub())
             }
+            Spacer(Modifier.width(8.dp))
             BasicText(
                 String.format(Locale.US, "%,d", shown),
                 Modifier.testTag("shift-rpm-value"),
                 style = Pitwall.type.numM.copy(fontSize = 22.sp, color = c.accent),
+                maxLines = 1,
             )
             Spacer(Modifier.width(4.dp))
             DataLabel("RPM")
@@ -490,18 +477,28 @@ private fun ShiftLight(rpm: Float, onChange: (Float) -> Unit) {
     }
 }
 
-/** How long a break (fuel, tea) can be before the next ride counts as a new one. */
+/**
+ * How long a break (fuel, tea) can be before the next ride counts as a new one. The stepper sits under the
+ * words, so neither is squeezed on a narrow phone with large text.
+ */
 @Composable
 private fun JoinStopRow(min: Int, onChange: (Int) -> Unit) {
     val c = Pitwall.colors
     val steps = Settings.JOIN_STOP_STEPS
     val at = steps.indexOf(min).let { if (it < 0) steps.indexOfFirst { s -> s >= min }.coerceAtLeast(0) else it }
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            BasicText("Join stops", style = rowTitle())
-            BasicText(if (min > 0) "A break up to $min min stays one ride" else "Every start is a new ride", style = rowSub())
+    Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(Icons.Outlined.LocalCafe)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                BasicText("Join stops", style = rowTitle())
+                BasicText(if (min > 0) "A break up to $min min stays one ride" else "Every start is a new ride", style = rowSub())
+            }
         }
-        Row(Modifier.testTag("join-stops"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(
+            Modifier.align(Alignment.End).testTag("join-stops"),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             StepButton(Icons.Outlined.Remove, "Shorter", enabled = at > 0, tag = "join-stops-lower") { onChange(steps[at - 1]) }
             Column(Modifier.width(52.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 BasicText(
@@ -512,50 +509,6 @@ private fun JoinStopRow(min: Int, onChange: (Int) -> Unit) {
                 if (min > 0) DataLabel("MIN")
             }
             StepButton(Icons.Outlined.Add, "Longer", enabled = at < steps.lastIndex, tag = "join-stops-raise") { onChange(steps[at + 1]) }
-        }
-    }
-}
-
-/**
- * The ₹ a litre every ride is costed at, filled in with the price in use: the last fill-up's, the
- * rider's own, or Bengaluru's until either exists. A price typed here counts once it is sensible.
- */
-@Composable
-private fun FuelPriceRow(price: FuelPrice, lastPriced: FillUp?, onSet: (Double) -> Unit) {
-    val c = Pitwall.colors
-    var text by remember(lastPriced) { mutableStateOf("%.2f".format(Locale.US, price.perLitre)) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            BasicText("Petrol price", style = rowTitle())
-            val day = SimpleDateFormat("d MMM", Locale.UK).format(Date(price.atMs))
-            BasicText(
-                when (price.source) {
-                    FuelPrice.Source.FillUp -> "Your fill-up, $day"
-                    FuelPrice.Source.Settings -> "Yours, set $day"
-                    FuelPrice.Source.Default -> "${FuelPrice.DEFAULT_PLACE}, $day. Type yours"
-                },
-                Modifier.testTag("fuel-price-source"), style = rowSub(),
-            )
-        }
-        Spacer(Modifier.width(12.dp))
-        Row(
-            Modifier.clip(RoundedCornerShape(14.dp)).background(c.bg2).padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BasicText("₹ ", style = Pitwall.type.numM.copy(fontSize = 17.sp, color = c.text2))
-            BasicTextField(
-                text,
-                { v ->
-                    text = v.filter { it.isDigit() || it == '.' || it == ',' }.take(6)
-                    text.replace(',', '.').toDoubleOrNull()?.takeIf { it in FuelPrice.MIN..FuelPrice.MAX }?.let(onSet)
-                },
-                Modifier.width(66.dp).testTag("fuel-price").semantics { contentDescription = "Petrol price in rupees a litre" },
-                singleLine = true,
-                textStyle = Pitwall.type.numM.copy(fontSize = 17.sp, color = c.text1, textAlign = TextAlign.End),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                cursorBrush = SolidColor(c.accent),
-            )
-            BasicText(" /L", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
         }
     }
 }
@@ -582,34 +535,27 @@ internal fun StepButton(icon: ImageVector, label: String, enabled: Boolean, tag:
 private fun EconomyRow(monthKmpl: Double?) {
     val context = LocalContext.current
     val unit = Appearance.economy
-    Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            BasicText("Economy", style = rowTitle())
-            BasicText(
-                monthKmpl?.let { "${SimpleDateFormat("MMMM", Locale.UK).format(Date())}: ${EconomyText.text(it, unit)}" } ?: "For every economy figure",
-                Modifier.testTag("economy-sub"),
-                style = rowSub(),
-            )
+    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconTile(Icons.Outlined.WaterDrop)
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                BasicText("Economy", style = rowTitle())
+                monthKmpl?.let {
+                    BasicText(
+                        "${SimpleDateFormat("MMMM", Locale.UK).format(Date())}: ${EconomyText.text(it, unit)}",
+                        Modifier.testTag("economy-sub"),
+                        style = rowSub(),
+                    )
+                }
+            }
         }
-        Segments(EconomyUnit.entries.map { it.label }, unit.ordinal, tagPrefix = "economy", width = 82) {
-            Appearance.setEconomy(context, EconomyUnit.entries[it])
+        // Under the words, so the label keeps its width on a narrow phone with large text.
+        Box(Modifier.align(Alignment.End).padding(top = 8.dp)) {
+            Segments(EconomyUnit.entries.map { it.label }, unit.ordinal, tagPrefix = "economy", width = 82) {
+                Appearance.setEconomy(context, EconomyUnit.entries[it])
+            }
         }
-    }
-}
-
-@Composable
-private fun ThemeTile(title: String, sub: String, icon: ImageVector, on: Boolean, modifier: Modifier, onPick: () -> Unit) {
-    val c = Pitwall.colors
-    val ring by animateColorAsState(if (on) c.accent else Color.Transparent, tween(200), label = "ring")
-    val shape = RoundedCornerShape(16.dp)
-    Column(
-        modifier.clip(shape).background(c.bg2).border(1.5.dp, ring, shape)
-            .selectable(on, role = Role.RadioButton, onClick = onPick).padding(14.dp).testTag("theme-$title"),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(icon, contentDescription = null, tint = if (on) c.accent else c.text2, modifier = Modifier.size(20.dp))
-        BasicText(title, style = rowTitle())
-        BasicText(sub, style = rowSub())
     }
 }
 

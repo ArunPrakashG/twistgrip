@@ -148,6 +148,12 @@ internal fun PersonalizeStep(
                     BasicText("Theme", Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
                     Segments(CockpitTheme.entries.map { it.name }, theme.ordinal, tagPrefix = "theme", width = 70) { onTheme(CockpitTheme.entries[it]) }
                 }
+                // What Auto does, under the row: beside the three segments there is no room on a narrow phone.
+                BasicText(
+                    "Auto switches to Sunlight in bright light.",
+                    Modifier.padding(bottom = 14.dp),
+                    style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text3),
+                )
             }
             Spacer(Modifier.height(20.dp))
         }

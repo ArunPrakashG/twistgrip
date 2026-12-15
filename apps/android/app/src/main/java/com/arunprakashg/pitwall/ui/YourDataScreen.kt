@@ -81,7 +81,6 @@ fun YourDataScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             title = "Your data",
             tag = "your-data",
             onBack = onBack,
-            subtitle = "Where your rides live, and how to take them with you.",
         ) {
             Panel(null) {
                 Row(verticalAlignment = Alignment.Top) {

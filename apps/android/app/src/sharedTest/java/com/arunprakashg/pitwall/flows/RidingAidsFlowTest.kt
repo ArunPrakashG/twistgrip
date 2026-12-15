@@ -149,7 +149,7 @@ class RidingAidsFlowTest {
         openSettings()
         // 33 km on 10% of the 11 l tank: 30.0 km/l, or 3.3 L/100 km.
         rule.onNodeWithTag("economy-sub").performScrollTo().assertTextEquals("$month: 30.0 km/l")
-        rule.onNodeWithTag("economy-L/100 km").performClick()
+        rule.onNodeWithTag("economy-L/100 km").scrollTap()   // under the label now, so scroll to it
         rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 3.3 L/100 km")
         assertEquals(EconomyUnit.LitresPer100Km.name, settings.economyUnit)
 
@@ -175,9 +175,11 @@ class RidingAidsFlowTest {
 
     @Test fun autoThemeFollowsTheLightOnlyInTheCockpit() {
         openSettings()
+        rule.onNodeWithTag("open-personalize").scrollTap()
         rule.onNodeWithText("Auto switches to Sunlight in bright light.").performScrollTo().assertExists()
         rule.onNodeWithTag("theme-Auto").scrollTap()
         assertEquals("Auto", settings.cockpitTheme)
+        rule.onNodeWithTag("personalize-done").performClick()
 
         rule.tab("Cockpit").performClick()
         rule.onNodeWithTag("cockpit").assertExists()

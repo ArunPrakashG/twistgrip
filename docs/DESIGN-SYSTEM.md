@@ -42,7 +42,7 @@ Depth is a ladder of greys, never a shadow. The app draws no shadows.
 
 ### Accent
 
-The rider picks one accent in Settings. Each has a bright value for Night and a dark ink for Sunlight, because bright accents wash out on paper.
+The rider picks one accent on Personalize (Settings, then Theme and accent). Each has a bright value for Night and a dark ink for Sunlight, because bright accents wash out on paper.
 
 | Accent | Night | Sunlight ink |
 |---|---|---|

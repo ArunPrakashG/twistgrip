@@ -40,7 +40,7 @@ struct LogbookView: View {
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $openNewest) {
-            if let r = rides.first { RideDetailView(ride: r) }
+            if let r = rides.first(where: { $0 !== recorder.current }) { RideDetailView(ride: r) }
         }
     }
 

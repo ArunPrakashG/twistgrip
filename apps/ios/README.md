@@ -38,6 +38,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-openCockpit` | Opens the cockpit |
 | `-openFirstRide` | Opens the newest ride (with `-tab logbook`) |
 | `-openHealth` | Opens Bike health |
+| `-exportRide` | With `-openFirstRide`, writes that ride's GPX and CSV to the app's Documents folder (`xcrun simctl get_app_container booted com.arunprakashg.twistgrip data`) |
 
 Signing uses the Twistgrip Apple team set in `project.yml` (`DEVELOPMENT_TEAM`). A fork that builds for a device needs its own team and bundle ID there.
 

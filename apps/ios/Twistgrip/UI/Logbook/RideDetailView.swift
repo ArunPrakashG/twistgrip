@@ -36,7 +36,33 @@ struct RideDetailView: View {
         .background(Pal.bg0)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
-        .onAppear { samples = ride.sortedSamples }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    if samples.contains(where: { $0.lat != nil && $0.lon != nil }) {
+                        ShareLink(item: RideGPX(ride: ride, samples: samples), preview: SharePreview("Route (GPX)")) {
+                            Label("Export GPX", systemImage: "map")
+                        }
+                    }
+                    ShareLink(item: RideCSV(ride: ride, samples: samples), preview: SharePreview("Every second (CSV)")) {
+                        Label("Export CSV", systemImage: "tablecells")
+                    }
+                } label: {
+                    Image(systemName: "square.and.arrow.up").foregroundStyle(Pal.tx1)
+                }
+                .accessibilityLabel("Export ride")
+                .disabled(samples.isEmpty)
+            }
+        }
+        .onAppear {
+            samples = ride.sortedSamples
+            // Debug check of the export without the share sheet: both files go to the app's Documents.
+            if LaunchArgs.has("-exportRide"), let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                let gpx = RideGPX(ride: ride, samples: samples), csv = RideCSV(ride: ride, samples: samples)
+                try? Data(gpx.make().utf8).write(to: docs.appendingPathComponent(gpx.name))
+                try? Data(csv.make().utf8).write(to: docs.appendingPathComponent(csv.name))
+            }
+        }
         .task(id: playing) { await play() }
         .confirmationDialog("Delete this ride?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete ride", role: .destructive) {

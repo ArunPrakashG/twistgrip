@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import TwistgripProtocol
 
 /// A recorded ride. Everything stays on the phone (hard rule 2).
 @Model
@@ -64,6 +65,11 @@ final class RideSample {
     var throttlePct: Int
     var lat: Double?
     var lon: Double?
+    /// The rest of what Android keeps a second, for the CSV export. Nil when the bike or the phone didn't give it.
+    var brake: Bool?
+    var fuelPct: Int?
+    var odoKm: Double?
+    var altM: Double?
     var ride: Ride?
 
     init(t: Double, speedKmh: Int, rpm: Int, gear: Int, throttlePct: Int, lat: Double?, lon: Double?) {
@@ -74,6 +80,13 @@ final class RideSample {
         self.throttlePct = throttlePct
         self.lat = lat
         self.lon = lon
+    }
+
+    /// Brake, fuel and odometer from the same frame as the rest of the sample.
+    func fill(from t: Telemetry) {
+        brake = t.value(Field.brake).map { $0 != 0 }
+        fuelPct = t.value(Field.fuelPct)
+        odoKm = t.value(Field.odoDeciKm).map { Double($0) / 10 }
     }
 }
 

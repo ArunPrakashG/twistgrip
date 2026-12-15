@@ -1,0 +1,126 @@
+import Foundation
+
+/// Decodes plain (already un-XORed) frames into a `Telemetry`. Mirrors `FrameDecoder.kt` on Android.
+public enum FrameDecoder {
+
+    /// Merge `f` into `t`. Returns false for unknown, short or corrupt frames, leaving `t` untouched.
+    @discardableResult
+    public static func decode(_ f: [UInt8], into t: inout Telemetry, at now: Date, model: ModelProfile = Models.default) -> Bool {
+        guard f.count == Frame.size else { return false }
+        var next = t
+        next.changed = 0
+        let handled: Bool
+        switch f[0] {
+        case Frame.startBike:
+            switch f[1] {
+            case Frame.idLive: handled = Frame.checksumOK(f) && live(f, &next)
+            case Frame.idStatus: handled = Frame.checksumOK(f) && status(f, &next, model)
+            case Frame.idTrip: handled = Frame.checksumOK(f) && trip(f, &next)
+            case Frame.idTPMS: handled = Frame.checksumOK(f) && tpms(f, &next, model)
+            case Frame.idVIN: handled = vin(f, &next)             // no checksum on this frame
+            default: handled = false
+            }
+        case Frame.startCluster:
+            handled = f[1] == Frame.idClusterMAC && clusterMAC(f, &next)   // no checksum on this frame
+        default:
+            handled = false
+        }
+        guard handled else { return false }
+        next.updatedAt = now
+        if next.changed != 0 { next.version += 1 }
+        t = next
+        return true
+    }
+
+    private static func live(_ f: [UInt8], _ t: inout Telemetry) -> Bool {
+        t.set(Field.speedKmh, Frame.u8(f, 2))
+        t.set(Field.odoDeciKm, Frame.u24(f, 3))
+        t.set(Field.fuelPct, Frame.u8(f, 6))
+        t.set(Field.topSpeedKmh, Frame.u8(f, 9))
+        t.set(Field.throttlePct, Frame.u8(f, 10))
+        let z = Frame.u8(f, 12)
+        t.set(Field.zeroTo60DeciS, z == 0xFF ? Telemetry.unknown : z)
+        t.set(Field.avgKmpl, Frame.u8(f, 13))
+        t.set(Field.rpm, Frame.u16(f, 16))
+        return true
+    }
+
+    private static func status(_ f: [UInt8], _ t: inout Telemetry, _ model: ModelProfile) -> Bool {
+        let sw = Frame.u8(f, 3)
+        let lights = Frame.u8(f, 17)
+        t.set(Field.sensorFaults, Frame.u8(f, 2))
+        t.set(Field.brake, sw & 0x02 != 0 ? 1 : 0)
+        t.set(Field.sideStandDown, sw & 0x40 != 0 ? 1 : 0)
+        t.set(Field.killSwitchOff, sw & 0x80 != 0 ? 1 : 0)
+        t.set(Field.serviceDue, Frame.u8(f, 4))
+        let g = Frame.u8(f, 5)
+        t.set(Field.gear, g == 8 ? 0 : g)
+        t.set(Field.batteryV, Frame.u8(f, 6))
+        t.set(Field.clusterSW, Frame.u8(f, 7))
+        t.set(Field.mil, Frame.u8(f, 10) == 32 ? 1 : 0)
+        let h = Frame.u8(f, 11)
+        t.set(Field.handlebar, (1...4).contains(h) ? h : 0)
+        let ind = Frame.u8(f, 12)
+        t.set(Field.indicator, (1...3).contains(ind) ? ind : Indicator.off)
+        t.set(Field.engineTempRaw, Frame.u8(f, 13))
+        t.set(Field.rideMode, rideMode(lights & 0x0F, model))
+        t.set(Field.backlightPct, (lights >> 4) * 10)
+        return true
+    }
+
+    /// The official app's two maps: premium keeps 0-4 and folds 10 into 4; standard keeps 0-3 and folds 9-12 into 3.
+    static func rideMode(_ raw: Int, _ model: ModelProfile) -> Int {
+        if model.premiumRideModes {
+            switch raw { case 0...4: return raw; case 10: return 4; default: return 0 }
+        }
+        switch raw { case 0...3: return raw; case 9...12: return 3; default: return 0 }
+    }
+
+    private static func trip(_ f: [UInt8], _ t: inout Telemetry) -> Bool {
+        let range = Frame.u16(f, 3)
+        t.set(Field.rangeKm, range == 0xFFFF ? Telemetry.unknown : range)
+        t.set(Field.tripDeciKm, Frame.u16(f, 8))
+        t.set(Field.tripHours, Frame.u8(f, 10))
+        t.set(Field.tripMinutes, Frame.u8(f, 11))
+        t.set(Field.tripKmpl, Frame.u8(f, 12))
+        t.set(Field.fuelCounter, Frame.u16(f, 13))
+        t.set(Field.overspeedLimit, Frame.u8(f, 15))
+        t.set(Field.overspeedOn, Frame.u8(f, 16) & 1)
+        return true
+    }
+
+    private static func tpms(_ f: [UInt8], _ t: inout Telemetry, _ model: ModelProfile) -> Bool {
+        let flags = Frame.u8(f, 12)
+        let rear = flags & 0x20 != 0
+        // An all-zero sensor id means that wheel has no paired sensor.
+        var id = 0
+        for i in 4...9 { id |= Frame.u8(f, i) }
+        t.set(rear ? Field.tpmsRearPaired : Field.tpmsFrontPaired, id == 0 ? 0 : 1)
+        if id == 0 { return true }
+        let word = (flags & 0x0F) << 8 | Frame.u8(f, 13)
+        // The RTR 310 sends 0.1 psi; the other Apaches send kPa.
+        let psi = model.tpmsKPa ? Int((Double(word) * 0.145038).rounded()) : (word + 5) / 10
+        let temp = Frame.u8(f, 11) - 40
+        let batt = Frame.u8(f, 10)
+        if rear {
+            t.set(Field.tpmsRearPsi, psi); t.set(Field.tpmsRearTempC, temp); t.set(Field.tpmsRearBattDeciV, batt)
+        } else {
+            t.set(Field.tpmsFrontPsi, psi); t.set(Field.tpmsFrontTempC, temp); t.set(Field.tpmsFrontBattDeciV, batt)
+        }
+        return true
+    }
+
+    private static func vin(_ f: [UInt8], _ t: inout Telemetry) -> Bool {
+        let bytes = Array(f[2..<19])
+        guard bytes.allSatisfy({ (0x30...0x5A).contains($0) }) else { return false }   // VINs are 0-9 / A-Z only
+        let s = String(decoding: bytes, as: UTF8.self)
+        if t.vin != s { t.vin = s }
+        return true
+    }
+
+    private static func clusterMAC(_ f: [UInt8], _ t: inout Telemetry) -> Bool {
+        let mac = stride(from: 12, through: 7, by: -1).map { String(format: "%02x", f[$0]) }.joined(separator: ":")
+        if t.clusterMAC != mac { t.clusterMAC = mac }
+        return true
+    }
+}

@@ -1,0 +1,15 @@
+name: Idea
+description: Something you'd like Twistgrip to do
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would it help with
+      description: The ride or the moment where you'd use it.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: What you have in mind

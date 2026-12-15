@@ -24,4 +24,5 @@ dist/
 *.aab
 
 # Local tooling
-.claude/
+.claude/*
+!.claude/rules/

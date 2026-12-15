@@ -321,7 +321,7 @@ fun AppShell(
                         )
                         Route.LaunchTimer -> LaunchScreen(onBack = { back() }, modifier = pushed)
                         Route.FindBike -> FindBikeScreen(onBack = { back() }, modifier = pushed)
-                        Route.Diagnostics -> DiagnosticsScreen(onBack = { back() }, modifier = pushed)
+                        Route.Diagnostics -> DiagnosticsScreen(onBack = { back() }, onOpenLiveData = { go(Route.LiveData) }, modifier = pushed)
                         Route.Learn -> LearnScreen(onBack = { back() }, modifier = pushed)
                         Route.Cluster -> ClusterScreen(onBack = { back() }, onOpenInspector = { go(Route.Diagnostics) }, modifier = pushed)
                         Route.Logbook -> LogbookScreen(
@@ -333,15 +333,16 @@ fun AppShell(
                         is Route.RideDetail -> RideDetailScreen(route.id, onBack = { back() }, modifier = Modifier.statusBarsPadding().navigationBarsPadding(), autoShare = route.share)
                         Route.Settings -> SettingsScreen(
                             bikeName = state.bikeName, bikeAddress = state.bikeAddress, link = state.link,
-                            theme = state.cockpitTheme, onTheme = actions.onCockpitTheme,
+                            theme = state.cockpitTheme,
                             onPair = { go(Route.AddBike) },
                             onOpenYourBike = { go(Route.YourBike) },
                             onOpenCallsMusic = { go(Route.CallsMusic) },
                             onOpenYourData = { go(Route.YourData) },
                             onOpenAlerts = { go(Route.Alerts) },
                             onOpenDiagnostics = { go(Route.Diagnostics) },
-                            onOpenLiveData = { go(Route.LiveData) },
                             onOpenIntegrations = { go(Route.Integrations) },
+                            onOpenFuelPrices = { go(Route.FuelPrices) },
+                            onOpenPersonalize = { go(Route.Personalize) },
                             modifier = Modifier.statusBarsPadding(),
                         )
                         Route.YourBike -> YourBikeScreen(

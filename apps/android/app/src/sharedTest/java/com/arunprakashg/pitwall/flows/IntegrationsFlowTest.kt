@@ -43,12 +43,12 @@ class IntegrationsFlowTest {
 
     @Test fun every_integration_is_in_one_place_with_where_it_stands() {
         openIntegrations()
-        for (tag in listOf("open-cluster", "open-groups", "open-headset", "integration-watch", "open-automations")) {
+        for (tag in listOf("open-cluster", "open-groups", "integration-calls-music", "integration-watch", "open-automations")) {
             rule.onNodeWithTag(tag).performScrollTo().assertExists()
         }
         // Nothing switched on yet: grey, and the words say so too.
         rule.onNodeWithTag("open-automations").assert(state("Off")).assert(hasText("OFF"))
-        rule.onNodeWithTag("open-now-playing").assert(state("Off"))
+        rule.onNodeWithTag("integration-calls-music").assert(state("Off")).assert(hasText("OFF"))
         rule.onNodeWithTag("open-groups").assert(hasText("SET UP"))
         // No Play services here, so no watch: said plainly once the one look comes back.
         rule.waitUntil(5_000) {
@@ -67,17 +67,18 @@ class IntegrationsFlowTest {
         // Now playing on, but notification access never given.
         Settings(context).labsMusic = true
         openIntegrations()
-        rule.onNodeWithTag("open-now-playing").assert(state("Needs you")).assert(hasText("ALLOW"))
-        rule.onNodeWithTag("open-now-playing").assert(hasText("Experimental · needs notification access"))
-        // Arrows were never switched on, so they stay grey rather than nagging.
-        rule.onNodeWithTag("open-nav-arrows").assert(state("Off"))
+        // Calls, now playing, the arrows and the helmet volume share one row, as they share one page.
+        rule.onNodeWithTag("integration-calls-music").assert(state("Needs you")).assert(hasText("ALLOW"))
+        rule.onNodeWithTag("integration-calls-music").assert(hasText("Needs notification access"))
+        for (gone in listOf("open-headset", "open-now-playing", "open-nav-arrows")) rule.onNodeWithTag(gone).assertDoesNotExist()
 
         back()
         rule.onNodeWithTag("open-integrations").assert(state("Needs you")).assert(hasText("1 NEEDS YOU"))
 
         // The row opens the page where access is given.
         rule.onNodeWithTag("open-integrations").scrollTap()
-        rule.onNodeWithTag("open-now-playing").scrollTap()
+        rule.onNodeWithTag("integration-calls-music").scrollTap()
         rule.onNodeWithTag("calls-music").assertExists()
+        rule.onNodeWithTag("labs-music").performScrollTo().assertExists()
     }
 }

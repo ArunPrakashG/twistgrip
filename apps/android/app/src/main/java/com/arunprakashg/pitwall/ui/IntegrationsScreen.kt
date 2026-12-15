@@ -5,9 +5,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.DirectionsBike
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.Groups
-import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.runtime.Composable
@@ -46,13 +44,28 @@ class IntegrationStates(
     val nav: Status?,
     val music: Status?,
     val automations: Status,
+    /** Any of the call switches on; null on a model whose cluster takes nothing from the phone. */
+    val calls: Status? = null,
 ) {
     val needsYou: Int get() = listOfNotNull(cluster, groups, headset, nav, music, automations).count { it == Status.NeedsYou }
 
     /** The one dot for the Settings row: amber if anything needs the rider, lime if anything is on. */
-    val overall: Status get() = when {
-        needsYou > 0 -> Status.NeedsYou
-        listOfNotNull(cluster, groups, headset, nav, music, automations).any { it == Status.On } -> Status.On
+    val overall: Status get() = worst(listOfNotNull(cluster, groups, headset, nav, music, automations, calls))
+
+    /** The one Calls and music row: calls, the helmet volume, arrows and now playing, which all live on that page. */
+    val callsMusic: Status get() = worst(listOfNotNull(calls, headset, nav, music))
+
+    /** What is on in Calls and music, for its row. */
+    val callsMusicOn: List<String> get() = listOfNotNull(
+        "Calls".takeIf { calls == Status.On },
+        "Now playing".takeIf { music != null && music != Status.Off },
+        "Arrows".takeIf { nav != null && nav != Status.Off },
+        "Helmet volume".takeIf { headset == Status.On },
+    )
+
+    private fun worst(all: List<Status>) = when {
+        all.any { it == Status.NeedsYou } -> Status.NeedsYou
+        all.any { it == Status.On } -> Status.On
         else -> Status.Off
     }
 
@@ -73,6 +86,8 @@ class IntegrationStates(
                 nav = if (model.clusterFeatures) needsListener(s.labsNav) else null,
                 music = if (model.clusterFeatures) needsListener(s.labsMusic) else null,
                 automations = if (s.automationEvents) Status.On else Status.Off,
+                calls = if (!model.clusterFeatures) null
+                else if (s.callsOnCluster || s.clusterHandlebar || s.clusterMissed || s.clusterVoice) Status.On else Status.Off,
             )
         }
     }
@@ -130,7 +145,6 @@ fun IntegrationsScreen(
         tag = "integrations-page",
         onBack = onBack,
         modifier = modifier,
-        subtitle = "Things Twistgrip works with, besides your bike.",
     ) {
         SectionHeader("ON THE BIKE")
         GroupCard {
@@ -139,7 +153,7 @@ fun IntegrationsScreen(
                 "Cluster display",
                 when {
                     !model.clusterFeatures -> "This model's display doesn't take text from the phone"
-                    st == Status.On -> "Your name at switch-on, calls, music and arrows"
+                    st == Status.On -> null
                     else -> "Pair your bike to put your name on its display"
                 },
                 Icons.Outlined.ViewDay, "open-cluster", onOpenCluster, first = true,
@@ -152,20 +166,9 @@ fun IntegrationsScreen(
             val st = states.groups
             NavRow(
                 "Group rides",
-                if (st == Status.On && name.isNotBlank()) "Riding as $name" else "Ride with friends. No sign-in needed",
+                if (st == Status.On && name.isNotBlank()) "Riding as $name" else "No sign-in needed",
                 Icons.Outlined.Groups, "open-groups", onOpenGroups, first = true,
                 trailing = said(st, off = "SET UP"), trailingColor = c.accent, status = st,
-            )
-        }
-
-        SectionHeader("AUDIO")
-        GroupCard {
-            val st = states.headset
-            NavRow(
-                "Bluetooth headset",
-                if (st == Status.On) "Volume follows your speed" else "Music can get louder as you speed up",
-                Icons.Outlined.Headphones, "open-headset", onOpenCallsMusic, first = true,
-                trailing = said(st), trailingColor = color(st), status = st,
             )
         }
 
@@ -176,7 +179,7 @@ fun IntegrationsScreen(
                 "Wear OS watch",
                 when (watch) {
                     null -> "Looking for your watch"
-                    true -> "Speed, fuel and alerts on your wrist"
+                    true -> null
                     false -> "Install Twistgrip on your watch from Play"
                 },
                 Icons.Outlined.Watch, "integration-watch", { if (watch == false) openPlayListing(context) }, first = true, chevron = watch == false,
@@ -187,30 +190,23 @@ fun IntegrationsScreen(
 
         SectionHeader("FROM YOUR PHONE")
         GroupCard {
-            var first = true
-            states.nav?.let { st ->
-                NavRow(
-                    "Turn-by-turn arrows",
-                    if (st == Status.NeedsYou) "Experimental · needs notification access" else "Experimental · Google Maps directions on the cluster",
-                    Icons.Outlined.Navigation, "open-nav-arrows", onOpenCallsMusic, first = first,
-                    trailing = said(st), trailingColor = color(st), status = st,
-                )
-                first = false
-            }
-            states.music?.let { st ->
-                NavRow(
-                    "Now playing",
-                    if (st == Status.NeedsYou) "Experimental · needs notification access" else "Experimental · the playing song on the cluster",
-                    Icons.Outlined.MusicNote, "open-now-playing", onOpenCallsMusic, first = first,
-                    trailing = said(st), trailingColor = color(st), status = st,
-                )
-                first = false
-            }
+            // Calls, now playing, the arrows and the helmet volume are switched on that page: one row here opens it.
+            val cm = states.callsMusic
+            NavRow(
+                "Calls and music",
+                when (cm) {
+                    Status.NeedsYou -> "Needs notification access"
+                    Status.On -> states.callsMusicOn.joinToString(" · ")
+                    Status.Off -> null
+                },
+                Icons.Outlined.MusicNote, "integration-calls-music", onOpenCallsMusic, first = true,
+                trailing = said(cm), trailingColor = color(cm), status = cm,
+            )
             val st = states.automations
             NavRow(
                 "Automations",
                 "Tells other apps when the bike connects and rides end",
-                Icons.Outlined.AutoMode, "open-automations", onOpenAutomations, first = first,
+                Icons.Outlined.AutoMode, "open-automations", onOpenAutomations,
                 trailing = said(st), trailingColor = color(st), status = st,
             )
         }
@@ -229,7 +225,7 @@ internal fun IntegrationsRow(onOpen: () -> Unit) {
     }
     val n = states.needsYou
     NavRow(
-        "Integrations", "Cluster, groups, headset, watch and more",
+        "Integrations", null,
         Icons.AutoMirrored.Outlined.DirectionsBike, "open-integrations", onOpen, first = true,
         trailing = when (n) { 0 -> null; 1 -> "1 NEEDS YOU"; else -> "$n NEED YOU" },
         trailingColor = c.warn, status = states.overall,

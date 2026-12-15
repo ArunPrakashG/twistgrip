@@ -5,6 +5,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -60,15 +62,23 @@ class FuelPriceFlowTest {
         // 0.55 L at ₹ 111.68 is ₹ 61.
         rideSays("0.55 L burned · ₹ 61", "At ₹ 111.68 a litre, Bengaluru's on 19 Oct; set yours in Settings")
 
+        // Settings says what rides are costed at, and that it is Bengaluru's; the price itself is set on Fuel prices.
         ActivityScenario.launch<MainActivity>(DeepLink.intent(context, "Settings")).use {
-            rule.onNodeWithTag("fuel-price").performScrollTo().assert(hasText("111.68"))
-            rule.onNodeWithText("Bengaluru, 19 Oct. Type yours").assertExists()
-            rule.onNodeWithTag("fuel-price").performTextReplacement("100")
-            rule.onNodeWithText("Yours, set $today").assertExists()
+            val row = rule.onNodeWithTag("open-fuel-prices").performScrollTo()
+            row.assert(hasText("₹\u00A0111.68")).assert(hasText("Bengaluru's, 19\u00A0Oct. Set yours"))
+            row.tap()
+            rule.onNodeWithTag("fuel-prices").assertExists()
+            val usual = "price-${FillUp.E20}"
+            rule.onNodeWithTag(usual).scrollTap()
+            rule.onNodeWithTag("$usual-field").performTextReplacement("100")
             assertEquals(100.0, Settings(context).fuelPrice!!, 0.0)
             // Nonsense is not a price.
-            rule.onNodeWithTag("fuel-price").performTextReplacement("5")
+            rule.onNodeWithTag("$usual-field").performTextReplacement("5")
             assertEquals(100.0, Settings(context).fuelPrice!!, 0.0)
+            rule.onNodeWithContentDescription("Back").performClick()
+            // Back on Settings, the row shows the rider's own price, with no note.
+            rule.onNodeWithTag("open-fuel-prices").performScrollTo().assert(hasText("₹\u00A0100.00"))
+            rule.onNodeWithText("Set yours", substring = true).assertDoesNotExist()
         }
 
         rideSays("0.55 L burned · ₹ 55", "At ₹ 100.00 a litre, your price from $today")

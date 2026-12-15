@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -70,12 +71,17 @@ class SettingsFlowTest {
 
     @Test fun displayChoicesStick() {
         open()
+        // Theme and accent have one home, Personalize; Settings links there and says which are on.
+        rule.onNodeWithTag("open-personalize").performScrollTo().assert(hasText("NIGHT · VOLT"))
+        rule.onNodeWithTag("open-personalize").scrollTap()
         rule.onNodeWithTag("accent-Ignition").scrollTap()
         assertEquals("Ignition", settings.accent)
         assertEquals(Accent.Ignition, Appearance.accent)
 
         rule.onNodeWithTag("theme-Sunlight").scrollTap()
         assertEquals("Sunlight", settings.cockpitTheme)
+        rule.onNodeWithTag("personalize-done").performClick()
+        rule.onNodeWithTag("open-personalize").performScrollTo().assert(hasText("SUNLIGHT · IGNITION"))
 
         assertTrue(settings.keepScreenOn)
         rule.onNodeWithTag("keep-screen-on").scrollTap()

@@ -79,7 +79,6 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
 
     DetailScaffold(
         "Live data", "live-data", onBack, modifier,
-        subtitle = "Every value the bike sends, decoded as it arrives.",
         trailing = {
             when {
                 demo -> Chip("DEMO", c.accent)

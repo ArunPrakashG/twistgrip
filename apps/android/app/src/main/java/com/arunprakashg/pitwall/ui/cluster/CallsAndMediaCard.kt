@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.TurnRight
 import androidx.compose.foundation.layout.Column
@@ -148,23 +149,23 @@ internal fun CallsAndMediaCard(settings: Settings) {
 
     SectionHeader("CALLS")
     GroupCard {
-        SwitchRow("Call alert", "Shows an incoming call while it rings", who, "calls-toggle", first = true) { toggleCall(CallSwitch.Who, it) }
-        SwitchRow("Answer from the handlebar", "Accept or reject with the bike’s switch", handlebar, "handlebar-toggle") { toggleCall(CallSwitch.Handlebar, it) }
+        SwitchRow("Call alert", null, who, "calls-toggle", first = true, icon = Icons.Outlined.Call) { toggleCall(CallSwitch.Who, it) }
+        SwitchRow("Answer from the handlebar", null, handlebar, "handlebar-toggle", icon = Icons.Outlined.TouchApp) { toggleCall(CallSwitch.Handlebar, it) }
         SwitchRow(
             "Missed calls",
-            if (Cluster.missedCalls > 0) "Shows the count, ${Cluster.missedCalls} right now" else "Shows the count",
-            missed, "missed-toggle",
+            if (Cluster.missedCalls > 0) "${Cluster.missedCalls} right now" else null,
+            missed, "missed-toggle", icon = Icons.AutoMirrored.Outlined.PhoneMissed,
         ) { toggleCall(CallSwitch.Missed, it) }
-        SwitchRow("Voice button", "Opens your phone’s assistant", voice, "voice-toggle") { voice = it; settings.clusterVoice = it }
+        SwitchRow("Voice button", "Opens your phone’s assistant", voice, "voice-toggle", icon = Icons.Outlined.Mic) { voice = it; settings.clusterVoice = it }
     }
 
     SectionHeader("MUSIC")
     GroupCard {
-        SwitchRow("Now playing", "Song and artist on the cluster while you ride", music, "labs-music", first = true, badge = "EXPERIMENTAL") {
+        SwitchRow("Now playing", null, music, "labs-music", first = true, icon = Icons.Outlined.MusicNote, badge = "EXPERIMENTAL") {
             music = it; settings.labsMusic = it
             if (it && !listenerOn) showDisclosure = true
         }
-        SwitchRow("Helmet volume follows speed", "Louder as you go faster, in a Bluetooth helmet", helmet, "helmet-volume-toggle") {
+        SwitchRow("Helmet volume follows speed", null, helmet, "helmet-volume-toggle", icon = Icons.AutoMirrored.Outlined.VolumeUp) {
             helmet = it; settings.helmetVolume = it
             BikeService.syncHelmetVolume(context)
         }
@@ -173,7 +174,7 @@ internal fun CallsAndMediaCard(settings: Settings) {
 
     SectionHeader("DIRECTIONS")
     GroupCard {
-        SwitchRow("Turn-by-turn arrows", "Directions from Google Maps, on the cluster", nav, "labs-nav", first = true, badge = "EXPERIMENTAL") {
+        SwitchRow("Turn-by-turn arrows", "From Google Maps", nav, "labs-nav", first = true, icon = Icons.Outlined.TurnRight, badge = "EXPERIMENTAL") {
             nav = it; settings.labsNav = it
             if (it && !listenerOn) showDisclosure = true
         }
@@ -184,13 +185,13 @@ internal fun CallsAndMediaCard(settings: Settings) {
     GroupCard {
         val needPhone = !phoneOk && (who || handlebar || missed)
         NavRow(
-            "Phone", if (phoneOk) "Allowed. Calls reach the bike." else "Calls can’t reach the bike without it", null, "calls-permission",
+            "Phone", if (phoneOk) "Allowed. Calls reach the bike." else "Calls can’t reach the bike without it", Icons.Outlined.PhoneAndroid, "calls-permission",
             { if (!phoneOk) askPhone() }, first = true, trailing = if (phoneOk) "ON" else "ALLOW",
             trailingColor = when { phoneOk -> c.accent; needPhone -> c.warn; else -> c.text3 }, chevron = false,
         )
         val needListener = !listenerOn && (music || nav)
         NavRow(
-            "Notification access", if (listenerOn) "Allowed. Now playing and directions work." else "Needed for now playing and directions", null, "media-permission",
+            "Notification access", if (listenerOn) "Allowed. Now playing and directions work." else "Needed for now playing and directions", Icons.Outlined.Notifications, "media-permission",
             { if (!listenerOn) showDisclosure = true }, trailing = if (listenerOn) "ON" else "ALLOW",
             trailingColor = when { listenerOn -> c.accent; needListener -> c.warn; else -> c.text3 }, chevron = false,
         )
@@ -227,7 +228,6 @@ fun CallsMusicScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         tag = "calls-music",
         onBack = onBack,
         modifier = modifier,
-        subtitle = "What reaches the cluster and your helmet while you ride.",
     ) {
         OnClusterNow(settings)
         CallsAndMediaCard(settings)
@@ -268,7 +268,7 @@ private fun OnClusterNow(settings: Settings) {
 private fun HelmetVolumeRanges(settings: Settings) {
     var volume by remember { mutableStateOf(settings.helmetVolumeMin.toFloat()..settings.helmetVolumeMax.toFloat()) }
     var speed by remember { mutableStateOf(settings.helmetSpeedLow.toFloat()..settings.helmetSpeedHigh.toFloat()) }
-    RangeRow("Volume", "Lowest and highest", "${volume.start.toInt()}–${volume.endInclusive.toInt()}%", volume, 0f..100f, 5, "helmet-volume-range") {
+    RangeRow("Volume", null, "${volume.start.toInt()}–${volume.endInclusive.toInt()}%", volume, 0f..100f, 5, "helmet-volume-range") {
         volume = it; settings.helmetVolumeMin = it.start.toInt(); settings.helmetVolumeMax = it.endInclusive.toInt()
     }
     RangeRow(
@@ -282,7 +282,7 @@ private fun HelmetVolumeRanges(settings: Settings) {
 
 @Composable
 private fun RangeRow(
-    title: String, subtitle: String, shown: String, value: ClosedFloatingPointRange<Float>, range: ClosedFloatingPointRange<Float>,
+    title: String, subtitle: String?, shown: String, value: ClosedFloatingPointRange<Float>, range: ClosedFloatingPointRange<Float>,
     step: Int, tag: String, onChange: (ClosedFloatingPointRange<Float>) -> Unit,
 ) {
     val c = Pitwall.colors
@@ -290,7 +290,7 @@ private fun RangeRow(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 BasicText(title, style = rowTitle())
-                BasicText(subtitle, style = rowSub())
+                if (subtitle != null) BasicText(subtitle, style = rowSub())
             }
             Spacer(Modifier.width(8.dp))
             BasicText(shown, Modifier.testTag("$tag-value"), style = Pitwall.type.bodyStrong.copy(color = c.accent))

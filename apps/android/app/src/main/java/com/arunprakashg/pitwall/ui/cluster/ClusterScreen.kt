@@ -128,7 +128,6 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
 
     DetailScaffold(
         "Cluster", "cluster", onBack, modifier,
-        subtitle = "What Twistgrip puts on your bike’s display.",
         trailing = { DataLabel("CLUSTER LINK") },
     ) {
         if (!model.clusterFeatures) {

@@ -113,13 +113,9 @@ internal fun Switchable(
     ) {
         if (icon != null) { IconTile(icon); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                BasicText(title, style = rowTitle())
-                if (badge != null) {
-                    Spacer(Modifier.width(8.dp))
-                    BasicText(badge, style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.warn))
-                }
-            }
+            BasicText(title, style = rowTitle())
+            // Its own line, so a long title and the badge never squeeze each other into a column of letters.
+            if (badge != null) BasicText(badge, style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.warn), maxLines = 1, softWrap = false)
             if (subtitle != null) BasicText(subtitle, style = rowSub())
         }
         Spacer(Modifier.width(12.dp))

@@ -32,6 +32,7 @@ import com.arunprakashg.pitwall.ui.MainActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -119,6 +120,24 @@ class GarageFlowTest {
         opens("tool-trips", "auto-trips")
         opens("tool-records", "records")
         opens("tool-find-bike", "find-bike")
+    }
+
+    /**
+     * Where 3D can't start (Robolectric can't load Filament; nor can a phone without OpenGL ES 3), the Garage keeps
+     * the line drawing, and the tank still says what it holds and opens Fuel. On a phone that can run it, the 3D
+     * bike replaces the drawing once it has drawn, so this flow only asserts the fallback where 3D is out.
+     */
+    @Test fun fallsBackToTheLineDrawingWithout3d() {
+        assumeTrue("3D runs here, so there is no fallback to check", android.os.Build.FINGERPRINT == "robolectric")
+        rule.onNodeWithTag("demo-toggle").scrollTap()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("garage-tank-level", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("garage-bike-art", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("garage-bike-3d", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNode(hasTestTag("garage-tank").and(hasContentDescription("Fuel 64 percent", substring = true))).assertExists()
+        rule.onNodeWithText("64%", useUnmergedTree = true).assertExists()
+        opens("garage-tank", "fuel")
+        rule.onNodeWithTag("garage-bike-art", useUnmergedTree = true).assertExists()
     }
 
     @Test fun oneLastRideAndTheParkedCue() {

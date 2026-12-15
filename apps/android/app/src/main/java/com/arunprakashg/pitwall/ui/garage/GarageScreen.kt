@@ -51,6 +51,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -109,7 +111,9 @@ import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.logbook.RideRow
 import com.arunprakashg.pitwall.ui.logbook.km
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import java.util.Locale
 
 /**
@@ -307,7 +311,32 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
         // demo banner showing; the drawing centres in the width it leaves.
         val k = minOf(maxWidth / BikeArt.W, MAX_BIKE_HEIGHT / BikeArt.H)
         val left = (maxWidth - k * BikeArt.W) / 2
-        Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H)) {
+        // The 3D bike where Filament can run, the line drawing while it loads and wherever it can't (Robolectric
+        // included). The RR 310 keeps the drawing: the model is the naked RTR, and the drawing has its fairing.
+        val context = LocalContext.current
+        val reduce = ReduceMotion.on()
+        val can3d by produceState(false, fairing) { value = !fairing && withContext(Dispatchers.Default) { Bike3d.available(context) } }
+        var failed by remember { mutableStateOf(false) }
+        var shown by remember { mutableStateOf(false) }
+        val anchor = remember { mutableStateOf<Offset?>(null) }
+        val in3d = can3d && !failed
+        val reveal by animateFloatAsState(if (in3d && shown) 1f else 0f, if (reduce) snap() else tween(Motion.MEDIUM), label = "bike-3d")
+        if (in3d) {
+            Bike3dScene.View(
+                level = { level }, known = known, tone = tone, stale = stale, reduceMotion = reduce, turnable = shown,
+                onShown = { shown = true }, onFailed = { failed = true; Bike3d.failed() }, anchor = anchor,
+                // Not faded in: a TextureView in a layer at alpha 0 may never be drawn, so never get its surface.
+                // The scene is clear until the bike is in it, and the drawing on top fades out once it is.
+                modifier = Modifier.fillMaxWidth().height(k * BikeArt.H).testTag("garage-bike-3d"),
+            )
+        }
+        // Whether the label follows the 3D tank. Derived, so a turning bike doesn't recompose the Garage.
+        val placed by remember { derivedStateOf { anchor.value != null } }
+        val drawn = in3d && shown && placed
+        if (reveal < 1f) Canvas(
+            Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H)
+                .graphicsLayer { alpha = 1f - reveal }.testTag("garage-bike-art"),
+        ) {
             val s = size.width / BikeArt.W
             val alpha = if (stale) 0.55f else 1f
             with(BikeArt) { drawBike(Offset.Zero, size.width, alpha, withTank = false) }
@@ -337,7 +366,7 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
                     style = Stroke(1.5f, join = StrokeJoin.Round, pathEffect = if (known) null else PathEffect.dashPathEffect(floatArrayOf(3f, 3f))),
                 )
                 drawPath(Path().apply { moveTo(200f, 64f); cubicTo(214f, 56f, 230f, 55f, 242f, 62f) }, c.text1, alpha = 0.18f, style = Stroke(1.2f, cap = StrokeCap.Round))
-                if (known) {
+                if (known && !drawn) {
                     // The leader from the tank's top up to the percentage.
                     val f = BikeArt.FUEL
                     val lead = Path().apply { moveTo(f.x, f.y); lineTo(f.x + 12f, f.y - 18f); lineTo(f.x + 32f, f.y - 18f) }
@@ -345,6 +374,15 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
                 }
             }
             if (fairing) with(BikeArt) { drawFairing(Offset.Zero, size.width, alpha) }
+        }
+        if (known && drawn) {
+            // On the 3D bike the same leader starts at the tank's top wherever the bike has been turned to.
+            Canvas(Modifier.matchParentSize()) {
+                val a = anchor.value ?: return@Canvas
+                val u = k.toPx()
+                val lead = Path().apply { moveTo(a.x, a.y); lineTo(a.x + 12f * u, a.y - 18f * u); lineTo(a.x + 32f * u, a.y - 18f * u) }
+                drawPath(lead, tone, alpha = 0.55f * (if (stale) 0.55f else 1f), style = Stroke(1.dp.toPx()))
+            }
         }
         if (known) {
             val f = BikeArt.FUEL
@@ -367,9 +405,14 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
                 // Measured at its own height: on a small drawing with large text it may reach a little below the
                 // leader's end rather than be cut.
                 val p = measurables.first().measure(Constraints(maxWidth = constraints.maxWidth))
-                val x = minOf(start.roundToPx(), constraints.maxWidth - p.width).coerceAtLeast(0)
                 val h = maxOf(constraints.minHeight, p.height)
-                layout(constraints.maxWidth, h) { p.place(x, h - p.height) }
+                layout(constraints.maxWidth, h) {
+                    // Read here, in placement, so a turning bike moves the label without recomposing anything.
+                    val a = if (drawn) anchor.value else null
+                    val x = if (a == null) start.roundToPx() else (a.x + 12f * k.toPx()).toInt()
+                    val y = if (a == null) h - p.height else (a.y - 19f * k.toPx()).toInt() - p.height
+                    p.place(minOf(x, constraints.maxWidth - p.width).coerceAtLeast(0), y.coerceAtLeast(0))
+                }
             }
         }
     }

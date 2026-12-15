@@ -14,7 +14,6 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.runtime.remember
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -45,7 +44,6 @@ import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
-import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.designsystem.Pitwall
@@ -101,11 +99,12 @@ internal fun DemoMark(modifier: Modifier = Modifier) {
 }
 
 /**
- * One ride in a list: route, title, when and how long, distance, what the fuel cost and top speed. A ride
- * that carried on after stops is a stack: the edges of cards beneath it, and a strip of its legs.
+ * One ride in a list: route, title, when and how long, and distance. What it cost and its top speed are on
+ * the ride page. A ride that carried on after stops is a stack: the edges of cards beneath it, and a strip of its legs.
+ * [costRs] is no longer shown; Garage still passes it.
  */
 @Composable
-fun RideRow(r: Ride, fresh: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, costRs: Double? = null, fills: List<FillUp> = emptyList(), record: Boolean = false) {
+fun RideRow(r: Ride, fresh: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, @Suppress("UNUSED_PARAMETER") costRs: Double? = null, fills: List<FillUp> = emptyList(), record: Boolean = false) {
     val c = Pitwall.colors
     val facts = rememberRowFacts(r)
     val legs = facts?.legs?.takeIf { it.size >= 2 }
@@ -123,8 +122,7 @@ fun RideRow(r: Ride, fresh: Boolean, onClick: () -> Unit, modifier: Modifier = M
             Row(Modifier.heightIn(min = 68.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 RouteThumb(facts?.route, if (fresh) c.accent else c.text3, Modifier.size(48.dp))
                 Spacer(Modifier.width(12.dp))
-                // Two lines, each with its own right side: the distance only has to share with the title, and
-                // the date and time always show in full while the cost and top speed take what is left.
+                // Two lines: the title shares its line with the distance, and the when of the ride has the next to itself.
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         // One chip fits beside the title: a record outranks where the ride came from.
@@ -147,15 +145,8 @@ fun RideRow(r: Ride, fresh: Boolean, onClick: () -> Unit, modifier: Modifier = M
                             BasicText(" ${Units.distUnit}", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                         }
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        // Wraps rather than clips when the text is large: the when of a ride is never cut.
-                        BasicText(whenLine(r), Modifier.testTag("ride-when"), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
-                        Spacer(Modifier.width(8.dp))
-                        val cost = costRs?.let { CostText.rs(it) }
-                        val top = "TOP ${r.maxSpeedKmh}"
-                        // The longest that fits: both, then the cost alone, then the top speed alone, then nothing.
-                        FitLabel(listOfNotNull(cost?.let { "$it · $top" } ?: top, cost, top.takeIf { cost != null }), Modifier.weight(1f).testTag("ride-facts"))
-                    }
+                    // Wraps rather than clips when the text is large: the when of a ride is never cut.
+                    BasicText(whenLine(r), Modifier.testTag("ride-when"), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                 }
             }
             if (legs != null) {
@@ -208,18 +199,6 @@ internal fun routePoints(samples: List<Sample>): List<Offset>? {
     val ox = (span - w) / 2
     val oy = (span - h) / 2
     return picked.indices.map { i -> Offset(((xs[i] - xs.min() + ox) / span).toFloat(), ((ys[i] - ys.min() + oy) / span).toFloat()) }
-}
-
-/** The first of [options] that fits on one line, right-aligned; none at all when even the shortest is too wide. */
-@Composable
-private fun FitLabel(options: List<String>, modifier: Modifier = Modifier) {
-    val style = Pitwall.type.label.copy(color = Pitwall.colors.text3)
-    val measurer = rememberTextMeasurer()
-    BoxWithConstraints(modifier, contentAlignment = Alignment.CenterEnd) {
-        val room = constraints.maxWidth
-        val fits = options.map { it.uppercase() }.firstOrNull { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width <= room }
-        if (fits != null) BasicText(fits, style = style, maxLines = 1, softWrap = false)
-    }
 }
 
 /**

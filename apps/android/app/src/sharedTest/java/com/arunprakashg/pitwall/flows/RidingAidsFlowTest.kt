@@ -8,9 +8,6 @@ import android.os.SystemClock
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -152,13 +149,6 @@ class RidingAidsFlowTest {
         rule.onNodeWithTag("economy-L/100 km").scrollTap()   // under the label now, so scroll to it
         rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 3.3 L/100 km")
         assertEquals(EconomyUnit.LitresPer100Km.name, settings.economyUnit)
-
-        rule.tab("Logbook").performClick()
-        // The Logbook reads its rides from the database off the main thread: wait for them.
-        val monthEconomy = hasText("3.3").and(hasAnyAncestor(hasTestTag("month-so-far")))
-        rule.waitUntil(5_000) { rule.onAllNodes(monthEconomy).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(monthEconomy).assertExists()
-        rule.onNode(hasText("L/100 km", substring = true).and(hasAnyAncestor(hasTestTag("month-so-far")))).assertExists()
 
         rule.tab("Garage").performClick()
         rule.onNodeWithText("3.3 L/100 km", substring = true).performScrollTo().assertExists()

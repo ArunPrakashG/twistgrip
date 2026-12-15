@@ -7,8 +7,10 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -93,9 +95,16 @@ class RiderToolsFlowTest {
         rule.tab("Insights").performClick()
         rule.onNodeWithTag("insights").assertExists()
         rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Typical upshift at 6,000 rpm")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("From 24 upshifts.").assertExists()
-        rule.onNodeWithContentDescription("Busiest hour 7 AM").performScrollTo().assertExists()
-        rule.onNodeWithContentDescription("100% of your riding before 10 AM").assertExists()
+        rule.onNodeWithText("From 24 upshifts.", substring = true).assertExists()
+        // Each section is one line until it's opened; the revs live inside Shift points now.
+        rule.onNodeWithTag("insight-revs").assertDoesNotExist()
+        rule.onAllNodesWithTag("rev-band").assertCountEquals(0)
+        rule.onNodeWithTag("insight-shifts-open").scrollTap()
+        assertTrue(rule.onAllNodesWithTag("rev-band").fetchSemanticsNodes().isNotEmpty())
+        // The month's fuel cost is on Fuel, not here, and the busiest hour is gone.
+        rule.onNodeWithTag("insight-cost").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Busiest hour 7 AM").assertDoesNotExist()
+        rule.onNodeWithContentDescription("100% of your riding before 10 AM").performScrollTo().assertExists()
     }
 
     @Test fun findMyBikeShowsWhereTheRideEnded() {

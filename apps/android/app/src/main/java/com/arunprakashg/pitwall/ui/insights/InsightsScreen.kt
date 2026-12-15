@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,6 +32,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.WbTwilight
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -56,6 +59,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +72,7 @@ import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.Touch
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.InfoButton
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.logbook.rideTitle
 import kotlinx.coroutines.Dispatchers
@@ -140,7 +145,6 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
         Shifts(d)
         Braking(d)
         Stopping(d)
-        Revs(d)
         Breaks(d)
         When(d, rides.orEmpty())
         BasicText(
@@ -153,21 +157,84 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
 
 private val num = NumberFormat.getIntegerInstance(Locale.UK)
 
+/**
+ * A labelled card. [info] is the explanation behind the ⓘ beside the label, shown at the top of the
+ * card while it's open; [infoTopic] finishes "About …" for a screen reader.
+ */
 @Composable
-internal fun Section(label: String, tag: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Section(
+    label: String,
+    tag: String,
+    info: (@Composable ColumnScope.() -> Unit)? = null,
+    infoTopic: String = label.lowercase(Locale.UK),
+    infoTag: String = "$tag-info",
+    content: @Composable ColumnScope.() -> Unit,
+) {
     val c = Pitwall.colors
-    Spacer(Modifier.height(20.dp))
-    DataLabel(label)
-    Spacer(Modifier.height(10.dp))
-    Column(Modifier.fillMaxWidth().clip(Shapes.card).background(c.bg1).padding(16.dp).testTag(tag), content = content)
+    var open by rememberSaveable(infoTag) { mutableStateOf(false) }
+    if (info == null) {
+        Spacer(Modifier.height(20.dp))
+        DataLabel(label)
+        Spacer(Modifier.height(10.dp))
+    } else {
+        // The ⓘ's 48 dp target sets the row's height, so the gaps above and below shrink to match.
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            DataLabel(label, Modifier.weight(1f))
+            InfoButton(infoTopic, open, { open = it }, Modifier.testTag(infoTag))
+        }
+    }
+    Column(Modifier.fillMaxWidth().clip(Shapes.card).background(c.bg1).padding(16.dp).testTag(tag)) {
+        if (open && info != null) {
+            Column(Modifier.testTag("$infoTag-text"), content = info)
+            Spacer(Modifier.height(12.dp))
+        }
+        content()
+    }
 }
+
+/** One paragraph of explanation, as shown behind an ⓘ. */
+@Composable
+internal fun InfoText(text: String) =
+    BasicText(text, style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 19.sp, color = Pitwall.colors.text2))
+
+/**
+ * A section folded to one line: [summary] (a big number and a sentence) with a chevron, and [details]
+ * below it once that line is tapped. Only the line toggles, so the controls in [details] keep their own taps.
+ */
+@Composable
+internal fun Fold(tag: String, topic: String, summary: @Composable ColumnScope.() -> Unit, details: @Composable ColumnScope.() -> Unit) {
+    val c = Pitwall.colors
+    var open by rememberSaveable(tag) { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+            .clickable(onClickLabel = if (open) "Hide $topic" else "Show $topic") { open = !open }
+            .semantics { stateDescription = if (open) "Open" else "Folded" }
+            .testTag(tag),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), content = summary)
+        Spacer(Modifier.width(8.dp))
+        Icon(if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = c.text3, modifier = Modifier.size(22.dp))
+    }
+    if (open) {
+        Spacer(Modifier.height(12.dp))
+        Column(Modifier.fillMaxWidth(), content = details)
+    }
+}
+
+/** The one sentence under a folded section's number. */
+@Composable
+internal fun Line(text: String, modifier: Modifier = Modifier) =
+    BasicText(text, modifier.padding(top = 4.dp), style = Pitwall.type.callout.copy(fontSize = 14.sp, lineHeight = 20.sp, color = Pitwall.colors.text2))
 
 @Composable
 internal fun Big(value: String, unit: String, description: String, size: Int = 44) {
     val c = Pitwall.colors
     Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) { contentDescription = description }) {
         BasicText(value, style = Pitwall.type.numL.copy(fontSize = size.sp, lineHeight = size.sp, color = c.text1))
-        if (unit.isNotEmpty()) BasicText(" $unit", Modifier.padding(bottom = 4.dp), style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
+        // The unit wraps beside the number rather than pushing past the card at a large font size.
+        if (unit.isNotEmpty()) BasicText(" $unit", Modifier.weight(1f, fill = false).padding(bottom = 4.dp), style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
     }
 }
 
@@ -187,19 +254,23 @@ private fun Economy(rides: List<Ride>, month: String) {
         }
         val litres = list.sumOf { it.ride.distanceKm / it.kmpl }
         val month_ = list.sumOf { it.ride.distanceKm } / litres
-        Big(EconomyText.value(month_), "${EconomyText.unit} in $month", "${EconomyText.spoken(month_)} in $month", 52)
-        val price = rememberFuelPrice()
-        Spacer(Modifier.height(6.dp))
-        BasicText(
-            "${CostText.rs(litres * price.perLitre)} of fuel so far · ${CostText.perKm(price.perLitre / month_)}",
-            Modifier.testTag("insight-cost"),
-            style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1),
-        )
+        // The month's fuel cost lives on Fuel (Burned riding, Per km); here only the economy.
+        Fold("insight-economy-open", "each ride's economy", summary = {
+            Big(EconomyText.value(month_), "${EconomyText.unit.replace(' ', '\u00A0')} in $month", "${EconomyText.spoken(month_)} in $month", 52)
+            Line("From ${list.size} ${if (list.size == 1) "ride" else "rides"} with a fuel reading.")
+        }) { EconomyRides(list) }
+    }
+}
+
+/** Fast against slow rides, then each ride by its average speed; step through them with the arrows. */
+@Composable
+private fun EconomyRides(list: List<Economy>) {
+    val c = Pitwall.colors
+    Column {
         val fast = list.filter { it.ride.avgSpeedKmh >= 45 }
         val slow = list.filter { it.ride.avgSpeedKmh < 45 }
         if (fast.isNotEmpty() && slow.isNotEmpty()) {
             val f = fast.map { it.kmpl }.average(); val s = slow.map { it.kmpl }.average()
-            Spacer(Modifier.height(8.dp))
             BasicText(
                 if (f >= s) "Open roads return the most. Slower rides average ${EconomyText.text(s)}, faster ones ${EconomyText.value(f)}."
                 else "Town riding returns the most: ${EconomyText.text(s)}, against ${EconomyText.value(f)} on faster rides.",
@@ -306,37 +377,40 @@ private fun EconomySpeed(d: Insights) {
     val sweet = d.sweet
     val fromGear = d.sweetFromGearKmh
     if (sweet == null && fromGear == null) return
-    Section("ECONOMY SPEED", "insight-sweet") {
+    Section("ECONOMY SPEED", "insight-sweet", infoTopic = "economy speed", info = {
+        InfoText(
+            if (sweet != null) "Worked out from stretches where the fuel gauge stepped down, grouped by average speed. ${d.econBands.sumOf { it.stretches }} stretches so far; it sharpens with every ride."
+            else "Top gear at about 4,000 rpm, where the engine is out of its busiest band. Ride a few longer stretches and this replaces it with what your fuel gauge actually saw.",
+        )
+    }) {
         if (sweet != null) {
-            Big("${sweet.fromKmh}–${sweet.fromKmh + 10}", "km/h", "Best economy between ${sweet.fromKmh} and ${sweet.fromKmh + 10} kilometres per hour", 44)
-            Spacer(Modifier.height(6.dp))
-            // The band's own economy is in the table below; here only what the table doesn't say.
-            val worst = d.econBands.filter { it.km >= 5.0 }.minByOrNull { it.kmpl }
-            BasicText(
-                "The cheapest speed to ride, at ${CostText.perKm(price.perLitre / sweet.kmpl)}" +
-                    (if (worst != null && worst.fromKmh != sweet.fromKmh) ". The dearest is ${worst.fromKmh}–${worst.fromKmh + 10} km/h, at ${CostText.perKm(price.perLitre / worst.kmpl)}." else "."),
-                Modifier.testTag("insight-sweet-cost"),
-                style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1),
-            )
-            Spacer(Modifier.height(12.dp))
-            val top = d.econBands.maxOf { it.kmpl }
-            d.econBands.forEach { b ->
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("${b.fromKmh}", Modifier.width(34.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
-                    Box(Modifier.weight(1f).height(8.dp)) {
-                        Box(Modifier.fillMaxWidth((b.kmpl / top).toFloat().coerceIn(0.05f, 1f)).fillMaxHeight().clip(CircleShape).background(if (b === sweet) c.accent else c.bg3))
+            Fold("insight-sweet-open", "economy by speed", summary = {
+                Big("${sweet.fromKmh}–${sweet.fromKmh + 10}", "km/h", "Best economy between ${sweet.fromKmh} and ${sweet.fromKmh + 10} kilometres per hour", 44)
+                Line("The cheapest speed to ride, at ${CostText.perKm(price.perLitre / sweet.kmpl)}.", Modifier.testTag("insight-sweet-cost"))
+            }) {
+                // The band's own economy is in the bars; here only what the summary doesn't say.
+                val worst = d.econBands.filter { it.km >= 5.0 }.minByOrNull { it.kmpl }
+                if (worst != null && worst.fromKmh != sweet.fromKmh) {
+                    BasicText(
+                        "The dearest is ${worst.fromKmh}–${worst.fromKmh + 10}\u00A0km/h, at ${CostText.perKm(price.perLitre / worst.kmpl)}.",
+                        style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
+                val top = d.econBands.maxOf { it.kmpl }
+                d.econBands.forEach { b ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicText("${b.fromKmh}", Modifier.width(34.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+                        Box(Modifier.weight(1f).height(8.dp)) {
+                            Box(Modifier.fillMaxWidth((b.kmpl / top).toFloat().coerceIn(0.05f, 1f)).fillMaxHeight().clip(CircleShape).background(if (b === sweet) c.accent else c.bg3))
+                        }
+                        BasicText(EconomyText.value(b.kmpl), Modifier.width(48.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2, textAlign = TextAlign.End))
                     }
-                    BasicText(EconomyText.value(b.kmpl), Modifier.width(48.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2, textAlign = TextAlign.End))
                 }
             }
-            Note("Worked out from stretches where the fuel gauge stepped down, grouped by average speed. ${d.econBands.sumOf { it.stretches }} stretches so far; it sharpens with every ride.")
         } else {
             Big("~$fromGear", "km/h", "About $fromGear kilometres per hour", 44)
-            Spacer(Modifier.height(6.dp))
-            BasicText(
-                "A starting point, not a measurement: top gear at about 4,000 rpm, where the engine is out of its busiest band. Ride a few longer stretches and this replaces it with what your fuel gauge actually saw.",
-                style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2),
-            )
+            Line("A starting point from your top gear, not a measurement.")
         }
     }
 }
@@ -351,25 +425,31 @@ private fun Shifts(d: Insights) {
     Section("SHIFT POINTS", "insight-shifts") {
         val rpm = d.upshiftRpm
         if (rpm == null) {
-            BasicText("No gear changes recorded yet.", style = Pitwall.type.body.copy(color = c.text2))
+            val none = "No gear changes recorded yet."
+            // Where the revs go still has a home when no upshift was seen.
+            if (d.revBands.isEmpty()) BasicText(none, style = Pitwall.type.body.copy(color = c.text2))
+            else Fold("insight-shifts-open", "where the revs go", summary = { BasicText(none, style = Pitwall.type.body.copy(color = c.text2)) }) { Revs(d) }
             return@Section
         }
-        Row(Modifier.fillMaxWidth()) {
-            Column(Modifier.weight(1f)) {
-                DataLabel("TYPICAL UPSHIFT")
-                Big(num.format(rpm), "rpm", "Typical upshift at ${num.format(rpm)} rpm", 30)
-            }
-            Column(Modifier.weight(1f)) {
-                DataLabel("BEFORE SHIFT LIGHT")
-                if (shift > 0 && d.shiftPoints.isNotEmpty()) {
-                    val pct = d.shiftPoints.count { it.second < shift } * 100 / d.shiftPoints.size
-                    Big("$pct%", "of upshifts", "$pct percent of upshifts before the shift light", 30)
-                } else BasicText("Set it below", Modifier.padding(top = 8.dp), style = Pitwall.type.callout.copy(color = c.text3))
-            }
-        }
-        Spacer(Modifier.height(12.dp))
+        Fold("insight-shifts-open", "shift details", summary = {
+            DataLabel("TYPICAL UPSHIFT")
+            Big(num.format(rpm), "rpm", "Typical upshift at ${num.format(rpm)} rpm", 44)
+            Line(
+                "From ${d.upshiftCount} upshifts." + when {
+                    shift > 0 && d.shiftPoints.isNotEmpty() -> " ${d.shiftPoints.count { it.second < shift } * 100 / d.shiftPoints.size}% came before the shift light."
+                    shift > 0 -> ""
+                    else -> " Set the shift light to compare."
+                },
+            )
+        }) { ShiftDetails(d, shift, { shift = it; settings.shiftRpm = it }, editing, { editing = it }) }
+    }
+}
+
+@Composable
+private fun ShiftDetails(d: Insights, shift: Int, setShift: (Int) -> Unit, editing: Boolean, setEditing: (Boolean) -> Unit) {
+    val c = Pitwall.colors
+    Column {
         ShiftChart(d, shift)
-        Note("From ${d.upshiftCount} upshifts.")
         if (d.upshiftsTotal >= 10) {
             val qs = d.clutchlessUpshifts * 100 / d.upshiftsTotal
             Spacer(Modifier.height(10.dp))
@@ -418,8 +498,8 @@ private fun Shifts(d: Insights) {
         }
         Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(14.dp)).background(c.bg2)
-                .clickable(onClickLabel = "Change the shift light rpm") { editing = !editing }.padding(horizontal = 14.dp),
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(c.bg2)
+                .clickable(onClickLabel = "Change the shift light rpm") { setEditing(!editing) }.padding(horizontal = 14.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(if (shift > 0) c.warn else c.text4))
@@ -431,11 +511,15 @@ private fun Shifts(d: Insights) {
         if (editing) {
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Step("−") { shift = ((if (shift == 0) 6_000 else shift) - 100).coerceAtLeast(4_000); settings.shiftRpm = shift }
+                Step("−") { setShift(((if (shift == 0) 6_000 else shift) - 100).coerceAtLeast(4_000)) }
                 BasicText(num.format(if (shift == 0) 6_000 else shift) + " rpm", Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 16.sp, color = c.text1, textAlign = TextAlign.Center))
-                Step("+") { shift = ((if (shift == 0) 6_000 else shift) + 100).coerceAtMost(9_500); settings.shiftRpm = shift }
+                Step("+") { setShift(((if (shift == 0) 6_000 else shift) + 100).coerceAtMost(9_500)) }
             }
             Note("Match the rpm your cluster's shift light is set to. The bike doesn't send it.")
+        }
+        if (d.revBands.isNotEmpty()) {
+            Spacer(Modifier.height(20.dp))
+            Revs(d)
         }
     }
 }
@@ -482,36 +566,39 @@ private fun Braking(d: Insights) {
     val c = Pitwall.colors
     Section("BRAKING", "insight-braking") {
         val pct = d.enginePct
-        if (pct != null) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Fold("insight-braking-open", "braking details", summary = {
+            if (pct != null) {
+                DataLabel("ENGINE BRAKING")
                 Big("$pct", "%", "$pct percent of your slowing was engine braking")
-                Spacer(Modifier.width(14.dp))
-                BasicText(
-                    // Only the split: how early the throttle shuts is Anticipation's to judge, in the rider score.
-                    "of your slowing came from the engine. The brakes did the rest.",
-                    style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2),
-                )
+                // Only the split: how early the throttle shuts is Anticipation's to judge, in the rider score.
+                Line("of your slowing came from the engine. The brakes did the rest.")
+            } else {
+                DataLabel("PRESSES")
+                Big(num.format(d.presses), "", "${num.format(d.presses)} brake presses")
+                Line(d.pressesPer10Km?.let { String.format(Locale.US, "Brake presses this month, %.1f per 10\u00A0km.", it) } ?: "Brake presses this month.")
             }
-            Spacer(Modifier.height(14.dp))
-            Canvas(Modifier.fillMaxWidth().height(8.dp)) {
-                val r = CornerRadius(size.height / 2)
-                val gap = 3.dp.toPx()
-                val split = size.width * pct / 100f
-                drawRoundRect(c.accent, size = Size((split - gap / 2).coerceAtLeast(0f), size.height), cornerRadius = r)
-                drawRoundRect(c.coolant, topLeft = Offset(split + gap / 2, 0f), size = Size((size.width - split - gap / 2).coerceAtLeast(0f), size.height), cornerRadius = r)
+        }) {
+            if (pct != null) {
+                Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                    val r = CornerRadius(size.height / 2)
+                    val gap = 3.dp.toPx()
+                    val split = size.width * pct / 100f
+                    drawRoundRect(c.accent, size = Size((split - gap / 2).coerceAtLeast(0f), size.height), cornerRadius = r)
+                    drawRoundRect(c.coolant, topLeft = Offset(split + gap / 2, 0f), size = Size((size.width - split - gap / 2).coerceAtLeast(0f), size.height), cornerRadius = r)
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Dot(c.accent); BasicText(" Engine braking $pct%", Modifier.weight(1f), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
+                    Dot(c.coolant); BasicText(" Brakes ${100 - pct}%", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
+                }
+                Spacer(Modifier.height(14.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Dot(c.accent); BasicText(" Engine braking $pct%", Modifier.weight(1f), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
-                Dot(c.coolant); BasicText(" Brakes ${100 - pct}%", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Fact("PRESSES", num.format(d.presses), d.pressesPer10Km?.let { String.format(Locale.US, "%.1f per 10\u00A0km", it) }, Modifier.weight(1f))
+                VRule()
+                Fact("ROLL-OFF", d.rollOffS?.let { String.format(Locale.US, "%.1f\u00A0s", it) } ?: "--", "before braking", Modifier.weight(1f).padding(start = 10.dp))
+                VRule()
+                Fact("HARD STOPS", "${d.hardStops}", d.hardestStop?.let { String.format(Locale.US, "hardest %.2f\u00A0g", it.peakG) } ?: "over 0.5\u00A0g", Modifier.weight(1f).padding(start = 10.dp))
             }
-            Spacer(Modifier.height(14.dp))
-        }
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Fact("PRESSES", num.format(d.presses), d.pressesPer10Km?.let { String.format(Locale.US, "%.1f per 10 km", it) }, Modifier.weight(1f))
-            VRule()
-            Fact("ROLL-OFF", d.rollOffS?.let { String.format(Locale.US, "%.1f s", it) } ?: "--", "before braking", Modifier.weight(1f).padding(start = 10.dp))
-            VRule()
-            Fact("HARD STOPS", "${d.hardStops}", d.hardestStop?.let { String.format(Locale.US, "hardest %.2f g", it.peakG) } ?: "over 0.5 g", Modifier.weight(1f).padding(start = 10.dp))
         }
     }
 }
@@ -519,20 +606,19 @@ private fun Braking(d: Insights) {
 @Composable
 private fun Breaks(d: Insights) {
     if (d.breaks == 0) return
-    val c = Pitwall.colors
-    Section("BREAKS", "insight-breaks") {
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Fact("BREAKS", "${d.breaks}", "in ${d.ridesWithBreaks} ${if (d.ridesWithBreaks == 1) "ride" else "rides"}", Modifier.weight(1f))
-            VRule()
-            Fact("OFF THE BIKE", hm(d.breakS), "${hm(d.breakS / d.breaks)} a break", Modifier.weight(1f).padding(start = 10.dp))
-            VRule()
-            Fact("LONGEST", hm(d.longestBreakS), null, Modifier.weight(1f).padding(start = 10.dp))
+    Section("BREAKS", "insight-breaks", info = {
+        InfoText("A stop of up to your Join stops setting keeps the ride in one piece. Riding time and averages leave the break out.")
+    }) {
+        Fold("insight-breaks-open", "break details", summary = {
+            Big("${d.breaks}", if (d.breaks == 1) "break" else "breaks", "${d.breaks} ${if (d.breaks == 1) "break" else "breaks"}")
+            Line("${hm(d.breakS)} off the bike, in ${d.ridesWithBreaks} ${if (d.ridesWithBreaks == 1) "ride" else "rides"}.")
+        }) {
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                Fact("A BREAK", hm(d.breakS / d.breaks), "on average", Modifier.weight(1f))
+                VRule()
+                Fact("LONGEST", hm(d.longestBreakS), null, Modifier.weight(1f).padding(start = 10.dp))
+            }
         }
-        Spacer(Modifier.height(10.dp))
-        BasicText(
-            "A stop of up to your Join stops setting keeps the ride in one piece. Riding time and averages leave the break out.",
-            style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
-        )
     }
 }
 
@@ -558,7 +644,10 @@ private fun Revs(d: Insights) {
     val c = Pitwall.colors
     if (d.revBands.isEmpty()) return
     val tones = listOf(c.text4, c.coolant, c.accent, c.warn, c.danger)
-    Section("WHERE THE REVS GO", "insight-revs") {
+    // Part of Shift points now: the time spent in each rev band, under the shift details.
+    Column(Modifier.fillMaxWidth().testTag("shift-revs")) {
+        DataLabel("WHERE THE REVS GO")
+        Spacer(Modifier.height(10.dp))
         Canvas(Modifier.fillMaxWidth().height(12.dp)) {
             var x = 0f
             val gap = 3.dp.toPx()
@@ -572,7 +661,7 @@ private fun Revs(d: Insights) {
         Spacer(Modifier.height(10.dp))
         d.revBands.forEachIndexed { i, b ->
             Row(
-                Modifier.fillMaxWidth().height(30.dp).semantics(mergeDescendants = true) {}.testTag("rev-band"),
+                Modifier.fillMaxWidth().heightIn(min = 30.dp).semantics(mergeDescendants = true) {}.testTag("rev-band"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Dot(tones[i])
@@ -584,42 +673,35 @@ private fun Revs(d: Insights) {
     }
 }
 
-/** A 24-hour dial of riding time, with the busiest hour, the morning share and the earliest start beside it. */
+/** The morning share of the month's riding, then a 24-hour dial of riding time with the earliest start beside it. */
 @Composable
 private fun When(d: Insights, rides: List<Ride>) {
     val c = Pitwall.colors
+    val before = d.before10Pct ?: return
     Section("WHEN YOU RIDE", "insight-when") {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Dial(d.hourS, Modifier.weight(1f).aspectRatio(1f))
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                d.busiestHour?.let { h ->
-                    DataLabel("BUSIEST HOUR")
-                    Big(hourLabel(h), "", "Busiest hour ${hourLabel(h)}", 26)
-                    BasicText("${hm(d.busiestHourS)} in all", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
-                    Spacer(Modifier.height(10.dp))
-                }
-                d.before10Pct?.let {
-                    DataLabel("BEFORE ${hourLabel(10).uppercase()}")
-                    Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "$it% of your riding before ${hourLabel(10)}" }) {
-                        BasicText("$it%", style = Pitwall.type.numM.copy(fontSize = 22.sp, color = c.text1))
-                        BasicText("of your riding", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+        Fold("insight-when-open", "riding by hour", summary = {
+            DataLabel("BEFORE ${hourLabel(10).uppercase()}")
+            Big("$before%", "", "$before% of your riding before ${hourLabel(10)}")
+            Line("of your riding started before ${hourLabel(10)}.")
+        }) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Dial(d.hourS, Modifier.weight(1f).aspectRatio(1f))
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    d.earliestStartMs?.let {
+                        DataLabel("EARLIEST START")
+                        BasicText(Clock.time(it), style = Pitwall.type.numM.copy(fontSize = 22.sp, color = c.text1))
+                        BasicText(SimpleDateFormat("EEE d MMM", Locale.UK).format(Date(it)), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                     }
-                    Spacer(Modifier.height(10.dp))
-                }
-                d.earliestStartMs?.let {
-                    DataLabel("EARLIEST START")
-                    BasicText(Clock.time(it), style = Pitwall.type.numM.copy(fontSize = 22.sp, color = c.text1))
-                    BasicText(SimpleDateFormat("EEE d MMM", Locale.UK).format(Date(it)), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                 }
             }
-        }
-        longestLine(rides)?.let { line ->
-            Spacer(Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Outlined.WbTwilight, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(8.dp))
-                BasicText(line, style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
+            longestLine(rides)?.let { line ->
+                Spacer(Modifier.height(12.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Outlined.WbTwilight, contentDescription = null, tint = c.accent, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(8.dp))
+                    BasicText(line, style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
+                }
             }
         }
     }
@@ -679,7 +761,7 @@ private fun Dial(hourS: LongArray, modifier: Modifier) {
 
 private fun hourLabel(h: Int) = Clock.minuteOfDay(h * 60)
 
-private fun hm(s: Long): String = if (s < 3600) "${s / 60} min" else "${s / 3600} h ${(s % 3600) / 60} min"
+private fun hm(s: Long): String = if (s < 3600) "${s / 60}\u00A0min" else "${s / 3600}\u00A0h ${(s % 3600) / 60}\u00A0min"
 
 /** How far the bike takes to stop, by the speed the brake went on at, against what a 0.8 g stop would need. */
 @Composable
@@ -691,35 +773,40 @@ private fun Stopping(d: Insights) {
         if (xs.isEmpty()) null else Triple(label, xs, xs.sortedBy { it.distanceM }[xs.size / 2])
     }
     if (bands.isEmpty()) return
-    Section("STOPPING DISTANCE", "insight-stopping") {
+    Section("STOPPING DISTANCE", "insight-stopping", info = {
+        InfoText("From the moment the brake goes on to a standstill, worked out from speed once a second. The bike sends one brake signal for both brakes, so front and rear cannot be told apart. The hard-stop figure assumes 0.8\u00A0g on dry tarmac.")
+    }) {
         val grip = d.rider?.grip
-        if (grip != null) {
-            Big("$grip", "%", "In emergency stops you used $grip percent of the grip a hard stop can use")
-            BasicText(
-                "of the grip an emergency stop can use. " + if (grip >= 85) "That is close to the limit." else "There is stopping power left in the brakes.",
-                style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2),
-            )
-            Spacer(Modifier.height(12.dp))
-        }
-        bands.forEach { (label, xs, mid) ->
-            val ideal = Math.round(mid.idealM).toInt()
-            val actual = Math.round(mid.distanceM).toInt()
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {
-                    contentDescription = "From $label kilometres per hour you typically stop in $actual metres; a hard stop needs $ideal"
-                }.testTag("stop-band-" + label.substringBefore('–').substringBefore(' ')),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    BasicText("From $label km/h", style = Pitwall.type.callout.copy(color = c.text1))
-                    BasicText("${xs.size} ${if (xs.size == 1) "stop" else "stops"}, a hard one needs $ideal m", style = Pitwall.type.callout.copy(fontSize = 11.sp, color = c.text3))
+        Fold("insight-stopping-open", "stopping by speed", summary = {
+            if (grip != null) {
+                DataLabel("GRIP USED")
+                Big("$grip", "%", "In emergency stops you used $grip percent of the grip a hard stop can use")
+                Line("of the grip an emergency stop can use. " + if (grip >= 85) "That is close to the limit." else "There is stopping power left in the brakes.")
+            } else {
+                // No emergency stop to judge: the speed band with the most stops speaks for the rest.
+                val (label, xs, mid) = bands.maxBy { it.second.size }
+                val actual = Math.round(mid.distanceM).toInt()
+                DataLabel("TYPICAL STOP")
+                Big("$actual", "m", "From $label kilometres per hour you typically stop in $actual metres")
+                Line("From $label\u00A0km/h, across ${xs.size} ${if (xs.size == 1) "stop" else "stops"}.")
+            }
+        }) {
+            bands.forEach { (label, xs, mid) ->
+                val ideal = Math.round(mid.idealM).toInt()
+                val actual = Math.round(mid.distanceM).toInt()
+                Row(
+                    Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {
+                        contentDescription = "From $label kilometres per hour you typically stop in $actual metres; a hard stop needs $ideal"
+                    }.testTag("stop-band-" + label.substringBefore('–').substringBefore(' ')),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        BasicText("From $label\u00A0km/h", style = Pitwall.type.callout.copy(color = c.text1))
+                        BasicText("${xs.size} ${if (xs.size == 1) "stop" else "stops"}, a hard one needs $ideal\u00A0m", style = Pitwall.type.callout.copy(fontSize = 11.sp, color = c.text3))
+                    }
+                    BasicText("$actual\u00A0m", style = Pitwall.type.numM.copy(color = c.text1))
                 }
-                BasicText("$actual m", style = Pitwall.type.numM.copy(color = c.text1))
             }
         }
-        BasicText(
-            "From the moment the brake goes on to a standstill, worked out from speed once a second. The bike sends one brake signal for both brakes, so front and rear cannot be told apart. The hard-stop figure assumes 0.8 g on dry tarmac.",
-            Modifier.padding(top = 10.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
-        )
     }
 }

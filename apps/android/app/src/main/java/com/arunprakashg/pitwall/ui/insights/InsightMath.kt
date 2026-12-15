@@ -26,8 +26,6 @@ class Insights(
     val presses: Int,
     val pressesPer10Km: Double?,
     val revBands: List<RevBand>,
-    val busiestHour: Int?,
-    val busiestHourS: Long,
     val before10Pct: Int?,
     val earliestStartMs: Long?,
     /** km/h per 1,000 rpm in each gear, from the bike's own speed and rpm. */
@@ -181,7 +179,6 @@ object InsightMath {
         val riding = rides.sumOf { it.durationS }
         val km = rides.sumOf { it.distanceKm }
         val presses = rides.sumOf { it.brakeCount }
-        val busiest = hourS.indices.maxByOrNull { hourS[it] }?.takeIf { hourS[it] > 0 }
 
         return Insights(
             rides = rides.size,
@@ -194,8 +191,6 @@ object InsightMath {
             presses = presses,
             pressesPer10Km = if (km >= 1) presses * 10 / km else null,
             revBands = if (totalBand == 0L) emptyList() else BANDS.mapIndexed { i, b -> RevBand(b.first, bandS[i], Math.round(bandS[i] * 100.0 / totalBand).toInt()) },
-            busiestHour = busiest,
-            busiestHourS = busiest?.let { hourS[it] } ?: 0,
             before10Pct = if (riding > 0) Math.round(before10 * 100.0 / riding).toInt() else null,
             earliestStartMs = earliest,
             ratios = ratios,

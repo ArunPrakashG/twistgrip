@@ -75,7 +75,11 @@ abstract class EfficiencyScoreFlowBase(private val count: Int) {
 class EfficiencyScoreFlowTest : EfficiencyScoreFlowBase(5) {
     @Test fun fiveRidesGiveTheServersScore() {
         val want = JSONObject(File(EFFICIENCY).readText()).getInt("five_rides_350_km")
-        card("From 5 rides and 350 km", "Worked out on this phone")
+        card("From 5 rides and 350\u00A0km")
+        // How it's worked out sits behind the ⓘ.
+        rule.onNodeWithText("Worked out on this phone", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag("efficiency-info").performScrollTo().performClick()
+        card("Worked out on this phone")
         // The breakdown is folded away until asked for.
         rule.onNodeWithText("Engine braking").assertDoesNotExist()
         rule.onNodeWithTag("efficiency-breakdown").performScrollTo().performClick()

@@ -72,7 +72,8 @@ class InsightsMonthFlowTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("score-delta").fetchSemanticsNodes().isNotEmpty() }
         val month = SimpleDateFormat("MMMM", Locale.UK).format(lastMonth.time)
         rule.onNode(hasTestTag("score-delta") and hasAnyDescendant(hasText("↓", substring = true) and hasText("since $month", substring = true))).performScrollTo().assertExists()
-        // Anticipation fell the furthest, so it leads what moved it.
+        // Anticipation fell the furthest, so it leads what moved it, folded with every score under one line.
+        rule.onNodeWithTag("score-all").performScrollTo().performClick()
         val moved = rule.onAllNodesWithTag("score-moved").fetchSemanticsNodes()
         assert(moved.isNotEmpty())
         rule.onNode(hasTestTag("score-moved") and hasText("−100") and hasText("Anticipation")).performScrollTo().assertExists()

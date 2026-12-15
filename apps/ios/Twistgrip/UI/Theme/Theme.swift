@@ -1,23 +1,69 @@
 import SwiftUI
 import UIKit
 
-/// Night Circuit, the design system in docs/DESIGN-SYSTEM.md. Colours and type match the Android app's `PitwallTheme`.
+/// One theme's colours, from the token tables in docs/DESIGN-SYSTEM.md. Only the cockpit offers Sunlight, as on
+/// Android; every other screen is Night. Views that can appear in the cockpit read it from the environment (`\.pal`).
+struct Palette: Equatable {
+    let bg0, bg1, bg2, bg3, bg4: Color
+    let tx1, tx2, tx3, tx4: Color
+    /// Text, strokes and the gauge fill. On paper this is the dark ink of the accent.
+    let accent: Color
+    /// Solid fills under `Pal.inkOnFill`: the bright accent in both themes.
+    let accentFill: Color
+    let warn, danger, coolant: Color
+    let hairline: Color
+    /// Night lights things up with a soft glow; paper has none.
+    let glows: Bool
+
+    static let night = Palette(
+        bg0: Color(hex: 0x07080B), bg1: Color(hex: 0x0F1014), bg2: Color(hex: 0x18191D), bg3: Color(hex: 0x23252A), bg4: Color(hex: 0x33353B),
+        tx1: Color(hex: 0xF4F5F8), tx2: Color(hex: 0xBABEC6), tx3: Color(hex: 0x8E929B), tx4: Color(hex: 0x656971),
+        accent: Color(hex: 0xD0FA40), accentFill: Color(hex: 0xD0FA40),
+        warn: Color(hex: 0xFFB02B), danger: Color(hex: 0xFC4B44), coolant: Color(hex: 0x53B5F0),
+        hairline: Color.white.opacity(0.07), glows: true)
+
+    static let sunlight = Palette(
+        bg0: Color(hex: 0xF7F7F3), bg1: Color(hex: 0xFFFFFF), bg2: Color(hex: 0xEBECE6), bg3: Color(hex: 0xDFE0D9), bg4: Color(hex: 0xC9CBC3),
+        tx1: Color(hex: 0x101215), tx2: Color(hex: 0x4A4D54), tx3: Color(hex: 0x656970), tx4: Color(hex: 0x8A8D93),
+        accent: Color(hex: 0x517700), accentFill: Color(hex: 0xD0FA40),
+        warn: Color(hex: 0x9F5700), danger: Color(hex: 0xCC2827), coolant: Color(hex: 0x0A6A9C),
+        hairline: Color.black.opacity(0.10), glows: false)
+}
+
+private struct PaletteKey: EnvironmentKey { static let defaultValue = Palette.night }
+
+extension EnvironmentValues {
+    var pal: Palette {
+        get { self[PaletteKey.self] }
+        set { self[PaletteKey.self] = newValue }
+    }
+}
+
+/// The cockpit's colours, stored by the same names as Android's `CockpitTheme`. Android's Auto reads the light
+/// sensor, which iOS doesn't offer to apps, so the iPhone has only these two.
+enum CockpitTheme: String, CaseIterable {
+    case night = "Night", sunlight = "Sunlight"
+    var palette: Palette { self == .sunlight ? .sunlight : .night }
+}
+
+/// Night Circuit, the design system in docs/DESIGN-SYSTEM.md, in its Night theme. Colours and type match the Android
+/// app's `PitwallTheme`. Screens outside the cockpit use these directly.
 enum Pal {
-    static let bg0 = Color(hex: 0x07080B)
-    static let bg1 = Color(hex: 0x0F1014)
-    static let bg2 = Color(hex: 0x18191D)
-    static let bg3 = Color(hex: 0x23252A)
-    static let bg4 = Color(hex: 0x33353B)
-    static let tx1 = Color(hex: 0xF4F5F8)
-    static let tx2 = Color(hex: 0xBABEC6)
-    static let tx3 = Color(hex: 0x8E929B)
-    static let tx4 = Color(hex: 0x656971)
-    static let volt = Color(hex: 0xD0FA40)
-    static let amber = Color(hex: 0xFFB02B)
-    static let red = Color(hex: 0xFC4B44)
-    static let coolant = Color(hex: 0x53B5F0)
+    static let bg0 = Palette.night.bg0
+    static let bg1 = Palette.night.bg1
+    static let bg2 = Palette.night.bg2
+    static let bg3 = Palette.night.bg3
+    static let bg4 = Palette.night.bg4
+    static let tx1 = Palette.night.tx1
+    static let tx2 = Palette.night.tx2
+    static let tx3 = Palette.night.tx3
+    static let tx4 = Palette.night.tx4
+    static let volt = Palette.night.accent
+    static let amber = Palette.night.warn
+    static let red = Palette.night.danger
+    static let coolant = Palette.night.coolant
     static let inkOnFill = Color(hex: 0x0B0C08)
-    static let hairline = Color.white.opacity(0.07)
+    static let hairline = Palette.night.hairline
 }
 
 enum Space {
@@ -74,15 +120,27 @@ enum TGFont {
 }
 
 extension View {
-    /// The uppercase, tracked label style ("BATTERY", "THIS RIDE").
-    func labelStyle(_ color: Color = Pal.tx3) -> some View {
-        font(TGFont.label).tracking(1.1).textCase(.uppercase).foregroundStyle(color)
-    }
+    /// The uppercase, tracked label style ("BATTERY", "THIS RIDE"), in `tx3` unless a colour is given.
+    func labelStyle(_ color: Color? = nil) -> some View { modifier(LabelStyle(color: color)) }
 
-    func card(padding: CGFloat = Space.s16) -> some View {
-        self.padding(padding)
+    func card(padding: CGFloat = Space.s16) -> some View { modifier(Card(padding: padding)) }
+}
+
+private struct LabelStyle: ViewModifier {
+    @Environment(\.pal) private var p
+    let color: Color?
+    func body(content: Content) -> some View {
+        content.font(TGFont.label).tracking(1.1).textCase(.uppercase).foregroundStyle(color ?? p.tx3)
+    }
+}
+
+private struct Card: ViewModifier {
+    @Environment(\.pal) private var p
+    let padding: CGFloat
+    func body(content: Content) -> some View {
+        content.padding(padding)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Pal.bg1, in: RoundedRectangle(cornerRadius: Space.card, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Space.card, style: .continuous).stroke(Pal.hairline))
+            .background(p.bg1, in: RoundedRectangle(cornerRadius: Space.card, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Space.card, style: .continuous).stroke(p.hairline))
     }
 }

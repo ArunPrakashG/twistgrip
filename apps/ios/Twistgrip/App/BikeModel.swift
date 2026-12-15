@@ -140,4 +140,8 @@ enum Prefs {
     static let firstRunDone = "firstRunDone"
     static let fuelPrice = "fuelPrice"
     static let sendTime = "sendClusterTime"
+    /// Night or Sunlight, named as Android's `CockpitTheme`.
+    static let cockpitTheme = "cockpitTheme"
+    /// Keep the phone awake while the cockpit is open. On by default, as on Android.
+    static let keepScreenOn = "keepScreenOn"
 }

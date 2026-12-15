@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ActivityScenario
@@ -94,5 +95,11 @@ class NoRouteFlowTest {
             rule.onNodeWithContentDescription("Speed over the ride").assertExists()
             rule.onNodeWithText("SPEED, NO ROUTE").assertExists()
         }
+    }
+
+    /** Sharing is at the top of the page, beside the export (#53). */
+    @Test fun shareIsInTheHeader() = open(routed) {
+        rule.onNodeWithContentDescription("Share this ride").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("share-ride").fetchSemanticsNodes().isNotEmpty() }
     }
 }

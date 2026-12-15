@@ -94,8 +94,9 @@ class NamesMergeFlowTest {
 
     @After fun tidy() { Accounts.base = BuildConfig.API_BASE }
 
-    @Test fun the_garage_greets_the_rider_by_their_group_name() {
-        rule.waitUntil(10_000) { rule.onAllNodes(hasText(", Asha", substring = true)).fetchSemanticsNodes().isNotEmpty() }
-        assertEquals("Asha", Settings(freshApp.context).riderName)
+    // The Garage has no greeting since #54, so the name is checked where it is kept.
+    @Test fun the_rider_name_becomes_their_group_name() {
+        rule.waitUntil(10_000) { Settings(freshApp.context).riderName == "Asha" }
+        rule.onNodeWithTag("garage").assertExists()
     }
 }

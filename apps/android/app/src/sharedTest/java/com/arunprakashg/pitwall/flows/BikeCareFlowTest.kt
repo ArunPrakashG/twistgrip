@@ -40,7 +40,7 @@ class BikeCareFlowTest {
         rule.onNodeWithTag("demo-toggle").scrollTap()
 
         // Health: battery charging with the engine running, and every sensor fine, so one line that opens to the rows.
-        rule.onNodeWithTag("health-card").scrollTap()
+        rule.onNodeWithTag("chip-battery").scrollTap()
         rule.onNodeWithTag("health").assertExists()
         rule.waitUntil(15_000) { rule.onAllNodes(hasContentDescription("Battery 14 volts, charging")).fetchSemanticsNodes().isNotEmpty() }
         rule.waitUntil(15_000) { rule.onAllNodesWithTextCompat("6 sensors OK").isNotEmpty() }
@@ -55,7 +55,7 @@ class BikeCareFlowTest {
         rule.onNodeWithContentDescription("Back").scrollTap()
 
         // Fuel: the upright reading. Why the stand reads high sits behind the ⓘ by the stand switch.
-        rule.onNodeWithTag("fuel-card").scrollTap()
+        rule.onNodeWithTag("garage-tank").scrollTap()
         rule.onNodeWithTag("fuel").assertExists()
         rule.onNode(hasContentDescription("Fuel 64 percent", substring = true)).assertExists()
         rule.onNodeWithTag("why-stand").assertDoesNotExist()

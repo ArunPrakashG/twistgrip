@@ -49,7 +49,8 @@ class DemoRideFlowTest {
         rule.onNodeWithTag("demo-banner").assertExists()
         rule.onNodeWithText("Demo bike · invented data").assertExists()
         rule.onNodeWithTag("demo-toggle").assertDoesNotExist()
-        rule.onNodeWithText("Demo bike running · invented data").assertExists()
+        rule.onNodeWithContentDescription("Demo bike, invented data").assertExists()
+        rule.onNodeWithText("Ready to ride").assertExists()
         // The banner follows the tabs.
         rule.tab("Logbook").performClick()
         rule.onNodeWithTag("demo-banner").assertExists()

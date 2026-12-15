@@ -152,9 +152,10 @@ class RiderToolsFlowTest {
 
     @Test fun findMyBikeShowsWhereTheRideEnded() {
         val time = twelveHour("h:mm a", parkedAt)
-        // Garage shows the spot saved at key-off, and opens Find my bike from it.
-        rule.onNodeWithText("Saved at $time at key-off", substring = true).performScrollTo().assertExists()
-        rule.onNodeWithTag("parked-card").tap()
+        // Garage's Find bike tool shows when the bike was parked, and opens Find my bike.
+        rule.onNodeWithTag("tool-find-bike").performScrollTo()
+        rule.onNode(hasText(time).and(hasAnyAncestor(hasTestTag("tool-find-bike"))), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("tool-find-bike").tap()
         rule.onNodeWithTag("find-bike").assertExists()
         rule.onNodeWithContentDescription("Map with the bike parked at $time").assertExists()
         rule.onNodeWithTag("spot-headline").assertExists()
@@ -169,7 +170,7 @@ class RiderToolsFlowTest {
     @Test fun launchTimerTimesTheDemoPullingAway() {
         // The demo idles for 8 s, then pulls away like the real bike: about 0-60 in 2.9 s.
         rule.onNodeWithTag("demo-toggle").scrollTap()
-        rule.onNodeWithTag("tile-launch").scrollTap()
+        rule.onNodeWithTag("tool-launch").scrollTap()
         rule.onNodeWithText("Arm the timer").scrollTap()
         rule.waitUntil(30_000) { rule.onAllNodes(runTime).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("NEW BEST").assertExists()

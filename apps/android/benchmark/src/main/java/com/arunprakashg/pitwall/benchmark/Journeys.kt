@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.benchmark
 
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.uiautomator.By
+import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
 
 const val PACKAGE = "com.arunprakashg.twistgrip"
@@ -21,8 +22,10 @@ fun MacrobenchmarkScope.waitForGarage() {
 /** Garage → demo bike on → cockpit with live numbers → back to the garage. */
 fun MacrobenchmarkScope.demoRideJourney() {
     waitForGarage()
-    val toggle = device.findObject(By.res("demo-toggle"))
-    if (!toggle.isChecked) toggle.click()
+    // The Garage offers the demo only while it is off, below the last ride; once on, its banner stops it.
+    if (!device.hasObject(By.res("demo-toggle"))) device.findObject(By.res("garage")).scroll(Direction.DOWN, 1f)
+    device.findObject(By.res("demo-toggle"))?.click()
+    device.findObject(By.res("garage")).scroll(Direction.UP, 1f)
     device.findObject(By.res("ride-status")).click()
     check(device.wait(Until.hasObject(By.res("cockpit")), WAIT_MS)) { "Cockpit never showed" }
     device.waitForIdle()

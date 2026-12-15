@@ -90,7 +90,7 @@ class SpottedFlowTest {
         rule.onNodeWithContentDescription("Back").performScrollTo().performClick()
 
         rule.tab("Garage").performClick()
-        rule.onNodeWithTag("health-card").performScrollTo().performClick()
+        rule.onNodeWithTag("chip-engine").performScrollTo().performClick()
         rule.onNodeWithTag("temp-offset-note").assertDoesNotExist()
         rule.onNodeWithText("Help confirm it").assertExists()
         rule.onNodeWithTag("temp-confirm").performScrollTo().performClick()
@@ -151,7 +151,7 @@ class SpottedFlowTest {
         assertEquals(80, fill.toPct)
 
         // The Fuel screen says it was logged for the rider, and counts what it cost.
-        rule.onNodeWithTag("fuel-card").performScrollTo().performClick()
+        rule.onNodeWithTag("garage-tank").performScrollTo().performClick()
         rule.onNodeWithTag("fuel-jump").performScrollTo()
         rule.onNodeWithText("Fill-up logged for you").assertExists()
         rule.onNodeWithTag("fuel-spend").performScrollTo()
@@ -205,7 +205,7 @@ class SpottedFlowTest {
         val at = hold(30, T0, 25_000)
         hold(55, at + 60_000, 25_000)
         rule.waitUntil(5_000) { fillUps().isNotEmpty() }
-        rule.onNodeWithTag("fuel-card").performScrollTo().performClick()
+        rule.onNodeWithTag("garage-tank").performScrollTo().performClick()
         rule.onNodeWithTag("fuel-jump-dismiss").performScrollTo().performClick()
         rule.waitUntil(5_000) { fillUps().isEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("fuel-jump")).fetchSemanticsNodes().isEmpty() }

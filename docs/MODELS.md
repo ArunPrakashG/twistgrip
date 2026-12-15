@@ -26,7 +26,8 @@ rider (first run step 2, or Settings → Bike model); it can't be read from the 
 
 - **Untested** (badge: "Untested") means Twistgrip follows TVS's own app for that bike: the key, the keep-alive
   and the per-model decoder branches below. Live data should work; nobody has ridden one with Twistgrip.
-  The picker says so, and the Garage offers "Teach Pitwall your bike" so a rider can confirm each control.
+  The picker says so, and the Garage offers "Teach Pitwall your bike", until every check is answered, so a rider
+  can confirm each control.
 - **Needs a capture** (badge: "Locked") is kept for a model whose frames can't be derived from TVS's code. The
   model is listed but can't be picked until someone records a ride. No model is locked today.
 - **Cluster extras held back** means `Cluster.send` refuses everything except the keep-alive: rider
@@ -57,7 +58,7 @@ test on a bike that can't be recovered.
 
 ## Teach Pitwall your bike
 
-Settings → Teach Pitwall your bike (and the Garage, for models that aren't verified) walks the rider
+Settings → Teach Pitwall your bike (and the Garage, for models that aren't verified, until it is done) walks the rider
 through 13 checks while the app only listens (`Learn` in `LearnPlan.kt`):
 
 - **Controls (9)**: front brake, rear brake, side stand, kill switch, left and right indicator,

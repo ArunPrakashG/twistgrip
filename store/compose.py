@@ -1,4 +1,6 @@
-"""Compose Play Store and Instagram images from raw emulator captures (SVG -> rsvg-convert)."""
+"""Compose the Play icon, Wear OS, watch face and Instagram images from raw emulator captures (SVG -> rsvg-convert).
+
+The Play phone screenshots, the feature graphic and the App Store screenshots come from shots.py."""
 import base64, os, subprocess, sys
 
 D = os.path.dirname(os.path.abspath(__file__))
@@ -134,29 +136,6 @@ EXTRA = {
     "alerts": ("Alerts", [("It watches ", T1), ("so you don't.", VOLT)], "Indicator left on, low fuel, key left in."),
 }
 
-def play_shot(stem, shot, k, parts, sub):
-    W, H = 1080, 1920
-    b = backdrop(W, H, 0.7)
-    b += kicker(k, W / 2, 150)
-    b += headline(parts, W / 2, 250, 84)
-    b += text(sub, W / 2, 322, 34, T2)
-    if shot.startswith("land"):
-        p, bw, bh = phone(shot, 0, 0, 470, land=True)
-        x = (W - bw) / 2
-        p, bw, bh = phone(shot, x, 480, 470, land=True)
-        b += p
-        for i, (k2, v) in enumerate([("Shift lights", "Build to the redline, then flash"), ("Gear and speed", "Big enough to read at a glance"), ("Screen stays on", "For as long as you ride")]):
-            yy = 1190 + i * 190
-            b += f'<rect x="140" y="{yy-70}" width="800" height="130" rx="28" fill="#FFFFFF" fill-opacity="0.04" stroke="#FFFFFF" stroke-opacity="0.07"/>'
-            b += f'<circle cx="200" cy="{yy-5}" r="10" fill="{VOLT}"/>'
-            b += text(k2.upper(), 240, yy - 18, 26, VOLT, "start", MONO, 500, 3)
-            b += text(v, 240, yy + 28, 36, T1, "start", DISPLAY, 600)
-    else:
-        pw = 700
-        p, bw, bh = phone(shot, (W - pw) / 2, 420, pw)
-        b += p
-    render(f"play/phone-{stem}", W, H, b)
-
 def ig_slide(stem, shot, k, parts, sub, idx, total):
     W, H = 1080, 1350
     b = backdrop(W, H, 0.75)
@@ -208,19 +187,6 @@ def ig_story():
     b += text("Independent app · not affiliated with TVS Motor", W / 2, H - 60, 22, T3, "middle")
     render("instagram/story", W, H, b)
 
-def feature_graphic():
-    W, H = 1024, 500
-    b = backdrop(W, H, 0.5, 0.72)
-    b += tile(64, 120, 96)
-    b += wordmark(64, 296, 86)
-    b += text("The pit wall in your pocket", 66, 356, 34, T1, "start", DISPLAY, 600)
-    b += text("Live cockpit · ride replay · fuel cost", 66, 400, 24, T2, "start")
-    p, _, _ = phone("ride", 800, 95, 230, rot=10)
-    b += p
-    p, _, _ = phone("cockpit3", 610, 60, 260, rot=-3)
-    b += p
-    render("play/feature-graphic", W, H, b)
-
 def play_icon():
     # 512 px, 32-bit with alpha as Play asks; Play rounds the corners itself.
     subprocess.run(["rsvg-convert", "-w", "512", "-h", "512", "-o", f"{OUT}/play/icon-512.png", f"{D}/icon.svg"], check=True)
@@ -262,9 +228,6 @@ if __name__ == "__main__":
     only = sys.argv[3] if len(sys.argv) > 3 else ""
     if only in ("", "play"):
         play_icon()
-        feature_graphic()
-        for f in FEATURES:
-            play_shot(*f)
     if only == "wear":
         os.makedirs(f"{OUT}/watchface", exist_ok=True)
         for n, c in WEAR:

@@ -68,6 +68,17 @@ These never change with the rider's accent.
 
 The rev gauge and shift lights run from the accent, to `warn`, to `danger`.
 
+### Sky
+
+The ride page header is tinted by when the ride happened (`Sky.of(DayPart)`): two low-key colours that fade into `bg0`, so the route in the accent stays the brightest thing on it. The tint is decoration and never carries a meaning. `DayPart.of(hour)` puts dawn at 5 to 7, daylight at 8 to 16, dusk at 17 to 19 and night otherwise. A ride that crosses from one part into the next takes the later one.
+
+| Part | Night | Sunlight |
+|---|---|---|
+| Dawn | `#1C2333` → `#3A2A2E` | `#E6E3F0` → `#F3E6DF` |
+| Daylight | `#16222B` → `#121A20` | `#DCEAF0` → `#E9F0F2` |
+| Dusk | `#2A1A2E` → `#3B2418` | `#EFE0EA` → `#F4E3D6` |
+| Night | `#0B1020` → `#090C16` | `#D9DEEC` → `#E3E6EF` |
+
 In code, read colours through `Pitwall.colors`, never from `Palette` directly, so Sunlight and the rider's accent apply. Use `Tone` (`Normal`, `Accent`, `Warn`, `Danger`, `Coolant`) when a component takes a meaning, not a colour.
 
 ## Type

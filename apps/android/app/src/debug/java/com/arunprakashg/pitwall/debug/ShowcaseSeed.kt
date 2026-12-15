@@ -72,12 +72,14 @@ class ShowcaseSeed : BroadcastReceiver() {
                 fills += FillUp(atMs = start - 25 * 60_000L, odoKm = Math.round(odo * 10) / 10.0, litres = litres, pricePerLitre = if (fills.size < 2) 102.86 else 103.10)
                 fuel = 100.0
             }
-            val samples = ride(start, p, odo, fuel, Random(1_000 + i))
+            // One ride recorded with location off, so the ride page without a route can be seen too.
+            val noRoute = i == plans.size - 2
+            val samples = ride(start, p, odo, fuel, Random(1_000 + i)).let { s -> if (noRoute) s.map { it.copy(lat = null, lon = null) } else s }
             val last = samples.last()
             odo = last.odoKm ?: odo
             fuel = (last.fuelPct ?: fuel.toInt()).toDouble() - (rnd.nextDouble() * 0.4)
             val ride = RideMath.summarise(Ride(origin = RideOrigin.DEMO, startMs = start), samples)
-            lastId = db.rides().insertWithSamples(ride.copy(hasRoute = true), samples)
+            lastId = db.rides().insertWithSamples(ride.copy(hasRoute = !noRoute), samples)
             lastEnd = last
             if (i == plans.size - 4) {
                 db.garage().insert(AlertEvent(atMs = start + 14 * 60_000L, kind = AlertKind.INDICATOR, source = AlertSource.PITWALL, origin = RideOrigin.DEMO,

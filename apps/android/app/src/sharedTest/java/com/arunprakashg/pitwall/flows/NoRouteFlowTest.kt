@@ -81,4 +81,18 @@ class NoRouteFlowTest {
         rule.onNodeWithContentDescription("Route of the ride").assertExists()
         rule.onNodeWithTag("no-route").assertDoesNotExist()
     }
+
+    /** The page header is the route itself (#33), or the speed over the ride when there is none. */
+    @Test fun theHeaderIsTheRouteOrElseTheSpeed() {
+        open(routed) {
+            rule.onNodeWithTag("ride-hero").assertExists()
+            rule.onNodeWithContentDescription("Outline of the route").assertExists()
+            rule.onNodeWithText("6.6").assertExists()          // distance
+            rule.onNodeWithText("10").assertExists()           // minutes riding
+        }
+        open(noFixes) {
+            rule.onNodeWithContentDescription("Speed over the ride").assertExists()
+            rule.onNodeWithText("SPEED, NO ROUTE").assertExists()
+        }
+    }
 }

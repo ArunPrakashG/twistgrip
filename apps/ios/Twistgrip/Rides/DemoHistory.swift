@@ -4,9 +4,10 @@ import TwistgripProtocol
 import TwistgripRides
 
 /// Demo rides for previews and screenshots: the invented demo ride, decoded and recorded the way a real one would
-/// be, on a few earlier days. Every ride is flagged as demo.
+/// be, on a few earlier days. Every ride is flagged as demo unless `asReal` says otherwise.
 enum DemoHistory {
-    static func seed(into context: ModelContext, now: Date = .now) {
+    /// `asReal` logs them as the bike's own rides, so a Debug preview can show the records they would set.
+    static func seed(into context: ModelContext, now: Date = .now, asReal: Bool = false) {
         let existing = (try? context.fetchCount(FetchDescriptor<Ride>())) ?? 0
         guard existing == 0 else { return }
         let frames = DemoRide.frames(minutes: 6)
@@ -16,7 +17,7 @@ enum DemoHistory {
             guard let day = cal.date(byAdding: .day, value: -daysAgo, to: now),
                   let start = cal.date(bySettingHour: hour, minute: 10 + i * 3, second: 0, of: day),
                   start < now else { continue }
-            record(frames, startingAt: start, fuelDrop: i, into: context)
+            record(frames, startingAt: start, fuelDrop: i, demo: !asReal, into: context)
         }
         let fill = FillUp(date: cal.date(byAdding: .day, value: -6, to: now)!, litres: 6.4, pricePerLitre: 103.1,
                           odoKm: 12_201, fullTank: true)
@@ -24,7 +25,7 @@ enum DemoHistory {
         try? context.save()
     }
 
-    private static func record(_ frames: [TimedFrame], startingAt start: Date, fuelDrop: Int, into context: ModelContext) {
+    private static func record(_ frames: [TimedFrame], startingAt start: Date, fuelDrop: Int, demo: Bool, into context: ModelContext) {
         var t = Telemetry()
         var ride: Ride?
         var lastSample = -1.0
@@ -36,12 +37,12 @@ enum DemoHistory {
             guard FrameDecoder.decode(f.bytes, into: &t, at: at) else { continue }
             for a in watch.onFrame(t, nowMs: Int64(at.timeIntervalSince1970 * 1000), fromBike: false, settings: AlertSettings()) {
                 context.insert(AlertEvent(at: at, kind: a.kind.rawValue, source: a.source.rawValue, title: a.title,
-                                          detail: a.detail, demo: true, ride: ride))
+                                          detail: a.detail, demo: demo, ride: ride))
             }
             let speed = t.value(Field.speedKmh) ?? 0
             if ride == nil {
                 guard speed > 0 else { continue }
-                let r = Ride(start: at, demo: true, startOdoDeciKm: t.value(Field.odoDeciKm), startFuelPct: 70 - fuelDrop * 3)
+                let r = Ride(start: at, demo: demo, startOdoDeciKm: t.value(Field.odoDeciKm), startFuelPct: 70 - fuelDrop * 3)
                 context.insert(r)
                 ride = r
             }

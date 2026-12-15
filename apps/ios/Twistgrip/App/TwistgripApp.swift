@@ -43,7 +43,7 @@ final class AppServices {
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.
         if inMemory {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
-            DemoHistory.seed(into: container.mainContext)
+            DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
             bike.startDemo()
         }
 

@@ -9,6 +9,8 @@ struct LogbookView: View {
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!
     /// Screenshot runs open the newest ride straight away.
     @State private var openNewest = LaunchArgs.has("-openFirstRide")
+    @State private var openInsights = LaunchArgs.has("-openInsights")
+    @State private var openRecords = LaunchArgs.has("-openRecords")
 
     var body: some View {
         let done = rides.filter { $0 !== recorder.current }
@@ -19,6 +21,10 @@ struct LogbookView: View {
                              kicker: Date.now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                     .padding(.top, Space.s16)
                 monthSummary(inMonth)
+                HStack(spacing: Space.s12) {
+                    link("Insights", "How you ride", "chart.bar.xaxis") { InsightsView() }
+                    link("Records", "Your bests", "trophy") { RecordsView() }
+                }
                 MonthCalendar(month: month, rides: inMonth, fills: fills.filter { month.contains($0.date) })
                 if done.isEmpty {
                     Text("No rides yet. Ride off with the bike connected, or start the demo bike, and the ride appears here.")
@@ -39,9 +45,27 @@ struct LogbookView: View {
         .scrollIndicators(.hidden)
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $openInsights) { InsightsView() }
+        .navigationDestination(isPresented: $openRecords) { RecordsView() }
         .navigationDestination(isPresented: $openNewest) {
             if let r = rides.first(where: { $0 !== recorder.current }) { RideDetailView(ride: r) }
         }
+    }
+
+    private func link<D: View>(_ title: String, _ detail: String, _ icon: String, @ViewBuilder _ dest: @escaping () -> D) -> some View {
+        NavigationLink { dest() } label: {
+            HStack(spacing: Space.s12) {
+                Image(systemName: icon).font(.system(size: 17, weight: .medium)).foregroundStyle(Pal.volt).frame(width: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).font(TGFont.button).foregroundStyle(Pal.tx1)
+                    Text(detail).font(TGFont.caption).foregroundStyle(Pal.tx3)
+                }
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card(padding: Space.s16)
+        }
+        .buttonStyle(.plain)
     }
 
     private func monthSummary(_ rs: [Ride]) -> some View {

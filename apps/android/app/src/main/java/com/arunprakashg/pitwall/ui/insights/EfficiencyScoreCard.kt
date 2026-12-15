@@ -1,19 +1,8 @@
 package com.arunprakashg.pitwall.ui.insights
 
 import android.content.Context
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material3.Icon
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -111,7 +100,16 @@ internal fun EfficiencyScoreCard(bikes: List<BikeEfficiency>) {
     val c = Pitwall.colors
     bikes.forEachIndexed { i, bike ->
         val name = Models.all.firstOrNull { it.id == bike.model }?.shortName ?: "YOUR BIKE"
-        Section("EFFICIENCY SCORE · ${name.uppercase(Locale.UK)} · ${EfficiencyScore.WINDOW_DAYS} DAYS", if (i == 0) "insight-efficiency" else "insight-efficiency-$i") {
+        val tag = if (i == 0) "insight-efficiency" else "insight-efficiency-$i"
+        Section(
+            "EFFICIENCY SCORE · ${name.uppercase(Locale.UK)} · ${EfficiencyScore.WINDOW_DAYS} DAYS", tag,
+            infoTopic = "the efficiency score", infoTag = if (i == 0) "efficiency-info" else "efficiency-info-$i",
+            info = {
+                InfoText(
+                    "How efficiently you ride, not how safely: it can't see traffic or the road. Worked out on this phone from your rides of the last ${EfficiencyScore.WINDOW_DAYS} days, the same way groups score a group ride.",
+                )
+            },
+        ) {
             val score = bike.score
             if (score == null) {
                 BasicText(
@@ -121,31 +119,14 @@ internal fun EfficiencyScoreCard(bikes: List<BikeEfficiency>) {
                     style = Pitwall.type.callout.copy(color = c.text2),
                 )
             } else {
-                Big("${score.score}", "/ 100", "Efficiency score ${score.score} out of 100", 44)
-                BasicText(
-                    "From %d rides and %,.0f %s.".format(
-                        Locale.UK, bike.rides, Units.dist(bike.km), Units.distUnit,
-                    ),
-                    Modifier.padding(top = 4.dp), style = Pitwall.type.callout.copy(fontSize = 14.sp, lineHeight = 20.sp, color = c.text2),
-                )
                 // The rider score above already lists most of these for the month; the breakdown waits to be asked for.
-                var open by rememberSaveable(bike.model) { mutableStateOf(false) }
-                Row(
-                    Modifier.padding(top = 8.dp).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
-                        .clickable(onClickLabel = if (open) "Hide the breakdown" else "Show the breakdown") { open = !open }
-                        .testTag(if (i == 0) "efficiency-breakdown" else "efficiency-breakdown-$i"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BasicText("What it's made of", style = Pitwall.type.callout.copy(fontSize = 14.sp, color = c.text2))
-                    Spacer(Modifier.width(4.dp))
-                    Icon(if (open) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = c.text3, modifier = Modifier.size(18.dp))
-                }
-                AnimatedVisibility(open) {
-                    Column {
-                        for ((key, _) in EfficiencyScore.WEIGHTS) {
-                            val (label, hint) = LABELS.getValue(key)
-                            score.parts[key]?.let { ScoreRow(label, hint, it) }
-                        }
+                Fold(if (i == 0) "efficiency-breakdown" else "efficiency-breakdown-$i", "what the score is made of", summary = {
+                    Big("${score.score}", "/\u00A0100", "Efficiency score ${score.score} out of 100", 44)
+                    Line("From %d rides and %,.0f\u00A0%s.".format(Locale.UK, bike.rides, Units.dist(bike.km), Units.distUnit))
+                }) {
+                    for ((key, _) in EfficiencyScore.WEIGHTS) {
+                        val (label, hint) = LABELS.getValue(key)
+                        score.parts[key]?.let { ScoreRow(label, hint, it) }
                     }
                 }
                 if (!bike.tested) {
@@ -155,10 +136,6 @@ internal fun EfficiencyScoreCard(bikes: List<BikeEfficiency>) {
                     )
                 }
             }
-            BasicText(
-                "How efficiently you ride, not how safely: it can't see traffic or the road. Worked out on this phone from your rides of the last ${EfficiencyScore.WINDOW_DAYS} days, the same way groups score a group ride.",
-                Modifier.padding(top = 10.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
-            )
         }
     }
 }

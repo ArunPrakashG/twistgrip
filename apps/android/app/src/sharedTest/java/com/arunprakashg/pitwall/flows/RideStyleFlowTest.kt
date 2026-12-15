@@ -93,17 +93,23 @@ class RideStyleFlowTest {
         rule.tab("Insights").performClick()
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("insight-score")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("insight-score").performScrollTo().assertExists()
-        // Every stop was preceded by a closed throttle, so anticipation is full marks.
+        // Every stop was preceded by a closed throttle, so anticipation is full marks. The parts fold under one line.
+        rule.onNode(hasContentDescription("Anticipation 100 out of 100", substring = true)).assertDoesNotExist()
+        rule.onNodeWithTag("score-all").scrollTap()
         rule.onNode(hasContentDescription("Anticipation 100 out of 100", substring = true)).performScrollTo().assertExists()
         // Nothing was ridden last month, so there is no change to show and nothing moved it.
         rule.onNodeWithTag("score-delta").assertDoesNotExist()
         rule.onNodeWithTag("score-moved").assertDoesNotExist()
-        // The scores' meaning is one tap away, not spread through the list.
+        // The scores' meaning is behind the ⓘ, not spread through the list.
+        rule.onNodeWithText("Each score is a guide", substring = true).assertDoesNotExist()
         rule.onNodeWithTag("score-how").performScrollTo().performClick()
         rule.onNodeWithText("Each score is a guide", substring = true).performScrollTo().assertExists()
-        rule.onNodeWithText("hardest 0.85 g").performScrollTo().assertExists()
+        rule.onNodeWithTag("insight-braking-open").scrollTap()
+        rule.onNodeWithText("hardest 0.85\u00A0g").performScrollTo().assertExists()
         rule.onNodeWithTag("insight-braking").assertExists()
         // Stopping distance: from 60 km/h the bike takes 17 m, against 18 m for a 0.8 g stop; the grip used is 100%.
+        rule.onNodeWithTag("stop-band-50").assertDoesNotExist()
+        rule.onNodeWithTag("insight-stopping-open").scrollTap()
         rule.onNodeWithTag("stop-band-50").performScrollTo().assertExists()
         rule.onNode(hasContentDescription("From 50–70 kilometres per hour you typically stop in 17 metres; a hard stop needs 18")).assertExists()
         rule.onNode(hasContentDescription("In emergency stops you used 100 percent", substring = true)).assertExists()

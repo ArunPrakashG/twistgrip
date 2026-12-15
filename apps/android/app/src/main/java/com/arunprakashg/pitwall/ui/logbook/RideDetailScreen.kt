@@ -29,7 +29,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -47,7 +46,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.FastForward
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.FastRewind
@@ -184,12 +182,15 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
     Column(
         modifier.fillMaxSize().background(c.bg0).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).testTag("ride-detail"),
     ) {
-        Box(Modifier.fillMaxWidth().height(56.dp)) {
-            RoundButton(Icons.AutoMirrored.Outlined.ArrowBack, "Back", Modifier.align(Alignment.CenterStart), onBack)
-            DataLabel("RIDE REPLAY", Modifier.align(Alignment.Center))
+        val stops = replay?.stops ?: emptyList()
+        val legs = replay?.legs?.takeIf { it.size >= 2 }
+        // One stray fix is not a route; older rides were marked as having one all the same.
+        val outline = remember(replay) { replay?.let { rp -> rp.route?.takeIf { r.hasRoute }?.let(RideOutline::route) ?: RideOutline.speed(rp.samples) } }
+        val heroStops = remember(outline) { replay?.let { rp -> outline?.takeIf { it.isRoute }?.let { o -> rp.stops.map { o.pointAt(indexAt(rp.samples, it.fromMs)) } } } ?: emptyList() }
+        RideHero(r, rideTitle(r), outline, heroStops, sidePadding = 24.dp, onBack = onBack) {
             var menu by remember { mutableStateOf(false) }
-            Box(Modifier.align(Alignment.CenterEnd)) {
-                RoundButton(Icons.Outlined.FileDownload, "Export the ride", Modifier) { menu = true }
+            Box {
+                HeroButton(Icons.Outlined.FileDownload, "Export the ride") { menu = true }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text("Export GPX") }, enabled = r.hasRoute, onClick = { menu = false; gpx.launch("$baseName.gpx") })
                     DropdownMenuItem(text = { Text("Export CSV") }, onClick = { menu = false; csv.launch("$baseName.csv") })
@@ -197,40 +198,17 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
                 }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        // The title has the full width: a place name like "Thiruvananthapuram" mustn't break beside the chip.
-        BasicText(rideTitle(r), Modifier.semantics { heading() }, style = Pitwall.type.titleL.copy(fontSize = 30.sp, color = c.text1))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(
-                "${dayWords(r.startMs)} · ${hm(r.startMs)} – ${hm(r.endMs ?: (r.startMs + r.durationS * 1000))}",
-                Modifier.weight(1f, fill = false),
-                style = Pitwall.type.callout.copy(fontSize = 14.sp, color = c.text2),
-            )
-            originTag(r)?.let { Spacer(Modifier.width(10.dp)); OriginChip(it) }
-        }
-        val stops = replay?.stops ?: emptyList()
-        val legs = replay?.legs?.takeIf { it.size >= 2 }
-        if (stops.isNotEmpty() && legs == null) {
-            Spacer(Modifier.height(6.dp))
-            BasicText(
-                "${stops.size} ${if (stops.size == 1) "stop" else "stops"} · ${stops.sumOf { it.seconds } / 60} min off the bike, not counted in the time",
-                Modifier.testTag("ride-stops"),
-                style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.warn),
-            )
-        }
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-            Figure("DISTANCE", km(r.distanceKm), Units.distUnit, Modifier.weight(0.9f).semantics(mergeDescendants = true) { contentDescription = "${km(r.distanceKm)} kilometres ridden" })
-            VRule()
-            Figure("TIME", (r.durationS / 60).toString(), "min", Modifier.weight(0.7f).padding(start = 10.dp))
-            VRule()
-            Figure("AVG SPEED", Units.speed(r.avgSpeedKmh).toString(), Units.speedUnit, Modifier.weight(1.25f).padding(start = 10.dp))
-            VRule()
-            Figure("ECONOMY", EconomyText.ofRide(r)?.let { EconomyText.value(it) } ?: "--", EconomyText.unit, Modifier.weight(1f).padding(start = 10.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HeroStat("Distance", km(r.distanceKm), Units.distUnit, Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "${km(r.distanceKm)} kilometres ridden" })
+            val (ridV, ridU) = hoursOrMinutes(r.durationS.toLong())
+            HeroStat("Riding", ridV, ridU, Modifier.weight(1f))
+            val (stV, stU) = hoursOrMinutes(stops.sumOf { it.seconds })
+            HeroStat("Stopped", stV, stU, Modifier.weight(1f).let { if (stops.isNotEmpty() && legs == null) it.testTag("ride-stops") else it })
         }
         Spacer(Modifier.height(12.dp))
-        FuelLine(FuelCost.of(r, allRides, FuelPrice.current(Settings(context), priced)))
-        Spacer(Modifier.height(16.dp))
+        FuelLine(FuelCost.of(r, allRides, FuelPrice.current(Settings(context), priced)), EconomyText.ofRide(r))
+        Spacer(Modifier.height(20.dp))
 
         // The cursor is only read where it is drawn, never here: a replay tick or a scrub redraws the route, timeline and
         // charts, and recomposes the small readouts, but not the page.
@@ -347,12 +325,20 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
 
         if (moments.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
-            DataLabel("MOMENTS")
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DataLabel("MOMENTS")
+                Spacer(Modifier.weight(1f))
+                DataLabel("Tap one to replay from there", color = c.text2)
+            }
             Spacer(Modifier.height(10.dp))
             val t0 = samples.firstOrNull()?.tMs ?: r.startMs
             val total = ((samples.lastOrNull()?.tMs ?: r.startMs) - t0).coerceAtLeast(1)
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                moments.forEach { m -> MomentRow(m) { cursor = ((m.atMs - t0).toFloat() / total).coerceIn(0f, 1f); playing = false } }
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).padding(horizontal = 12.dp).testTag("moments")) {
+                moments.forEachIndexed { i, m ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
+                    val point = outline?.let { o -> replay?.let { o.pointAt(indexAt(it.samples, m.atMs)) } }
+                    MomentRow(m, outline, point) { cursor = ((m.atMs - t0).toFloat() / total).coerceIn(0f, 1f); playing = false }
+                }
             }
         }
         if (replay?.hasGear == true) {
@@ -430,7 +416,7 @@ private class Replay(
  * The route as flat x/y (east, south) relative to its top-left corner, thinned to about what a phone can show:
  * a point is kept when it is a visible step from the last one or the speed colour changes.
  */
-private class RouteShape(val xs: FloatArray, val ys: FloatArray, val idx: IntArray, val band: ByteArray, val w: Float, val h: Float) {
+internal class RouteShape(val xs: FloatArray, val ys: FloatArray, val idx: IntArray, val band: ByteArray, val w: Float, val h: Float) {
     val size get() = xs.size
 
     /** The last route point at or before sample [i]. */
@@ -492,28 +478,31 @@ internal fun dayWords(ms: Long): String {
     }
 }
 
+/** Between parts of a moment's detail; the dot stays on the line before it. */
+private const val SEP = "\u00A0· "
+
 private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<ParkingSpot>, c: com.arunprakashg.pitwall.designsystem.PitwallColors): List<Moment> {
     val samples = rp.samples
     val startOdo = rp.startOdo
     fun kmAt(t: Long) = samples[indexAt(samples, t)].odoKm?.let { o -> startOdo?.let { String.format(Locale.US, "km\u00A0%.1f", o - it) } }
     val out = ArrayList<Moment>()
     alerts.filter { it.rideId == r.id }.forEach { a ->
-        out += Moment(a.atMs, Icons.Outlined.WarningAmber, c.warn, a.title, listOfNotNull(a.detail.takeIf { it.isNotBlank() }, kmAt(a.atMs)).joinToString(" · "))
+        out += Moment(a.atMs, Icons.Outlined.WarningAmber, c.warn, a.title, listOfNotNull(a.detail.takeIf { it.isNotBlank() }, kmAt(a.atMs)).joinToString(SEP))
     }
     val end = r.endMs ?: samples.last().tMs
     spots.filter { it.rideId == r.id && it.atMs < end - 5_000 }.forEach { s ->
-        out += Moment(s.atMs, Icons.Outlined.Place, c.accent, "Location tag", listOfNotNull("Marked from the notification", kmAt(s.atMs)).joinToString(" · "))
+        out += Moment(s.atMs, Icons.Outlined.Place, c.accent, "Location tag", listOfNotNull("Marked from the notification", kmAt(s.atMs)).joinToString(SEP))
     }
     rp.brakes.forEach { b ->
         out += Moment(b.atMs, Icons.Outlined.WarningAmber, if (b.level == com.arunprakashg.pitwall.analytics.BrakeLevel.FIRM) c.warn else c.danger,
-            "${b.level.label} stop, %.2f g".format(Locale.US, b.peakG), listOfNotNull("${b.fromKmh} to ${b.toKmh} km/h in ${b.seconds} s, ${b.distanceM} m", kmAt(b.atMs)).joinToString(" · "))
+            "${b.level.label} stop, %.2f g".format(Locale.US, b.peakG), listOfNotNull("${b.fromKmh} to ${b.toKmh} km/h in ${b.seconds} s, ${b.distanceM} m", kmAt(b.atMs)).joinToString(SEP))
     }
     rp.stops.forEach { st ->
         val m = st.seconds / 60
-        out += Moment(st.fromMs, Icons.Outlined.Pause, c.warn, "Stopped for ${if (m >= 1) "$m min" else "${st.seconds} s"}", listOfNotNull(kmAt(st.fromMs), "Off the bike until ${Clock.time(st.toMs)}").joinToString(" · "), stop = true)
+        out += Moment(st.fromMs, Icons.Outlined.Pause, c.warn, "Stopped for ${if (m >= 1) "$m min" else "${st.seconds} s"}", listOfNotNull(kmAt(st.fromMs), "Off the bike until ${Clock.time(st.toMs)}").joinToString(SEP), stop = true)
     }
     samples.maxByOrNull { it.speedKmh ?: 0 }?.takeIf { (it.speedKmh ?: 0) > 0 }?.let { top ->
-        out += Moment(top.tMs, Icons.Outlined.Speed, c.danger, "Top speed, ${Units.speed(top.speedKmh ?: 0)} ${Units.speedUnit}", kmAt(top.tMs) ?: "")
+        out += Moment(top.tMs, Icons.Outlined.Speed, c.danger, "Top speed, ${Units.speed(top.speedKmh ?: 0)}\u00A0${Units.speedUnit.replace("/", "\u2060/\u2060")}", kmAt(top.tMs) ?: "")
     }
     return out.sortedBy { it.atMs }
 }
@@ -527,12 +516,13 @@ private fun RoundButton(icon: ImageVector, label: String, modifier: Modifier, on
     ) { Icon(icon, contentDescription = label, tint = c.text1, modifier = Modifier.size(20.dp)) }
 }
 
-@Composable
-private fun VRule() = Box(Modifier.width(1.dp).fillMaxHeight().background(Pitwall.colors.text1.copy(alpha = 0.08f)))
-
 /** Litres the ride burned and what they cost at the rider's current price. */
+/** "3:40" h over an hour, else "40" min. */
+private fun hoursOrMinutes(s: Long): Pair<String, String> =
+    if (s >= 3600) String.format(Locale.US, "%d:%02d", s / 3600, (s % 3600) / 60) to "h" else ((s + 30) / 60).toString() to "min"
+
 @Composable
-private fun FuelLine(f: FuelCost) {
+private fun FuelLine(f: FuelCost, kmpl: Double?) {
     val c = Pitwall.colors
     val litres = f.litres ?: return
     val cost = f.costRs
@@ -553,18 +543,13 @@ private fun FuelLine(f: FuelCost) {
                 style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
             )
         }
-    }
-}
-
-@Composable
-private fun Figure(label: String, value: String, unit: String, modifier: Modifier) {
-    val c = Pitwall.colors
-    Column(modifier) {
-        DataLabel(label)
-        Spacer(Modifier.height(4.dp))
-        Row(verticalAlignment = Alignment.Bottom) {
-            BasicText(value, style = Pitwall.type.bodyStrong.copy(fontSize = 17.sp, color = c.text1), maxLines = 1)
-            BasicText(" $unit", style = Pitwall.type.callout.copy(fontSize = 11.sp, color = c.text3), maxLines = 1)
+        // Only when the gauge moved enough to measure it.
+        kmpl?.let {
+            Spacer(Modifier.width(12.dp))
+            Column(horizontalAlignment = Alignment.End) {
+                DataLabel(EconomyText.unit)
+                BasicText(EconomyText.value(it), style = Pitwall.type.numM.copy(fontSize = 20.sp, color = c.text1), maxLines = 1)
+            }
         }
     }
 }
@@ -865,23 +850,27 @@ private fun DrawScope.cursorLine(cursor: Float, color: Color) {
 }
 
 @Composable
-private fun MomentRow(m: Moment, onClick: () -> Unit) {
+private fun MomentRow(m: Moment, outline: RideOutline?, point: Int?, onClick: () -> Unit) {
     val c = Pitwall.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).background(c.bg1)
-            .clickable(onClickLabel = "Jump to ${m.title}", onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
+        Modifier.fillMaxWidth().heightIn(min = 72.dp).clickable(onClickLabel = "Jump to ${m.title}", onClick = onClick).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(m.tone.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-            Icon(m.icon, contentDescription = null, tint = m.tone, modifier = Modifier.size(16.dp))
+        if (outline != null && point != null) {
+            MomentThumb(outline, point)
+            Spacer(Modifier.width(12.dp))
         }
-        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            BasicText(m.title, style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(m.icon, contentDescription = null, tint = m.tone, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(6.dp))
+                // Two lines at most: a cut title would hide its number ("Top speed, 53 …").
+                BasicText(m.title, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
             if (m.detail.isNotEmpty()) BasicText(m.detail, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.width(8.dp))
-        BasicText(hm(m.atMs), maxLines = 1, style = Pitwall.type.label.copy(fontSize = 12.sp, color = c.text2))
+        BasicText(hm(m.atMs), maxLines = 1, softWrap = false, style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2, fontFeatureSettings = "tnum"))
     }
 }
 

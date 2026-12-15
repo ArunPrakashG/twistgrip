@@ -12,6 +12,8 @@ import androidx.compose.runtime.produceState
 import androidx.compose.animation.core.animateFloatAsState
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -52,6 +54,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -367,37 +370,73 @@ private fun ThrottleTrace(trace: Trace) {
     }
 }
 
+/**
+ * This ride, Range, Fuel and Top speed, two by two. Engine and Battery join only while something is wrong,
+ * in the warning colour, and the grid goes three by two to make room; it never grows taller.
+ */
 @Composable
 private fun StatGrid() {
-    val c = Pitwall.colors
-    val fuel = Live.fuelPct.intValue
-    val temp = Live.engineTempC.intValue
-    val hot = temp != Telemetry.UNKNOWN && temp > 110
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard("THIS RIDE", rideKm(), Modifier.weight(1f), unit = Units.distUnit)
-            StatCard("RANGE", fmtUnknown(Live.rangeKm.intValue, true), Modifier.weight(1f), unit = Units.distUnit)
-            StatCard("FUEL", fmtUnknown(fuel), Modifier.weight(1f), unit = "%", valueColor = if (fuel in 0..15) c.warn else c.text1) {
-                fractionBar(if (fuel < 0) 0f else fuel / 100f, c.bg3, if (fuel in 0..15) c.warn else c.gaugeFill)
-            }
+    // A new source starts with nothing known: an old warning must not linger over values the bike hasn't sent.
+    val warnings = key(Live.source) { cockpitWarnings() }
+    val reduced = ReduceMotion.on()
+    Crossfade(warnings, animationSpec = if (reduced) snap() else tween(Motion.MEDIUM, easing = Motion.Standard), label = "stat-grid") { w ->
+        val tiles = buildList<@Composable (Modifier) -> Unit> {
+            add { StatCard("THIS RIDE", rideKm(), it, unit = Units.distUnit) }
+            add { StatCard("RANGE", fmtUnknown(Live.rangeKm.intValue, true), it, unit = Units.distUnit) }
+            add { FuelCard(it) }
+            w.engine?.let { e -> add { EngineCard(e, it) } }
+            w.battery?.let { b -> add { BatteryCard(b, it) } }
+            add { StatCard("TOP SPEED", Units.speed(Live.topSpeed.intValue).toString(), it, unit = Units.speedUnit) }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            StatCard(
-                "ENGINE", if (temp == Telemetry.UNKNOWN) "--" else if (hot) "Hot" else "Normal", Modifier.weight(1f),
-                valueColor = if (hot) c.warn else c.text1,
-            ) {
-                val seg = when { temp == Telemetry.UNKNOWN -> -1; temp < 60 -> 0; hot -> 2; else -> 1 }
-                val w = (size.width - 6.dp.toPx()) / 3
-                for (i in 0..2) drawRoundRect(
-                    if (i == seg) (if (hot) c.warn else c.gaugeFill) else c.bg3,
-                    Offset(i * (w + 3.dp.toPx()), 0f), Size(w, size.height),
-                    androidx.compose.ui.geometry.CornerRadius(2.dp.toPx()),
-                )
+        val perRow = if (w.any) 3 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (row in tiles.chunked(perRow)) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                for (tile in row) tile(Modifier.weight(1f))
             }
-            StatCard("BATTERY", fmtUnknown(Live.batteryV.intValue), Modifier.weight(1f), unit = "V")
-            StatCard("TOP SPEED", Units.speed(Live.topSpeed.intValue).toString(), Modifier.weight(1f), unit = Units.speedUnit)
         }
     }
+}
+
+@Composable
+private fun FuelCard(modifier: Modifier) {
+    val c = Pitwall.colors
+    val fuel = Live.fuelPct.intValue
+    StatCard("FUEL", fmtUnknown(fuel), modifier, unit = "%", valueColor = if (fuel in 0..15) c.warn else c.text1) {
+        fractionBar(if (fuel < 0) 0f else fuel / 100f, c.bg3, if (fuel in 0..15) c.warn else c.gaugeFill)
+    }
+}
+
+/** Engine light, a fault code or a hot engine: amber, like those alerts. The code itself is on Health. */
+@Composable
+private fun EngineCard(why: EngineWarning, modifier: Modifier) {
+    val (value, says) = when (why) {
+        EngineWarning.Light -> "Check" to "Engine light on"
+        EngineWarning.Fault -> "Fault" to "Sensor fault, code ${Live.sensorFaults.intValue}"
+        EngineWarning.Hot -> "Hot" to "Engine hot"
+    }
+    WarningCard("ENGINE", value, null, Pitwall.colors.warn, says, "cockpit-engine", modifier)
+}
+
+/** Not charging is red, as on Health; a weak battery with the engine off is amber. Whole volts only. */
+@Composable
+private fun BatteryCard(why: BatteryWarning, modifier: Modifier) {
+    val c = Pitwall.colors
+    val v = Live.batteryV.intValue
+    val (tone, state) = when (why) {
+        BatteryWarning.NotCharging -> c.danger to "not charging"
+        BatteryWarning.Weak -> c.warn to "weak"
+    }
+    WarningCard("BATTERY", fmtUnknown(v), "V", tone, if (v == Telemetry.UNKNOWN) "Battery $state" else "Battery $v volts, $state", "cockpit-battery", modifier)
+}
+
+@Composable
+private fun WarningCard(label: String, value: String, unit: String?, tone: Color, says: String, tag: String, modifier: Modifier) {
+    val shape = RoundedCornerShape(16.dp)
+    StatCard(
+        label, value,
+        modifier.border(1.dp, tone, shape).semantics(mergeDescendants = true) { contentDescription = says }.testTag(tag),
+        unit = unit, valueColor = tone,
+    ) { drawRoundRect(tone, cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())) }
 }
 
 private fun rideKm(): String = String.format(Locale.US, "%.1f", Units.dist(Live.sessionDeciKm / 10.0))

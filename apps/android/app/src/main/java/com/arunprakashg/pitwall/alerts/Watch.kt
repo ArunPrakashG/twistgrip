@@ -38,6 +38,11 @@ object Watch {
     const val NOT_CHARGING_MS = 30_000L
     /** Starting the engine pulls the battery well under 11 V for a second or two; only a dip that lasts is a weak battery. */
     const val WEAK_BATTERY_MS = 15_000L
+    /** Above this the alternator should be charging: under [CHARGED_V] here is a battery not charging. */
+    const val CHARGING_RPM = 2_000
+    const val CHARGED_V = 13
+    /** At or under this with the engine off is a weak battery. */
+    const val WEAK_V = 11
     private const val MANUAL_WINDOW_MS = 30 * 60_000L
 
     /** Set from the ride notification; alerts are still logged, just not announced. Cleared when the ride ends. */
@@ -85,9 +90,9 @@ object Watch {
     private const val ENGINE_HOT_MS = 20_000L
     private const val TYRE_LOW_MS = 8_000L
     /** Above cranking, below any idle: the RTR 310 idles near 1,400 rpm. */
-    private const val ENGINE_RUNNING_RPM = 500
+    internal const val ENGINE_RUNNING_RPM = 500
     /** How long the engine runs before a lit MIL counts. The bulb check ends within a few seconds of starting. */
-    private const val MIL_GRACE_MS = 10_000L
+    internal const val MIL_GRACE_MS = 10_000L
     @Volatile private var settings: Settings? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -180,7 +185,7 @@ object Watch {
 
         val volts = v[Field.BATTERY_V]
         if (s.alertBattery && volts != Telemetry.UNKNOWN) {
-            if (rpm > 2000 && volts < 13) {
+            if (rpm > CHARGING_RPM && volts < CHARGED_V) {
                 if (notChargingSince == 0L) notChargingSince = now
                 if (!notChargingFired && now - notChargingSince >= NOT_CHARGING_MS) {
                     notChargingFired = true
@@ -188,7 +193,7 @@ object Watch {
                 }
             } else notChargingSince = 0
             // The self-start dips the voltage with the engine not yet turning, so wait out the dip.
-            if (rpm == 0 && volts in 1..11) {
+            if (rpm == 0 && volts in 1..WEAK_V) {
                 if (lowBatterySince == 0L) lowBatterySince = now
                 if (!lowBatteryFired && now - lowBatterySince >= WEAK_BATTERY_MS) {
                     lowBatteryFired = true

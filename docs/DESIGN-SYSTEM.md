@@ -143,7 +143,7 @@ In `core/designsystem/.../component/`. Use these before writing a new one.
 | `SectionCard` | A `bg1` card |
 | `HoldButton` | Press and hold to confirm |
 | `RevGauge` | The arc rev gauge, drawn on a canvas |
-| `RollingDigits` | A number whose changed digits roll |
+| `RollingDigits` | A number whose changed digits roll, clipped to the numerals' own height so a rolling digit never shows above or below the number |
 
 States: selected is `bg4` fill with a `text1` label; disabled is `bg3` fill with a `text4` label.
 

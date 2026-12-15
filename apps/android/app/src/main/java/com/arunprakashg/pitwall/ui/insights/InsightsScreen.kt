@@ -207,7 +207,8 @@ internal fun Fold(tag: String, topic: String, summary: @Composable ColumnScope.(
     val c = Pitwall.colors
     var open by rememberSaveable(tag) { mutableStateOf(false) }
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            // No rounded clip here: the summary sits flush to the corner, and a clip would cut its first letter.
             .clickable(onClickLabel = if (open) "Hide $topic" else "Show $topic") { open = !open }
             .semantics { stateDescription = if (open) "Open" else "Folded" }
             .testTag(tag),

@@ -58,6 +58,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -307,12 +311,23 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
         // demo banner showing; the drawing centres in the width it leaves.
         val k = minOf(maxWidth / BikeArt.W, MAX_BIKE_HEIGHT / BikeArt.H)
         val left = (maxWidth - k * BikeArt.W) / 2
+        // The stage: a soft glow and floor rings under the bike, on its own layer so the fade at its edges (see
+        // drawStage) masks only the stage.
+        Canvas(
+            Modifier.fillMaxWidth().height(k * BikeArt.H)
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .testTag("garage-bike-stage"),
+        ) {
+            val u = k.toPx()
+            drawStage(Offset(left.toPx() + u * BikeArt.W / 2, u * BikeArt.FLOOR_Y), u * BikeArt.W, c.accent, c.text2, if (stale) 0.55f else 1f)
+        }
         Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H)) {
             val s = size.width / BikeArt.W
             val alpha = if (stale) 0.55f else 1f
-            with(BikeArt) { drawBike(Offset.Zero, size.width, alpha, withTank = false) }
-            withTransform({ scale(s, s, Offset.Zero) }) {
+            with(BikeArt) { drawBikeAround(Offset.Zero, size.width, alpha) {
                 val tank = BikeArt.tank
+                val l = BikeArt.TANK_LEFT
+                val r = BikeArt.TANK_RIGHT
                 drawPath(tank, c.bg1, alpha = 0.6f * alpha)
                 if (known) {
                     val y = BikeArt.TANK_BOTTOM - (BikeArt.TANK_BOTTOM - BikeArt.TANK_TOP) * level
@@ -323,27 +338,27 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
                                 1f to tone.copy(alpha = if (stale) 0.12f else 0.28f),
                                 startY = y, endY = BikeArt.TANK_BOTTOM + 2f,
                             ),
-                            Offset(180f, y), androidx.compose.ui.geometry.Size(90f, BikeArt.TANK_BOTTOM + 2f - y),
+                            Offset(l, y), androidx.compose.ui.geometry.Size(r - l, BikeArt.H - y),   // the clip keeps it in the tank
                         )
+                        val w = r - l
                         val surface = Path().apply {
-                            moveTo(180f, y); quadraticTo(200f, y - 2.2f, 220f, y); quadraticTo(240f, y + 2.2f, 262f, y)
+                            moveTo(l, y); quadraticTo(l + w * 0.25f, y - 2.2f, l + w * 0.5f, y); quadraticTo(l + w * 0.75f, y + 2.2f, r, y)
                         }
                         drawPath(surface, tone, alpha = if (stale) 0.45f else 1f, style = Stroke(1.4f))
                     }
                 }
-                drawPath(tank, Brush.linearGradient(0f to c.text1.copy(alpha = 0.08f), 0.5f to Color.Transparent, start = Offset(186f, 48f), end = Offset(262f, 108f)))
+                drawPath(tank, Brush.linearGradient(0f to c.text1.copy(alpha = 0.08f), 0.5f to Color.Transparent, start = Offset(l, BikeArt.TANK_TOP), end = Offset(r, BikeArt.TANK_BOTTOM)))
                 drawPath(
                     tank, if (known) c.text2 else c.text4,
                     style = Stroke(1.5f, join = StrokeJoin.Round, pathEffect = if (known) null else PathEffect.dashPathEffect(floatArrayOf(3f, 3f))),
                 )
-                drawPath(Path().apply { moveTo(200f, 64f); cubicTo(214f, 56f, 230f, 55f, 242f, 62f) }, c.text1, alpha = 0.18f, style = Stroke(1.2f, cap = StrokeCap.Round))
                 if (known) {
                     // The leader from the tank's top up to the percentage.
                     val f = BikeArt.FUEL
                     val lead = Path().apply { moveTo(f.x, f.y); lineTo(f.x + 12f, f.y - 18f); lineTo(f.x + 32f, f.y - 18f) }
                     drawPath(lead, tone, alpha = 0.55f * alpha, style = Stroke(1f / s * 1.dp.toPx()))
                 }
-            }
+            } }
             if (fairing) with(BikeArt) { drawFairing(Offset.Zero, size.width, alpha) }
         }
         if (known) {
@@ -618,4 +633,37 @@ private fun DemoRow(onToggle: (Boolean) -> Unit) {
             Box(Modifier.size(18.dp).clip(CircleShape).background(c.text3))
         }
     }
+}
+
+private fun DrawScope.drawStage(ground: Offset, bikeWidth: Float, glow: Color, line: Color, alpha: Float) {
+    drawRect(
+        Brush.radialGradient(
+            0f to glow.copy(alpha = 0.16f * alpha), 0.5f to glow.copy(alpha = 0.05f * alpha), 1f to Color.Transparent,
+            center = Offset(ground.x, ground.y - bikeWidth * 0.36f), radius = bikeWidth * 0.72f,
+        ),
+    )
+    // Seen from a little above, a circle on the floor is an ellipse this much flatter.
+    val squash = 0.28f
+    val rx = bikeWidth * 0.6f
+    withTransform({ scale(1f, squash, ground) }) {
+        drawCircle(
+            Brush.radialGradient(0f to line.copy(alpha = 0.16f * alpha), 0.7f to line.copy(alpha = 0.05f * alpha), 1f to Color.Transparent, center = ground, radius = rx),
+            radius = rx, center = ground,
+        )
+    }
+    val stroke = Stroke(1.dp.toPx())
+    for ((r, a) in listOf(0.5f to 0.22f, 0.75f to 0.14f, 0.98f to 0.07f)) {
+        val w = rx * r
+        drawOval(line, Offset(ground.x - w, ground.y - w * squash), Size(2 * w, 2 * w * squash), alpha = a * alpha, style = stroke)
+    }
+    // Everything fades out before the edges, so the stage has no outline of its own and the card's corner and
+    // bottom never cut it off hard.
+    drawRect(
+        Brush.horizontalGradient(0f to Color.Transparent, 0.18f to Color.Black, 0.82f to Color.Black, 1f to Color.Transparent),
+        blendMode = BlendMode.DstIn,
+    )
+    drawRect(
+        Brush.verticalGradient(0f to Color.Transparent, 0.15f to Color.Black, 0.8f to Color.Black, 1f to Color.Transparent),
+        blendMode = BlendMode.DstIn,
+    )
 }

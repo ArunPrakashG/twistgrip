@@ -114,3 +114,28 @@ enum Tank {
     /// The RTR 310's tank, as on Android.
     static let litres = 11.0
 }
+
+/// An alert that fired: Twistgrip's own rule or a cluster warning. Kept on the phone like rides (hard rule 2).
+/// Kinds and sources use Android's names (`AlertKind`, `AlertSource`).
+@Model
+final class AlertEvent {
+    var at: Date
+    var kind: String
+    var source: String
+    var title: String
+    var detail: String
+    /// From the demo bike: logged, never notified, shown with a "Demo" tag.
+    var demo: Bool
+    /// The ride recording when it fired, if any.
+    var ride: Ride?
+
+    init(at: Date, kind: String, source: String, title: String, detail: String, demo: Bool, ride: Ride?) {
+        self.at = at
+        self.kind = kind
+        self.source = source
+        self.title = title
+        self.detail = detail
+        self.demo = demo
+        self.ride = ride
+    }
+}

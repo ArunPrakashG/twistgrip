@@ -1,0 +1,222 @@
+import Foundation
+import TwistgripProtocol
+
+/// What raised an alert: Twistgrip's own rule, or a warning the cluster sent.
+public enum AlertSource: String, Sendable { case twistgrip = "pitwall", cluster }
+
+/// The alert kinds, named as Android's `AlertKind` so a rider's history means the same on both phones.
+public enum AlertKind: String, CaseIterable, Sendable {
+    case indicator, notCharging = "not_charging", batteryLow = "battery_low", mil, fuelLow = "fuel_low", overspeed, sensor
+    case walkedAway = "walked_away", stand, engineHot = "engine_hot", tyreLow = "tyre_low"
+}
+
+/// The rider's alert choices. Defaults are Android's: every rule on, indicator after 25 s, fuel at 10 %, tyres at 25 psi.
+public struct AlertSettings: Equatable, Sendable {
+    public var indicator = true
+    public var indicatorS = 25
+    public var fuel = true
+    public var lowFuelPct = 10
+    public var stand = true
+    public var battery = true
+    public var mil = true
+    public var engine = true
+    public var tyre = true
+    public var tyreLowPsi = 25
+    public var walkedAway = true
+
+    public static let indicatorSteps = [15, 20, 25, 30]
+    public static let lowFuelSteps = [10, 15, 20, 25]
+    public init() {}
+}
+
+public struct FiredAlert: Equatable, Sendable {
+    public let kind: AlertKind
+    public let source: AlertSource
+    public let title: String
+    public let detail: String
+    public let atMs: Int64
+}
+
+/// Twistgrip's alert rules and the cluster's warnings, run on every decoded frame. A line-by-line port of Android's
+/// `alerts/Watch.kt`, without the parts the iPhone app doesn't have yet (service, chain lube, the speed chime). Each
+/// alert fires once per occurrence. Whether it also posts a notification (never for the demo bike) is the app's call.
+public final class AlertWatch {
+    public static let notChargingMs: Int64 = 30_000
+    public static let weakBatteryMs: Int64 = 15_000
+    public static let chargingRPM = 2_000
+    public static let chargedV = 13
+    public static let weakV = 11
+    public static let standKmh = 5
+    public static let streamingMs: Int64 = 3_000
+    static let engineHotC = 105
+    static let engineHotMs: Int64 = 20_000
+    static let tyreLowMs: Int64 = 8_000
+    /// Above cranking, below any idle: the RTR 310 idles near 1,400 rpm.
+    static let engineRunningRPM = 500
+    /// How long the engine runs before a lit MIL counts. The bulb check ends within a few seconds of starting.
+    static let milGraceMs: Int64 = 10_000
+
+    private var indicatorSince: Int64 = 0, indicatorFired = false
+    private var notChargingSince: Int64 = 0, notChargingFired = false
+    private var lowBatterySince: Int64 = 0, lowBatteryFired = false
+    private var milFired = false, runningSince: Int64 = 0
+    private var fuelFired = false, faultsFired = false, standFired = false
+    private var hotSince: Int64 = 0, hotFired = false
+    private var tyreSince: Int64 = 0, tyreFired = false
+    private var overSince: Int64 = 0, overPeak = 0
+
+    // The real bike's last frame, for telling a walk-away from key-off. Kept across reset(): the link coming back is
+    // what answers a walk-away.
+    private var bikeFrameMs: Int64 = 0, bikeSpeed = 0
+    public private(set) var walkedAtMs: Int64 = 0
+
+    public init() {}
+
+    /// A new source (the bike or the demo) starts every rule afresh.
+    public func reset() {
+        indicatorSince = 0; indicatorFired = false
+        notChargingSince = 0; notChargingFired = false
+        lowBatterySince = 0; lowBatteryFired = false
+        milFired = false; runningSince = 0
+        fuelFired = false; faultsFired = false; standFired = false
+        hotSince = 0; hotFired = false; tyreSince = 0; tyreFired = false
+        overSince = 0; overPeak = 0
+    }
+
+    /// Rules for one frame. `fromBike` is false for the demo bike, which never counts towards a walk-away.
+    public func onFrame(_ t: Telemetry, nowMs now: Int64, fromBike: Bool, settings s: AlertSettings) -> [FiredAlert] {
+        var out: [FiredAlert] = []
+        func fire(_ k: AlertKind, _ src: AlertSource, _ title: String, _ detail: String) {
+            out.append(FiredAlert(kind: k, source: src, title: title, detail: detail, atMs: now))
+        }
+        let v = t.values
+        let unknown = Telemetry.unknown
+        let speed = max(0, v[Field.speedKmh])
+        let rpm = max(0, v[Field.rpm])
+        if fromBike { bikeFrameMs = now; bikeSpeed = speed }
+
+        let ind = v[Field.indicator]
+        if s.indicator, ind == Indicator.left || ind == Indicator.right, speed > 15 {
+            if indicatorSince == 0 { indicatorSince = now }
+            if !indicatorFired, now - indicatorSince >= Int64(s.indicatorS) * 1000 {
+                indicatorFired = true
+                fire(.indicator, .twistgrip, "\(ind == Indicator.left ? "Left" : "Right") indicator on for \(s.indicatorS) s",
+                     "Still blinking at \(speed) km/h, so Twistgrip pinged you.")
+            }
+        } else if ind == Indicator.off {
+            indicatorSince = 0; indicatorFired = false
+        }
+
+        // Side stand: down while moving, once until it goes up again.
+        let stand = v[Field.sideStandDown]
+        if s.stand, stand == 1, speed >= Self.standKmh, !standFired {
+            standFired = true
+            fire(.stand, .twistgrip, "Side stand down", "Still down at \(speed) km/h")
+        } else if stand == 0 { standFired = false }
+
+        let volts = v[Field.batteryV]
+        if s.battery, volts != unknown {
+            if rpm > Self.chargingRPM, volts < Self.chargedV {
+                if notChargingSince == 0 { notChargingSince = now }
+                if !notChargingFired, now - notChargingSince >= Self.notChargingMs {
+                    notChargingFired = true
+                    fire(.notCharging, .twistgrip, "Battery not charging", "\(volts) V with the engine running")
+                }
+            } else { notChargingSince = 0 }
+            // The self-start dips the voltage with the engine not yet turning, so wait out the dip.
+            if rpm == 0, (1...Self.weakV).contains(volts) {
+                if lowBatterySince == 0 { lowBatterySince = now }
+                if !lowBatteryFired, now - lowBatterySince >= Self.weakBatteryMs {
+                    lowBatteryFired = true
+                    fire(.batteryLow, .twistgrip, "Battery low", "\(volts) V with the engine off")
+                }
+            } else { lowBatterySince = 0 }
+        }
+
+        // Engine hot: sustained, because a brief spike in traffic is normal. Re-arms once it cools.
+        if s.engine, let temp = t.engineTempC {
+            if temp >= Self.engineHotC {
+                if hotSince == 0 { hotSince = now }
+                if !hotFired, now - hotSince >= Self.engineHotMs {
+                    hotFired = true
+                    fire(.engineHot, .twistgrip, "Engine hot: \(temp) °C",
+                         speed < 15 ? "Crawling or stopped. Find some airflow, or switch off for a few minutes." : "Ease off for a while and let it cool.")
+                }
+            } else {
+                hotSince = 0
+                if temp <= Self.engineHotC - 10 { hotFired = false }
+            }
+        }
+
+        // Low tyre pressure, only for a paired sensor, held for a few seconds so a bump does not trip it.
+        if s.tyre, speed > 10 {
+            let f = v[Field.tpmsFrontPaired] == 0 ? unknown : v[Field.tpmsFrontPsi]
+            let r = v[Field.tpmsRearPaired] == 0 ? unknown : v[Field.tpmsRearPsi]
+            if let low = [("Front", f), ("Rear", r)].first(where: { $0.1 != unknown && (1..<s.tyreLowPsi).contains($0.1) }) {
+                if tyreSince == 0 { tyreSince = now }
+                if !tyreFired, now - tyreSince >= Self.tyreLowMs {
+                    tyreFired = true
+                    fire(.tyreLow, .twistgrip, "\(low.0) tyre low: \(low.1) psi", "Below your \(s.tyreLowPsi) psi alert level. Check it at the next stop.")
+                }
+            } else { tyreSince = 0; tyreFired = false }
+        }
+
+        // Only a light that stays on with the engine running counts: at key-on it's on as a bulb check.
+        runningSince = rpm >= Self.engineRunningRPM ? (runningSince == 0 ? now : runningSince) : 0
+        let running = runningSince != 0 && now - runningSince >= Self.milGraceMs
+        if s.mil, v[Field.mil] == 1, running, !milFired {
+            milFired = true
+            fire(.mil, .cluster, "Engine warning light", "The cluster turned on the MIL")
+        }
+
+        // Fuel reads high on the side stand, so only trust it upright and moving.
+        let fuel = v[Field.fuelPct]
+        if s.fuel, fuel != unknown, speed > 0, v[Field.sideStandDown] == 0, fuel <= s.lowFuelPct, !fuelFired {
+            fuelFired = true
+            let range = v[Field.rangeKm]
+            fire(.fuelLow, .twistgrip, "Fuel at \(fuel)%", range > 0 ? "About \(range) km of range left" : "Range unknown")
+        }
+
+        let faults = v[Field.sensorFaults]
+        if faults > 0, !faultsFired {
+            faultsFired = true
+            fire(.sensor, .cluster, "Sensor fault", "The cluster reports fault code \(faults)")
+        } else if faults == 0 { faultsFired = false }
+
+        // Overspeed: logged when the cluster's warning clears, with how long and how fast.
+        if v[Field.overspeedOn] == 1 {
+            if overSince == 0 { overSince = now }
+            overPeak = max(overPeak, speed)
+        } else if overSince != 0 {
+            let secs = (now - overSince) / 1000
+            let limit = v[Field.overspeedLimit]
+            if secs >= 5 {
+                fire(.overspeed, .cluster, "Over \(limit > 0 ? String(limit) : "the limit") km/h for \(Self.duration(secs))",
+                     "Peak \(overPeak) km/h. The cluster warned you.")
+            }
+            overSince = 0; overPeak = 0
+        }
+        return out
+    }
+
+    /// The link to the real bike dropped. If the cluster was still streaming with the bike stopped, the rider walked
+    /// off with the key on: at key-off the cluster goes quiet first.
+    public func onLinkLost(nowMs now: Int64, settings s: AlertSettings) -> FiredAlert? {
+        guard s.walkedAway, bikeFrameMs != 0, now - bikeFrameMs <= Self.streamingMs, bikeSpeed == 0, walkedAtMs == 0 else { return nil }
+        walkedAtMs = now
+        return FiredAlert(kind: .walkedAway, source: .twistgrip, title: "Walked away, ignition on",
+                          detail: "The link dropped with the cluster still on. Check the key.", atMs: now)
+    }
+
+    /// Frames from the bike again after a walk-away: the detail to add to that alert, once.
+    public func backAfterWalkAway(nowMs now: Int64) -> String? {
+        guard walkedAtMs != 0 else { return nil }
+        let mins = (now - walkedAtMs) / 60_000
+        walkedAtMs = 0
+        return mins < 1 ? "You were back within a minute" : "You were back in \(mins) min"
+    }
+
+    public func forgetLink() { bikeFrameMs = 0; bikeSpeed = 0; walkedAtMs = 0 }
+
+    static func duration(_ secs: Int64) -> String { secs < 60 ? "\(secs) s" : "\(secs / 60) min \(secs % 60) s" }
+}

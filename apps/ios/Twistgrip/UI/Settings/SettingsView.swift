@@ -76,6 +76,16 @@ struct SettingsView: View {
                     .tint(Pal.volt)
                 }
 
+                section("Alerts") {
+                    NavigationLink { AlertSettingsView() } label: {
+                        ListRow(title: "What raises an alert", detail: "Indicator, fuel, side stand, battery and more. Each has its own switch.",
+                                systemImage: "bell") {
+                            Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                }
+
                 section("Rides") {
                     Toggle(isOn: Binding(get: { backgroundLocation }, set: { on in
                         if on { disclosure = true } else { backgroundLocation = false }
@@ -102,7 +112,7 @@ struct SettingsView: View {
 
                 section("Privacy") {
                     ListRow(title: "No account, no tracking",
-                            detail: "Rides, routes and fill-ups stay on this phone. Twistgrip sends nothing to any server.",
+                            detail: "Rides, routes, fill-ups and alerts stay on this phone. Twistgrip sends nothing to any server.",
                             systemImage: "hand.raised")
                     divider
                     Link(destination: URL(string: "https://twistgrip.arunprakashg.com/privacy/")!) {
@@ -116,7 +126,7 @@ struct SettingsView: View {
                     }
                     divider
                     Button { confirmWipe = true } label: {
-                        ListRow(title: "Delete all rides and fill-ups", systemImage: "trash")
+                        ListRow(title: "Delete all rides, fill-ups and alerts", systemImage: "trash")
                     }
                     .foregroundStyle(Pal.red)
                 }
@@ -144,10 +154,11 @@ struct SettingsView: View {
         .confirmationDialog("Forget your bike?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Forget bike", role: .destructive) { bike.forgetBike() }
         } message: { Text("Your rides stay. You can pair again any time.") }
-        .confirmationDialog("Delete all rides and fill-ups?", isPresented: $confirmWipe, titleVisibility: .visible) {
+        .confirmationDialog("Delete all rides, fill-ups and alerts?", isPresented: $confirmWipe, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) {
                 try? context.delete(model: Ride.self)
                 try? context.delete(model: FillUp.self)
+                try? context.delete(model: AlertEvent.self)
                 try? context.save()
             }
         } message: { Text("They go from this phone for good.") }

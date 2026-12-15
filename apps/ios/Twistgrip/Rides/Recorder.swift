@@ -28,7 +28,7 @@ final class Recorder {
         self.context = context
         self.bike = bike
         self.location = location
-        bike.onTelemetry = { [weak self] t, now in self?.onTelemetry(t, now) }
+        bike.addTelemetryListener { [weak self] t, now in self?.onTelemetry(t, now) }
         bike.onSourceEnded = { [weak self] in self?.finish() }
         watchdog = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {

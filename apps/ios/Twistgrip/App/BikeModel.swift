@@ -47,8 +47,12 @@ final class BikeModel {
         didSet { UserDefaults.standard.set(profile.id, forKey: Prefs.modelID) }
     }
 
-    /// Called for every decoded frame, after the telemetry is updated. The recorder listens here.
-    var onTelemetry: ((Telemetry, Date) -> Void)?
+    /// Called for every decoded frame, after the telemetry is updated, in the order added: the recorder first, so
+    /// an alert knows which ride it belongs to.
+    private var telemetryListeners: [(Telemetry, Date) -> Void] = []
+    func addTelemetryListener(_ f: @escaping (Telemetry, Date) -> Void) { telemetryListeners.append(f) }
+    /// Called when a connected bike's link drops, before its source ends: the walk-away check.
+    var onLinkLost: (() -> Void)?
     /// Called when the source goes away, so a ride in progress can end.
     var onSourceEnded: (() -> Void)?
 
@@ -110,6 +114,7 @@ final class BikeModel {
     }
 
     private func linkChanged(_ s: LinkState) {
+        if link == .connected, s != .connected { onLinkLost?() }
         link = s
         if s != .connected, source == .bike { endSource() }
     }
@@ -129,7 +134,7 @@ final class BikeModel {
             throttleTrace.append((now, thr, telemetry[Field.brake] == 1))
             throttleTrace.removeAll { now.timeIntervalSince($0.t) > 10 }
         }
-        onTelemetry?(telemetry, now)
+        for f in telemetryListeners { f(telemetry, now) }
     }
 }
 

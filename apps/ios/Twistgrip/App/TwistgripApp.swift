@@ -11,6 +11,7 @@ struct TwistgripApp: App {
                 .environment(app.bike)
                 .environment(app.recorder)
                 .environment(app.location)
+                .environment(app.alerts)
                 .modelContainer(app.container)
                 .preferredColorScheme(.dark)
         }
@@ -25,16 +26,18 @@ final class AppServices {
     let bike = BikeModel()
     let location = LocationKeeper()
     let recorder: Recorder
+    let alerts: AlertCenter
 
     init() {
         let inMemory = LaunchArgs.has("-uiPreview")
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         do {
-            container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, configurations: config)
+            container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, AlertEvent.self, configurations: config)
         } catch {
             fatalError("Could not open the ride store: \(error)")
         }
         recorder = Recorder(context: container.mainContext, bike: bike, location: location)
+        alerts = AlertCenter(context: container.mainContext, bike: bike, recorder: recorder)
         bike.ble.configure(profile: bike.profile)
 
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.

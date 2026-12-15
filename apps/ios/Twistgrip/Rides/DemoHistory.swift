@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import TwistgripProtocol
+import TwistgripRides
 
 /// Demo rides for previews and screenshots: the invented demo ride, decoded and recorded the way a real one would
 /// be, on a few earlier days. Every ride is flagged as demo.
@@ -29,9 +30,14 @@ enum DemoHistory {
         var lastSample = -1.0
         var lastOdo: Int?
         var odoBase: Int?
+        let watch = AlertWatch()
         for f in frames {
             let at = start.addingTimeInterval(f.at)
             guard FrameDecoder.decode(f.bytes, into: &t, at: at) else { continue }
+            for a in watch.onFrame(t, nowMs: Int64(at.timeIntervalSince1970 * 1000), fromBike: false, settings: AlertSettings()) {
+                context.insert(AlertEvent(at: at, kind: a.kind.rawValue, source: a.source.rawValue, title: a.title,
+                                          detail: a.detail, demo: true, ride: ride))
+            }
             let speed = t.value(Field.speedKmh) ?? 0
             if ride == nil {
                 guard speed > 0 else { continue }

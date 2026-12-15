@@ -75,6 +75,8 @@ class RecordsAndTripsEmptyFlowTest {
             rule.onNode(hasTestTag("trips-about") and hasText("2 hours or more", substring = true)).assertExists()
             rule.onNodeWithContentDescription("About trips").performClick()
             rule.onNodeWithTag("trips-about").assertDoesNotExist()
+            // Demo rides are saved but never make trips, and the empty line says so.
+            rule.onNodeWithText("Demo rides don't make trips", substring = true).assertExists()
             // The hand-run trip meters are still one tap away.
             rule.onNodeWithTag("trip-meters").assertExists()
         }

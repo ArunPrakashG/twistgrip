@@ -69,6 +69,7 @@ import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
@@ -158,6 +159,13 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
     val c = Pitwall.colors
     val trips = rememberTrips()
     val rows = remember(trips) { trips?.let { AutoTrips.rows(it) } }
+    val context = LocalContext.current
+    val ridesFlow = remember { PitwallDb.get(context).rides().finished() }
+    val everyRide by ridesFlow.collectAsState(initial = null)
+    val bikes = rememberBikeScope()
+    val demoOnly = remember(everyRide, bikes) {
+        everyRide.orEmpty().filter { bikes.shows(it.bikeId) }.let { r -> r.isNotEmpty() && r.all { it.origin == RideOrigin.DEMO } }
+    }
     var open by rememberSaveable { mutableStateOf(listOf<String>()) }   // folded rows the rider opened, by newest trip key
     var about by rememberSaveable { mutableStateOf(false) }   // what a trip is, behind the ⓘ
 
@@ -195,7 +203,9 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
         if (rows != null && rows.isEmpty()) {
             item {
                 BasicText(
-                    "No trips yet. They show up here once rides are saved.",
+                    // Demo rides are saved but never make trips, so don't promise trips "once rides are saved" then.
+                    if (demoOnly) "Demo rides don't make trips. Your trips start with your first real ride."
+                    else "No trips yet. They show up here once rides are saved.",
                     Modifier.padding(horizontal = 8.dp, vertical = 12.dp),
                     style = Pitwall.type.callout.copy(fontSize = 15.sp, color = c.text3),
                 )

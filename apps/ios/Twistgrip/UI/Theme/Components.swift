@@ -2,15 +2,16 @@ import SwiftUI
 
 /// A number with its unit, or a dash when the bike hasn't sent it (honest UI: never a made-up zero).
 struct Reading: View {
+    @Environment(\.pal) private var p
     let value: String?
     var unit: String = ""
     var font: Font = TGFont.numM
-    var color: Color = Pal.tx1
+    var color: Color? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Text(value ?? "–").font(font).monospacedDigit().foregroundStyle(value == nil ? Pal.tx4 : color)
-            if !unit.isEmpty, value != nil { Text(unit).font(TGFont.bodyS).foregroundStyle(Pal.tx3) }
+            Text(value ?? "–").font(font).monospacedDigit().foregroundStyle(value == nil ? p.tx4 : color ?? p.tx1)
+            if !unit.isEmpty, value != nil { Text(unit).font(TGFont.bodyS).foregroundStyle(p.tx3) }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.6)
@@ -19,17 +20,18 @@ struct Reading: View {
 
 /// A labelled reading in a tile.
 struct MetricTile: View {
+    @Environment(\.pal) private var p
     let label: String
     let value: String?
     var unit: String = ""
     var detail: String? = nil
-    var color: Color = Pal.tx1
+    var color: Color? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.s4) {
             Text(label).labelStyle()
             Reading(value: value, unit: unit, color: color)
-            if let detail { Text(detail).font(TGFont.caption).foregroundStyle(Pal.tx3).lineLimit(1) }
+            if let detail { Text(detail).font(TGFont.caption).foregroundStyle(p.tx3).lineLimit(1) }
         }
         .card(padding: Space.s12)
     }
@@ -73,14 +75,16 @@ struct SecondaryButtonStyle: ButtonStyle {
 }
 
 struct Chip: View {
+    @Environment(\.pal) private var p
     let text: String
-    var color: Color = Pal.tx2
+    var color: Color? = nil
     var body: some View {
+        let c = color ?? p.tx2
         Text(text)
             .font(TGFont.label).tracking(0.8).textCase(.uppercase)
-            .foregroundStyle(color)
+            .foregroundStyle(c)
             .padding(.horizontal, Space.s8).padding(.vertical, 5)
-            .overlay(RoundedRectangle(cornerRadius: Space.chip).stroke(color.opacity(0.5)))
+            .overlay(RoundedRectangle(cornerRadius: Space.chip).stroke(c.opacity(0.5)))
     }
 }
 
@@ -105,8 +109,8 @@ struct ListRow<Trailing: View>: View {
                 Image(systemName: systemImage).foregroundStyle(Pal.tx2).frame(width: 24)
             }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(TGFont.body).foregroundStyle(Pal.tx1)
-                if let detail { Text(detail).font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true) }
+                Text(title).font(TGFont.body).foregroundStyle(Pal.tx1).multilineTextAlignment(.leading)
+                if let detail { Text(detail).font(TGFont.caption).foregroundStyle(Pal.tx3).multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: Space.s8)
             trailing()

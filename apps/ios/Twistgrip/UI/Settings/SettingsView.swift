@@ -10,6 +10,8 @@ struct SettingsView: View {
     @AppStorage(Prefs.riderName) private var riderName = ""
     @AppStorage(Prefs.backgroundLocation) private var backgroundLocation = false
     @AppStorage("engineTempOffset") private var tempOffset = EngineTemp.offsetA
+    @AppStorage(Prefs.cockpitTheme) private var cockpitTheme = CockpitTheme.night
+    @AppStorage(Prefs.keepScreenOn) private var keepScreenOn = true
     @State private var disclosure = false
     @State private var confirmForget = false
     @State private var confirmWipe = false
@@ -57,6 +59,21 @@ struct SettingsView: View {
                             .font(TGFont.caption).foregroundStyle(Pal.tx3)
                     }
                     .padding(.vertical, Space.s4)
+                }
+
+                section("Cockpit") {
+                    Picker(selection: $cockpitTheme) {
+                        ForEach(CockpitTheme.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                    } label: {
+                        ListRow(title: "Colours", detail: "Sunlight is dark ink on paper, for direct sun",
+                                systemImage: "sun.max")
+                    }
+                    .pickerStyle(.navigationLink)
+                    divider
+                    Toggle(isOn: $keepScreenOn) {
+                        ListRow(title: "Keep screen on", detail: "While the cockpit is open", systemImage: "iphone")
+                    }
+                    .tint(Pal.volt)
                 }
 
                 section("Rides") {

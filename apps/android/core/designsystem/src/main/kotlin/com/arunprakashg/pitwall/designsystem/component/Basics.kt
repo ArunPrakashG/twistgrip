@@ -48,7 +48,7 @@ fun Tone.color(): Color = when (this) {
     Tone.Coolant -> Pitwall.colors.coolant
 }
 
-/** Mono, uppercase, tracked: the label above every number. */
+/** Narrow Archivo, uppercase, tracked: the label above every number. */
 @Composable
 fun DataLabel(text: String, modifier: Modifier = Modifier, color: Color = Pitwall.colors.text3) {
     BasicText(text.uppercase(), modifier, style = Pitwall.type.label.copy(color = color))

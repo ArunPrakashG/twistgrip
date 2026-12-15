@@ -1,0 +1,21 @@
+name: Another bike
+description: Help Twistgrip support a TVS bike it hasn't been tested on
+labels: [enhancement]
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Bike and year
+      placeholder: Apache RTR 160 4V, 2024
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What works and what doesn't
+      description: Does it pair? Which readings look right, which look wrong or are missing?
+  - type: textarea
+    id: capture
+    attributes:
+      label: Capture
+      description: Attach a capture if you made one with research/tools. Replace the VIN, MAC address and Bluetooth name with made-up values first.

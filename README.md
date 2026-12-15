@@ -11,6 +11,8 @@ Twistgrip is an independent project. It is not made, endorsed or supported by TV
 | Path | What it is |
 |---|---|
 | `docs/RTR310-BLE-PROTOCOL.md` | **Start here.** GATT layout, frame format, XOR and checksum, start-up handshake, every decoded field, commands, hidden data points. `[live]` = confirmed on the bike, `[code]` = from analysing the official app only |
+| `AGENTS.md`, `CLAUDE.md`, `.claude/rules/` | How to work in this repo: layout, commands, pull requests and the rules every change keeps. Read by people and by coding agents |
+| `docs/DESIGN-SYSTEM.md` | Night Circuit, the design language: colour, type, space, motion, components and how the app writes |
 | `docs/TECH-STACK.md` | The stack, architecture and build order for the Pitwall redesign (the app ships as **Twistgrip**, package `com.arunprakashg.pitwall`; Pitwall stays the codename in code) |
 | `apps/site/` | The website: privacy policy, support, Play links |
 | `services/api/` | The optional backend for groups and live group rides: one Rust binary on Postgres. See its README and `docs/BACKEND-PLAN.md` |
@@ -53,7 +55,7 @@ You're welcome to fork and build on this under the license. If you publish a bui
 
 ## Contributing
 
-Issues and pull requests are welcome. Captures from other TVS models are especially useful: replace the VIN, MAC and Bluetooth name before you share one. For security problems, see [SECURITY.md](SECURITY.md).
+Issues and pull requests are welcome. Captures from other TVS models are especially useful: replace the VIN, MAC and Bluetooth name before you share one. Start with [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md). For security problems, see [SECURITY.md](SECURITY.md).
 
 ## License
 

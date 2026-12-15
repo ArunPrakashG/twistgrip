@@ -25,7 +25,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A ride without a route keeps a full-size replay card that says why there is no map, instead of collapsing (#31). */
+/**
+ * A ride without a route says why there is no map (#31), in one line rather than an empty map-sized card (#65),
+ * and still replays the speed, gear and revs.
+ */
 @RunWith(AndroidJUnit4::class)
 class NoRouteFlowTest {
 
@@ -60,21 +63,23 @@ class NoRouteFlowTest {
             check()
         }
 
-    /** The card stands in for the map at full size, not a strip. */
-    private fun assertFullSize() {
-        val card = rule.onNodeWithTag("no-route").performScrollTo().getBoundsInRoot()
-        val height = card.bottom - card.top
-        assertTrue("no-route card is $height tall", height >= 250.dp)
+    /** The reason is one short line, not a placeholder the size of a map; the readout and charts stay. */
+    private fun assertCompact() {
+        val line = rule.onNodeWithTag("no-route").performScrollTo().getBoundsInRoot()
+        val height = line.bottom - line.top
+        assertTrue("no-route line is $height tall", height < 80.dp)
+        rule.onNodeWithText("No route for this ride").assertDoesNotExist()
+        rule.onNodeWithTag("replay-readout").assertExists()
+        rule.onNodeWithTag("replay-charts").assertExists()
     }
 
     @Test fun aRideWithNoLocationSaysSo() = open(noFixes) {
-        assertFullSize()
-        rule.onNodeWithText("No route for this ride").assertExists()
+        assertCompact()
         rule.onNodeWithText("No location was recorded on this ride.", substring = true).assertExists()
     }
 
     @Test fun aRideThatNeverMovedFarSaysSo() = open(parked) {
-        assertFullSize()
+        assertCompact()
         rule.onNodeWithText("You didn't move far enough to draw a route.", substring = true).assertExists()
     }
 

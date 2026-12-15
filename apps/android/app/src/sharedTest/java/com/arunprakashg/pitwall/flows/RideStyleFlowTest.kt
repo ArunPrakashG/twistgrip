@@ -81,6 +81,8 @@ class RideStyleFlowTest {
         // The score is worked out after the page opens.
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("ride-score").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("ride-score").performScrollTo().assertExists()
+        // The five stops share one row (#65); opening it lists each.
+        rule.onNodeWithText("Panic stops\u00A0×5", substring = true).performScrollTo().performClick()
         val stops = rule.onAllNodesWithText("Panic stop, 0.85 g").fetchSemanticsNodes().size
         assertEquals("one hard stop per cycle", 5, stops)
         // Each stop is 60 to 0 in 2 s and covers 17 m.

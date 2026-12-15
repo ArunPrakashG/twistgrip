@@ -88,6 +88,7 @@ class AutomationsFlowTest {
             rule.waitForIdle()
             assertTrue(received.isEmpty())
 
+            rule.onNodeWithTag("open-integrations").scrollTap()
             rule.onNodeWithTag("open-automations").scrollTap()
             rule.onNodeWithTag("automation-events").scrollTap()
             assertTrue(Settings(context).automationEvents)

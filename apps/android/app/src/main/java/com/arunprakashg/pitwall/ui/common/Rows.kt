@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.ui.common
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,8 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -128,9 +131,27 @@ internal fun Switchable(
 
 /** A 40 dp rounded tile holding a row's icon. */
 @Composable
-internal fun IconTile(icon: ImageVector, tint: Color = Pitwall.colors.text2, background: Color = Pitwall.colors.bg2) {
-    Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(background), contentAlignment = Alignment.Center) {
-        Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+internal fun IconTile(icon: ImageVector, tint: Color = Pitwall.colors.text2, background: Color = Pitwall.colors.bg2, status: Status? = null) {
+    Box {
+        Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(background), contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
+        }
+        if (status != null) StatusDot(status, Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp))
+    }
+}
+
+/** Where something stands, for the dot on a row's icon. The row's own words say it too, so colour is never the only sign. */
+enum class Status(val said: String) { On("On"), NeedsYou("Needs you"), Off("Off") }
+
+/** A 12 dp dot: filled lime for on, filled amber for needs you, an outline for off. */
+@Composable
+internal fun StatusDot(status: Status, modifier: Modifier = Modifier) {
+    val c = Pitwall.colors
+    val ring = Modifier.size(12.dp).clip(CircleShape)
+    when (status) {
+        Status.On -> Box(modifier.then(ring).background(c.bg1).padding(2.dp).clip(CircleShape).background(c.accent))
+        Status.NeedsYou -> Box(modifier.then(ring).background(c.bg1).padding(2.dp).clip(CircleShape).background(c.warn))
+        Status.Off -> Box(modifier.then(ring).background(c.bg1).padding(2.dp).border(2.dp, c.text4, CircleShape))
     }
 }
 
@@ -139,15 +160,17 @@ internal fun IconTile(icon: ImageVector, tint: Color = Pitwall.colors.text2, bac
 internal fun NavRow(
     title: String, subtitle: String?, icon: ImageVector?, tag: String, onClick: () -> Unit,
     first: Boolean = false, titleColor: Color = Pitwall.colors.text1, trailing: String? = null, chevron: Boolean = true,
-    trailingColor: Color = Pitwall.colors.text3,
+    trailingColor: Color = Pitwall.colors.text3, status: Status? = null,
 ) {
     val c = Pitwall.colors
     if (!first) RowDivider()
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick).testTag(tag),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick)
+            .then(if (status != null) Modifier.semantics { stateDescription = status.said } else Modifier)
+            .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { IconTile(icon); Spacer(Modifier.width(14.dp)) }
+        if (icon != null) { IconTile(icon, status = status); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             BasicText(title, style = rowTitle().copy(color = titleColor))
             if (subtitle != null) BasicText(subtitle, style = rowSub())

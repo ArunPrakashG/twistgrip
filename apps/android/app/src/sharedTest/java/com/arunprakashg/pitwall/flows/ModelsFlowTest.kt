@@ -82,6 +82,7 @@ class ModelsFlowTest {
         rule.onNodeWithTag("garage").assertExists()
         rule.onNodeWithTag("garage-learn").assertDoesNotExist()
         rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-integrations").scrollTap()
         rule.onNodeWithTag("open-cluster").scrollTap()
         rule.onNodeWithTag("cluster-held-back").assertDoesNotExist()
     }
@@ -156,9 +157,11 @@ class ModelsFlowTest {
         rule.tab("Logbook").performClick()
         rule.onNodeWithTag("logbook").assertExists()
         rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-integrations").scrollTap()
         rule.onNodeWithTag("open-cluster").scrollTap()
         // Only the RTR 310 may send cluster extras; the others show the held-back note.
         if (m.clusterFeatures) rule.onNodeWithTag("cluster-held-back").assertDoesNotExist() else rule.onNodeWithTag("cluster-held-back").assertExists()
+        rule.onNodeWithContentDescription("Back").performClick()
         rule.onNodeWithContentDescription("Back").performClick()
         rule.tab("Cockpit").performClick()
         rule.onNodeWithTag("cockpit").assertExists()

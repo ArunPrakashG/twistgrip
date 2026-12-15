@@ -120,6 +120,7 @@ sealed interface Route {
     data object SpeedAlert : Route
     data object YourData : Route
     data object Automations : Route
+    data object Integrations : Route
     /** [share] opens the share sheet once the ride loads (from the "Ride saved" notification). */
     data class RideDetail(val id: Long, val share: Boolean = false) : Route
     /** One worked-out trip, by its first ride's uuid. */
@@ -159,7 +160,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Health, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, SpeedAlert, YourData, Automations,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, SpeedAlert, YourData, Automations, Integrations,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -318,12 +319,10 @@ fun AppShell(
                             onOpenCallsMusic = { go(Route.CallsMusic) },
                             onOpenSpeedAlert = { go(Route.SpeedAlert) },
                             onOpenYourData = { go(Route.YourData) },
-                            onOpenAutomations = { go(Route.Automations) },
                             onOpenAlerts = { go(Route.Alerts) },
                             onOpenDiagnostics = { go(Route.Diagnostics) },
                             onOpenLiveData = { go(Route.LiveData) },
-                            onOpenCluster = { go(Route.Cluster) },
-                            onOpenGroups = { go(Route.Groups) },
+                            onOpenIntegrations = { go(Route.Integrations) },
                             modifier = Modifier.statusBarsPadding(),
                         )
                         Route.YourBike -> YourBikeScreen(
@@ -338,6 +337,14 @@ fun AppShell(
                         Route.SpeedAlert -> SpeedAlertScreen(onBack = { back() }, modifier = pushed)
                         Route.YourData -> YourDataScreen(onBack = { back() }, modifier = pushed)
                         Route.Automations -> AutomationsScreen(onBack = { back() }, modifier = pushed)
+                        Route.Integrations -> IntegrationsScreen(
+                            onBack = { back() },
+                            onOpenCluster = { go(Route.Cluster) },
+                            onOpenGroups = { go(Route.Groups) },
+                            onOpenCallsMusic = { go(Route.CallsMusic) },
+                            onOpenAutomations = { go(Route.Automations) },
+                            modifier = pushed,
+                        )
                         Route.Personalize -> PersonalizeStep(
                             step = 0, theme = state.cockpitTheme, onTheme = actions.onCockpitTheme,
                             onBack = { back() }, onDone = { back() },

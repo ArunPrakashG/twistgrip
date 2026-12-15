@@ -85,6 +85,12 @@ class BikeCareFlowTest {
         rule.onNodeWithTag("open-your-bike").scrollTap()
         rule.onNodeWithTag("about-bike").performScrollTo()
         rule.onNodeWithText("•••••••••••• 001").performScrollTo().assertExists()
+        // The toggle shows them in full and masks them again.
+        rule.onNodeWithTag("about-reveal").performScrollTo().performClick()
+        rule.onNodeWithText(com.arunprakashg.pitwall.protocol.DemoRide.VIN).performScrollTo().assertExists()
+        rule.onNodeWithText("•••••••••••• 001").assertDoesNotExist()
+        rule.onNodeWithTag("about-reveal").performScrollTo().performClick()
+        rule.onNodeWithText("•••••••••••• 001").performScrollTo().assertExists()
         rule.onNodeWithText("Demo bike: every value here is invented.").performScrollTo().assertExists()
     }
 

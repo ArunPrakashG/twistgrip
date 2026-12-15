@@ -25,6 +25,8 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -323,16 +325,36 @@ private fun AboutThisBike() {
     val mac = Live.clusterMac
     val sw = Live.clusterSw.intValue
     if (vin == null && mac == null && sw == Telemetry.UNKNOWN) return
+    // Masked by default so a screenshot doesn't share them; shown in full on request, and masked again on leaving.
+    var full by remember { mutableStateOf(false) }
     SectionHeader("ABOUT THIS BIKE")
     GroupCard(Modifier.testTag("about-bike")) {
         Spacer(Modifier.height(6.dp))
-        FactRow("VIN", vin?.let { "•••••••••••• " + it.takeLast(3) } ?: "--")
+        FactRow("VIN", vin?.let { if (full) it else "•••••••••••• " + it.takeLast(3) } ?: "--", Modifier.testTag("about-vin"))
         RowDivider()
         FactRow("Cluster software", if (sw == Telemetry.UNKNOWN) "--" else "Version $sw")
         RowDivider()
-        FactRow("Bluetooth", mac?.let { "••:••:••:••:" + it.takeLast(5) } ?: "--")
+        FactRow("Bluetooth", mac?.let { if (full) it else "••:••:••:••:" + it.takeLast(5) } ?: "--", Modifier.testTag("about-mac"))
+        if (vin != null || mac != null) {
+            RowDivider()
+            RevealRow(full) { full = it }
+        }
         if (Live.source == Source.Demo) Note("Demo bike: every value here is invented.", Modifier.padding(bottom = 4.dp))
         Spacer(Modifier.height(10.dp))
+    }
+}
+
+/** Shows or masks the full VIN and Bluetooth address. */
+@Composable
+private fun RevealRow(full: Boolean, onChange: (Boolean) -> Unit) {
+    val c = Pitwall.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(full, role = Role.Switch, onValueChange = onChange).testTag("about-reveal"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (full) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility, contentDescription = null, tint = c.text2, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        BasicText(if (full) "Hide full VIN and Bluetooth" else "Show full VIN and Bluetooth", Modifier.weight(1f), style = Pitwall.type.body.copy(color = c.text1))
     }
 }
 

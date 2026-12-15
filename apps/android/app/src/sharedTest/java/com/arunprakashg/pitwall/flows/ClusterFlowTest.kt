@@ -97,6 +97,7 @@ class ClusterFlowTest {
 
     private fun openCluster() {
         rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-integrations").scrollTap()
         rule.onNodeWithTag("open-cluster").scrollTap()
         rule.onNodeWithTag("cluster").assertExists()
     }

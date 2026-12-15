@@ -7,7 +7,6 @@ import com.arunprakashg.pitwall.protocol.ModelProfile
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.LocalBarClearance
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.MusicNote
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.ui.common.ModelPicker
@@ -61,7 +60,6 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.LinkOff
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material.icons.outlined.NotificationsActive
@@ -71,7 +69,6 @@ import androidx.compose.material.icons.outlined.Sensors
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -171,12 +168,10 @@ fun SettingsScreen(
     onOpenCallsMusic: () -> Unit,
     onOpenSpeedAlert: () -> Unit,
     onOpenYourData: () -> Unit,
-    onOpenAutomations: () -> Unit,
     onOpenAlerts: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenLiveData: () -> Unit,
-    onOpenCluster: () -> Unit,
-    onOpenGroups: () -> Unit,
+    onOpenIntegrations: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val c = Pitwall.colors
@@ -240,9 +235,10 @@ fun SettingsScreen(
 
             SectionHeader("FEATURES")
             GroupCard {
+                IntegrationsRow(onOpenIntegrations)
                 NavRow(
                     "Your bike", "Profile, pairing and the controls Twistgrip learned", Icons.Outlined.TwoWheeler, "open-your-bike",
-                    onOpenYourBike, first = true, trailing = "${learned.done}/${learned.total}",
+                    onOpenYourBike, trailing = "${learned.done}/${learned.total}",
                 )
                 if (model.clusterFeatures) {
                     NavRow("Calls and music", "Call alert, handlebar answer, now playing", Icons.Outlined.MusicNote, "open-calls-music", onOpenCallsMusic)
@@ -251,13 +247,10 @@ fun SettingsScreen(
                     "Speed alert", if (speedAlert > 0) "Chime and flash at $speedAlert km/h" else "Off", Icons.Outlined.Speed, "open-speed-alert",
                     onOpenSpeedAlert, trailing = if (speedAlert > 0) "$speedAlert" else "OFF", trailingColor = if (speedAlert > 0) c.accent else c.text3,
                 )
-                NavRow("Group ride", "Your groups and rides together", Icons.Outlined.Groups, "open-groups", onOpenGroups)
+                NavRow("Alerts", "Indicator, battery, engine light and fuel", Icons.Outlined.NotificationsActive, "open-alerts", onOpenAlerts)
                 NavRow(
                     "Your data", "${historyCount(shown.size)} · export or delete", Icons.Outlined.FileDownload, "open-your-data", onOpenYourData,
                 )
-                NavRow("Cluster display", "Rider name, preview and Labs", Icons.Outlined.ViewDay, "open-cluster", onOpenCluster)
-                NavRow("Alerts", "Indicator, battery, engine light and fuel", Icons.Outlined.NotificationsActive, "open-alerts", onOpenAlerts)
-                NavRow("Automations", "Things your phone does when the bike connects", Icons.Outlined.AutoMode, "open-automations", onOpenAutomations)
                 NavRow("Diagnostics", "Every frame to and from the bike, decoded", Icons.Outlined.Terminal, "open-diagnostics", onOpenDiagnostics)
                 if (com.arunprakashg.pitwall.BuildConfig.DEBUG) {
                     NavRow("Live data", "Raw frames as they arrive. Debug builds only", Icons.Outlined.MonitorHeart, "open-live-data", onOpenLiveData)

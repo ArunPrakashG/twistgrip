@@ -13,7 +13,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Settings with no sign-in anywhere: groups are always offered, and the data note says where rides live. */
+/** Settings with no sign-in anywhere: groups are always offered (inside Integrations), and the data note says where rides live. */
 @RunWith(AndroidJUnit4::class)
 class YourDataFlowTest {
     @get:Rule(order = 0) val permissions = grantAppPermissions()
@@ -23,7 +23,7 @@ class YourDataFlowTest {
     @Test fun settings_offer_groups_and_say_rides_stay_on_the_phone() {
         rule.tab("Settings").performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("open-groups").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("open-integrations").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("open-your-data").performScrollTo().performClick()
         rule.onNodeWithText("Everything stays on this phone and in your phone's own backup. No account, no ads.").performScrollTo().assertIsDisplayed()
         assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasText("Sign in", substring = true)).fetchSemanticsNodes().size)

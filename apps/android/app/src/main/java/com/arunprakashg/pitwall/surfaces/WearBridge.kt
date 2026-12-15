@@ -56,6 +56,12 @@ object WearBridge {
         }
     }
 
+    /** Whether a watch is connected to this phone now. One lookup, for the Integrations page; false without Play services. */
+    suspend fun linked(context: Context): Boolean {
+        val app = context.applicationContext
+        return playServices(app) && nodes(app).isNotEmpty()
+    }
+
     private suspend fun nodes(app: Context): List<String> {
         val now = SystemClock.elapsedRealtime()
         if (nodesAtMs != 0L && now - nodesAtMs < NODES_MS) return nodes

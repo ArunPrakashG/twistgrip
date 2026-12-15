@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -34,6 +35,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -56,6 +58,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -156,6 +159,7 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
     val trips = rememberTrips()
     val rows = remember(trips) { trips?.let { AutoTrips.rows(it) } }
     var open by rememberSaveable { mutableStateOf(listOf<String>()) }   // folded rows the rider opened, by newest trip key
+    var about by rememberSaveable { mutableStateOf(false) }   // what a trip is, behind the ⓘ
 
     LazyColumn(
         modifier.fillMaxSize().background(c.bg0).testTag("auto-trips"),
@@ -171,12 +175,21 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
                     ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.text1) }
                 }
                 Spacer(Modifier.height(8.dp))
-                BasicText("Trips", Modifier.semantics { heading() }, style = Pitwall.type.heading.copy(color = c.text1))
-                Spacer(Modifier.height(4.dp))
-                BasicText(
-                    "Worked out from where you stop. A trip runs from one place you stayed 2 hours or more to the next, so fuel and tea stops stay inside it.",
-                    style = Pitwall.type.callout.copy(color = c.text2),
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("Trips", Modifier.weight(1f).semantics { heading() }, style = Pitwall.type.heading.copy(color = c.text1))
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).toggleable(about, role = Role.Button, onValueChange = { about = it }).testTag("trips-info"),
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(Icons.Outlined.Info, contentDescription = "About trips", tint = if (about) c.accent else c.text2, modifier = Modifier.size(20.dp)) }
+                }
+                if (about) {
+                    Spacer(Modifier.height(4.dp))
+                    BasicText(
+                        "Worked out from where you stop. A trip runs from one place you stayed 2 hours or more to the next, so fuel and tea stops stay inside it.",
+                        Modifier.testTag("trips-about"),
+                        style = Pitwall.type.callout.copy(color = c.text2),
+                    )
+                }
             }
         }
         if (rows != null && rows.isEmpty()) {

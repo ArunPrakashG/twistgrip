@@ -11,9 +11,13 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.EmojiEvents
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -26,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.analytics.RiderMetrics
@@ -71,8 +76,10 @@ fun RecordsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenRecor
     val df = remember { SimpleDateFormat("d MMM yyyy", Locale.UK) }
 
     DetailScaffold("Records", "records", onBack, modifier, subtitle = "Your bests, and how your riding is changing.") {
-        if (book == null || !book.anyRides) Panel("RECORDS") { Note("Ride with the bike connected and your records show up here.") }
-        else RecordsGrid(book, onOpenRecord, onOpenLaunch)
+        if (all == null) return@DetailScaffold
+        // One line instead of three empty cards. Demo rides are saved but never count, so say so when they're all there is.
+        if (rides.isEmpty()) { Empty(demoOnly = all.isNotEmpty()); return@DetailScaffold }
+        if (book != null) RecordsGrid(book, onOpenRecord, onOpenLaunch)
         if (rides.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             Panel("MORE BESTS") {
@@ -120,6 +127,20 @@ fun RecordsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenRecor
             FactRow("Lugging (under 2,000 rpm in gear)", "${t.lugS / 60} min")
             FactRow("Near the limiter (over 10,000 rpm)", "${t.limiterS / 60} min ${t.limiterS % 60} s")
         }
+    }
+}
+
+@Composable
+private fun Empty(demoOnly: Boolean) {
+    val c = Pitwall.colors
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp).semantics(mergeDescendants = true) {}.testTag("records-empty"), verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.Outlined.EmojiEvents, contentDescription = null, tint = c.text3, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(12.dp))
+        BasicText(
+            if (demoOnly) "Demo rides don't count. Your records start with your first real ride."
+            else "Your records start with your first ride.",
+            Modifier.weight(1f), style = Pitwall.type.callout.copy(fontSize = 15.sp, color = c.text2),
+        )
     }
 }
 

@@ -116,6 +116,9 @@ import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.logbook.RideRow
 import com.arunprakashg.pitwall.ui.logbook.km
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -326,8 +329,18 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
         val anchor = remember { mutableStateOf<Offset?>(null) }
         val ground = remember { mutableStateOf<Offset?>(null) }
         val in3d = can3d && !failed
-        // Leaving the Garage before the bike drew isn't a crash: clear the start-up mark (see Bike3d).
-        if (in3d) DisposableEffect(Unit) { onDispose { Bike3d.settled(context) } }
+        // Leaving the Garage, or the app going to the background, before the bike drew isn't a crash: clear the
+        // start-up mark (see Bike3d). A native abort never gets this far, so a real crash still leaves it set.
+        if (in3d) {
+            val owner = LocalLifecycleOwner.current
+            DisposableEffect(owner) {
+                // Composed only while the app is in front, so the mark is set only when the 3D view really starts.
+                Bike3d.starting(context)
+                val stopped = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) Bike3d.settled(context) }
+                owner.lifecycle.addObserver(stopped)
+                onDispose { owner.lifecycle.removeObserver(stopped); Bike3d.settled(context) }
+            }
+        }
         val reveal by animateFloatAsState(if (in3d && shown) 1f else 0f, if (reduce) snap() else tween(Motion.MEDIUM), label = "bike-3d")
         // The stage, behind whichever bike is showing: the 3D one's projected ground once it has drawn, else the
         // drawing's floor line. Read in draw, so it never recomposes the Garage.

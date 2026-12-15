@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -151,7 +152,7 @@ class RidingAidsFlowTest {
         assertEquals(EconomyUnit.LitresPer100Km.name, settings.economyUnit)
 
         rule.tab("Insights").performClick()   // the month's economy moved here from the Garage's Fuel card (#54)
-        rule.onNodeWithContentDescription("3.3 litres per 100 kilometres in $month").performScrollTo().assertExists()
+        insightsReadout("3.3 litres per 100 kilometres in $month")
 
         // It sticks across a restart, and km/l comes back the same way.
         rule.activityRule.scenario.recreate()
@@ -160,7 +161,13 @@ class RidingAidsFlowTest {
         rule.onNodeWithTag("economy-km/l").scrollTap()
         rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 30.0 km/l")
         rule.tab("Insights").performClick()
-        rule.onNodeWithContentDescription("30.0 kilometres per litre in $month").performScrollTo().assertExists()
+        insightsReadout("30.0 kilometres per litre in $month")
+    }
+
+    /** Insights works the month out off the main thread, so its readout can land after the tab opens. */
+    private fun insightsReadout(words: String) {
+        rule.waitUntil(10_000) { rule.onAllNodesWithContentDescription(words).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription(words).performScrollTo().assertExists()
     }
 
     @Test fun autoThemeFollowsTheLightOnlyInTheCockpit() {

@@ -49,12 +49,18 @@ android {
     }
     buildFeatures { compose = true; buildConfig = true }
 
-    // SceneView ships a 1.5 MB skybox nothing loads: the Garage bike draws on a clear background.
+    // SceneView ships a 1.5 MB skybox and 16 materials (6.6 MB) for nodes the Garage doesn't use: the bike draws on
+    // a clear background with gltfio's own materials, and SceneView only opens a material file on first use.
     // The rest is aapt's default list.
     androidResources {
-        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!neutral_skybox.ktx"
+        ignoreAssetsPattern = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~:!neutral_skybox.ktx:!*.filamat"
     }
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // The flows launch the whole app on Robolectric, one test after another in one JVM; Gradle's default
+        // 512 MB heap runs short once the 3D bike's libraries and model are on the classpath.
+        unitTests.all { it.maxHeapSize = "2g" }
+    }
     // MapLibre asks for fragment 1.0.0, which resolves to 1.8.9, but lint reads the requested version and
     // fails the release build. MainActivity is a ComponentActivity, so the check doesn't apply anyway.
     lint { disable += "InvalidFragmentVersionForActivityResult" }

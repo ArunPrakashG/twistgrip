@@ -41,8 +41,8 @@ internal object Bike3d {
 
     /**
      * The Garage is the start screen, and a GPU that passes [probe] could still crash while SceneView sets up its
-     * surface, where nothing can catch it. So a mark is written before the first 3D frame and cleared once the bike
-     * has drawn (or the Garage is left first). A mark still there at the next launch means that run died on the
+     * surface, where nothing can catch it. So a mark is written as the 3D view joins the screen ([starting]) and
+     * cleared once the bike has drawn, the app goes to the background or the Garage is left ([settled]). A mark still there at the next launch means that run died on the
      * way: this version of the app then keeps the line drawing, and the next version tries again.
      */
     private const val PREFS = "bike3d"
@@ -54,6 +54,11 @@ internal object Bike3d {
     private fun version(context: Context): Long = try {
         context.packageManager.getPackageInfo(context.packageName, 0).longVersionCode
     } catch (_: Exception) { -1L }
+
+    /** Sets the mark, on disk before returning: the 3D view is about to start. */
+    fun starting(context: Context) {
+        prefs(context).edit().putBoolean(PENDING, true).commit()
+    }
 
     /** Clears the mark: the bike drew, or the Garage was left without a crash. */
     fun settled(context: Context) {
@@ -77,8 +82,6 @@ internal object Bike3d {
             Gltfio.init()
             Filament.init()
             Utils.init()
-            // Written synchronously: if what follows takes the process down, the mark must already be on disk.
-            p.edit().putBoolean(PENDING, true).commit()
             // Prepares the GL context on its own thread, so the Garage's first 3D frame doesn't pay for it.
             Bike3dScene.warmUp()
             true

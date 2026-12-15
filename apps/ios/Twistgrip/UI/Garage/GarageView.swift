@@ -1,0 +1,137 @@
+import SwiftUI
+import TwistgripProtocol
+
+/// Home: the bike at a glance, what it's connected to, and the way into bike health.
+struct GarageView: View {
+    @Environment(BikeModel.self) private var bike
+    @Environment(Recorder.self) private var recorder
+    @AppStorage(Prefs.riderName) private var riderName = ""
+    @State private var openHealth = ProcessInfo.processInfo.arguments.contains("-openHealth")
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let live = bike.isLive(at: ctx.date)
+            let t = bike.telemetry
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.s20) {
+                    header(ctx.date, live: live)
+                    ZStack {
+                        BikeArtView(fuelPct: live ? t.value(Field.fuelPct) : nil)
+                            .frame(height: 200)
+                            .opacity(live ? 1 : 0.75)
+                    }
+                    .padding(.vertical, Space.s8)
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible())], spacing: Space.s12) {
+                        MetricTile(label: "Battery", value: live ? t.value(Field.batteryV).map(String.init) : nil, unit: "V",
+                                   detail: batteryDetail(t, live))
+                        MetricTile(label: "Fuel", value: live ? t.value(Field.fuelPct).map(String.init) : nil, unit: "%",
+                                   detail: live ? t.value(Field.rangeKm).map { "\($0) km range" } : nil)
+                        MetricTile(label: "Odometer", value: live ? t.odoKm.map { Fmt.km($0) } : nil, unit: "km")
+                        MetricTile(label: "Engine", value: live ? engineText(t) : nil,
+                                   detail: live ? t.engineTempC.map { "\($0) °C" } : nil,
+                                   color: t[Field.mil] == 1 ? Pal.amber : Pal.tx1)
+                    }
+                    sourceCard(live: live)
+                    NavigationLink { HealthView() } label: {
+                        ListRow(title: "Bike health", detail: "Battery, engine light, service and tyres, as the cluster reports them",
+                                systemImage: "heart.text.square") {
+                            Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                        }
+                        .card()
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, Space.s20)
+                .padding(.bottom, Space.s24)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .background(Pal.bg0)
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $openHealth) { HealthView() }
+    }
+
+    private func header(_ now: Date, live: Bool) -> some View {
+        VStack(alignment: .leading, spacing: Space.s8) {
+            Text(now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute()))
+                .font(TGFont.mono(11)).foregroundStyle(Pal.tx3).textCase(.uppercase)
+                .padding(.top, Space.s16)
+            Text(greeting(now)).font(TGFont.heading).foregroundStyle(Pal.tx1).lineLimit(1).minimumScaleFactor(0.6)
+            HStack(spacing: Space.s8) {
+                StatusDot(color: live ? Pal.volt : Pal.tx4)
+                Text(statusLine(live)).font(TGFont.bodyS).foregroundStyle(Pal.tx2)
+            }
+        }
+    }
+
+    private func greeting(_ now: Date) -> String {
+        let h = Calendar.current.component(.hour, from: now)
+        let part = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening"
+        let name = riderName.trimmingCharacters(in: .whitespaces)
+        return name.isEmpty ? part : "\(part), \(name.capitalized)"
+    }
+
+    private func statusLine(_ live: Bool) -> String {
+        switch bike.source {
+        case .demo: return live ? "Demo bike running · invented data" : "Demo bike paused"
+        case .bike: return live ? "\(bike.profile.shortName) live" : "\(bike.profile.shortName) · no data for a moment"
+        case .none: return bike.hasPairedBike ? bike.link.text : "No bike yet"
+        }
+    }
+
+    private func batteryDetail(_ t: Telemetry, _ live: Bool) -> String? {
+        guard live, let v = t.value(Field.batteryV) else { return nil }
+        let running = (t.value(Field.rpm) ?? 0) > 0
+        return running ? (v >= 13 ? "charging" : "not charging") : "engine off"
+    }
+
+    private func engineText(_ t: Telemetry) -> String? {
+        if t[Field.mil] == 1 { return "Check" }
+        return t.has(Field.mil) ? "Normal" : nil
+    }
+
+    @ViewBuilder private func sourceCard(live: Bool) -> some View {
+        HStack(spacing: Space.s12) {
+            ZStack {
+                Circle().fill(Pal.inkOnFill.opacity(0.15)).frame(width: 36, height: 36)
+                Circle().fill(recorder.recording ? Pal.red : Pal.inkOnFill).frame(width: 10, height: 10)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(sourceTitle).font(TGFont.button)
+                Text(sourceDetail).font(TGFont.caption).opacity(0.75)
+            }
+            Spacer()
+            if bike.source == .demo {
+                Button("Stop") { bike.stopDemo() }
+                    .font(TGFont.button)
+                    .padding(.horizontal, Space.s16).frame(minHeight: 44)
+                    .background(Pal.inkOnFill.opacity(0.12), in: Capsule())
+            } else if !bike.hasPairedBike {
+                Button("Demo") { bike.startDemo() }
+                    .font(TGFont.button)
+                    .padding(.horizontal, Space.s16).frame(minHeight: 44)
+                    .background(Pal.inkOnFill.opacity(0.12), in: Capsule())
+            }
+        }
+        .foregroundStyle(live ? Pal.inkOnFill : Pal.tx1)
+        .padding(Space.s16)
+        .background(live ? Pal.volt : Pal.bg2, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+
+    private var sourceTitle: String {
+        switch bike.source {
+        case .demo: return "Demo bike on"
+        case .bike: return recorder.recording ? "Recording a ride" : "Bike connected"
+        case .none: return bike.hasPairedBike ? "Waiting for your bike" : "No bike connected"
+        }
+    }
+
+    private var sourceDetail: String {
+        if recorder.recording { return "The ride saves itself when you stop" }
+        switch bike.source {
+        case .demo: return "Records once it pulls away"
+        case .bike: return "Rides log themselves when you ride off"
+        case .none: return bike.hasPairedBike ? "Switch the ignition on" : "Pair in Settings, or try the demo bike"
+        }
+    }
+}

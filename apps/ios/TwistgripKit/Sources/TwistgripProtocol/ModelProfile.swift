@@ -1,7 +1,7 @@
 import Foundation
 
 /// What differs between bikes that share the cluster's Bluetooth service (docs/MODELS.md). Mirrors `ModelProfile.kt`.
-public struct ModelProfile: Equatable, Sendable, Identifiable {
+public struct ModelProfile: Hashable, Sendable, Identifiable {
     public enum StatusLayout: Sendable { case callStateAt15, noCallState, callStateAt18 }
 
     public enum Support: Sendable {

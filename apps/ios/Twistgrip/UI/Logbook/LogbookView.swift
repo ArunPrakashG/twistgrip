@@ -1,0 +1,156 @@
+import SwiftData
+import SwiftUI
+
+/// The month at a glance, a calendar of riding days, and every ride.
+struct LogbookView: View {
+    @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
+    @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
+    @Environment(Recorder.self) private var recorder
+    @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!
+    /// Screenshot runs open the newest ride straight away.
+    @State private var openNewest = ProcessInfo.processInfo.arguments.contains("-openFirstRide")
+
+    var body: some View {
+        let done = rides.filter { $0 !== recorder.current }
+        let inMonth = done.filter { month.contains($0.start) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.s20) {
+                ScreenHeader(title: "Logbook", subtitle: "Rides log themselves when the bike moves.",
+                             kicker: Date.now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
+                    .padding(.top, Space.s16)
+                monthSummary(inMonth)
+                MonthCalendar(month: month, rides: inMonth, fills: fills.filter { month.contains($0.date) })
+                if done.isEmpty {
+                    Text("No rides yet. Ride off with the bike connected, or start the demo bike, and the ride appears here.")
+                        .font(TGFont.bodyS).foregroundStyle(Pal.tx3).card()
+                } else {
+                    Text("Rides").labelStyle()
+                    LazyVStack(spacing: Space.s8) {
+                        ForEach(done) { r in
+                            NavigationLink { RideDetailView(ride: r) } label: { RideRow(ride: r) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, Space.s20)
+            .padding(.bottom, Space.s24)
+        }
+        .scrollIndicators(.hidden)
+        .background(Pal.bg0)
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $openNewest) {
+            if let r = rides.first { RideDetailView(ride: r) }
+        }
+    }
+
+    private func monthSummary(_ rs: [Ride]) -> some View {
+        let km = rs.reduce(0) { $0 + $1.distanceKm }
+        let time = rs.reduce(0) { $0 + $1.duration }
+        let top = rs.map(\.topSpeedKmh).max()
+        return VStack(alignment: .leading, spacing: Space.s12) {
+            Text("\(month.start.formatted(.dateTime.month(.wide))) so far").labelStyle()
+            Reading(value: Fmt.km(km), unit: "km", font: TGFont.numXL.leading(.tight))
+                .frame(height: 96, alignment: .leading)
+            HStack(alignment: .top, spacing: 0) {
+                stat("Rides", "\(rs.count)", "")
+                divider
+                stat("Saddle time", Fmt.duration(time), "")
+                divider
+                stat("Top speed", top.map(String.init) ?? "–", "km/h")
+            }
+            if rs.contains(where: \.demo) {
+                Text("Includes demo rides").font(TGFont.caption).foregroundStyle(Pal.tx4)
+            }
+        }
+    }
+
+    private var divider: some View { Rectangle().fill(Pal.hairline).frame(width: 1, height: 40).padding(.horizontal, Space.s12) }
+
+    private func stat(_ label: String, _ value: String, _ unit: String) -> some View {
+        VStack(alignment: .leading, spacing: Space.s4) {
+            Text(label).labelStyle()
+            Reading(value: value, unit: unit, font: TGFont.numS)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct RideRow: View {
+    let ride: Ride
+    var body: some View {
+        HStack(spacing: Space.s12) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: Space.s8) {
+                    Text(ride.title).font(TGFont.button).foregroundStyle(Pal.tx1)
+                    if ride.demo { Chip(text: "Demo", color: Pal.tx3) }
+                }
+                Text("\(ride.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) · \(Fmt.duration(ride.duration))")
+                    .font(TGFont.caption).foregroundStyle(Pal.tx3)
+            }
+            Spacer()
+            Reading(value: Fmt.km(ride.distanceKm), unit: "km", font: TGFont.numS)
+            Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Pal.tx4)
+        }
+        .card(padding: Space.s16)
+    }
+}
+
+/// A month of days, each shaded by how far it was ridden.
+struct MonthCalendar: View {
+    let month: DateInterval
+    let rides: [Ride]
+    let fills: [FillUp]
+
+    var body: some View {
+        let cal = Calendar.current
+        let days = cal.range(of: .day, in: .month, for: month.start)!.count
+        let firstWeekday = (cal.component(.weekday, from: month.start) - cal.firstWeekday + 7) % 7
+        var kmByDay: [Int: Double] = [:]
+        for r in rides { kmByDay[cal.component(.day, from: r.start), default: 0] += r.distanceKm }
+        let fillDays = Set(fills.map { cal.component(.day, from: $0.date) })
+        let maxKm = max(1, kmByDay.values.max() ?? 1)
+        let today = cal.isDate(.now, equalTo: month.start, toGranularity: .month) ? cal.component(.day, from: .now) : nil
+        let symbols = cal.veryShortWeekdaySymbols
+        let ordered = Array(symbols[(cal.firstWeekday - 1)...] + symbols[..<(cal.firstWeekday - 1)])
+
+        return VStack(spacing: Space.s8) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 7), spacing: 6) {
+                ForEach(Array(ordered.enumerated()), id: \.offset) { i, s in
+                    Text(s).font(TGFont.label).foregroundStyle(Pal.tx4).id(-100 - i)
+                }
+                ForEach(-firstWeekday..<days, id: \.self) { i in
+                    if i < 0 {
+                        Color.clear.frame(height: 40)
+                    } else {
+                        dayCell(i + 1, km: kmByDay[i + 1] ?? 0, maxKm: maxKm, today: today, fill: fillDays.contains(i + 1))
+                    }
+                }
+            }
+            HStack {
+                Text("Less").labelStyle(Pal.tx4)
+                ForEach([0.3, 0.55, 0.8, 1.0], id: \.self) { o in
+                    RoundedRectangle(cornerRadius: 2).fill(Pal.volt.opacity(o)).frame(width: 10, height: 10)
+                }
+                Text("More km").labelStyle(Pal.tx4)
+                Spacer()
+                Image(systemName: "drop.fill").font(.system(size: 9)).foregroundStyle(Pal.coolant)
+                Text("Fill-up").labelStyle(Pal.tx4)
+            }
+        }
+    }
+
+    private func dayCell(_ d: Int, km: Double, maxKm: Double, today: Int?, fill: Bool) -> some View {
+        let level = km == 0 ? 0 : 0.3 + 0.7 * km / maxKm
+        return ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 8).fill(km > 0 ? Pal.volt.opacity(level) : Pal.bg1)
+            RoundedRectangle(cornerRadius: 8).stroke(d == today ? Pal.tx1 : Pal.hairline, lineWidth: d == today ? 1.5 : 1)
+            Text("\(d)").font(TGFont.mono(10, weight: 500)).foregroundStyle(km > 0 ? Pal.inkOnFill : Pal.tx3).padding(5)
+            if fill {
+                Image(systemName: "drop.fill").font(.system(size: 8)).foregroundStyle(km > 0 ? Pal.inkOnFill : Pal.coolant)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(4)
+            }
+        }
+        .frame(height: 40)
+    }
+}

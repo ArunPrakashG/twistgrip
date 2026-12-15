@@ -1,0 +1,244 @@
+import SwiftData
+import SwiftUI
+import TwistgripProtocol
+
+/// The tank as the bike reports it, and what riding costs from the rider's own fill-ups.
+struct FuelView: View {
+    @Environment(BikeModel.self) private var bike
+    @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
+    @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
+    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    @State private var adding = false
+    @State private var editingPrice = false
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { ctx in
+            let live = bike.isLive(at: ctx.date)
+            let pct = live ? bike.telemetry.value(Field.fuelPct) : nil
+            let range = live ? bike.telemetry.value(Field.rangeKm) : nil
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.s20) {
+                    ScreenHeader(title: "Fuel & range", subtitle: subtitle(pct, range), kicker: "Tank \(Int(Tank.litres)) L")
+                        .padding(.top, Space.s16)
+                    TankGauge(pct: pct).frame(height: 180).frame(maxWidth: .infinity)
+                    HStack(alignment: .lastTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Reading(value: pct.map(String.init), unit: "%", font: TGFont.numL)
+                            Text("Gauge reading").labelStyle()
+                        }
+                        Spacer()
+                        VStack(alignment: .trailing, spacing: 2) {
+                            Reading(value: range.map(String.init), unit: "km", font: TGFont.numM)
+                            Text("Range").labelStyle()
+                        }
+                    }
+                    costCard
+                    Button { editingPrice = true } label: {
+                        ListRow(title: "Fuel price", detail: "Used to price each ride from the fuel it burned") {
+                            Text(fuelPrice > 0 ? String(format: "₹ %.2f", fuelPrice) : "Set").font(TGFont.button).foregroundStyle(Pal.tx1)
+                            Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                        }
+                        .card()
+                    }
+                    .buttonStyle(.plain)
+                    Button("Add a fill-up") { adding = true }.buttonStyle(PrimaryButtonStyle())
+                    if !fills.isEmpty {
+                        Text("Fill-ups").labelStyle()
+                        ForEach(fills) { f in
+                            HStack {
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(f.date.formatted(.dateTime.day().month(.abbreviated).year())).font(TGFont.button).foregroundStyle(Pal.tx1)
+                                    Text(String(format: "%.2f L at ₹ %.2f", f.litres, f.pricePerLitre) + (f.fullTank ? " · full tank" : ""))
+                                        .font(TGFont.caption).foregroundStyle(Pal.tx3)
+                                }
+                                Spacer()
+                                Text(Fmt.money(f.cost)).font(TGFont.numS).foregroundStyle(Pal.tx1)
+                            }
+                            .card()
+                        }
+                    }
+                }
+                .padding(.horizontal, Space.s20)
+                .padding(.bottom, Space.s24)
+            }
+            .scrollIndicators(.hidden)
+        }
+        .background(Pal.bg0)
+        .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $adding) { FillUpSheet(defaultPrice: fuelPrice, odoKm: bike.telemetry.odoKm) }
+        .sheet(isPresented: $editingPrice) { PriceSheet(price: $fuelPrice) }
+    }
+
+    private func subtitle(_ pct: Int?, _ range: Int?) -> String {
+        guard let pct else { return "No reading: the bike isn't connected" }
+        return range.map { "\(pct)% · about \($0) km left" } ?? "\(pct)%"
+    }
+
+    private var costCard: some View {
+        let month = Calendar.current.dateInterval(of: .month, for: .now)!
+        let paid = fills.filter { month.contains($0.date) }.reduce(0) { $0 + $1.cost }
+        let real = rides.filter { month.contains($0.start) && !$0.demo }
+        let litres = real.compactMap(\.fuelUsedLitres).reduce(0, +)
+        let km = real.reduce(0) { $0 + $1.distanceKm }
+        let burned = fuelPrice > 0 ? litres * fuelPrice : nil
+        return VStack(alignment: .leading, spacing: Space.s12) {
+            HStack {
+                Text("Fuel cost").font(TGFont.button).foregroundStyle(Pal.tx1)
+                Spacer()
+                Text(month.start.formatted(.dateTime.month(.wide))).labelStyle()
+            }
+            HStack(alignment: .top) {
+                cost("Paid at the pump", Fmt.money(paid))
+                cost("Burned riding", burned.map(Fmt.money))
+                cost("Per km", burned.flatMap { km > 0 ? String(format: "₹ %.1f", $0 / km) : nil })
+            }
+            Text(fuelPrice > 0
+                 ? "Riding cost is the litres the gauge says you burned on your own rides, at your fuel price. Demo rides don't count."
+                 : "Set your fuel price to see what riding costs.")
+                .font(TGFont.caption).foregroundStyle(Pal.tx3)
+        }
+        .card()
+    }
+
+    private func cost(_ label: String, _ v: String?) -> some View {
+        VStack(alignment: .leading, spacing: Space.s4) {
+            Text(label).labelStyle().lineLimit(2).fixedSize(horizontal: false, vertical: true)
+            Reading(value: v, font: TGFont.numS)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// The tank as a glass shape with the gauge level inside, marked F, half and E.
+struct TankGauge: View {
+    let pct: Int?
+
+    var body: some View {
+        GeometryReader { g in
+            let w = min(g.size.width * 0.6, g.size.height * 1.3)
+            let rect = CGRect(x: (g.size.width - w) / 2, y: 8, width: w, height: g.size.height - 16)
+            let shape = TankShape()
+            ZStack {
+                shape.fill(Pal.bg1).frame(width: rect.width, height: rect.height).position(x: rect.midX, y: rect.midY)
+                if let pct {
+                    shape.fill(LinearGradient(colors: [(pct <= 15 ? Pal.amber : Pal.volt), (pct <= 15 ? Pal.amber : Pal.volt).opacity(0.7)],
+                                              startPoint: .top, endPoint: .bottom))
+                        .mask(alignment: .bottom) {
+                            Rectangle().frame(height: rect.height * CGFloat(pct) / 100)
+                        }
+                        .frame(width: rect.width, height: rect.height).position(x: rect.midX, y: rect.midY)
+                }
+                shape.stroke(Pal.tx3, lineWidth: 1.5).frame(width: rect.width, height: rect.height).position(x: rect.midX, y: rect.midY)
+                ForEach([("F", 0.0), ("½", 0.5), ("E", 1.0)], id: \.0) { m in
+                    Text("— \(m.0)").font(TGFont.mono(10)).foregroundStyle(Pal.tx3)
+                        .position(x: rect.maxX + 22, y: rect.minY + rect.height * m.1)
+                }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(pct.map { "Fuel \($0) percent" } ?? "No fuel reading")
+    }
+}
+
+/// A saddle tank seen from the front: rounded shoulders, a tunnel for the frame underneath.
+struct TankShape: Shape {
+    func path(in r: CGRect) -> Path {
+        var p = Path()
+        let w = r.width, h = r.height
+        let tunnelW = w * 0.32, tunnelH = h * 0.45
+        p.move(to: CGPoint(x: r.minX, y: r.maxY - h * 0.1))
+        p.addLine(to: CGPoint(x: r.minX, y: r.minY + h * 0.35))
+        p.addQuadCurve(to: CGPoint(x: r.minX + w * 0.5, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
+        p.addQuadCurve(to: CGPoint(x: r.maxX, y: r.minY + h * 0.35), control: CGPoint(x: r.maxX, y: r.minY))
+        p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - h * 0.1))
+        p.addQuadCurve(to: CGPoint(x: r.maxX - w * 0.1, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.midX + tunnelW / 2, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.midX + tunnelW / 2, y: r.maxY - tunnelH + tunnelW / 2))
+        p.addArc(center: CGPoint(x: r.midX, y: r.maxY - tunnelH + tunnelW / 2), radius: tunnelW / 2,
+                 startAngle: .degrees(0), endAngle: .degrees(180), clockwise: true)
+        p.addLine(to: CGPoint(x: r.midX - tunnelW / 2, y: r.maxY))
+        p.addLine(to: CGPoint(x: r.minX + w * 0.1, y: r.maxY))
+        p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - h * 0.1), control: CGPoint(x: r.minX, y: r.maxY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+struct FillUpSheet: View {
+    let defaultPrice: Double
+    let odoKm: Double?
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @State private var litres = ""
+    @State private var price = ""
+    @State private var full = true
+    @State private var date = Date()
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Litres", text: $litres).keyboardType(.decimalPad)
+                    TextField("Price per litre (₹)", text: $price).keyboardType(.decimalPad)
+                    Toggle("Filled to the brim", isOn: $full)
+                    DatePicker("When", selection: $date, in: ...Date())
+                } footer: {
+                    if let odoKm { Text("Odometer \(Fmt.km(odoKm)) km, from the bike.") }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Pal.bg0)
+            .navigationTitle("Fill-up")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        guard let l = Double(litres.replacingOccurrences(of: ",", with: ".")), l > 0,
+                              let p = Double(price.replacingOccurrences(of: ",", with: ".")), p > 0 else { return }
+                        context.insert(FillUp(date: date, litres: l, pricePerLitre: p, odoKm: odoKm, fullTank: full))
+                        try? context.save()
+                        UserDefaults.standard.set(p, forKey: Prefs.fuelPrice)
+                        dismiss()
+                    }
+                    .disabled(Double(litres.replacingOccurrences(of: ",", with: ".")) == nil || Double(price.replacingOccurrences(of: ",", with: ".")) == nil)
+                }
+            }
+            .onAppear { if defaultPrice > 0 { price = String(format: "%.2f", defaultPrice) } }
+        }
+        .presentationDetents([.medium])
+    }
+}
+
+struct PriceSheet: View {
+    @Binding var price: Double
+    @Environment(\.dismiss) private var dismiss
+    @State private var text = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("Price per litre (₹)", text: $text).keyboardType(.decimalPad)
+                } footer: {
+                    Text("Saving a fill-up updates this too.")
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(Pal.bg0)
+            .navigationTitle("Fuel price")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        if let v = Double(text.replacingOccurrences(of: ",", with: ".")), v > 0 { price = v }
+                        dismiss()
+                    }
+                }
+            }
+            .onAppear { if price > 0 { text = String(format: "%.2f", price) } }
+        }
+        .presentationDetents([.height(240)])
+    }
+}

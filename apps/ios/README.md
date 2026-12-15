@@ -1,0 +1,47 @@
+# Twistgrip for iPhone
+
+A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth LE as the Android app and follows the same rules (see `AGENTS.md`). It is early: no TestFlight build yet, and nothing here has been run against a real bike from an iPhone.
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `project.yml` | XcodeGen spec. `xcodegen` writes `Twistgrip.xcodeproj` and `Twistgrip/Info.plist`, both git-ignored |
+| `TwistgripKit/` | Swift package `TwistgripProtocol`: frame decoder, frame builder, model profiles, demo ride and route, capture reader. No UIKit. A port of `apps/android/core/protocol` |
+| `Twistgrip/App` | App entry and `BikeModel`, the one view of the bike the screens read |
+| `Twistgrip/Link` | `BikeLink` (CoreBluetooth central), `DemoBike`, `LocationKeeper` |
+| `Twistgrip/Rides` | SwiftData models (rides, one sample a second, fill-ups) and the `Recorder` |
+| `Twistgrip/UI` | Night Circuit theme and screens: first run, Garage, cockpit, Logbook with ride replay, Fuel, Bike health, Settings |
+| `Twistgrip/Resources` | Fonts (Archivo and Martian Mono, variable), the asset catalogue and `PrivacyInfo.xcprivacy` |
+
+## Build and check
+
+On a Mac with Xcode and XcodeGen (`brew install xcodegen`), from this folder:
+
+```bash
+(cd TwistgripKit && swift test)    # protocol tests, against shared/protocol-fixtures
+xcodegen
+xcodebuild -project Twistgrip.xcodeproj -scheme Twistgrip -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO build
+xcrun simctl install booted build/dd/Build/Products/Debug-iphonesimulator/Twistgrip.app
+xcrun simctl launch booted com.arunprakashg.twistgrip -uiPreview
+```
+
+`swift test` checks the Swift decoder against fixtures written by the Kotlin core: the demo ride must match byte for byte, and a real ride capture must decode to the same values. If you change the Kotlin protocol, regenerate them (see `shared/protocol-fixtures/README.md`).
+
+Launch arguments for looking at screens in the simulator:
+
+| Argument | What it does |
+|---|---|
+| `-uiPreview` | In-memory store with demo rides logged on earlier days, and the demo bike running |
+| `-tab logbook`, `-tab fuel`, `-tab settings` | Opens on that tab |
+| `-openCockpit` | Opens the cockpit |
+| `-openFirstRide` | Opens the newest ride (with `-tab logbook`) |
+| `-openHealth` | Opens Bike health |
+
+## How it differs from Android
+
+- **Background.** iOS suspends a backgrounded app, and the cluster stops streaming about 9 s after the last keep-alive. Two things keep the link going: each keep-alive's write acknowledgement wakes the app to send the next one, and, if the rider turns it on, background location while a ride records. Neither has been checked on a real bike yet.
+- **Pairing** is an in-app scan for the cluster's service. iOS has no companion-device picker.
+- **Ride storage** is one sample a second in SwiftData. The Android frame file, GPX and CSV export, insights, records, groups, alerts, the Live Activity and Shortcuts are not here yet.
+- **Not possible on iOS**: answering calls from the handlebar, navigation and now playing on the cluster for other apps.

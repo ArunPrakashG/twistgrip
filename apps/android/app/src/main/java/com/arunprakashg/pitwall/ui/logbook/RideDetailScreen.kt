@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.logbook
 
+import com.arunprakashg.pitwall.data.Clock
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -90,6 +92,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -473,7 +476,7 @@ private fun indexAt(samples: List<Sample>, t: Long): Int {
     return lo
 }
 
-private fun hm(ms: Long) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+private fun hm(ms: Long) = Clock.time(ms)
 
 /** "Today", "Yesterday" or "Mon 12 Oct". */
 internal fun dayWords(ms: Long): String {
@@ -490,7 +493,7 @@ internal fun dayWords(ms: Long): String {
 private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<ParkingSpot>, c: com.arunprakashg.pitwall.designsystem.PitwallColors): List<Moment> {
     val samples = rp.samples
     val startOdo = rp.startOdo
-    fun kmAt(t: Long) = samples[indexAt(samples, t)].odoKm?.let { o -> startOdo?.let { String.format(Locale.US, "km %.1f", o - it) } }
+    fun kmAt(t: Long) = samples[indexAt(samples, t)].odoKm?.let { o -> startOdo?.let { String.format(Locale.US, "km\u00A0%.1f", o - it) } }
     val out = ArrayList<Moment>()
     alerts.filter { it.rideId == r.id }.forEach { a ->
         out += Moment(a.atMs, Icons.Outlined.WarningAmber, c.warn, a.title, listOfNotNull(a.detail.takeIf { it.isNotBlank() }, kmAt(a.atMs)).joinToString(" · "))
@@ -505,7 +508,7 @@ private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<P
     }
     rp.stops.forEach { st ->
         val m = st.seconds / 60
-        out += Moment(st.fromMs, Icons.Outlined.Pause, c.warn, "Stopped for ${if (m >= 1) "$m min" else "${st.seconds} s"}", listOfNotNull(kmAt(st.fromMs), "Off the bike until ${SimpleDateFormat("HH:mm", Locale.UK).format(Date(st.toMs))}").joinToString(" · "), stop = true)
+        out += Moment(st.fromMs, Icons.Outlined.Pause, c.warn, "Stopped for ${if (m >= 1) "$m min" else "${st.seconds} s"}", listOfNotNull(kmAt(st.fromMs), "Off the bike until ${Clock.time(st.toMs)}").joinToString(" · "), stop = true)
     }
     samples.maxByOrNull { it.speedKmh ?: 0 }?.takeIf { (it.speedKmh ?: 0) > 0 }?.let { top ->
         out += Moment(top.tMs, Icons.Outlined.Speed, c.danger, "Top speed, ${Units.speed(top.speedKmh ?: 0)} ${Units.speedUnit}", kmAt(top.tMs) ?: "")
@@ -659,7 +662,7 @@ private fun BoxScope.ReplayHead(rp: Replay, cursor: () -> Float, routed: Boolean
     val s = rp.sampleAt(cursor())
     Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.Top) {
         Column(Modifier.clip(RoundedCornerShape(10.dp)).background(c.bg0.copy(alpha = 0.8f)).border(1.dp, c.text1.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
-            BasicText(SimpleDateFormat("HH:mm:ss", Locale.UK).format(Date(s.tMs)), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
+            BasicText(Clock.format(Clock.hms, s.tMs), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
             if (rp.startOdo != null && s.odoKm != null) DataLabel(String.format(Locale.US, "KM %.1f", s.odoKm!! - rp.startOdo))
         }
         Spacer(Modifier.weight(1f))
@@ -776,7 +779,9 @@ private fun Charts(rp: Replay, cursor: () -> Float, onCursor: (Float) -> Unit) {
         Spacer(Modifier.height(8.dp))
         Row {
             (0..4).forEach { k ->
-                BasicText(hm(t0 + total * k / 4), Modifier.weight(1f), style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3, textAlign = if (k == 4) TextAlign.End else if (k == 0) TextAlign.Start else TextAlign.Center))
+                // AM/PM only on the two ends, so five labels still fit a phone at a large font.
+                val at = t0 + total * k / 4
+                BasicText(if (k == 0 || k == 4) hm(at) else Clock.format(Clock.hmBare, at), Modifier.weight(1f), maxLines = 1, style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3, textAlign = if (k == 4) TextAlign.End else if (k == 0) TextAlign.Start else TextAlign.Center))
             }
         }
     }
@@ -831,8 +836,8 @@ private fun DrawScope.cursorLine(cursor: Float, color: Color) {
 private fun MomentRow(m: Moment, onClick: () -> Unit) {
     val c = Pitwall.colors
     Row(
-        Modifier.fillMaxWidth().height(60.dp).clip(RoundedCornerShape(16.dp)).background(c.bg1)
-            .clickable(onClickLabel = "Jump to ${m.title}", onClick = onClick).padding(horizontal = 12.dp),
+        Modifier.fillMaxWidth().heightIn(min = 60.dp).clip(RoundedCornerShape(16.dp)).background(c.bg1)
+            .clickable(onClickLabel = "Jump to ${m.title}", onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(m.tone.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
@@ -840,10 +845,11 @@ private fun MomentRow(m: Moment, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            BasicText(m.title, style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1), maxLines = 1)
-            if (m.detail.isNotEmpty()) BasicText(m.detail, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3), maxLines = 1)
+            BasicText(m.title, style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (m.detail.isNotEmpty()) BasicText(m.detail, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3), maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
-        BasicText(hm(m.atMs), style = Pitwall.type.label.copy(fontSize = 12.sp, color = c.text2))
+        Spacer(Modifier.width(8.dp))
+        BasicText(hm(m.atMs), maxLines = 1, style = Pitwall.type.label.copy(fontSize = 12.sp, color = c.text2))
     }
 }
 

@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.ui.logbook
 import android.content.Context
 import android.util.JsonWriter
 import com.arunprakashg.pitwall.analytics.Braking
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.Fuels
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.garage.AlertEvent
@@ -344,7 +345,7 @@ internal object VideoExport {
         val r = input.ride
         val end = r.endMs ?: r.startMs + r.durationS * 1000
         val day = SimpleDateFormat("EEEE d MMMM yyyy", Locale.UK).apply { timeZone = input.zone }.format(Date(r.startMs))
-        val hm = SimpleDateFormat("HH:mm", Locale.UK).apply { timeZone = input.zone }
+        val hm = Clock.formatter(Clock.hm, input.zone)
         val parts = ArrayList<String>()
         parts += "${rideTitle(r)} on ${Models.byId(r.modelId).name}, $day, ${hm.format(Date(r.startMs))} to ${hm.format(Date(end))} local time (UTC${local.format(Date(r.startMs)).takeLast(6)})."
         parts += "%.1f km in %s of riding, %d km/h on average while moving, top speed %d km/h.".format(Locale.US, r.distanceKm, duration(r.durationS), r.avgSpeedKmh, r.maxSpeedKmh)

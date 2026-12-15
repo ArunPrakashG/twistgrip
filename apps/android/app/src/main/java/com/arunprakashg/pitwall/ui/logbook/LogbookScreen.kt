@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.logbook
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
@@ -228,7 +229,7 @@ fun LogbookScreen(
     fixing?.let { f ->
         val garage = PitwallDb.get(context).garage()
         FillUpSheet(
-            f, "FILL-UP · " + SimpleDateFormat("d MMM, HH:mm", Locale.UK).format(Date(f.atMs)).uppercase(Locale.UK),
+            f, "FILL-UP · " + Clock.format("d MMM, ${Clock.hm}", f.atMs).uppercase(Locale.UK),
             onDismiss = { fixing = null },
             onSave = { scope.launch(Dispatchers.IO) { garage.update(it) }; fixing = null },
             onRemove = { scope.launch(Dispatchers.IO) { garage.deleteFillUp(it.id) }; fixing = null },
@@ -259,7 +260,7 @@ private fun FillRow(f: FillUp, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            BasicText("Fill-up · ${SimpleDateFormat("EEE d MMM, HH:mm", Locale.UK).format(Date(f.atMs))}", style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1), maxLines = 1)
+            BasicText("Fill-up · ${Clock.format("EEE d MMM, ${Clock.hm}", f.atMs)}", style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1), maxLines = 1)
             BasicText(fillWords(f), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3), maxLines = 1)
         }
         if (paid != null) {
@@ -464,7 +465,7 @@ private fun TodayCard(r: Ride, costRs: Double?, onClick: () -> Unit) {
             Spacer(Modifier.height(4.dp))
             BasicText(rideTitle(r), style = Pitwall.type.bodyStrong.copy(fontSize = 17.sp, color = c.text1))
             BasicText(
-                listOfNotNull("${SimpleDateFormat("HH:mm", Locale.UK).format(Date(r.startMs))}", duration(r.durationS), costRs?.let { CostText.rs(it) }, "top ${r.maxSpeedKmh}").joinToString(" · "),
+                listOfNotNull(Clock.time(r.startMs), duration(r.durationS), costRs?.let { CostText.rs(it) }, "top ${r.maxSpeedKmh}").joinToString(" · "),
                 style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
             )
         }

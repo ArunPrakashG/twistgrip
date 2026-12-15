@@ -98,3 +98,9 @@ fun SemanticsNodeInteraction.tap(): SemanticsNodeInteraction = performSemanticsA
 
 /** [tap], after scrolling the node into view. */
 fun SemanticsNodeInteraction.scrollTap(): SemanticsNodeInteraction = performScrollTo().tap()
+
+/** A time as a rider sees it by default, 12-hour with AM and PM: twelveHour("EEE d MMM, h:mm a", ms). */
+fun twelveHour(pattern: String, ms: Long): String =
+    java.text.SimpleDateFormat(pattern, java.util.Locale.UK)
+        .apply { dateFormatSymbols = dateFormatSymbols.apply { amPmStrings = arrayOf("AM", "PM") } }
+        .format(java.util.Date(ms))

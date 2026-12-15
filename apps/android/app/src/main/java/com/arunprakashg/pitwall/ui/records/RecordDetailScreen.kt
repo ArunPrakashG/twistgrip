@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.records
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -174,7 +175,7 @@ fun RecordDetailScreen(
 private fun f(p: String, ms: Long) = SimpleDateFormat(p, Locale.UK).format(Date(ms))
 
 private fun dateLine(k: Kind, e: Entry): String = when (k) {
-    Kind.TopSpeed, Kind.Longest, Kind.Smoothest -> f("EEE d MMM, HH:mm", e.fromMs)
+    Kind.TopSpeed, Kind.Longest, Kind.Smoothest -> Clock.format("EEE d MMM, ${Clock.hm}", e.fromMs)
     Kind.Day -> f("EEEE d MMMM", e.fromMs)
     Kind.Month -> f("MMMM yyyy", e.fromMs)
     Kind.Streak -> RecordText.span(e)

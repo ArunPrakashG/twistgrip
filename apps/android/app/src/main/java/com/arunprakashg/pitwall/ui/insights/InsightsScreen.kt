@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.insights
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.analytics.Eco
@@ -599,8 +600,8 @@ private fun When(d: Insights, rides: List<Ride>) {
                     Spacer(Modifier.height(10.dp))
                 }
                 d.before10Pct?.let {
-                    DataLabel("BEFORE 10 AM")
-                    Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "$it% of your riding before 10 am" }) {
+                    DataLabel("BEFORE ${hourLabel(10).uppercase()}")
+                    Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "$it% of your riding before ${hourLabel(10)}" }) {
                         BasicText("$it%", style = Pitwall.type.numM.copy(fontSize = 22.sp, color = c.text1))
                         BasicText("of your riding", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                     }
@@ -608,7 +609,7 @@ private fun When(d: Insights, rides: List<Ride>) {
                 }
                 d.earliestStartMs?.let {
                     DataLabel("EARLIEST START")
-                    BasicText(SimpleDateFormat("HH:mm", Locale.UK).format(Date(it)), style = Pitwall.type.numM.copy(fontSize = 22.sp, color = c.text1))
+                    BasicText(Clock.time(it), style = Pitwall.type.numM.copy(fontSize = 22.sp, color = c.text1))
                     BasicText(SimpleDateFormat("EEE d MMM", Locale.UK).format(Date(it)), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                 }
             }
@@ -641,11 +642,7 @@ private fun longestLine(rides: List<Ride>): String? {
     }
 }
 
-private fun hourMin(m: Int): String {
-    val h = m / 60; val mm = m % 60
-    val hh = if (h % 12 == 0) 12 else h % 12
-    return if (mm == 0) "$hh ${if (h < 12) "am" else "pm"}" else String.format(Locale.US, "%d:%02d %s", hh, mm, if (h < 12) "am" else "pm")
-}
+private fun hourMin(m: Int): String = Clock.minuteOfDay(m)
 
 @Composable
 private fun Dial(hourS: LongArray, modifier: Modifier) {
@@ -672,7 +669,7 @@ private fun Dial(hourS: LongArray, modifier: Modifier) {
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             BasicText("NOW", style = Pitwall.type.label.copy(fontSize = 9.sp, color = c.accent))
-            BasicText(SimpleDateFormat("HH:mm", Locale.UK).format(now.time), style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1))
+            BasicText(Clock.time(now.timeInMillis), style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1))
         }
         listOf("00" to Alignment.TopCenter, "06" to Alignment.CenterEnd, "12" to Alignment.BottomCenter, "18" to Alignment.CenterStart).forEach { (t, al) ->
             BasicText(t, Modifier.align(al), style = Pitwall.type.label.copy(fontSize = 9.sp, color = c.text3))
@@ -680,12 +677,7 @@ private fun Dial(hourS: LongArray, modifier: Modifier) {
     }
 }
 
-private fun hourLabel(h: Int) = when {
-    h == 0 -> "12 am"
-    h < 12 -> "$h am"
-    h == 12 -> "12 pm"
-    else -> "${h - 12} pm"
-}
+private fun hourLabel(h: Int) = Clock.minuteOfDay(h * 60)
 
 private fun hm(s: Long): String = if (s < 3600) "${s / 60} min" else "${s / 3600} h ${(s % 3600) / 60} min"
 

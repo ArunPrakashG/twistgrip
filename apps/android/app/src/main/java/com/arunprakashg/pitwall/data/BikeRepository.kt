@@ -160,6 +160,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("miles", false)
         set(v) { p.edit().putBoolean("miles", v).apply(); Units.set(v) }
 
+    /** Show times as 16:29 instead of 4:29 PM. */
+    var clock24: Boolean
+        get() = p.getBoolean("clock_24h", false)
+        set(v) { p.edit().putBoolean("clock_24h", v).apply(); Clock.set(v) }
+
     /**
      * Watch for the bike with a system-level scan limited to its address, so a locked phone in a pocket links within
      * seconds of the ignition. Costs a little battery while the bike is not connected, so it is off until the rider turns it on. Needs [autoConnect].

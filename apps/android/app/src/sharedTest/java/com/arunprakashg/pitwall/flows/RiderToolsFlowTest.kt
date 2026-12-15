@@ -91,12 +91,12 @@ class RiderToolsFlowTest {
         rule.onNodeWithTag("insights").assertExists()
         rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Typical upshift at 6,000 rpm")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithText("From 24 upshifts.").assertExists()
-        rule.onNodeWithContentDescription("Busiest hour 7 am").performScrollTo().assertExists()
-        rule.onNodeWithContentDescription("100% of your riding before 10 am").assertExists()
+        rule.onNodeWithContentDescription("Busiest hour 7 AM").performScrollTo().assertExists()
+        rule.onNodeWithContentDescription("100% of your riding before 10 AM").assertExists()
     }
 
     @Test fun findMyBikeShowsWhereTheRideEnded() {
-        val time = SimpleDateFormat("HH:mm", Locale.UK).format(Date(parkedAt))
+        val time = twelveHour("h:mm a", parkedAt)
         // Garage shows the spot saved at key-off, and opens Find my bike from it.
         rule.onNodeWithText("Saved at $time at key-off", substring = true).performScrollTo().assertExists()
         rule.onNodeWithTag("parked-card").tap()

@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.surfaces
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.records.NewRecord
 import com.arunprakashg.pitwall.ui.records.RecordText
 import com.arunprakashg.pitwall.data.Units
@@ -98,7 +99,7 @@ object RideNotification {
         context, what.hashCode(), Intent(context, RideActions::class.java).setAction(what), PendingIntent.FLAG_IMMUTABLE,
     )
 
-    private fun hhmm(ms: Long) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+    private fun hhmm(ms: Long) = Clock.time(ms)
 
     const val ACTION_MARK_SPOT = "com.arunprakashg.pitwall.MARK_SPOT"
     const val ACTION_MUTE = "com.arunprakashg.pitwall.MUTE_ALERTS"

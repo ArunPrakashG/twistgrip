@@ -61,7 +61,7 @@ class FuelStopsFlowTest {
         db.garage().insert(FillUp(atMs = parkedAt, odoKm = odo, litres = 3.0, pricePerLitre = 130.0, full = false, fuel = "XP95"))
     }
 
-    private fun hm(ms: Long) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+    private fun hm(ms: Long) = twelveHour("h:mm a", ms)
 
     @Test fun aFillUpAtAStopIsAFuelStopOnTheRide() {
         rule.tab("Logbook").performClick()
@@ -96,12 +96,12 @@ class FuelStopsFlowTest {
         rule.waitUntil(10_000) {
             runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("fill-row")) }.isSuccess
         }
-        val title = "Fill-up · " + SimpleDateFormat("EEE d MMM, HH:mm", Locale.UK).format(Date(parkedAt))
+        val title = "Fill-up · " + twelveHour("EEE d MMM, h:mm a", parkedAt)
         rule.onNodeWithText(title, useUnmergedTree = true).assertExists()
         rule.onNodeWithText("3.0 L · XP95", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("₹ 390", useUnmergedTree = true).assertExists()
 
         rule.onNodeWithTag("fill-row").tap()
-        rule.onNodeWithText("FILL-UP · " + SimpleDateFormat("d MMM, HH:mm", Locale.UK).format(Date(parkedAt)).uppercase(Locale.UK)).assertExists()
+        rule.onNodeWithText("FILL-UP · " + twelveHour("d MMM, h:mm a", parkedAt).uppercase(Locale.UK)).assertExists()
     }
 }

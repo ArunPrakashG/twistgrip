@@ -9,6 +9,7 @@ import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.health.EngineTempCheck
 import com.arunprakashg.pitwall.protocol.EngineTemp
 import com.arunprakashg.pitwall.ui.common.StepButton
@@ -164,7 +165,7 @@ fun HealthScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
 private fun shareReport(context: android.content.Context, sys: List<Part>) {
     val text = buildString {
-        appendLine("${BikeRepository.model.value.shortName} health report, ${SimpleDateFormat("d MMM yyyy, HH:mm", Locale.UK).format(Date())}")
+        appendLine("${BikeRepository.model.value.shortName} health report, ${Clock.format("d MMM yyyy, ${Clock.hm}", System.currentTimeMillis())}")
         appendLine("From the cluster, read by Twistgrip.")
         appendLine()
         sys.forEach { appendLine("${it.label.lowercase().replaceFirstChar { ch -> ch.uppercase() }}: ${it.words}") }
@@ -212,7 +213,7 @@ private fun Overview(sys: List<Part>) {
                 style = Pitwall.type.titleL.copy(fontSize = 24.sp, lineHeight = 28.sp, color = c.text1),
             )
             Spacer(Modifier.height(2.dp))
-            BasicText("Report from ${SimpleDateFormat("HH:mm", Locale.UK).format(Date(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Live.lastFrameMs.longValue)))}", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
+            BasicText("Report from ${Clock.time(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Live.lastFrameMs.longValue))}", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
         }
         // Labels sit outside their segment: service top left, then clockwise.
         val spots = listOf(-72 to -110, 72 to -110, 116 to 76, 0 to 118, -116 to 76)
@@ -264,7 +265,7 @@ private fun Battery() {
             Spacer(Modifier.height(14.dp))
             VoltChart(pts)
             Spacer(Modifier.height(4.dp))
-            Note("Last ride, ${SimpleDateFormat("EEE HH:mm", Locale.UK).format(Date(last!!.first.startMs))}. The dip as the engine cranks comes before recording starts, so it isn't shown.")
+            Note("Last ride, ${Clock.format("EEE ${Clock.hm}", last!!.first.startMs)}. The dip as the engine cranks comes before recording starts, so it isn't shown.")
         }
     }
 }
@@ -298,9 +299,9 @@ private fun VoltChart(pts: List<Sample>) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 42.dp, top = 4.dp)) {
-            DataLabel(SimpleDateFormat("HH:mm", Locale.UK).format(Date(t0)))
+            DataLabel(Clock.time(t0))
             Spacer(Modifier.weight(1f))
-            DataLabel("KEY-OFF " + SimpleDateFormat("HH:mm", Locale.UK).format(Date(pts.last().tMs)))
+            DataLabel("KEY-OFF " + Clock.time(pts.last().tMs))
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.logbook
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.Units
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -62,7 +63,7 @@ internal fun duration(s: Long): String = when {
 
 internal fun clock(ms: Long): String = String.format(Locale.US, "%d:%02d", ms / 60_000, (ms / 1000) % 60)
 
-internal fun dateTime(ms: Long): String = SimpleDateFormat("EEE d MMM · HH:mm", Locale.UK).format(Date(ms))
+internal fun dateTime(ms: Long): String = Clock.format("EEE d MMM · ${Clock.hm}", ms)
 
 /** Where the ride went ("Thrissur → Palakkad"), or "Morning ride" and so on when it has no route to go by. */
 internal fun rideTitle(r: Ride): String = com.arunprakashg.pitwall.rides.RidePlaces.title(r) ?: rideTitleAt(r.startMs)

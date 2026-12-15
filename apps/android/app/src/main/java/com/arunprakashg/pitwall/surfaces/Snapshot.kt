@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.surfaces
 import android.content.Context
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.BikeRepository
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.FuelCost
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
@@ -35,6 +36,8 @@ data class Snapshot(
     val spot: ParkingSpot?,
     /** Whole rupees the last finished ride burned, at the rider's fuel price. */
     val lastRideRs: Int? = null,
+    /** The rider shows times as 16:29, not 4:29 PM. In here so a change redraws the widgets. */
+    val clock24: Boolean = false,
 ) {
     val demo: Boolean get() = source == Source.Demo
 
@@ -54,6 +57,7 @@ object Snapshots {
     suspend fun read(context: Context): Snapshot {
         val app = context.applicationContext
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        Clock.load(app)   // a widget can update in a process the app's screen never started
         val source = Live.source
         val liveFuel = Live.uprightFuelPct.intValue.known()
         val liveRange = Live.uprightRangeKm.intValue.known()
@@ -84,6 +88,7 @@ object Snapshots {
             muted = Watch.muted,
             spot = spot,
             lastRideRs = lastRideRs,
+            clock24 = Clock.twentyFour,
         )
     }
 

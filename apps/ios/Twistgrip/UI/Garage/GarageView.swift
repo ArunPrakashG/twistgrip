@@ -6,7 +6,7 @@ struct GarageView: View {
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @AppStorage(Prefs.riderName) private var riderName = ""
-    @State private var openHealth = ProcessInfo.processInfo.arguments.contains("-openHealth")
+    @State private var openHealth = LaunchArgs.has("-openHealth")
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in

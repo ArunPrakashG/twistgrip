@@ -50,7 +50,7 @@ class FuelTypesFlowTest {
     }
     @get:Rule(order = 2) val rule = createEmptyComposeRule()
 
-    /** The sheet sits over the Log a fill-up form, which has the same fuel chips. */
+    /** The edit sheet's own fuel chips, apart from any others on screen. */
     private val inSheet = hasAnyAncestor(hasTestTag("fill-sheet"))
 
     private val garage get() = PitwallDb.get(freshApp.context).garage()

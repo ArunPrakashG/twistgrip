@@ -8,6 +8,8 @@ import android.telephony.TelephonyManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -71,6 +73,8 @@ class ClusterFlowTest {
     @Test fun diagnosticsTestButtonsDescribeEveryFrame() {
         openDiagnostics()
         rule.onNodeWithText("No bike linked: test frames are only logged").assertExists()
+        // The live fuel burn's calibration to the gauge is reported here, not on Fuel.
+        rule.onNodeWithTag("fuel-calibration").performScrollTo().assert(hasText("Live fuel burn is a model", substring = true))
 
         // Arrow codes step up one per tap, so the rider can map them on the bike.
         rule.onNodeWithTag("diag-arrow").scrollTap()

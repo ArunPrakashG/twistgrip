@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.flows
 import android.content.Context
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -74,6 +75,8 @@ class FuelPriceFlowTest {
 
         // The fill-up form starts from it.
         ActivityScenario.launch<MainActivity>(DeepLink.intent(context, "Fuel")).use {
+            rule.onNodeWithTag("fill-log").scrollTap()
+            rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("log-fill-sheet")).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithTag("fill-price").performScrollTo().assert(hasText("100.00"))
         }
 

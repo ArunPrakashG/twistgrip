@@ -1,0 +1,206 @@
+import Charts
+import MapKit
+import SwiftData
+import SwiftUI
+
+/// One ride: its numbers, its route, and a replay that moves along the route second by second.
+struct RideDetailView: View {
+    let ride: Ride
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    @State private var cursor: Double = 0
+    @State private var playing = false
+    @State private var rate: Double = 60
+    @State private var confirmDelete = false
+    @State private var samples: [RideSample] = []
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.s16) {
+                header
+                summary
+                if samples.contains(where: { $0.lat != nil }) { routeCard }
+                replayControls
+                chart("Speed", unit: "km/h", value: { Double($0.speedKmh) }, color: Pal.volt)
+                chart("RPM", unit: "", value: { Double($0.rpm) }, color: Pal.coolant)
+                Button("Delete ride", role: .destructive) { confirmDelete = true }
+                    .font(TGFont.button).foregroundStyle(Pal.red)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+            }
+            .padding(.horizontal, Space.s20)
+            .padding(.bottom, Space.s24)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollIndicators(.hidden)
+        .background(Pal.bg0)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Pal.bg0, for: .navigationBar)
+        .onAppear { samples = ride.sortedSamples }
+        .task(id: playing) { await play() }
+        .confirmationDialog("Delete this ride?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Delete ride", role: .destructive) {
+                context.delete(ride)
+                try? context.save()
+                dismiss()
+            }
+        } message: {
+            Text("It goes from this phone for good.")
+        }
+    }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: Space.s8) {
+            HStack {
+                Text(ride.start.formatted(.dateTime.weekday(.wide).day().month(.wide).hour().minute())).labelStyle()
+                if ride.demo { Chip(text: "Demo", color: Pal.tx3) }
+            }
+            Text(ride.title).font(TGFont.heading).foregroundStyle(Pal.tx1)
+        }
+    }
+
+    private var summary: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible())],
+                  spacing: Space.s12) {
+            MetricTile(label: "Distance", value: Fmt.km(ride.distanceKm), unit: "km")
+            MetricTile(label: "Time", value: Fmt.clock(ride.duration))
+            MetricTile(label: "Average", value: String(format: "%.0f", ride.avgKmh), unit: "km/h")
+            MetricTile(label: "Top", value: "\(ride.topSpeedKmh)", unit: "km/h")
+            MetricTile(label: "Fuel", value: ride.fuelUsedLitres.map { String(format: "%.2f", $0) }, unit: "L")
+            MetricTile(label: "Cost", value: (fuelPrice > 0 ? ride.fuelUsedLitres : nil).map { Fmt.money($0 * fuelPrice) })
+        }
+    }
+
+    // MARK: Route
+
+    private var current: RideSample? {
+        samples.last(where: { $0.t <= cursor }) ?? samples.first
+    }
+
+    private var routeCard: some View {
+        let coords = samples.compactMap { s -> CLLocationCoordinate2D? in
+            guard let lat = s.lat, let lon = s.lon else { return nil }
+            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        }
+        return ZStack(alignment: .bottomLeading) {
+            Map(initialPosition: .automatic, interactionModes: [.zoom, .pan]) {
+                MapPolyline(coordinates: coords).stroke(Pal.volt, lineWidth: 4)
+                if let first = coords.first {
+                    Annotation("Start", coordinate: first) { Circle().stroke(Pal.tx1, lineWidth: 2).frame(width: 12, height: 12) }
+                        .annotationTitles(.hidden)
+                }
+                if let c = current, let lat = c.lat, let lon = c.lon {
+                    Annotation("Now", coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon)) {
+                        Circle().fill(Pal.volt).frame(width: 16, height: 16)
+                            .overlay(Circle().stroke(Pal.volt.opacity(0.35), lineWidth: 8))
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
+            .environment(\.colorScheme, .dark)
+            HStack(spacing: Space.s16) {
+                readout(current.map { "\($0.speedKmh)" }, "km/h")
+                readout(current.map { $0.gear == 0 ? "N" : "\($0.gear)" }, "gear")
+                readout(current.map { $0.rpm.formatted() }, "rpm")
+            }
+            .padding(Space.s12)
+            .background(Pal.bg0.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
+            .padding(Space.s12)
+        }
+        .frame(height: 320)
+        .clipShape(RoundedRectangle(cornerRadius: Space.card, style: .continuous))
+    }
+
+    private func readout(_ v: String?, _ unit: String) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(v ?? "–").font(TGFont.numS).foregroundStyle(Pal.tx1).monospacedDigit()
+            Text(unit).labelStyle()
+        }
+    }
+
+    // MARK: Replay
+
+    private var length: Double { max(1, samples.last?.t ?? 1) }
+
+    private var replayControls: some View {
+        VStack(spacing: Space.s12) {
+            Slider(value: $cursor, in: 0...length).tint(Pal.volt)
+            HStack {
+                Text(ride.start.addingTimeInterval(cursor).formatted(date: .omitted, time: .standard))
+                    .font(TGFont.mono(11)).foregroundStyle(Pal.tx3)
+                Spacer()
+                Text(ride.end.formatted(date: .omitted, time: .shortened)).font(TGFont.mono(11)).foregroundStyle(Pal.tx3)
+            }
+            HStack(spacing: Space.s8) {
+                roundButton("backward.fill") { cursor = max(0, cursor - 30) }
+                Button { if cursor >= length { cursor = 0 }; playing.toggle() } label: {
+                    Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(Pal.inkOnFill).frame(width: 60, height: 60).background(Pal.volt, in: Circle())
+                }
+                .accessibilityLabel(playing ? "Pause" : "Play")
+                roundButton("forward.fill") { cursor = min(length, cursor + 30) }
+                Spacer(minLength: 0)
+                HStack(spacing: 2) {
+                    ForEach([30.0, 60, 120], id: \.self) { r in
+                        Button("×\(Int(r))") { rate = r }
+                            .font(TGFont.mono(12, weight: 600))
+                            .foregroundStyle(rate == r ? Pal.tx1 : Pal.tx3)
+                            .frame(width: 40, height: 40)
+                            .background(rate == r ? Pal.bg3 : .clear, in: Capsule())
+                    }
+                }
+                .padding(3)
+                .background(Pal.bg1, in: Capsule())
+            }
+        }
+        .card()
+    }
+
+    private func roundButton(_ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).foregroundStyle(Pal.tx1).frame(width: 44, height: 44).background(Pal.bg2, in: Circle())
+        }
+    }
+
+    private func play() async {
+        guard playing else { return }
+        while playing && !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+            cursor = min(length, cursor + rate * 0.05)
+            if cursor >= length { playing = false }
+        }
+    }
+
+    private func chart(_ title: String, unit: String, value: @escaping (RideSample) -> Double, color: Color) -> some View {
+        VStack(alignment: .leading, spacing: Space.s8) {
+            HStack {
+                Text(title).labelStyle()
+                Spacer()
+                if let c = current { Text("\(Int(value(c)).formatted()) \(unit)".uppercased()).font(TGFont.mono(11, weight: 600)).foregroundStyle(Pal.tx1) }
+            }
+            Chart {
+                ForEach(samples, id: \.t) { s in
+                    LineMark(x: .value("Time", s.t), y: .value(title, value(s)))
+                        .foregroundStyle(color)
+                        .lineStyle(StrokeStyle(lineWidth: 1.5))
+                        .interpolationMethod(.stepEnd)
+                }
+                RuleMark(x: .value("Now", cursor)).foregroundStyle(Pal.tx2.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1))
+            }
+            .chartXAxis(.hidden)
+            .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(Pal.hairline); AxisValueLabel().foregroundStyle(Pal.tx3) } }
+            .chartXScale(domain: 0...length)
+            .frame(height: 110)
+            .chartOverlay { proxy in
+                GeometryReader { _ in
+                    Rectangle().fill(.clear).contentShape(Rectangle())
+                        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
+                            if let t: Double = proxy.value(atX: g.location.x) { cursor = min(length, max(0, t)) }
+                        })
+                }
+            }
+        }
+        .card()
+    }
+}

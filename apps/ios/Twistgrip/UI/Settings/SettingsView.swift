@@ -1,0 +1,156 @@
+import CoreLocation
+import SwiftData
+import SwiftUI
+import TwistgripProtocol
+
+struct SettingsView: View {
+    @Environment(BikeModel.self) private var bike
+    @Environment(LocationKeeper.self) private var location
+    @Environment(\.modelContext) private var context
+    @AppStorage(Prefs.riderName) private var riderName = ""
+    @AppStorage(Prefs.backgroundLocation) private var backgroundLocation = false
+    @AppStorage("engineTempOffset") private var tempOffset = EngineTemp.offsetA
+    @State private var disclosure = false
+    @State private var confirmForget = false
+    @State private var confirmWipe = false
+
+    var body: some View {
+        @Bindable var bike = bike
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.s20) {
+                ScreenHeader(title: "Settings").padding(.top, Space.s16)
+
+                section("Bike") {
+                    ListRow(title: bike.hasPairedBike ? "Your bike" : "No bike paired",
+                            detail: bike.hasPairedBike ? bike.link.text : "Switch the ignition on, then pair",
+                            systemImage: "bicycle") {
+                        if bike.hasPairedBike {
+                            Button("Forget") { confirmForget = true }.foregroundStyle(Pal.red)
+                        } else {
+                            Button("Pair") { bike.pair() }.foregroundStyle(Pal.volt)
+                        }
+                    }
+                    divider
+                    Picker(selection: $bike.profile) {
+                        ForEach(Models.all) { m in Text(m.name).tag(m) }
+                    } label: {
+                        ListRow(title: "Model", detail: bike.profile.support.label, systemImage: "list.bullet")
+                    }
+                    .pickerStyle(.navigationLink)
+                    .onChange(of: bike.profile) { _, p in bike.ble.configure(profile: p) }
+                    divider
+                    Toggle(isOn: Binding(get: { bike.demoRunning }, set: { $0 ? bike.startDemo() : bike.stopDemo() })) {
+                        ListRow(title: "Demo bike", detail: "An invented ride, to explore without a bike", systemImage: "play.circle")
+                    }
+                    .tint(Pal.volt)
+                }
+
+                section("Cluster") {
+                    VStack(alignment: .leading, spacing: Space.s8) {
+                        Text("Your name under WELCOME").font(TGFont.body).foregroundStyle(Pal.tx1)
+                        TextField("", text: $riderName, prompt: Text("Not set").foregroundStyle(Pal.tx4))
+                            .font(TGFont.body).foregroundStyle(Pal.tx1)
+                            .padding(Space.s12)
+                            .background(Pal.bg2, in: RoundedRectangle(cornerRadius: 12))
+                            .onSubmit { bike.ble.sendRiderName(riderName) }
+                        Text("Sent when the bike connects. Letters, numbers and spaces, up to 17.")
+                            .font(TGFont.caption).foregroundStyle(Pal.tx3)
+                    }
+                    .padding(.vertical, Space.s4)
+                }
+
+                section("Rides") {
+                    Toggle(isOn: Binding(get: { backgroundLocation }, set: { on in
+                        if on { disclosure = true } else { backgroundLocation = false }
+                    })) {
+                        ListRow(title: "Route when the app is closed",
+                                detail: "Background location while a ride records. Off by default.", systemImage: "location")
+                    }
+                    .tint(Pal.volt)
+                    divider
+                    ListRow(title: "Location permission", detail: permissionText, systemImage: "lock") {
+                        if location.authorization == .notDetermined {
+                            Button("Allow") { location.requestWhenInUse() }.foregroundStyle(Pal.volt)
+                        }
+                    }
+                    divider
+                    Picker(selection: $tempOffset) {
+                        Text("+\(EngineTemp.offsetA) °C").tag(EngineTemp.offsetA)
+                        Text("+\(EngineTemp.offsetB) °C").tag(EngineTemp.offsetB)
+                    } label: {
+                        ListRow(title: "Temperature offset", detail: "If a cold engine reads 15 °C too warm, pick +40", systemImage: "thermometer.medium")
+                    }
+                    .onChange(of: tempOffset) { _, v in EngineTemp.offset = v }
+                }
+
+                section("Privacy") {
+                    ListRow(title: "No account, no tracking",
+                            detail: "Rides, routes and fill-ups stay on this phone. Twistgrip sends nothing to any server.",
+                            systemImage: "hand.raised")
+                    divider
+                    Link(destination: URL(string: "https://twistgrip.arunprakashg.com/privacy/")!) {
+                        ListRow(title: "Privacy policy", systemImage: "doc.text") { Image(systemName: "arrow.up.right").foregroundStyle(Pal.tx3) }
+                    }
+                    divider
+                    Link(destination: URL(string: "https://github.com/ArunPrakashG/twistgrip")!) {
+                        ListRow(title: "Source code", detail: "Twistgrip is open source", systemImage: "chevron.left.forwardslash.chevron.right") {
+                            Image(systemName: "arrow.up.right").foregroundStyle(Pal.tx3)
+                        }
+                    }
+                    divider
+                    Button { confirmWipe = true } label: {
+                        ListRow(title: "Delete all rides and fill-ups", systemImage: "trash")
+                    }
+                    .foregroundStyle(Pal.red)
+                }
+
+                Text("Twistgrip \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · Not made by or affiliated with TVS Motor Company.")
+                    .font(TGFont.caption).foregroundStyle(Pal.tx4)
+            }
+            .padding(.horizontal, Space.s20)
+            .padding(.bottom, Space.s24)
+        }
+        .scrollIndicators(.hidden)
+        .background(Pal.bg0)
+        .toolbar(.hidden, for: .navigationBar)
+        .tint(Pal.tx1)
+        .onAppear { EngineTemp.offset = tempOffset }
+        .alert("Route when the app is closed", isPresented: $disclosure) {
+            Button("Not now", role: .cancel) {}
+            Button("Turn on") {
+                backgroundLocation = true
+                location.requestAlways()
+            }
+        } message: {
+            Text("Twistgrip reads your location in the background only while a ride records, so a ride that starts with the app closed still gets its route. Your location stays on this phone. iOS will ask you to allow location \"Always\".")
+        }
+        .confirmationDialog("Forget your bike?", isPresented: $confirmForget, titleVisibility: .visible) {
+            Button("Forget bike", role: .destructive) { bike.forgetBike() }
+        } message: { Text("Your rides stay. You can pair again any time.") }
+        .confirmationDialog("Delete all rides and fill-ups?", isPresented: $confirmWipe, titleVisibility: .visible) {
+            Button("Delete everything", role: .destructive) {
+                try? context.delete(model: Ride.self)
+                try? context.delete(model: FillUp.self)
+                try? context.save()
+            }
+        } message: { Text("They go from this phone for good.") }
+    }
+
+    private var permissionText: String {
+        switch location.authorization {
+        case .authorizedAlways: return "Always: rides get a route even with the app closed"
+        case .authorizedWhenInUse: return "While using the app"
+        case .denied, .restricted: return "Not allowed: rides record without a route. Change it in iOS Settings."
+        default: return "Not asked yet"
+        }
+    }
+
+    private var divider: some View { Rectangle().fill(Pal.hairline).frame(height: 1) }
+
+    private func section<C: View>(_ title: String, @ViewBuilder _ content: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: Space.s8) {
+            Text(title).labelStyle()
+            VStack(alignment: .leading, spacing: Space.s8) { content() }.card(padding: Space.s16)
+        }
+    }
+}

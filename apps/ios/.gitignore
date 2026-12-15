@@ -1,0 +1,7 @@
+*.xcodeproj/
+Twistgrip/Info.plist
+.build/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/

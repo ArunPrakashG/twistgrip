@@ -4,7 +4,7 @@ Guidance for anyone changing this repository, person or coding agent. `CLAUDE.md
 
 ## What this is
 
-Twistgrip is a free Android app, with a Wear OS app and watch face, for TVS bikes with a Bluetooth cluster. It reads the cluster over Bluetooth LE and shows a live cockpit, logs rides, tracks fuel and raises alerts. The TVS Apache RTR 310 is the bike it was built and tested on.
+Twistgrip is a free Android app, with a Wear OS app and watch face, for TVS bikes with a Bluetooth cluster. A native iPhone app is being built beside it in `apps/ios`. It reads the cluster over Bluetooth LE and shows a live cockpit, logs rides, tracks fuel and raises alerts. The TVS Apache RTR 310 is the bike it was built and tested on.
 
 **Naming.** The product is Twistgrip. The codename is Pitwall: packages are `com.arunprakashg.pitwall`, the theme is `PitwallTheme`. Don't rename code from Pitwall to Twistgrip; use Twistgrip in anything a rider sees.
 
@@ -18,6 +18,8 @@ Twistgrip is a free Android app, with a Wear OS app and watch face, for TVS bike
 | `apps/android/core/data` | Shared data code |
 | `apps/android/wear`, `apps/android/watchface` | Wear OS app and watch face (minSdk 33) |
 | `apps/android/benchmark` | Baseline profile and macrobenchmarks |
+| `apps/ios` | The iPhone app: Swift, SwiftUI, iOS 17. `TwistgripKit` is the Swift port of `core/protocol`. See `apps/ios/README.md` |
+| `shared/protocol-fixtures` | Frames and decoded values written by the Kotlin core, which the Swift tests replay so both apps read the bike the same way |
 | `services/api` | Optional group-ride server: one Rust binary on Postgres |
 | `apps/site` | The website: plain HTML and CSS, no build step, no JavaScript |
 | `docs/` | Protocol, stack, design system and plans |
@@ -52,10 +54,20 @@ TEST_DATABASE_URL=postgres://postgres:test@127.0.0.1:55433/postgres cargo test
 
 Site preview, from the repo root: `python3 -m http.server 8767 --directory apps/site`.
 
+iOS, from `apps/ios` on a Mac with Xcode and XcodeGen (the full list is in `apps/ios/README.md`):
+
+```bash
+(cd TwistgripKit && swift test)   # the protocol, checked against shared/protocol-fixtures
+xcodegen && xcodebuild -project Twistgrip.xcodeproj -scheme Twistgrip -sdk iphonesimulator \
+  -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+```
+
+A change to `apps/android/core/protocol` that changes how a frame decodes needs the fixtures regenerated and the Swift port changed to match.
+
 ## How changes are made
 
-- **One issue, one branch, one pull request.** Branch from `main`. Name branches by area: `app/…`, `api/…`, `docs/…`, `site/…`.
-- **Pull request titles** start with the area: `App: …`, `API: …`, `Site: …`, `Docs: …`. The description has four sections:
+- **One issue, one branch, one pull request.** Branch from `main`. Name branches by area: `app/…`, `ios/…`, `api/…`, `docs/…`, `site/…`.
+- **Pull request titles** start with the area: `App: …` (Android), `iOS: …`, `API: …`, `Site: …`, `Docs: …`. The description has four sections:
   - **Issue**: what was wrong or missing, in a rider's terms.
   - **Change**: what is different now.
   - **Impact area**: what a rider or a client of the API could notice.
@@ -71,7 +83,7 @@ These protect riders and the project. A change that breaks one won't be merged.
 1. **The bike.** Twistgrip writes only the `5B 4A` status frame and display frames (rider name, caller, music, navigation, short text). Other frames the official app can send change stored settings on the bike. Don't add writes of new frame types.
 2. **Privacy.** No account needed, no ads, no usage analytics, no tracking. Rides stay on the phone; only a group ride shares its route, with that group. No wake locks. Location is read only while a ride records. Background location is an opt-in, off by default and behind a disclosure, so rides that start with the app closed still get a route. Every permission and data use must match `docs/PLAY-POLICY.md` and the privacy page in `apps/site/privacy/`. Don't add a dependency that phones home.
 3. **No secrets or personal data in the repo.** Captures and fixtures use made-up values for the VIN, MAC address and Bluetooth name. Tests use placeholder places, never a real rider's home or routes. Signing keys come from a git-ignored `keystore.properties`.
-4. **Android 12 and later.** minSdk is 31. Wrap any API newer than that in a `Build.VERSION.SDK_INT` check with the Android 12 path beside it, and keep lint's NewApi check clean.
+4. **Android 12 and later.** minSdk is 31. Wrap any API newer than that in a `Build.VERSION.SDK_INT` check with the Android 12 path beside it, and keep lint's NewApi check clean. On iOS the floor is iOS 17; guard newer APIs with `if #available`.
 5. **Old app versions keep working.** Riders don't all update. A server change must not break the request or response shape that released app versions use.
 6. **Honest UI.** If the bike doesn't send a value, show that it's missing rather than estimating it as if it were real. Stale data must look stale.
 7. **Not TVS.** Twistgrip is independent. Use TVS names only to say which bikes it works with, and never use their logos or app assets.

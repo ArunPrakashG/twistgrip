@@ -1,0 +1,103 @@
+import Foundation
+import SwiftData
+
+/// A recorded ride. Everything stays on the phone (hard rule 2).
+@Model
+final class Ride {
+    var start: Date
+    var end: Date
+    var distanceKm: Double
+    var topSpeedKmh: Int
+    var startOdoDeciKm: Int?
+    var startFuelPct: Int?
+    var endFuelPct: Int?
+    /// From the demo bike: shown with a "Demo" tag, never mixed into real totals.
+    var demo: Bool
+    var upshifts: Int
+    @Relationship(deleteRule: .cascade, inverse: \RideSample.ride) var samples: [RideSample] = []
+
+    init(start: Date, demo: Bool, startOdoDeciKm: Int?, startFuelPct: Int?) {
+        self.start = start
+        self.end = start
+        self.distanceKm = 0
+        self.topSpeedKmh = 0
+        self.startOdoDeciKm = startOdoDeciKm
+        self.startFuelPct = startFuelPct
+        self.endFuelPct = startFuelPct
+        self.demo = demo
+        self.upshifts = 0
+    }
+
+    var duration: TimeInterval { end.timeIntervalSince(start) }
+    var avgKmh: Double { duration > 0 ? distanceKm / (duration / 3600) : 0 }
+    var sortedSamples: [RideSample] { samples.sorted { $0.t < $1.t } }
+
+    /// Fuel the gauge says this ride used, in litres, when it moved at all.
+    var fuelUsedLitres: Double? {
+        guard let a = startFuelPct, let b = endFuelPct, a > b else { return nil }
+        return Double(a - b) / 100 * Tank.litres
+    }
+
+    var title: String {
+        let h = Calendar.current.component(.hour, from: start)
+        switch h {
+        case 5...11: return "Morning ride"
+        case 12...16: return "Afternoon ride"
+        case 17...20: return "Evening ride"
+        default: return "Night ride"
+        }
+    }
+
+    /// Rides shorter than this are dropped, like on Android.
+    static let minDuration: TimeInterval = 60
+    static let minDistanceKm = 0.2
+}
+
+/// One sample a second while a ride records.
+@Model
+final class RideSample {
+    /// Seconds from the ride's start.
+    var t: Double
+    var speedKmh: Int
+    var rpm: Int
+    var gear: Int
+    var throttlePct: Int
+    var lat: Double?
+    var lon: Double?
+    var ride: Ride?
+
+    init(t: Double, speedKmh: Int, rpm: Int, gear: Int, throttlePct: Int, lat: Double?, lon: Double?) {
+        self.t = t
+        self.speedKmh = speedKmh
+        self.rpm = rpm
+        self.gear = gear
+        self.throttlePct = throttlePct
+        self.lat = lat
+        self.lon = lon
+    }
+}
+
+/// A trip to the pump, entered by the rider.
+@Model
+final class FillUp {
+    var date: Date
+    var litres: Double
+    var pricePerLitre: Double
+    var odoKm: Double?
+    var fullTank: Bool
+
+    init(date: Date, litres: Double, pricePerLitre: Double, odoKm: Double?, fullTank: Bool) {
+        self.date = date
+        self.litres = litres
+        self.pricePerLitre = pricePerLitre
+        self.odoKm = odoKm
+        self.fullTank = fullTank
+    }
+
+    var cost: Double { litres * pricePerLitre }
+}
+
+enum Tank {
+    /// The RTR 310's tank, as on Android.
+    static let litres = 11.0
+}

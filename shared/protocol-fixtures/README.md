@@ -1,0 +1,14 @@
+# Protocol fixtures
+
+Written by the Android app's Kotlin core (`apps/android/core/protocol`) and replayed by the iOS app's Swift port (`apps/ios/TwistgripKit`, `swift test`). They are the contract between the two: if the Swift decoder reads a frame differently, these tests fail.
+
+| File | What it holds |
+|---|---|
+| `demo-ride-1min.txt` | The demo bike's first minute, frame by frame: offset in ms and the 20 plain bytes |
+| `demo-ride-1min.decoded.txt` | The decoded telemetry after every 100th frame of that ride |
+| `guided.decoded.txt` | The same for `research/captures/guided.out`, a ride captured from a real bike |
+| `keep-alive.txt` | 5B 4A keep-alive frames for a few clock times and each call-state layout |
+
+Every identifier in them is invented, like the demo bike's VIN and cluster address.
+
+To regenerate after changing the Kotlin decoder, run `gen/regenerate.sh`. It copies `gen/FixtureDump.kt` into `core/protocol` for one build, writes these files and removes the copy again, so the app never ships it. Then run `swift test` in `apps/ios/TwistgripKit` and port the change until it passes.

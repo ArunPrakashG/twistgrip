@@ -52,6 +52,7 @@ enum DemoHistory {
                 let p = DemoRoute.at(Double((lastOdo ?? 0) - (odoBase ?? 0)) * 100)
                 let s = RideSample(t: at.timeIntervalSince(r.start), speedKmh: speed, rpm: t.value(Field.rpm) ?? 0,
                                    gear: t.gear ?? 0, throttlePct: t.value(Field.throttlePct) ?? 0, lat: p.lat, lon: p.lon)
+                s.fill(from: t)
                 s.ride = r
                 context.insert(s)
             }

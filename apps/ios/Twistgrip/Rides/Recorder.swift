@@ -79,14 +79,18 @@ final class Recorder {
 
         if lastSampleAt.map({ now.timeIntervalSince($0) >= Self.sampleEvery }) ?? true {
             lastSampleAt = now
-            var lat: Double?, lon: Double?
+            var lat: Double?, lon: Double?, alt: Double?
             if bike.source == .demo, let d = bike.demoLocation {
                 (lat, lon) = (d.lat, d.lon)
             } else if let l = location.last, now.timeIntervalSince(l.timestamp) < 5 {
                 (lat, lon) = (l.coordinate.latitude, l.coordinate.longitude)
+                // A negative vertical accuracy means iOS has no altitude for this fix.
+                if l.verticalAccuracy >= 0 { alt = l.altitude }
             }
             let s = RideSample(t: now.timeIntervalSince(r.start), speedKmh: speed, rpm: t.value(Field.rpm) ?? 0,
                                gear: t.gear ?? 0, throttlePct: t.value(Field.throttlePct) ?? 0, lat: lat, lon: lon)
+            s.fill(from: t)
+            s.altM = alt
             s.ride = r
             context.insert(s)
             if r.samples.count % 10 == 0 { try? context.save() }

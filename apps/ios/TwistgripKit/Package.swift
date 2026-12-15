@@ -8,9 +8,12 @@ let package = Package(
     platforms: [.iOS(.v17), .macOS(.v14)],
     products: [
         .library(name: "TwistgripProtocol", targets: ["TwistgripProtocol"]),
+        .library(name: "TwistgripRides", targets: ["TwistgripRides"]),
     ],
     targets: [
         .target(name: "TwistgripProtocol"),
+        .target(name: "TwistgripRides"),
         .testTarget(name: "TwistgripProtocolTests", dependencies: ["TwistgripProtocol"]),
+        .testTarget(name: "TwistgripRidesTests", dependencies: ["TwistgripRides"]),
     ]
 )

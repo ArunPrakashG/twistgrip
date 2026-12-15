@@ -22,7 +22,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material3.Icon
@@ -71,6 +72,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -156,10 +158,9 @@ fun HealthScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Service()
         Spacer(Modifier.height(12.dp))
         Chain()
-        Spacer(Modifier.height(12.dp))
         BatteryTrend()
-        Spacer(Modifier.height(12.dp))
-        About()
+        // About this bike (VIN, cluster software, Bluetooth) lives on Your bike now; the demo marker stays here.
+        if (Live.source == Source.Demo) Note("Demo bike: every value here is invented.")
     }
 }
 
@@ -350,55 +351,52 @@ private fun EngineTemp() {
             Spacer(Modifier.height(8.dp))
             BasicText("Warmed up in ${((warm.tMs - samples.first().tMs) / 60_000).coerceAtLeast(1)} min on the last ride", style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
         }
-        Spacer(Modifier.height(10.dp))
-        OffsetNote()
+        OffsetCheck()
     }
 }
 
-/** What the reading is based on, and the cold-start check that settles it. */
+/**
+ * The cold-start check that settles the offset. What the reading is based on (the raw value and
+ * the two offsets) is on Diagnostics, under Open questions.
+ */
 @Composable
-private fun OffsetNote() {
+private fun OffsetCheck() {
     val c = Pitwall.colors
     val context = LocalContext.current
     val raw = Live.engineTempRaw.intValue
     var confirmed by remember { mutableStateOf(EngineTemp.confirmed) }
     var checking by remember { mutableStateOf(false) }
-    val note = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2)
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(c.bg2).padding(12.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Icon(if (confirmed) Icons.Outlined.Check else Icons.Outlined.Info, contentDescription = null, tint = if (confirmed) c.ok else c.text3, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(10.dp))
-        Column(Modifier.weight(1f)) {
-            val last = if (confirmed) EngineTempCheck.last(context) else null
+    if (!checking) {
+        Spacer(Modifier.height(4.dp))
+        Box(
+            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { checking = true }.testTag("temp-confirm"),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             BasicText(
-                when {
-                    confirmed && last != null -> "The cluster sends °C + %d. Confirmed by a cold start on %s: raw 0x%02X with %d °C air.".format(
-                        EngineTemp.offset, SimpleDateFormat("d MMM", Locale.UK).format(Date(last.first)), last.second, last.third)
-                    raw == UNKNOWN -> "A band, not a number: the cluster sends a raw value and its offset is unconfirmed."
-                    else -> "A band, not a number: the cluster sends raw 0x%02X and its offset is unconfirmed (%d or %d °C).".format(
-                        raw, raw - EngineTemp.OFFSET_A, raw - EngineTemp.OFFSET_B)
-                },
-                Modifier.testTag("temp-offset-note"), style = note,
+                if (confirmed) "Check again" else "Help confirm it",
+                style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.accent, fontWeight = FontWeight.SemiBold),
             )
-            if (!checking) {
-                Spacer(Modifier.height(6.dp))
-                BasicText(
-                    if (confirmed) "Check again" else "Help confirm it",
-                    Modifier.heightIn(min = 32.dp).clickable(role = Role.Button) { checking = true }.testTag("temp-confirm").padding(top = 6.dp),
-                    style = note.copy(color = c.accent, fontWeight = FontWeight.SemiBold),
-                )
-            }
         }
-    }
-    if (checking) {
+    } else {
         Spacer(Modifier.height(10.dp))
         ColdStartCheck(
             raw = raw,
             onConfirmed = { offset, air -> EngineTempCheck.confirm(context, offset, raw, air); confirmed = true; checking = false },
             onCancel = { checking = false },
         )
+    }
+}
+
+/** The line that says what the engine temperature reading is based on, for Diagnostics. */
+internal fun engineTempNote(context: android.content.Context): String {
+    val raw = Live.engineTempRaw.intValue
+    val last = if (EngineTemp.confirmed) EngineTempCheck.last(context) else null
+    return when {
+        EngineTemp.confirmed && last != null -> "The cluster sends °C + %d. Confirmed by a cold start on %s: raw 0x%02X with %d °C air.".format(
+            EngineTemp.offset, SimpleDateFormat("d MMM", Locale.UK).format(Date(last.first)), last.second, last.third)
+        raw == UNKNOWN -> "A band, not a number: the cluster sends a raw value and its offset is unconfirmed."
+        else -> "A band, not a number: the cluster sends raw 0x%02X and its offset is unconfirmed (%d or %d °C).".format(
+            raw, raw - EngineTemp.OFFSET_A, raw - EngineTemp.OFFSET_B)
     }
 }
 
@@ -449,6 +447,9 @@ private fun ColdStartCheck(raw: Int, onConfirmed: (offset: Int, airC: Int) -> Un
     }
 }
 
+private class SensorRow(val label: String, val value: String, val ok: Boolean?)
+
+/** All fine: one line that opens to the rows. A row that isn't OK always shows on its own, above it. */
 @Composable
 private fun Sensors() {
     val c = Pitwall.colors
@@ -458,17 +459,41 @@ private fun Sensors() {
     val last = lastRide()
     val front = Live.tpmsFrontPsi.intValue
     val rear = Live.tpmsRearPsi.intValue
-    val allOk = !mil && faults == 0
-    Panel("Sensors & lamps", bold = true) {
-        BasicText(if (allOk) "No faults reported" else "The cluster is reporting a fault", Modifier.padding(bottom = 6.dp), style = Pitwall.type.callout.copy(fontSize = 13.sp, color = if (allOk) c.text2 else c.warn))
-        CheckRow("Engine light", if (mil) "On" else "Off", if (mil) false else true)
-        CheckRow("Diagnostic codes", when { faults == UNKNOWN -> "--"; faults == 0 -> "None"; else -> "Code $faults" }, if (faults == UNKNOWN) null else faults == 0)
-        CheckRow("Side-stand sensor", if (stand == UNKNOWN) "--" else "OK", if (stand == UNKNOWN) null else true)
-        CheckRow("Brake switch", last?.first?.let { "OK · ${it.brakeCount} presses" } ?: "OK", true)
-        if (front == UNKNOWN && rear == UNKNOWN) CheckRow("Tyre pressure", "No sensors fitted", null)
+    val fault = mil || (faults != UNKNOWN && faults > 0)
+    val rows = buildList {
+        add(SensorRow("Engine light", if (mil) "On" else "Off", !mil))
+        add(SensorRow("Diagnostic codes", when { faults == UNKNOWN -> "--"; faults == 0 -> "None"; else -> "Code $faults" }, if (faults == UNKNOWN) null else faults == 0))
+        add(SensorRow("Side-stand sensor", if (stand == UNKNOWN) "--" else "OK", if (stand == UNKNOWN) null else true))
+        add(SensorRow("Brake switch", last?.first?.let { "OK · ${it.brakeCount} presses" } ?: "OK", true))
+        if (front == UNKNOWN && rear == UNKNOWN) add(SensorRow("Tyre pressure", "No sensors fitted", null))
         else {
-            CheckRow("Front tyre", tyre(front, Live.tpmsFrontTempC.intValue), if (front == UNKNOWN) null else true)
-            CheckRow("Rear tyre", tyre(rear, Live.tpmsRearTempC.intValue), if (rear == UNKNOWN) null else true)
+            add(SensorRow("Front tyre", tyre(front, Live.tpmsFrontTempC.intValue), if (front == UNKNOWN) null else true))
+            add(SensorRow("Rear tyre", tyre(rear, Live.tpmsRearTempC.intValue), if (rear == UNKNOWN) null else true))
+        }
+    }
+    val ok = rows.filter { it.ok == true }
+    var open by remember { mutableStateOf(false) }
+    Panel("Sensors & lamps", bold = true) {
+        if (fault) BasicText("The cluster is reporting a fault", Modifier.padding(bottom = 6.dp), style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.warn))
+        rows.filter { it.ok != true }.forEach { CheckRow(it.label, it.value, it.ok) }
+        if (ok.isNotEmpty()) {
+            val words = "${ok.size} ${if (ok.size == 1) "sensor" else "sensors"} OK"
+            Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .clickable(role = Role.Button, onClickLabel = if (open) "Hide them" else "Show them") { open = !open }
+                    .semantics(mergeDescendants = true) { stateDescription = if (open) "Expanded" else "Collapsed" }
+                    .testTag("sensors-ok"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(22.dp).clip(CircleShape).background(c.ok.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Check, contentDescription = null, tint = c.ok, modifier = Modifier.size(14.dp))
+                }
+                Spacer(Modifier.width(12.dp))
+                BasicText(words, Modifier.weight(1f), style = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text1))
+                Icon(if (open) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, contentDescription = null, tint = c.text3, modifier = Modifier.size(20.dp))
+            }
+            if (open) ok.forEach { CheckRow(it.label, it.value, it.ok) }
         }
     }
 }
@@ -478,7 +503,7 @@ private fun Sensors() {
 private fun CheckRow(label: String, value: String, ok: Boolean?) {
     val c = Pitwall.colors
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
-    Row(Modifier.fillMaxWidth().height(46.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
             Modifier.size(22.dp).clip(CircleShape).background(when (ok) { true -> c.ok.copy(alpha = 0.16f); false -> c.warn.copy(alpha = 0.18f); null -> c.bg2 }),
             contentAlignment = Alignment.Center,
@@ -612,21 +637,6 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
 
 private fun km(v: Double) = String.format(Locale.US, "%,.0f", v)
 
-@Composable
-private fun About() {
-    val vin = Live.vin
-    val mac = Live.clusterMac
-    val sw = Live.clusterSw.intValue
-    Panel("About this bike", bold = true) {
-        FactRow("Model", BikeRepository.model.collectAsState().value.name)
-        FactRow("VIN", vin?.let { "•••••••••••• " + it.takeLast(3) } ?: "--")
-        FactRow("Cluster software", if (sw == UNKNOWN) "--" else "Version $sw")
-        FactRow("Bluetooth", mac?.let { "••:••:••:••:" + it.takeLast(5) } ?: "--")
-        if (Live.source == Source.Demo) Note("Demo bike: every value here is invented.")
-    }
-}
-
-
 /** Chain lube: log it, see the distance since, get a reminder when the interval runs out. */
 @Composable
 private fun Chain() {
@@ -662,11 +672,10 @@ private fun BatteryTrend() {
     val days = remember(tick) { com.arunprakashg.pitwall.data.BatteryLog.all().takeLast(14) }
     val drop = remember(tick) { com.arunprakashg.pitwall.data.BatteryLog.restingDrop() }
     val weak = drop != null && drop.first - drop.second >= 1.0
-    Panel("Battery trend", bold = true, trailing = { Chip(if (days.size < 3) "LEARNING" else if (weak) "WEAKENING" else "STEADY", if (weak) c.warn else if (days.size < 3) c.text3 else c.ok) }) {
-        if (days.isEmpty()) {
-            Note("Twistgrip notes the battery each day you ride. After a few days this shows whether it is holding up.")
-            return@Panel
-        }
+    // Hidden while it is still learning: it shows once a few days give it a trend.
+    if (days.size < 3) return
+    Spacer(Modifier.height(12.dp))
+    Panel("Battery trend", bold = true, modifier = Modifier.testTag("battery-trend"), trailing = { Chip(if (weak) "WEAKENING" else "STEADY", if (weak) c.warn else c.ok) }) {
         days.takeLast(7).reversed().forEach { d ->
             FactRow(d.day.substring(5), listOfNotNull(d.restMin?.let { "rest $it V" }, d.runAvg?.let { String.format(Locale.US, "running %.1f V", it) }).joinToString(" · ").ifEmpty { "--" })
         }

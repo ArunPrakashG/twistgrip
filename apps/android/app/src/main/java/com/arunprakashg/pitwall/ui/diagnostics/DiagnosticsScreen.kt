@@ -77,6 +77,7 @@ import com.arunprakashg.pitwall.protocol.Nav
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.Panel
+import com.arunprakashg.pitwall.ui.health.engineTempNote
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -299,12 +300,21 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 Column(Modifier.padding(vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         BasicText(q.title, Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                        val tagColor = when (q.tone) { 1 -> c.warn; 2 -> c.coolant; else -> c.text2 }
+                        // Once a cold-start check settles the offset, the question is answered.
+                        val settled = q.title == "Engine temperature" && com.arunprakashg.pitwall.protocol.EngineTemp.confirmed
+                        val tagColor = if (settled) c.text2 else when (q.tone) { 1 -> c.warn; 2 -> c.coolant; else -> c.text2 }
                         Box(Modifier.clip(RoundedCornerShape(6.dp)).background(tagColor.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 3.dp)) {
-                            BasicText(q.tag, style = Pitwall.type.label.copy(fontSize = 9.sp, color = tagColor))
+                            BasicText(if (settled) "CONFIRMED" else q.tag, style = Pitwall.type.label.copy(fontSize = 9.sp, color = tagColor))
                         }
                     }
                     BasicText(q.body, style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text2))
+                    // What this bike's cluster sends now, moved here from Health; the cold-start check stays on Health.
+                    if (q.title == "Engine temperature") {
+                        BasicText(
+                            engineTempNote(context), Modifier.testTag("temp-offset-note"),
+                            style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text1),
+                        )
+                    }
                 }
             }
         }

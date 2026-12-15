@@ -9,6 +9,8 @@ import com.arunprakashg.pitwall.ui.common.LocalBarClearance
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.MusicNote
 import com.arunprakashg.pitwall.data.Units
+import com.arunprakashg.pitwall.data.Clock
+import com.arunprakashg.pitwall.surfaces.Surfaces
 import com.arunprakashg.pitwall.ui.common.ModelPicker
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.TwoWheeler
@@ -297,6 +299,11 @@ fun SettingsScreen(
             SectionHeader("UNITS AND DISPLAY")
             GroupCard {
                 SwitchRow("Miles and mph", "Show distance and speed in miles", Units.miles, "units-miles", first = true) { settings.miles = it }
+                RowDivider()
+                SwitchRow("24-hour time", "Show times like 16:29 instead of 4:29\u00A0PM", Clock.twentyFour, "clock-24h") {
+                    settings.clock24 = it
+                    Surfaces.refreshNow(context)
+                }
                 RowDivider()
                 EconomyRow(EconomyText.ofRides(shown.filter { it.startMs >= monthStart }))
                 RowDivider()

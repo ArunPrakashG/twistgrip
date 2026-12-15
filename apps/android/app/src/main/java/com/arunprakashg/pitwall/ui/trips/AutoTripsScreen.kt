@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.trips
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import android.content.Intent
 import androidx.compose.foundation.Canvas
@@ -125,7 +126,7 @@ internal fun duration(s: Long): String {
     }
 }
 
-private fun hm(ms: Long) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+private fun hm(ms: Long) = Clock.time(ms)
 private fun day(ms: Long) = SimpleDateFormat("EEE d MMM", Locale.UK).format(Date(ms))
 private fun sameDay(a: Long, b: Long): Boolean {
     val x = Calendar.getInstance().apply { timeInMillis = a }; val y = Calendar.getInstance().apply { timeInMillis = b }

@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.Ride
@@ -74,7 +75,7 @@ object RecordText {
     fun dayMonth(ms: Long) = f("d MMM", ms)
     fun weekdayDay(ms: Long) = f("EEE d MMM", ms)
     fun monthName(ms: Long) = f("MMMM", ms)
-    fun time(ms: Long) = f("HH:mm", ms)
+    fun time(ms: Long) = Clock.time(ms)
 
     /** Where the ride went when it is known, else "Friday afternoon ride". */
     fun rideName(r: Ride): String = com.arunprakashg.pitwall.rides.RidePlaces.title(r) ?: rideName(r.startMs)

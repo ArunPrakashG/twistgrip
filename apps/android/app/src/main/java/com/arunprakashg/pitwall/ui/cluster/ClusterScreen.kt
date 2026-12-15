@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.account.RiderName
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.SectionHeader
@@ -263,7 +264,7 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
 @Composable
 private fun StatusRow(link: LinkState, settings: Settings, version: Int, pending: Int) {
     val c = Pitwall.colors
-    val hm = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val hm = remember(Clock.twentyFour) { Clock.formatter(Clock.hm) }
     val (dot, words) = remember(link, version, Live.source) {
         when {
             Live.source == Source.Demo -> c.coolant to "Demo bike: nothing is sent"
@@ -435,7 +436,7 @@ private fun ClusterPreview(
 private fun LinkCard(link: LinkState, settings: Settings, version: Int, pending: Int, onOpenInspector: () -> Unit) {
     val c = Pitwall.colors
     val context = LocalContext.current
-    val hm = remember { SimpleDateFormat("HH:mm", Locale.getDefault()) }
+    val hm = remember(Clock.twentyFour) { Clock.formatter(Clock.hm) }
     // Re-read every few seconds while open: the count grows with each keep-alive.
     val sent by produceState(ClusterSetup.sentToday(context), version) {
         while (true) { value = ClusterSetup.sentToday(context); delay(2_000) }

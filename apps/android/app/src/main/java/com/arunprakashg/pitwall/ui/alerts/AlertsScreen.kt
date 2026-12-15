@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.ui.alerts
 
 import androidx.compose.material.icons.outlined.TwoWheeler
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
 import com.arunprakashg.pitwall.live.Live
 import androidx.compose.runtime.mutableIntStateOf
@@ -292,7 +293,7 @@ private fun AroundChart(rideId: Long, atMs: Long) {
     val t0 = pts.first().tMs
     val t1 = pts.last().tMs
     val top = (pts.maxOf { it.speedKmh!! } + 10).coerceAtLeast(30)
-    val fmt = remember { SimpleDateFormat("HH:mm:ss", Locale.UK) }
+    val fmt = remember(Clock.twentyFour) { Clock.formatter(Clock.hms) }
     Column(Modifier.semantics { contentDescription = "Speed around the alert" }) {
         DataLabel("SPEED")
         Spacer(Modifier.height(4.dp))
@@ -319,14 +320,14 @@ private fun AroundChart(rideId: Long, atMs: Long) {
 private fun whenText(ms: Long): String {
     val then = Calendar.getInstance().apply { timeInMillis = ms }
     val today = Calendar.getInstance()
-    val time = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+    val time = Clock.time(ms)
     val sameDay = then.get(Calendar.YEAR) == today.get(Calendar.YEAR) && then.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
     today.add(Calendar.DAY_OF_YEAR, -1)
     val yesterday = then.get(Calendar.YEAR) == today.get(Calendar.YEAR) && then.get(Calendar.DAY_OF_YEAR) == today.get(Calendar.DAY_OF_YEAR)
     return when {
         sameDay -> "Today $time"
         yesterday -> "Yesterday $time"
-        else -> SimpleDateFormat("d MMM · HH:mm", Locale.UK).format(Date(ms))
+        else -> Clock.format("d MMM · ${Clock.hm}", ms)
     }
 }
 

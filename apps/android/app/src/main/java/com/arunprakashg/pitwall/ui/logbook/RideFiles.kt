@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.logbook
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.Units
 import android.content.Context
 import android.graphics.Bitmap
@@ -107,7 +108,7 @@ internal object RideFiles {
             .let { pt -> val wide = pt.measureText(title); if (wide <= w - 160f) 78f else maxOf(44f, 78f * (w - 160f) / wide) }
         text(title, 80f, 228f, titleSize, st.ink, display, bold = true)
         val end = ride.endMs ?: (ride.startMs + ride.durationS * 1000)
-        val hm = java.text.SimpleDateFormat("HH:mm", Locale.UK)
+        val hm = Clock.formatter(Clock.hm)
         text("${java.text.SimpleDateFormat("EEEE", Locale.UK).format(java.util.Date(ride.startMs))} · ${hm.format(java.util.Date(ride.startMs))} – ${hm.format(java.util.Date(end))}", 80f, 284f, 34f, st.ink2, display)
 
         // Faint contour rings behind the route, as on a topo map.

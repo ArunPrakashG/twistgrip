@@ -9,6 +9,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.ui.fuel.fillWords
@@ -143,7 +144,7 @@ internal fun LegStrip(legs: List<RideMath.Leg>, modifier: Modifier = Modifier, c
     }
 }
 
-private fun hm(ms: Long) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+private fun hm(ms: Long) = Clock.time(ms)
 
 /**
  * The ride page's legs: a strip for the whole ride, then each leg with the stop after it, where the ride can

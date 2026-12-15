@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -74,7 +75,34 @@ class RideLegsFlowTest {
         dao.insertWithSamples(RideMath.summarise(Ride(origin = RideOrigin.BIKE, startMs = t0 + evening * 1_000L), plain), plain)
     }
 
-    private fun hm(s: Int) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(t0 + s * 1_000L))
+    /** The ride is in the morning, so in 12-hour time every one ends in AM: "7:10 AM". */
+    private fun hm(s: Int) = SimpleDateFormat("h:mm", Locale.UK).format(Date(t0 + s * 1_000L)) + " AM"
+    private fun hm24(s: Int) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(t0 + s * 1_000L))
+
+    @Test fun timesAreTwelveHourUntilTheRiderTurnsOn24HourTime() {
+        rule.tab("Logbook").performClick()
+        rule.waitUntil(10_000) {
+            runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasText("3 LEGS · 21 MIN STOPPED", substring = true)) }.isSuccess
+        }
+        rule.onNode(hasText("3 LEGS · 21 MIN STOPPED", substring = true)).tap()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("legs").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasContentDescription("Leg 1, 7:00 AM to ${hm(600)}, 10.0 km")).assertExists()
+        rule.onNodeWithContentDescription("Back").performClick()
+
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("clock-24h").performScrollTo().tap()
+        assertTrue(com.arunprakashg.pitwall.data.Settings(rule.activity).clock24)
+
+        // The choice is kept: after the screen is rebuilt from scratch, the ride still reads 07:00.
+        rule.activityRule.scenario.recreate()
+        rule.tab("Logbook").performClick()
+        rule.waitUntil(10_000) {
+            runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasText("3 LEGS · 21 MIN STOPPED", substring = true)) }.isSuccess
+        }
+        rule.onNode(hasText("3 LEGS · 21 MIN STOPPED", substring = true)).tap()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("legs").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasContentDescription("Leg 1, 07:00 to ${hm24(600)}, 10.0 km")).assertExists()
+    }
 
     @Test fun aJoinedRideIsAStackWithItsLegs() {
         rule.tab("Logbook").performClick()

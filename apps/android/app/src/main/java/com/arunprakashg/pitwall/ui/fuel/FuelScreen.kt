@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.fuel
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.data.FuelCost
 import com.arunprakashg.pitwall.analytics.FuelFlow
@@ -183,7 +184,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     }
     editing?.let { f ->
         FillUpSheet(
-            f, "FILL-UP · " + SimpleDateFormat("d MMM, HH:mm", Locale.UK).format(Date(f.atMs)).uppercase(Locale.UK),
+            f, "FILL-UP · " + Clock.format("d MMM, ${Clock.hm}", f.atMs).uppercase(Locale.UK),
             onDismiss = { editing = null },
             onSave = { scope.launch { dao.update(it) }; editing = null },
             onRemove = { scope.launch { dao.deleteFillUp(it.id) }; editing = null },
@@ -218,7 +219,7 @@ private const val SUPERSEDE_MS = 2 * 3600_000L
 @Composable
 private fun DetectedFill(f: FillUp, onCorrect: () -> Unit, onRemove: () -> Unit) {
     val c = Pitwall.colors
-    val at = SimpleDateFormat("HH:mm", Locale.UK).format(Date(f.atMs))
+    val at = Clock.time(f.atMs)
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).padding(16.dp).testTag("fuel-jump")) {
         BasicText("Fill-up logged for you", style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
         Spacer(Modifier.height(6.dp))
@@ -386,7 +387,7 @@ private fun WhyStand() {
     val strong = SpanStyle(color = c.text1, fontWeight = FontWeight.SemiBold)
     val text = buildAnnotatedString {
         if (sp != UNKNOWN && up != UNKNOWN && at > 0 && sp > up) {
-            append("At your ${SimpleDateFormat("HH:mm", Locale.UK).format(Date(at))} stop the cluster read ")
+            append("At your ${Clock.time(at)} stop the cluster read ")
             withStyle(strong) { append("$sp%" + if (sr >= 0) " and $sr km" else "") }
             append(" on the stand, then ")
             withStyle(strong) { append("$up%" + if (ur >= 0) " and $ur km" else "") }

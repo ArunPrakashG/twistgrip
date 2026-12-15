@@ -152,7 +152,7 @@ Material Icons, outlined style (`Icons.Outlined.*`), plus the app's own vector d
 
 **Casing.** Sentence case for prose, titles and buttons. Data labels are written in sentence case and set in uppercase by the `label` style: "THIS RIDE", "RANGE", "KM/H". Automation event names are SCREAMING_SNAKE: `BIKE_CONNECTED`, `RIDE_ENDED`.
 
-**Numbers and units.** Metric throughout: km/h, km, %, V, °C, km/l or L/100 km (the rider picks), litres and ₹. Thousands take a comma ("12,000 rpm"). A missing value is "--". Times are 24-hour ("synced at 18:24").
+**Numbers and units.** Metric throughout: km/h, km, %, V, °C, km/l or L/100 km (the rider picks), litres and ₹. Thousands take a comma ("12,000 rpm"). A missing value is "--". Times of day are 12-hour ("synced at 6:24 PM") unless the rider turns on 24-hour time; build them with `Clock`, never a fixed `HH:mm`. Durations, CSV exports and logs keep their own formats.
 
 **Errors** say what happened and what to do next, in one line: "No bike found. Turn the key to ON, keep the phone close and try again."
 

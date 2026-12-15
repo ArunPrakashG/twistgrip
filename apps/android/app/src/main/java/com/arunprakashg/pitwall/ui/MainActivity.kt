@@ -65,6 +65,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         fadeOutSplash()
         com.arunprakashg.pitwall.data.Units.load(this)
+        com.arunprakashg.pitwall.data.Clock.load(this)
         com.arunprakashg.pitwall.rides.RidePlaces.load(this)
         com.arunprakashg.pitwall.ble.Pairing.refreshObserving(this)   // the system can lose the presence watch
         BikeRepository.modelFlow.value = Settings(this).model

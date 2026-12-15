@@ -51,6 +51,7 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.arunprakashg.pitwall.R
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.surfaces.DeepLink
@@ -79,7 +80,7 @@ object Widgets {
         suspend fun placed(c: Class<out GlanceAppWidget>) = m.getGlanceIds(c).isNotEmpty()
         val bike = old == null || s.copy(muted = false) != old.copy(muted = false)
         val fuel = old == null || s.fuelPct != old.fuelPct || s.rangeKm != old.rangeKm || s.fuelFromDemo != old.fuelFromDemo
-        val find = old == null || s.spot != old.spot || s.riding != old.riding
+        val find = old == null || s.spot != old.spot || s.riding != old.riding || s.clock24 != old.clock24
         if (bike && placed(BikeWidget::class.java)) BikeWidget().updateAll(context)
         if (fuel && placed(FuelWidget::class.java)) FuelWidget().updateAll(context)
         if (find && placed(FindBikeWidget::class.java)) FindBikeWidget().updateAll(context)
@@ -317,7 +318,7 @@ private fun Stat(label: String, value: String, modifier: GlanceModifier) {
     }
 }
 
-private fun hhmm(ms: Long) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+private fun hhmm(ms: Long) = Clock.time(ms)
 
 class BikeWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = BikeWidget() }
 class FuelWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = FuelWidget() }

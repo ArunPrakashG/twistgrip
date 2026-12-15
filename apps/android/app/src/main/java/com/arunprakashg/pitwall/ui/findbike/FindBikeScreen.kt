@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
@@ -193,7 +194,7 @@ private fun Sheet(spot: ParkingSpot, ride: Ride?, tags: List<ParkingSpot>, modif
     }
 }
 
-private fun hhmm(ms: Long) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+private fun hhmm(ms: Long) = Clock.time(ms)
 
 private fun dayLabel(ms: Long): String {
     val day = 86_400_000L

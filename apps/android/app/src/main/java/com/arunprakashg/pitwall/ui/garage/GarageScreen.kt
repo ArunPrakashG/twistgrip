@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.garage
 
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import kotlinx.coroutines.delay
 import com.arunprakashg.pitwall.designsystem.ReduceMotion
@@ -164,7 +165,7 @@ fun GarageScreen(
             .testTag("garage"),
     ) {
         Row(Modifier.fillMaxWidth().height(56.dp), verticalAlignment = Alignment.CenterVertically) {
-            DataLabel(SimpleDateFormat("EEE d MMM · HH:mm", Locale.UK).format(Date()))
+            DataLabel(Clock.format("EEE d MMM · ${Clock.hm}", System.currentTimeMillis()))
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.size(Touch.standard).clip(CircleShape).background(c.bg2)
@@ -289,7 +290,7 @@ private fun StatusLine(paired: Boolean, link: LinkState, spotMs: Long, linkEndMs
     }
 }
 
-private fun hhmm(ms: Long) = SimpleDateFormat("HH:mm", Locale.UK).format(Date(ms))
+private fun hhmm(ms: Long) = Clock.time(ms)
 
 /** "41 min", "3 h", "2 days". */
 private fun agoWords(ms: Long): String {

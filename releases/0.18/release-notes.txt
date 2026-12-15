@@ -1,0 +1,9 @@
+<en-US>
+What's new in 0.18
+• Runs on Android 12 as well as 13 and later.
+• A new Garage: your bike drawn in full, with its fuel, on one screen.
+• Times in 12-hour, with a 24-hour switch.
+• Each ride opens on its own route, with Share at the top.
+• Calmer screens: one demo banner, and the Cockpit shows engine and battery only when something is wrong.
+• Alerts group repeats. Your bike can show its full VIN.
+</en-US>

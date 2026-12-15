@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -31,6 +33,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +84,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The bike Twistgrip is following: its profile, the other bikes, adding one, and forgetting this one. */
+/** The bike Twistgrip is following: its profile, adding a bike, the other bikes once there are two, and forgetting this one. */
 @Composable
 fun YourBikeScreen(
     link: LinkState,
@@ -103,6 +106,7 @@ fun YourBikeScreen(
     var learned by remember(model.id) { mutableStateOf(settings.learn(model.id)) }
     var confirmForget by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var aboutModel by rememberSaveable { mutableStateOf(false) }
 
     LifecycleResumeEffect(model.id) {
         learned = settings.learn(model.id)   // back from teaching
@@ -162,8 +166,18 @@ fun YourBikeScreen(
         }
 
         SectionHeader("PROFILE")
-        GroupCard {
-            Fact("Model", if (bike != null) "Set when you paired this bike" else "Picked at first run", null, null, trailing = model.shortName.uppercase())
+        GroupCard(Modifier.testTag("bike-profile")) {
+            Fact(
+                "Model", if (bike != null) "Set when you paired this bike" else "Picked at first run", null, null, trailing = model.shortName.uppercase(),
+                end = if (bike == null) null else { { InfoToggle(aboutModel, "About the model", "model-info") { aboutModel = it } } },
+            )
+            if (bike != null && aboutModel) {
+                BasicText(
+                    "Wrong model? Forget the bike and pair it again, then pick the right one.",
+                    Modifier.padding(bottom = 12.dp).testTag("model-about"),
+                    style = rowSub().copy(fontSize = 13.sp, lineHeight = 19.sp),
+                )
+            }
             val address = settings.bikeAddress
             if (paired && address != null) {
                 RowDivider()
@@ -184,42 +198,20 @@ fun YourBikeScreen(
                 )
             }
             NavRow("Teach Twistgrip your bike", "${learned.done} of ${learned.total} controls learned", null, "open-learn", onOpenLearn)
-        }
-        if (bike != null) {
-            BasicText(
-                "Wrong model? Forget the bike and pair it again, then pick the right one.",
-                Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp),
-                style = rowSub().copy(fontSize = 13.sp, lineHeight = 19.sp),
-            )
+            // With one bike or none, the list would only repeat the card above, so adding one lives here.
+            if (all.size < 2) AddBikeRow(empty = all.isEmpty(), onAddBike)
         }
         AboutThisBike()
 
-        SectionHeader("YOUR BIKES")
-        GroupCard(Modifier.testTag("your-bikes")) {
-            all.forEachIndexed { i, b ->
-                val theirs = rides.filter { it.bikeId == b.id }
-                val active = b.id == bike?.id
-                BikeRow(b, active, bikeLine(b, active && link == LinkState.STREAMING, theirs), first = i == 0) {
-                    if (active || !b.paired) return@BikeRow
-                    scope.launch {
-                        if (Bikes.choose(context, b)) {
-                            BikeService.stop(context)   // presence links it when it is switched on
-                            activeId = b.id
-                            onBikeChanged()
-                        }
-                    }
+        if (all.size >= 2) YourBikes(all, bike, rides, link, onAddBike) { b ->
+            scope.launch {
+                if (Bikes.choose(context, b)) {
+                    BikeService.stop(context)   // presence links it when it is switched on
+                    activeId = b.id
+                    onBikeChanged()
                 }
             }
-            NavRow(
-                if (all.isEmpty()) "Pair your bike" else "Add a bike", "Pair it, say which model it is, name it",
-                Icons.Outlined.Add, "add-bike", onAddBike, first = all.isEmpty(), titleColor = if (all.isEmpty()) c.accent else c.text1,
-            )
         }
-        BasicText(
-            "With two or more bikes, Twistgrip connects to whichever one is switched on, and the Garage, Logbook and Insights follow it.",
-            Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp),
-            style = rowSub().copy(fontSize = 13.sp, lineHeight = 19.sp),
-        )
 
         if (paired) {
             SectionHeader("PAIRING")
@@ -239,6 +231,34 @@ fun YourBikeScreen(
         Spacer(Modifier.height(24.dp))
     }
 }
+
+/** Every bike, to switch between them, and adding another. Shown only once there are two. */
+@Composable
+private fun YourBikes(all: List<Bike>, bike: Bike?, rides: List<Ride>, link: LinkState, onAddBike: () -> Unit, onChoose: (Bike) -> Unit) {
+    SectionHeader("YOUR BIKES")
+    GroupCard(Modifier.testTag("your-bikes")) {
+        all.forEachIndexed { i, b ->
+            val theirs = rides.filter { it.bikeId == b.id }
+            val active = b.id == bike?.id
+            BikeRow(b, active, bikeLine(b, active && link == LinkState.STREAMING, theirs), first = i == 0) {
+                if (active || !b.paired) return@BikeRow
+                onChoose(b)
+            }
+        }
+        AddBikeRow(empty = false, onAddBike)
+    }
+    BasicText(
+        "With two or more bikes, Twistgrip connects to whichever one is switched on, and the Garage, Logbook and Insights follow it.",
+        Modifier.padding(top = 10.dp, start = 4.dp, end = 4.dp),
+        style = rowSub().copy(fontSize = 13.sp, lineHeight = 19.sp),
+    )
+}
+
+@Composable
+private fun AddBikeRow(empty: Boolean, onAddBike: () -> Unit) = NavRow(
+    if (empty) "Pair your bike" else "Add a bike", "Pair it, say which model it is, name it",
+    Icons.Outlined.Add, "add-bike", onAddBike, titleColor = if (empty) Pitwall.colors.accent else Pitwall.colors.text1,
+)
 
 private fun bikeLine(b: Bike, connected: Boolean, rides: List<Ride>): String {
     val n = if (rides.isEmpty()) "no rides yet" else historyCount(rides.size)
@@ -270,7 +290,7 @@ private fun BikeRow(b: Bike, active: Boolean, line: String, first: Boolean, onCl
 
 /** A row that states something: title, line under it, and a figure or a label on the right. */
 @Composable
-private fun Fact(title: String, sub: String, value: String?, unit: String?, trailing: String? = null) {
+private fun Fact(title: String, sub: String, value: String?, unit: String?, trailing: String? = null, end: (@Composable () -> Unit)? = null) {
     val c = Pitwall.colors
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).padding(vertical = 10.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
@@ -282,7 +302,18 @@ private fun Fact(title: String, sub: String, value: String?, unit: String?, trai
             if (unit != null) { Spacer(Modifier.width(4.dp)); DataLabel(unit) }
         }
         if (trailing != null) BasicText(trailing, Modifier.padding(start = 8.dp), style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text1))
+        if (end != null) { Spacer(Modifier.width(4.dp)); end() }
     }
+}
+
+/** An ⓘ that opens or closes an explanation under its row, as on Fuel. */
+@Composable
+private fun InfoToggle(open: Boolean, description: String, tag: String, onToggle: (Boolean) -> Unit) {
+    val c = Pitwall.colors
+    Box(
+        Modifier.size(48.dp).clip(CircleShape).toggleable(open, role = Role.Button, onValueChange = onToggle).testTag(tag),
+        contentAlignment = Alignment.Center,
+    ) { Icon(Icons.Outlined.Info, contentDescription = description, tint = if (open) c.accent else c.text2, modifier = Modifier.size(20.dp)) }
 }
 
 /** What the cluster says about itself, moved here from Health. Shown once the bike or the demo has sent any of it. */

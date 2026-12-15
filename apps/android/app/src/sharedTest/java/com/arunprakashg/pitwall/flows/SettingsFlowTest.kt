@@ -104,9 +104,59 @@ class SettingsFlowTest {
         rule.onNodeWithTag("forget-bike").scrollTap()
         rule.onNodeWithTag("forget-confirm").scrollTap()
         assertNull(settings.bikeAddress)
-        // The bike stays, with its rides, until it is paired again.
-        rule.waitUntil(5_000) { rule.onAllNodesWithText("Not paired · no rides yet").fetchSemanticsNodes().isNotEmpty() }
+        // The bike stays, with its rides, until it is paired again from Add a bike.
+        rule.waitUntil(5_000) { rule.onAllNodesWithText("NOT PAIRED").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("forget-bike").assertDoesNotExist()
+        rule.onNodeWithTag("add-bike").performScrollTo().assertExists()
+    }
+
+    private fun openOneBike() {
+        settings.bikeAddress = DEMO_MAC
+        settings.bikeName = "RTR 310"
+        kotlinx.coroutines.runBlocking { com.arunprakashg.pitwall.data.Bikes.ensure(context) }
+        rule.activityRule.scenario.recreate()
+        open()
+        rule.onNodeWithTag("open-your-bike").scrollTap()
+        rule.onNodeWithTag("bike-name").assertExists()
+    }
+
+    /** One bike is shown once: no list of bikes, Add a bike in the profile, and "Wrong model?" behind an ⓘ on Model. */
+    @Test fun oneBikeIsShownOnce() {
+        openOneBike()
+        rule.onNodeWithTag("your-bikes").assertDoesNotExist()
+        rule.onNodeWithText("YOUR BIKES").assertDoesNotExist()
+        rule.onNodeWithTag("bike-row").assertDoesNotExist()
+        rule.onNodeWithText("Wrong model? Forget the bike and pair it again, then pick the right one.").assertDoesNotExist()
+
+        rule.onNodeWithContentDescription("About the model").scrollTap()
+        rule.onNodeWithTag("model-about").performScrollTo().assertExists()
+        rule.onNodeWithText("Wrong model? Forget the bike and pair it again, then pick the right one.").assertExists()
+        rule.onNodeWithTag("model-info").scrollTap()
+        rule.onNodeWithTag("model-about").assertDoesNotExist()
+
+        rule.onNodeWithText("Add a bike").assertExists()
+        rule.onNodeWithTag("add-bike").scrollTap()
+        rule.onNodeWithTag("add-bike-screen").assertExists()
+    }
+
+    /** On a 360 dp screen with large text, the Model row's ⓘ and the Add a bike row stay inside the profile card. */
+    @Test @org.robolectric.annotation.Config(qualifiers = "w360dp-h640dp-xhdpi")
+    fun oneBikeProfileFitsANarrowLargeTextScreen() {
+        org.robolectric.RuntimeEnvironment.setFontScale(1.3f)
+        openOneBike()
+        val card = rule.onNodeWithTag("bike-profile").performScrollTo().fetchSemanticsNode().boundsInRoot
+        listOf("model-info", "add-bike").forEach { tag ->
+            val b = rule.onNodeWithTag(tag).performScrollTo().fetchSemanticsNode().boundsInRoot
+            assertTrue("$tag $b spills out of the profile card $card", b.left >= card.left - 1f && b.right <= card.right + 1f)
+        }
+        // The model chip keeps its place left of the ⓘ, inside the card.
+        val info = rule.onNodeWithTag("model-info").fetchSemanticsNode().boundsInRoot
+        val chip = rule.onNode(hasText("RTR 310").and(androidx.compose.ui.test.hasAnyAncestor(hasTestTag("bike-profile"))), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("model chip $chip runs into the ⓘ $info", chip.left >= card.left - 1f && chip.right <= info.left + 1f && chip.width > 0f)
+        rule.onNodeWithTag("model-info").scrollTap()
+        val note = rule.onNodeWithTag("model-about").performScrollTo().fetchSemanticsNode().boundsInRoot
+        assertTrue("model note $note spills out of the profile card $card", note.left >= card.left - 1f && note.right <= card.right + 1f)
     }
 
     @Test fun exportPacksEveryRideIntoOneZip() {

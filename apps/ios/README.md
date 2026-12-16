@@ -1,6 +1,6 @@
 # Twistgrip for iPhone
 
-A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth LE as the Android app and follows the same rules (see `AGENTS.md`). It is early: no TestFlight build yet, and nothing here has been run against a real bike from an iPhone.
+A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth LE as the Android app and follows the same rules (see `AGENTS.md`). It is early: builds go to TestFlight for internal testing only, and nothing here has been run against a real bike from an iPhone.
 
 ## Layout
 
@@ -12,6 +12,7 @@ A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth
 | `Twistgrip/Link` | `BikeLink` (CoreBluetooth central), `DemoBike`, `LocationKeeper` |
 | `Twistgrip/Rides` | SwiftData models (rides, one sample a second, fill-ups) and the `Recorder` |
 | `Twistgrip/UI` | Night Circuit theme and screens: first run, Garage, cockpit, Logbook with ride replay, Fuel, Bike health, Settings |
+| `scripts/testflight.sh` | Archives, signs and uploads a build to App Store Connect (see TestFlight below) |
 | `Twistgrip/Resources` | Fonts (Archivo and Martian Mono, variable), the asset catalogue and `PrivacyInfo.xcprivacy` |
 
 ## Build and check
@@ -45,6 +46,17 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-exportRide` | With `-openFirstRide`, writes that ride's GPX and CSV to the app's Documents folder (`xcrun simctl get_app_container booted com.arunprakashg.twistgrip data`) |
 
 Signing uses the Twistgrip Apple team set in `project.yml` (`DEVELOPMENT_TEAM`). A fork that builds for a device needs its own team and bundle ID there.
+
+## TestFlight
+
+On the Mac, with Xcode signed in to the team's Apple account (Xcode > Settings > Accounts), from this folder:
+
+```bash
+scripts/testflight.sh 2          # archive, sign and upload build 2
+scripts/testflight.sh 2 --check  # stop at build/upload/Twistgrip.ipa without uploading
+```
+
+The build number must be higher than every build already uploaded for this version; App Store Connect shows the last one under TestFlight. The version (`MARKETING_VERSION`) comes from `project.yml`. The script archives unsigned and lets the export sign with Apple's cloud-managed distribution certificate, so the Mac needs no development key of its own. App Store Connect then processes the build for a few minutes before testers see it.
 
 ## How it differs from Android
 

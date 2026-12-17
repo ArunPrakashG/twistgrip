@@ -70,7 +70,13 @@ class BikeService : Service(), LocationFgs {
         Surfaces.start(this)
         gps = RideGps(this, this)
         // GPS runs only while a bike ride records.
-        scope.launch { Recorder.recording.collect { if (it == Source.Bike) gps.start() else gps.stop(); refreshNotification() } }
+        scope.launch {
+            Recorder.recording.collect {
+                if (it == Source.Bike) gps.start() else gps.stop()
+                com.arunprakashg.pitwall.cameras.CameraRide.onRecording(this@BikeService, it)
+                refreshNotification()
+            }
+        }
         link = BikeLink(this, onDown = {
             com.arunprakashg.pitwall.live.LastKnown.flush()
             Recorder.onSourceEnded(Source.Bike)   // stale telemetry must not keep a ride open
@@ -131,6 +137,7 @@ class BikeService : Service(), LocationFgs {
         main.removeCallbacksAndMessages(null)
         link.close()
         Recorder.onSourceEnded(Source.Bike)
+        com.arunprakashg.pitwall.cameras.CameraRide.ended(this)
         gps.stop()
         scope.cancel()
         BikeRepository.linkFlow.value = if (Settings(this).bikeAddress == null) LinkState.NOT_PAIRED else LinkState.WAITING_FOR_BIKE

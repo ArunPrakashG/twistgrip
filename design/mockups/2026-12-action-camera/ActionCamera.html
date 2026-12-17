@@ -1,0 +1,131 @@
+<!doctype html><html><head><meta charset=utf-8>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:Archivo,sans-serif;color:#F4F5F8}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.ph{width:390px;min-height:860px;box-sizing:border-box;background:#07080B;border-radius:28px;padding:16px 16px 32px;position:relative}
+.cap{font-family:'Martian Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8E929B;margin:0 0 10px 4px;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;font-size:15px}
+h1{margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.lede{margin:6px 4px 16px;font-size:14px;line-height:20px;color:#BABEC6}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:28px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06)}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:16px}
+.pri{background:#D0FA40;color:#0B0C08}.sec{background:#18191D;color:#F4F5F8}
+.chev{color:#5B5F68}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:#000;border:1px solid #23252A;border-radius:14px;padding:10px 12px}
+.stat .v{font-size:26px;line-height:30px;margin-top:4px}
+.code{font-family:'Martian Mono',monospace;font-size:44px;letter-spacing:.18em;font-weight:600;color:#D0FA40;text-align:center;margin:10px 0 4px}
+.note{font-size:12px;line-height:17px;color:#8E929B;margin:14px 6px 0}
+</style></head><body>
+<div class="board">
+
+<!-- 1. Integrations: the new row -->
+<div>
+<p class="cap">1 · Integrations</p>
+<div class="ph">
+<div class="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>Settings</div>
+<h1>Integrations</h1>
+<h2 class="sh">ON THE BIKE</h2>
+<div class="card">
+<div class="row f"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="10" rx="2"/><path d="M8 19h8"/></svg></span><span class="tx"><span class="t">Cluster display</span></span><span class="dot" style="background:#D0FA40"></span><span class="lb" style="color:#D0FA40">On</span><span class="chev">›</span></div>
+<div class="row"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="7" width="13" height="11" rx="2"/><circle cx="9.5" cy="12.5" r="3"/><path d="M16 10l5-2.5v10L16 15"/></svg></span><span class="tx"><span class="t">Action camera</span><span class="s">Osmo Action 4 · records with your rides</span></span><span class="dot" style="background:#D0FA40"></span><span class="lb" style="color:#D0FA40">On</span><span class="chev">›</span></div>
+</div>
+<h2 class="sh">RIDING TOGETHER</h2>
+<div class="card"><div class="row f"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c0-3 3-5 6-5s6 2 6 5M15 14c3 0 6 1.5 6 4.5"/></svg></span><span class="tx"><span class="t">Group rides</span><span class="s">No sign-in needed</span></span><span class="lb" style="color:#D0FA40">Set up</span><span class="chev">›</span></div></div>
+<h2 class="sh">ON YOUR WRIST</h2>
+<div class="card"><div class="row f"><span class="tile"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="6" y="6" width="12" height="12" rx="3"/><path d="M9 6V3h6v3M9 18v3h6v-3"/></svg></span><span class="tx"><span class="t">Wear OS watch</span></span><span class="lb" style="color:#D0FA40">Linked</span></div></div>
+<p class="note">Before a camera is paired the row reads "Start recording when a ride starts" with OFF, like the other rows.</p>
+</div></div>
+
+<!-- 2. Camera page, nothing paired -->
+<div>
+<p class="cap">2 · Action camera, not paired</p>
+<div class="ph">
+<div class="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>Integrations</div>
+<h1>Action camera</h1>
+<p class="lede">Twistgrip starts your camera when a ride starts and stops it when the ride ends. The bike's link and your ride never wait on it.</p>
+<h2 class="sh">PAIR A CAMERA</h2>
+<div class="card">
+<div class="row f"><span class="tx"><span class="t">DJI Osmo Action</span><span class="s">Action 4, 5 Pro, 6 and Osmo 360</span></span><span class="lb" style="color:#D0FA40">Pair</span><span class="chev">›</span></div>
+<div class="row"><span class="tx"><span class="t">GoPro</span><span class="s">HERO9 and later</span></span><span class="lb" style="color:#D0FA40">Pair</span><span class="chev">›</span></div>
+</div>
+<h2 class="sh">BEFORE YOU PAIR</h2>
+<div class="card pad">
+<p class="s" style="margin:0 0 8px;color:#BABEC6"><b style="color:#F4F5F8">DJI:</b> switch the camera on, swipe down, open Settings, then Wireless connection, and make sure it's on.</p>
+<p class="s" style="margin:0;color:#BABEC6"><b style="color:#F4F5F8">GoPro:</b> on the camera, open Preferences, then Wireless connections, then Connect device, and pick GoPro Quik.</p>
+</div>
+<p class="note">Pair opens Android's own device picker, as for the bike. A GoPro then shows Android's pairing prompt once.</p>
+</div></div>
+
+<!-- 3. DJI asking to allow -->
+<div>
+<p class="cap">3 · DJI, first connection</p>
+<div class="ph">
+<div class="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>Integrations</div>
+<h1>Action camera</h1>
+<p class="lede">Osmo Action 4</p>
+<div class="card pad" style="margin-top:8px">
+<p class="lb" style="margin:0">Allow on the camera</p>
+<div class="code num">4821</div>
+<p class="s" style="text-align:center;margin:0 12px 4px;color:#BABEC6">The camera is asking whether to let this phone connect. Check it shows the same code, then tap allow on the camera.</p>
+</div>
+<div class="btn sec" style="margin-top:16px">Cancel</div>
+<p class="note">Only the first time. After that the camera remembers this phone and connects without asking.</p>
+</div></div>
+
+<!-- 4. Paired and ready, mid-ride -->
+<div>
+<p class="cap">4 · Paired, during a ride</p>
+<div class="ph">
+<div class="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M15 6l-6 6 6 6"/></svg>Integrations</div>
+<h1>Action camera</h1>
+<div class="card pad" style="margin-top:14px">
+<div style="display:flex;align-items:center;gap:10px"><span class="dot" style="background:#D0FA40"></span><span class="t" style="flex:1">Osmo Action 4</span><span class="lb" style="color:#D0FA40">Recording</span></div>
+<div class="stats">
+<div class="stat"><div class="lb">Battery</div><div class="v num">72%</div></div>
+<div class="stat"><div class="lb">Card free</div><div class="v num">41 GB</div></div>
+<div class="stat"><div class="lb">Video left</div><div class="v num">1 h 52</div></div>
+</div>
+</div>
+<h2 class="sh">ON A RIDE</h2>
+<div class="card">
+<div class="row f"><span class="tx"><span class="t">Start recording when a ride starts</span></span><span class="sw on"></span></div>
+<div class="row"><span class="tx"><span class="t">Stop when the ride ends</span></span><span class="sw on"></span></div>
+</div>
+<h2 class="sh">CAMERA</h2>
+<div class="card">
+<div class="row f"><span class="tx"><span class="t">Record now</span><span class="s">Start or stop it from here, to check it works</span></span><span class="lb" style="color:#D0FA40">Stop</span></div>
+<div class="row"><span class="tx"><span class="t" style="color:#BABEC6">Forget this camera</span></span></div>
+</div>
+<p class="note">Away from a ride the card reads "Not connected. Twistgrip connects during rides and while this page is open." A camera that is off reads "Camera not found. Switch it on and keep it close." in grey: it's not a warning, the ride still records. Amber only for a camera too hot to record.</p>
+</div></div>
+
+<!-- 5. Cockpit mark -->
+<div>
+<p class="cap">5 · Cockpit, while it records</p>
+<div class="ph" style="min-height:420px">
+<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 4px">
+<span class="lb">Live</span>
+<span style="display:inline-flex;align-items:center;gap:6px;background:#0F1014;border-radius:12px;padding:6px 10px"><span class="dot" style="background:#D0FA40"></span><span class="lb" style="color:#F4F5F8">Cam</span><span class="num" style="font-size:15px">12:04</span></span>
+</div>
+<div style="margin:40px 0 0;text-align:center"><div class="lb">Speed</div><div class="num" style="font-size:120px;line-height:120px">64</div><div class="lb" style="margin-top:4px">km/h</div></div>
+<p class="note" style="margin-top:60px">A small mark in the cockpit's top bar while the camera records, with how long it has. No mark when no camera is paired. If the camera drops out mid-ride the mark goes grey and says "Cam lost".</p>
+</div></div>
+
+</div>
+</body></html>

@@ -53,6 +53,7 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -221,7 +222,9 @@ private fun TopBar(
     onSunlightChange: (Boolean) -> Unit,
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        SessionPill()
+        val cam = cameraMark()
+        SessionPill(showRate = cam == null)
+        if (cam != null) CameraMark(cam)
         Spacer(Modifier.weight(1f))
         RoundButton(
             if (sunlight) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
@@ -244,9 +247,53 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, contentDescription = label, tint = c.text1) }
 }
 
+/** What the cockpit says about the action camera: recording with the minutes left, or lost mid-ride. */
+private class CamMark(val lost: Boolean, val minutesLeft: Long?)
+
+/** Null when no camera is paired, or it isn't recording and wasn't lost on this ride. */
+@Composable
+private fun cameraMark(): CamMark? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val paired = remember { com.arunprakashg.pitwall.cameras.CameraSettings(context).paired }
+    if (!paired) return null
+    val state by com.arunprakashg.pitwall.cameras.ActionCamera.state.collectAsState()
+    val status = (state as? com.arunprakashg.pitwall.cameras.CameraState.Ready)?.status
+    val lost = state is com.arunprakashg.pitwall.cameras.CameraState.Failed && com.arunprakashg.pitwall.cameras.CameraRide.riding
+    return if (status?.recording == true || lost) CamMark(lost, status?.freeMinutes) else null
+}
+
+/**
+ * CAM while the camera records, grey "CAM LOST" when its link dropped during a ride. The video left joins it
+ * only where the top bar has room for it beside the two buttons.
+ */
+@Composable
+private fun CameraMark(mark: CamMark) {
+    val c = Pitwall.colors
+    val config = androidx.compose.ui.platform.LocalConfiguration.current
+    val roomy = config.screenWidthDp >= 400 && config.fontScale <= 1.1f
+    Spacer(Modifier.width(8.dp))
+    Row(
+        Modifier.height(36.dp).clip(CircleShape).background(c.bg2).padding(start = 10.dp, end = 12.dp)
+            .semantics(mergeDescendants = true) { stateDescription = if (mark.lost) "Camera lost" else "Camera recording" }
+            .testTag("cockpit-camera"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val dot = Modifier.size(8.dp).clip(CircleShape)
+        Box(if (mark.lost) dot.border(1.5.dp, c.text4, CircleShape) else dot.background(c.accent))
+        DataLabel(if (mark.lost) "CAM LOST" else "CAM", color = if (mark.lost) c.text3 else c.text2)
+        if (!mark.lost && roomy && mark.minutesLeft != null) {
+            BasicText(
+                com.arunprakashg.pitwall.ui.videoLeft(mark.minutesLeft),
+                style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1, fontFeatureSettings = "tnum"), maxLines = 1,
+            )
+        }
+    }
+}
+
 /** REC (or DEMO) with the session clock, and how many frames a second the bike is sending. */
 @Composable
-private fun SessionPill() {
+private fun SessionPill(showRate: Boolean = true) {
     val c = Pitwall.colors
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var rate by remember { mutableFloatStateOf(0f) }
@@ -278,7 +325,7 @@ private fun SessionPill() {
             DataLabel(label, color = c.text2)
             BasicText(clock(sec), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
         }
-        if (Live.source != Source.None) {
+        if (showRate && Live.source != Source.None) {
             Spacer(Modifier.width(10.dp))
             Row(
                 Modifier.semantics(mergeDescendants = true) { contentDescription = "%.1f frames a second".format(Locale.US, rate) },

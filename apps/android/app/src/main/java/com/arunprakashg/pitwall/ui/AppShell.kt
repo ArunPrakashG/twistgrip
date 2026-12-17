@@ -133,6 +133,7 @@ sealed interface Route {
     data object AlertSettings : Route
     data object YourData : Route
     data object Automations : Route
+    data object ActionCamera : Route
     data object Integrations : Route
     /** [share] opens the share sheet once the ride loads (from the "Ride saved" notification). */
     data class RideDetail(val id: Long, val share: Boolean = false) : Route
@@ -173,7 +174,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Health, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, SpeedAlert, AlertSettings, YourData, Automations, Integrations,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -363,8 +364,10 @@ fun AppShell(
                             onOpenGroups = { go(Route.Groups) },
                             onOpenCallsMusic = { go(Route.CallsMusic) },
                             onOpenAutomations = { go(Route.Automations) },
+                            onOpenCamera = { go(Route.ActionCamera) },
                             modifier = pushed,
                         )
+                        Route.ActionCamera -> ActionCameraScreen(onBack = { back() }, modifier = pushed)
                         Route.Personalize -> PersonalizeStep(
                             step = 0, theme = state.cockpitTheme, onTheme = actions.onCockpitTheme,
                             onBack = { back() }, onDone = { back() },

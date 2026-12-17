@@ -1,5 +1,7 @@
 # Action camera mockups, December 2026
 
+Approved on 17 Dec 2026. Build to this.
+
 For #30: a DJI Osmo Action or GoPro that records with the ride, set up under Integrations. One board (`ActionCamera.html`, with `ActionCamera.png` beside it) in five panels:
 
 1. Integrations with the new Action camera row under On the bike.

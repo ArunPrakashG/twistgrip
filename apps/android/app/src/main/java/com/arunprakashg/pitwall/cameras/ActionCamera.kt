@@ -1,17 +1,21 @@
 package com.arunprakashg.pitwall.cameras
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
 import android.bluetooth.BluetoothGattDescriptor
+import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothProfile
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import androidx.core.content.ContextCompat
 import com.arunprakashg.pitwall.data.BikeLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -69,6 +73,10 @@ object ActionCamera {
             if (session != null) return@post
             val s = CameraSettings(context)
             val address = s.address ?: return@post
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                _state.value = CameraState.Failed("Twistgrip needs Nearby devices to reach the camera")
+                return@post
+            }
             val kind = s.kind ?: return@post
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return@post
             val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return@post
@@ -168,7 +176,7 @@ object ActionCamera {
             g.setCharacteristicNotification(ch, true)
             val d = ch.getDescriptor(CCCD) ?: return@queue false
             if (Build.VERSION.SDK_INT >= 33) {
-                g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothGatt.GATT_SUCCESS
+                g.writeDescriptor(d, BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE) == BluetoothStatusCodes.SUCCESS
             } else @Suppress("DEPRECATION") run {
                 d.value = BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE
                 g.writeDescriptor(d)
@@ -179,7 +187,7 @@ object ActionCamera {
             val g = gatt ?: return@queue false
             val ch = char(service, c) ?: return@queue false
             if (Build.VERSION.SDK_INT >= 33) {
-                g.writeCharacteristic(ch, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothGatt.GATT_SUCCESS
+                g.writeCharacteristic(ch, bytes, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) == BluetoothStatusCodes.SUCCESS
             } else @Suppress("DEPRECATION") run {
                 ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
                 ch.value = bytes

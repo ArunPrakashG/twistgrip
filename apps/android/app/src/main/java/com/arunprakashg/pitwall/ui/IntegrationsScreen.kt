@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsBike
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material.icons.outlined.Watch
 import androidx.compose.runtime.Composable
@@ -21,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arunprakashg.pitwall.account.Account
 import com.arunprakashg.pitwall.account.RiderName
+import com.arunprakashg.pitwall.cameras.CameraSettings
 import com.arunprakashg.pitwall.cluster.Labs
 import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.Settings
@@ -46,11 +48,13 @@ class IntegrationStates(
     val automations: Status,
     /** Any of the call switches on; null on a model whose cluster takes nothing from the phone. */
     val calls: Status? = null,
+    /** A paired action camera set to record with rides. */
+    val camera: Status = Status.Off,
 ) {
-    val needsYou: Int get() = listOfNotNull(cluster, groups, headset, nav, music, automations).count { it == Status.NeedsYou }
+    val needsYou: Int get() = listOfNotNull(cluster, groups, headset, nav, music, automations, camera).count { it == Status.NeedsYou }
 
     /** The one dot for the Settings row: amber if anything needs the rider, lime if anything is on. */
-    val overall: Status get() = worst(listOfNotNull(cluster, groups, headset, nav, music, automations, calls))
+    val overall: Status get() = worst(listOfNotNull(cluster, groups, headset, nav, music, automations, calls, camera))
 
     /** The one Calls and music row: calls, the helmet volume, arrows and now playing, which all live on that page. */
     val callsMusic: Status get() = worst(listOfNotNull(calls, headset, nav, music))
@@ -88,6 +92,7 @@ class IntegrationStates(
                 automations = if (s.automationEvents) Status.On else Status.Off,
                 calls = if (!model.clusterFeatures) null
                 else if (s.callsOnCluster || s.clusterHandlebar || s.clusterMissed || s.clusterVoice) Status.On else Status.Off,
+                camera = CameraSettings(context).let { if (it.paired && (it.startWithRide || it.stopWithRide)) Status.On else Status.Off },
             )
         }
     }
@@ -116,6 +121,7 @@ fun IntegrationsScreen(
     onOpenGroups: () -> Unit,
     onOpenCallsMusic: () -> Unit,
     onOpenAutomations: () -> Unit,
+    onOpenCamera: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = Pitwall.colors
@@ -158,6 +164,15 @@ fun IntegrationsScreen(
                 },
                 Icons.Outlined.ViewDay, "open-cluster", onOpenCluster, first = true,
                 trailing = said(st), trailingColor = color(st), status = st,
+            )
+            val cam = states.camera
+            val camName = remember(refresh) { CameraSettings(context).let { if (it.paired) it.name ?: it.kind?.label else null } }
+            NavRow(
+                "Action camera",
+                if (camName != null) "$camName · records with your rides".takeIf { cam == Status.On } ?: camName
+                else "Start recording when a ride starts",
+                Icons.Outlined.Videocam, "open-camera", onOpenCamera,
+                trailing = said(cam), trailingColor = color(cam), status = cam,
             )
         }
 

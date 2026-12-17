@@ -83,6 +83,10 @@ class ActionCameraFlowTest {
         rule.onNodeWithTag("open-camera").scrollTap()
         rule.onNodeWithTag("camera-forget").scrollTap()
         rule.waitForIdle()
+        // One tap only asks; the camera stays until Forget is confirmed.
+        assertNotNull(CameraSettings(context).address)
+        rule.onNodeWithTag("camera-forget-confirm").performClick()
+        rule.waitForIdle()
         assertNull(CameraSettings(context).address)
         rule.onNodeWithTag("camera-pair-dji").assertExists()
     }

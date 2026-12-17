@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.ui
 import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
+import androidx.compose.animation.AnimatedVisibility
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -154,11 +155,18 @@ fun ActionCameraScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 trailing = if (ready == null) null else if (recording) "STOP" else "START",
                 trailingColor = Pitwall.colors.accent,
             )
+            var confirmForget by remember { mutableStateOf(false) }
             NavRow(
                 "Forget this camera", null, null, "camera-forget",
-                { CameraPairing.forget(context); version++ },
+                { confirmForget = !confirmForget },
                 titleColor = Pitwall.colors.text2, chevron = false,
             )
+            AnimatedVisibility(confirmForget) {
+                Confirm("Forget $name? To use it again, pair it again.", "Forget", "camera-forget-confirm", onCancel = { confirmForget = false }) {
+                    confirmForget = false
+                    CameraPairing.forget(context); version++
+                }
+            }
         }
     }
 }

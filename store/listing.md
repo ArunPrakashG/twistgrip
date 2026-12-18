@@ -61,18 +61,21 @@ Twistgrip is an independent app. It is not made, affiliated with or endorsed by 
 | App icon | 512 × 512, 32-bit PNG | `play/icon-512.png` |
 | Feature graphic | 1024 × 500 | `play/feature-graphic.png` |
 | Phone screenshots (7) | 1080 × 1920 | `play/phone-01…07-*.png` |
-| App Store iPhone screenshots (7) | 1206 × 2622 | `appstore/iphone-63-01…07-*.png` |
+| App Store iPhone screenshots (10) | 1206 × 2622 | `appstore/iphone-01…10-*.png` |
+| App Store iPhone Duo screenshots (10) | 2007 × 2853 | `appstore/duo-01…10-*.png` |
+| App Store header | 3840 × 1646 | `appstore/header.png` |
+| App Store search results image | 1920 × 1280 | `appstore/search.png` |
 | Wear OS screenshots (5) | 454 × 454 | `play/wear-01…05-*.png` |
 | Instagram carousel (9) | 1080 × 1350 | `instagram/carousel-01…09-*.png` |
 | Instagram story | 1080 × 1920 | `instagram/story.png` |
 
-Screens come from the emulator with demo data (the debug-only showcase seeder), with the status bar, navigation bar and demo banner cropped off. `shots.py` lays out the Play phone screenshots, the feature graphic and the App Store screenshots from the same seven captures (`garage`, `cockpit`, `ride`, `replay`, `logbook`, `fuel`, `health`): `uv run python store/shots.py <captures dir> <out dir>`. `compose.py` makes the icon, the Wear OS and watch face images and the Instagram set. Both need the Archivo and Martian Mono fonts from `core/designsystem` visible to fontconfig. The boards are in `design/mockups/2026-12-store-listing/`.
+Screens come from the emulator with demo data (the debug-only showcase seeder), with the status bar, navigation bar and demo banner cropped off. `shots.py` lays out the Play phone screenshots and the feature graphic from seven captures (`garage`, `cockpit`, `ride`, `replay`, `logbook`, `fuel`, `health`): `uv run python store/shots.py <captures dir> <out dir>`. `compose.py` makes the icon, the Wear OS and watch face images and the Instagram set. Both need the Archivo and Martian Mono fonts from `core/designsystem` visible to fontconfig. The boards are in `design/mockups/2026-12-store-listing/`.
 
-The App Store screenshots show the Android app, since there is no iOS build yet. Replace them with iPhone captures once the iOS app runs.
+The App Store images come from the iPhone app instead: Debug-build captures from an iPhone 18 Pro simulator and the iPhone Duo's outer display, with the demo bike, laid out by `appstore.py` in the same style (`uv run python store/appstore.py <iphone dir> <duo dir> <out dir>`; its docstring has the capture commands). The app is iPhone only, so the iPad and Apple Watch slots stay empty.
 
 ## App Store
 
-The iOS listing in App Store Connect. There is no iOS build yet, so it isn't submitted. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
+The iOS listing in App Store Connect. The app is in a public TestFlight beta, and version 1.0 isn't submitted for review yet. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
 
 | Field | Limit | Text |
 |---|---|---|

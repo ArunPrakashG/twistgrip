@@ -1,17 +1,17 @@
-"""Store screenshots for Google Play and the App Store, and the Play feature graphic.
+"""Store screenshots for Google Play, and the Play feature graphic.
 
     uv run python store/shots.py <raw dir> <out dir>
 
 <raw dir> holds emulator captures with the status bar, navigation bar and demo banner cropped
-off (1080 wide). Writes <out>/play/phone-*.png (1080x1920), <out>/play/feature-graphic.png
-(1024x500) and <out>/appstore/iphone-63-*.png (1206x2622, the iPhone size App Store Connect
-asks for). Text is drawn in Archivo and Martian Mono, so point fontconfig at the app's font
+off (1080 wide). Writes <out>/play/phone-*.png (1080x1920) and <out>/play/feature-graphic.png
+(1024x500). The App Store images come from iOS captures in appstore.py, which reuses these
+helpers. Text is drawn in Archivo and Martian Mono, so point fontconfig at the app's font
 files when they aren't installed.
 """
 import base64, os, subprocess, sys
 
 D = os.path.dirname(os.path.abspath(__file__))
-RAW, OUT = sys.argv[1], sys.argv[2]
+RAW = OUT = None  # set below, or by store/appstore.py when it imports these helpers
 
 VOLT, RED, T1, T2, T3 = "#D0FA40", "#FC4B44", "#F4F5F8", "#A3A6AE", "#6B6E76"
 BG = "#07080B"
@@ -147,7 +147,7 @@ def feature_graphic(path):
     render(path, W, H, b)
 
 if __name__ == "__main__":
+    RAW, OUT = sys.argv[1], sys.argv[2]
     for stem, caps, k, lines, sub in SHOTS:
         store_shot(f"{OUT}/play/phone-{stem}.png", 1080, 1920, stem, caps, k, lines, sub)
-        store_shot(f"{OUT}/appstore/iphone-63-{stem}.png", 1206, 2622, stem, caps, k, lines, sub)
     feature_graphic(f"{OUT}/play/feature-graphic.png")

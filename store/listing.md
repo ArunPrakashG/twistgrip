@@ -75,7 +75,7 @@ The App Store images come from the iPhone app instead: Debug-build captures from
 
 ## App Store
 
-The iOS listing in App Store Connect. The app is in a public TestFlight beta, and version 1.0 isn't submitted for review yet. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
+The iOS listing in App Store Connect. The app is in a public TestFlight beta. Version 1.0 went to App Review on 19 Dec 2026, and App Review asked for more information under guideline 2.1. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
 
 | Field | Limit | Text |
 |---|---|---|
@@ -111,16 +111,11 @@ HEALTH BEFORE YOU RIDE
 • Battery, engine temperature and fault lights from the cluster
 • Alerts for an indicator left on, low fuel, or the key left on
 
-RIDE TOGETHER
-• Groups with friends, joined by a link
-• Live group rides: who is moving, how far away, and who is low on fuel
-
 MORE THAN ONE BIKE
 • Each bike keeps its own rides, fuel log and figures
 
 PRIVATE BY DESIGN
 • No sign-in and no ads. Rides stay on your phone
-• Groups need only a name you choose
 
 Try it without a bike: the demo bike invents a ride so you can explore every screen.
 
@@ -130,7 +125,19 @@ Twistgrip is an independent app. It is not made, affiliated with or endorsed by 
 
 ### Review notes
 
-Twistgrip connects over Bluetooth LE to the instrument cluster of the rider's own TVS motorcycle. To review it without a bike, open the app and tap "Explore with a demo bike" on the first screen. The demo bike plays an invented ride, so every screen (cockpit, garage, logbook, ride replay, fuel, insights) has data. Tap Stop in the banner to end the demo. No sign-in is needed. Location is used only while a ride records, to save its route, and to remember where the bike was parked.
+Answers to App Review's guideline 2.1 questions (19 Dec 2026), kept in the Notes field. The reply also needs a screen recording from a real iPhone, starting at launch.
+
+Purpose and audience: Twistgrip is for people who own a TVS motorcycle with a Bluetooth instrument cluster, such as the Apache RTR 310. It connects to the rider's own bike over Bluetooth LE and shows what the bike reports (speed, revs, gear, fuel, range and warnings) as a live cockpit on the phone. It records each ride with its route, keeps a logbook, and works out fuel use and cost from the rider's own fill-ups. Without it these figures are only on the bike's small cluster and are not kept anywhere.
+
+How to review it: no sign-in, account or sample files are needed. Without a motorcycle, open the app and tap "Explore with a demo bike" on the first screen. The demo bike plays an invented ride, so every screen (cockpit, Garage, logbook, ride replay, fuel, insights) has data. Tap Stop in the banner to end the demo. With a real bike, tap "Pair my bike", turn the bike's key on and follow the steps on screen.
+
+External services: none. The app has no server, no sign-in service, no analytics, no ads, no payments and no AI. It uses Apple frameworks on the phone: Core Bluetooth to talk to the bike, Core Location and MapKit for ride routes and where the bike was parked, and on-device storage for rides. Location is used only while a ride records, and to remember where the bike was parked. The only links out are the privacy policy and the project's source code page, which open in Safari.
+
+Regions: the app works the same in every region. The bikes it supports are sold mainly in India, but nothing in the app changes by region.
+
+Regulation and third-party material: the app is not in a regulated industry. It is an independent app and is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache" and "RTR" appear only to say which bikes it works with, and the app uses no TVS logos, artwork or assets. It talks only to the rider's own motorcycle.
+
+In-App Purchase: none. The app is free and has nothing to buy. There are no accounts, no user-generated content and no paid features.
 
 ## Wear OS
 

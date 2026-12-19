@@ -36,6 +36,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.Sample
 import kotlinx.coroutines.Dispatchers
@@ -234,9 +236,9 @@ private fun Overview(sys: List<Part>) {
 private fun lastRide(): Pair<Ride, List<Sample>>? {
     val context = LocalContext.current
     val dao = remember { PitwallDb.get(context).rides() }
-    val rides by remember { dao.finished() }.collectAsState(initial = emptyList())
+    val rides = rememberLast(Reads.RIDES) { dao.finished() }
     val bikes = rememberBikeScope()
-    val last = remember(rides, bikes) { bikes?.let { b -> rides.firstOrNull { b.own(it.bikeId) } } }
+    val last = remember(rides, bikes) { bikes?.let { b -> rides?.firstOrNull { b.own(it.bikeId) } } }
     val samples by produceState<List<Sample>>(emptyList(), last?.id) {
         value = last?.let { r -> withContext(Dispatchers.IO) { dao.samples(r.id) } } ?: emptyList()
     }

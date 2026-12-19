@@ -79,6 +79,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         BikeRepository.modelFlow.value = com.arunprakashg.pitwall.protocol.Models.DEFAULT
         BikeRepository.stateFlow.value = com.arunprakashg.pitwall.data.BikeState()
         File(context.filesDir, "rides").deleteRecursively()
+        com.arunprakashg.pitwall.ui.common.forgetLastReads()
     }
 }
 

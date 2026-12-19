@@ -37,6 +37,9 @@ import com.arunprakashg.pitwall.analytics.RiderMetrics
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
@@ -53,6 +56,7 @@ import java.util.Locale
 private const val WEEK_MS = 7 * 24 * 3_600_000L
 private const val WEEKS = 8
 private const val MAX_RIDES = 60
+private val RECORDS_GRID_HEIGHT = 300.dp
 
 /** One week's average rider score, null when none of its rides could be scored. */
 private class Week(val startMs: Long, val score: Int?, val rides: Int)
@@ -64,7 +68,7 @@ private class Trends(val weeks: List<Week>, val gearS: IntArray, val limiterS: I
 fun RecordsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenRecord: (Kind) -> Unit = {}, onOpenLaunch: () -> Unit = {}) {
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
-    val every by remember { db.rides().finished() }.collectAsState(initial = null)
+    val every = rememberLast(Reads.RIDES) { db.rides().finished() }
     val bikes = rememberBikeScope()
     val all = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
     // Demo rides don't count towards bests, as in the logbook.
@@ -76,10 +80,11 @@ fun RecordsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenRecor
     val df = remember { SimpleDateFormat("d MMM yyyy", Locale.UK) }
 
     DetailScaffold("Records", "records", onBack, modifier, subtitle = "Your bests, and how your riding is changing.") {
-        if (all == null) return@DetailScaffold
+        if (all == null) { LoadingBlock(RECORDS_GRID_HEIGHT); return@DetailScaffold }
         // One line instead of three empty cards. Demo rides are saved but never count, so say so when they're all there is.
         if (rides.isEmpty()) { Empty(demoOnly = all.isNotEmpty()); return@DetailScaffold }
-        if (book != null) RecordsGrid(book, onOpenRecord, onOpenLaunch)
+        // The grid's place is held while the book is worked out, so the cards below don't jump down.
+        if (book != null) RecordsGrid(book, onOpenRecord, onOpenLaunch) else LoadingBlock(RECORDS_GRID_HEIGHT)
         if (rides.isNotEmpty()) {
             Spacer(Modifier.height(16.dp))
             Panel("MORE BESTS") {

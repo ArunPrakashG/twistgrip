@@ -59,6 +59,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.PillButton
@@ -74,8 +77,8 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
-    val allSpots by remember { db.garage().spots() }.collectAsState(initial = null)
-    val rides by remember { db.rides().finished() }.collectAsState(initial = null)
+    val allSpots = rememberLast(Reads.SPOTS) { db.garage().spots() }
+    val rides = rememberLast(Reads.RIDES) { db.rides().finished() }
     // A forgotten bike's spots stay stored but aren't shown.
     val bikes = rememberBikeScope()
     val spots = remember(allSpots, rides, bikes) {
@@ -83,7 +86,10 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val rideBikes = r.associate { it.id to it.bikeId }
         bikes?.let { b -> allSpots?.filter { b.keeps(it.origin, it.rideId, rideBikes) } }
     }
-    val list = spots ?: return
+    val list = spots ?: run {
+        DetailScaffold("Find my bike", "find-bike", onBack, modifier) { LoadingBlock(280.dp) }
+        return
+    }
     val spot = list.firstOrNull()
 
     if (spot == null) {

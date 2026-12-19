@@ -93,6 +93,9 @@ import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.garage.FuelMath
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
@@ -120,10 +123,12 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     val db = remember { PitwallDb.get(context) }
     val dao = remember { db.garage() }
     val bikes = rememberBikeScope()
-    val everyFill by remember { dao.fillUps() }.collectAsState(initial = emptyList())
-    val every by remember { db.rides().finished() }.collectAsState(initial = emptyList())
-    val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.filter { b.own(it.bikeId) } }.orEmpty() }
-    val rides = remember(every, bikes) { bikes?.let { b -> every.filter { b.own(it.bikeId) } }.orEmpty() }
+    val everyFill = rememberLast(Reads.FILLS) { dao.fillUps() }
+    val every = rememberLast(Reads.RIDES) { db.rides().finished() }
+    // Spend and the history hold their places until the fill-ups and rides are read, so nothing jumps below them.
+    val loaded = everyFill != null && every != null && bikes != null
+    val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill?.filter { b.own(it.bikeId) } }.orEmpty() }
+    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } }.orEmpty() }
     val legs = remember(fills) { FuelMath.legs(fills) }
     val pct = Live.uprightFuelPct.intValue
     val range = Live.uprightRangeKm.intValue
@@ -136,6 +141,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     // Refit the burn estimate against the gauge whenever the ride list changes.
     val settings = remember { Settings(context) }
     LaunchedEffect(rides) {
+        if (!loaded) return@LaunchedEffect
         val pairs = withContext(Dispatchers.IO) {
             rides.filter { (it.fuelUsedPct ?: 0) >= FuelFlow.MIN_DROP_PCT }.take(40).map {
                 (it.fuelUsedPct!! / 100.0 * TANK_LITRES) to FuelFlow.rawLitres(db.rides().samples(it.id))
@@ -155,11 +161,12 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     }) {
         Gauge()
         Spacer(Modifier.height(12.dp))
-        if (detected != null && editing == null) {
+        if (!loaded) LoadingBlock(180.dp)
+        if (loaded && detected != null && editing == null) {
             DetectedFill(detected, onCorrect = { editing = detected }, onRemove = { scope.launch { dao.deleteFillUp(detected.id) } })
             Spacer(Modifier.height(12.dp))
         }
-        Spend(fills, rides, price)
+        if (loaded) Spend(fills, rides, price)
         Spacer(Modifier.height(12.dp))
         PricesLink(price, onOpenPrices)
         Spacer(Modifier.height(12.dp))
@@ -169,7 +176,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
             leading = Icons.Outlined.LocalGasStation,
         )
         Spacer(Modifier.height(12.dp))
-        History(fills, legs, settings.usualFuel, onPick = { editing = it })
+        if (loaded) History(fills, legs, settings.usualFuel, onPick = { editing = it }) else LoadingBlock(140.dp)
     }
     if (logging) {
         LogFillUpSheet(

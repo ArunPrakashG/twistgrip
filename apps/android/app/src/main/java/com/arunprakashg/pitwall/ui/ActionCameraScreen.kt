@@ -22,7 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -65,9 +65,9 @@ internal fun cardSpace(mb: Long): String = if (mb >= 1024) "${mb / 1024} GB" els
 internal fun videoLeft(min: Long): String = if (min >= 60) "${min / 60} h ${"%02d".format(min % 60)}" else "$min min"
 
 /**
- * The rider's action camera: pair a DJI or a GoPro, then whether it records with rides. While this page is open
- * the camera is connected, so its battery and card show and Record now can check it works; leaving lets it go,
- * unless a ride needs it.
+ * The rider's action camera: pair a DJI or a GoPro, then whether it records with rides. Opening this page connects
+ * the camera, so its battery and card show and Record now can check it works. It stays connected after the page
+ * closes, and the Garage shows it, until the app has been off the screen for a few minutes.
  */
 @Composable
 fun ActionCameraScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -78,10 +78,7 @@ fun ActionCameraScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val state by ActionCamera.state.collectAsState()
     var error by remember { mutableStateOf<String?>(null) }
 
-    DisposableEffect(paired) {
-        if (paired) ActionCamera.connect(context)
-        onDispose { if (!com.arunprakashg.pitwall.cameras.CameraRide.riding) ActionCamera.disconnect() }
-    }
+    LaunchedEffect(paired) { if (paired) ActionCamera.connect(context, keep = true) }
 
     DetailScaffold(
         title = "Action camera",
@@ -228,7 +225,7 @@ private fun StatusCard(name: String, state: CameraState) {
                 when (state) {
                     is CameraState.Failed -> state.reason
                     is CameraState.Connecting -> "Looking for the camera. Switch it on and keep it close."
-                    else -> "Not connected. Twistgrip connects during rides and while this page is open."
+                    else -> "Not connected. Twistgrip connects during rides and when you open this page."
                 },
                 Modifier.testTag("camera-detail"),
                 style = rowSub().copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text2),
@@ -236,12 +233,12 @@ private fun StatusCard(name: String, state: CameraState) {
             if (state is CameraState.Failed) {
                 val context = LocalContext.current
                 // Without Nearby devices, trying again can't work: ask for it, then connect.
-                val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) ActionCamera.connect(context) }
+                val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) ActionCamera.connect(context, keep = true) }
                 val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
                 Spacer(Modifier.height(12.dp))
                 PillButton(
                     if (allowed) "Try again" else "Allow Nearby devices",
-                    { if (allowed) ActionCamera.connect(context) else ask.launch(Manifest.permission.BLUETOOTH_CONNECT) },
+                    { if (allowed) ActionCamera.connect(context, keep = true) else ask.launch(Manifest.permission.BLUETOOTH_CONNECT) },
                     Modifier.fillMaxWidth().testTag("camera-retry"), style = PillStyle.Secondary,
                 )
             }

@@ -16,10 +16,10 @@ object CameraRide {
     private const val LET_GO_MS = 4_000L
 
     private val main = Handler(Looper.getMainLooper())
-    /** A ride on the bike is recording, so the camera page leaves the link up when it closes. */
+    /** A ride on the bike is recording, so the camera link stays up whatever the app is doing. */
     var riding = false
         private set
-    private val letGo = Runnable { ActionCamera.disconnect() }
+    private val letGo = Runnable { ActionCamera.letGo() }
 
     /** Called whenever what the recorder is recording changes. */
     fun onRecording(context: Context, source: Source?) {

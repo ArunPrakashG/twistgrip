@@ -46,8 +46,10 @@ sealed interface CameraState {
 }
 
 /**
- * The one connection to the rider's action camera. It connects only when something needs it, a ride or the
- * camera page, and lets go after. The bike's link is separate and never waits on this.
+ * The one connection to the rider's action camera. A ride connects it for the ride. Opening the camera page
+ * connects it for as long as the rider uses the app: it stays up when the page closes, and lets go a few minutes
+ * after the app leaves the screen with no ride on, to come back when the app does. The bike's link is separate
+ * and never waits on this.
  */
 @SuppressLint("MissingPermission")   // callers hold BLUETOOTH_CONNECT, as for the bike
 object ActionCamera {
@@ -55,6 +57,8 @@ object ActionCamera {
     private const val CONNECT_TIMEOUT_MS = 20_000L
     private const val ALLOW_TIMEOUT_MS = 40_000L
     private const val GOPRO_KEEP_ALIVE_MS = 3_000L
+    /** How long the link outlasts the app leaving the screen, so a quick look at another app doesn't drop it. */
+    private const val AWAY_LET_GO_MS = 5 * 60_000L
     private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
 
     private val _state = MutableStateFlow<CameraState>(CameraState.Idle)
@@ -64,12 +68,23 @@ object ActionCamera {
     private var session: Session? = null
     /** Recording asked for before the camera was ready: sent once it is. */
     private var pendingRecord: Boolean? = null
+    /** The rider connected it from the camera page, so it stays while the app is in use. */
+    private var kept = false
+    /** Twistgrip is on the screen. A ride can run without it, from the bike's service. */
+    private var visible = false
+    private val away = Runnable { if (!needed()) close() }
+
+    private fun needed() = CameraRide.riding || (kept && visible)
 
     val ready: Boolean get() = _state.value is CameraState.Ready
 
-    /** Connects to the paired camera, if it isn't already. Safe to call again. */
-    fun connect(context: Context) {
+    /**
+     * Connects to the paired camera, if it isn't already. Safe to call again. [keep] is for the rider's own
+     * connect, from the camera page: the link then stays while the app is in use, not only while a ride needs it.
+     */
+    fun connect(context: Context, keep: Boolean = false) {
         main.post {
+            if (keep) kept = true
             if (session != null) return@post
             val s = CameraSettings(context)
             val address = s.address ?: return@post
@@ -88,13 +103,36 @@ object ActionCamera {
         }
     }
 
+    /** The rider let it go: cancel at the camera's prompt, or forget it. */
     fun disconnect() {
+        main.post { kept = false; close() }
+    }
+
+    /** Nothing needs the link any more, a ride ended: let go unless the rider is still using it. */
+    fun letGo() {
+        main.post { if (!needed()) close() }
+    }
+
+    /** Twistgrip came onto the screen or left it. Called from the activity's onStart and onStop. */
+    fun appVisible(context: Context, on: Boolean) {
         main.post {
-            pendingRecord = null
-            session?.close()
-            session = null
-            _state.value = CameraState.Idle
+            visible = on
+            main.removeCallbacks(away)
+            if (!on) main.postDelayed(away, AWAY_LET_GO_MS)
+            else if (kept && session == null) connect(context)
         }
+    }
+
+    /** For flow tests, which have no camera to talk to: shows what a connected camera reports. */
+    @androidx.annotation.VisibleForTesting
+    internal fun showForTest(state: CameraState) { _state.value = state }
+
+    private fun close() {
+        main.removeCallbacks(away)
+        pendingRecord = null
+        session?.close()
+        session = null
+        _state.value = CameraState.Idle
     }
 
     /** Starts or stops recording, now if the camera is ready, else as soon as it is. */
@@ -110,6 +148,7 @@ object ActionCamera {
         s.close()
         session = null
         pendingRecord = null
+        kept = false   // lost: the rider connects again from the page, or the next ride does
         _state.value = CameraState.Failed(reason)
     }
 

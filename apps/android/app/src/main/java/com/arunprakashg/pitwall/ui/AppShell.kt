@@ -292,6 +292,7 @@ fun AppShell(
                             onOpenFindBike = { go(Route.FindBike) },
                             onOpenCluster = { go(Route.Cluster) },
                             onOpenLearn = { go(Route.Learn) },
+                            onOpenCamera = { go(Route.ActionCamera) },
                         )
                         Route.Insights -> InsightsScreen(Modifier.statusBarsPadding())
                         Route.Records -> com.arunprakashg.pitwall.ui.records.RecordsScreen(

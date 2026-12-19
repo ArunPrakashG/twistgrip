@@ -1,0 +1,8 @@
+<en-US>
+What's new in 0.19
+• Adding a bike: pick the model, name it, then pair. It shows the real link state, and asks for the cluster's code at the right moment.
+• A forgotten bike's rides, fuel and alerts are hidden until you pair it again.
+• Screens open with your data in place, no more jumping as it loads.
+• The bike reconnects on its own straight after pairing.
+• New: link a DJI or GoPro action camera to record with your rides. Not yet tested on a real camera.
+</en-US>

@@ -116,10 +116,12 @@ fun YourBikeScreen(
         onPauseOrDispose { }
     }
 
-    val all = bikes.orEmpty()
+    // A forgotten bike stays stored, with its rides, but isn't listed until it is paired again. A row with no
+    // address (rides from before any pairing) is listed.
+    val all = bikes.orEmpty().filter { it.paired || it.address == null }
     val bike = all.firstOrNull { it.id == activeId } ?: all.lastOrNull()
     val paired = bike?.paired == true && settings.bikeAddress != null
-    val mine = rides.filter { it.bikeId == bike?.id || (all.size <= 1 && it.bikeId == null && it.origin != RideOrigin.DEMO) }
+    val mine = if (bike == null) emptyList() else rides.filter { it.bikeId == bike.id || (all.size <= 1 && it.bikeId == null && it.origin != RideOrigin.DEMO) }
 
     DetailScaffold(
         title = "Your bike",
@@ -219,7 +221,7 @@ fun YourBikeScreen(
             SectionHeader("PAIRING")
             GroupCard {
                 NavRow(
-                    "Forget this bike", "Stop connecting to it. Its rides and fuel log stay in the Logbook.", null, "forget-bike",
+                    "Forget this bike", "Stop connecting to it. Its rides and fuel log are kept, out of sight, and come back if you pair it again.", null, "forget-bike",
                     { confirmForget = !confirmForget }, first = true, titleColor = c.danger, chevron = false,
                 )
                 AnimatedVisibility(confirmForget) {
@@ -258,7 +260,7 @@ private fun YourBikes(all: List<Bike>, bike: Bike?, rides: List<Ride>, link: Lin
 
 @Composable
 private fun AddBikeRow(empty: Boolean, onAddBike: () -> Unit) = NavRow(
-    if (empty) "Pair your bike" else "Add a bike", "Pair it, say which model it is, name it",
+    if (empty) "Pair your bike" else "Add a bike", if (empty) "Connect to it with the key ON" else "Say which model it is, name it, pair it",
     Icons.Outlined.Add, "add-bike", onAddBike, titleColor = if (empty) Pitwall.colors.accent else Pitwall.colors.text1,
 )
 

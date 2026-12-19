@@ -141,9 +141,8 @@ object Bikes {
     }
 
     /**
-     * Which rides and fill-ups the screens show. With one bike, all of them. With two or more, the Garage,
-     * Insights, Fuel and Records follow the active bike, and the Logbook and trips leave out only the other
-     * paired bikes, so a forgotten bike's rides stay in the Logbook as Forget promises.
+     * Which rides and fill-ups the screens show: only paired bikes'. A forgotten bike's rides and fill-ups stay in
+     * the database but show nowhere, until the same bike is paired again. Every screen follows the active bike.
      */
     fun scope(context: Context): Flow<BikeScope> {
         val app = context.applicationContext
@@ -155,8 +154,10 @@ object Bikes {
             awaitClose { prefs.unregisterOnSharedPreferenceChangeListener(l) }
         }.distinctUntilChanged()
         return combine(dao(app).all(), activeId) { bikes, id ->
-            if (bikes.size < 2 || bikes.none { it.id == id }) BikeScope.ALL
-            else BikeScope(id, bikes.filter { it.paired && it.id != id }.mapTo(HashSet()) { it.id })
+            // Forgotten: paired once, then unpaired. A row with no address stands for rides from before any
+            // pairing (imported, say) and stays visible.
+            val forgotten = bikes.filter { !it.paired && it.address != null }.mapTo(HashSet()) { it.id }
+            BikeScope(id.takeIf { i -> bikes.any { it.id == i } && i !in forgotten }, forgotten)
         }.distinctUntilChanged()
     }
 
@@ -179,13 +180,17 @@ object Bikes {
 }
 
 /** See [Bikes.scope]. Rides and fill-ups with no bike (the demo's) count everywhere. */
-data class BikeScope(val active: Long?, val otherPaired: Set<Long>) {
-    /** In the active bike's figures: the Garage, Insights, Fuel and Records. */
-    fun own(bikeId: Long?) = active == null || bikeId == null || bikeId == active
-    /** In the Logbook and trips. */
-    fun shows(bikeId: Long?) = bikeId == null || bikeId !in otherPaired
+data class BikeScope(val active: Long?, val forgotten: Set<Long>) {
+    /** The active bike's ride or fill-up. With no bike active, only the demo's. */
+    fun own(bikeId: Long?) = bikeId == null || bikeId == active
 
-    companion object {
-        val ALL = BikeScope(null, emptySet())
+    /**
+     * An alert or a parking spot. Those carry no bike of their own, so they go by the ride they came from;
+     * one from no ride (a key-off with nothing recorded) shows unless the bike is forgotten and none is active.
+     */
+    fun keeps(origin: String, rideId: Long?, rideBikes: Map<Long, Long?>) = when {
+        origin == RideOrigin.DEMO -> true
+        rideId != null && rideId in rideBikes -> own(rideBikes[rideId])
+        else -> active != null || forgotten.isEmpty()
     }
 }

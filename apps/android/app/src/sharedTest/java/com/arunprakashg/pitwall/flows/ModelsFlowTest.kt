@@ -61,6 +61,9 @@ class ModelsFlowTest {
     /** On a narrow screen with large text, every model row keeps its chip and codes inside the row. */
     @Test @Config(qualifiers = "w320dp-h640dp-xhdpi")
     fun modelRowsStayInsideTheirCardsOnNarrowLargeTextScreens() {
+        // Add a bike is for a second bike: with none paired, the row opens the connect screen instead.
+        kotlinx.coroutines.runBlocking { com.arunprakashg.pitwall.data.Bikes.add(freshApp.context, "02:00:00:31:00:01", "RTR310_0001", "My RTR 310", "rtr310") }
+        settings.bikeAddress = "02:00:00:31:00:01"
         RuntimeEnvironment.setFontScale(1.3f)
         rule.activityRule.scenario.recreate()
         rule.tab("Settings").performClick()

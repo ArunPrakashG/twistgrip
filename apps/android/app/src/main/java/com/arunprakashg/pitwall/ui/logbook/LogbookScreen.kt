@@ -103,15 +103,15 @@ fun LogbookScreen(
     val flow = remember { PitwallDb.get(context).rides().finished() }
     val every by flow.collectAsState(initial = null)
     val bikes = rememberBikeScope()
-    val rides = remember(every, bikes) { every?.filter { bikes.shows(it.bikeId) } }
-    val own = remember(rides, bikes) { rides?.filter { bikes.own(it.bikeId) } }
+    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
+    val own = remember(rides, bikes) { bikes?.let { b -> rides?.filter { b.own(it.bikeId) } } }
     // Names new, imported and joined rides by where they went; nothing to do once each has its name.
     LaunchedEffect(rides) { rides?.let { com.arunprakashg.pitwall.rides.RidePlaces.fill(context, it) } }
     val book = rememberBook(own)
     var shown by rememberSaveable { mutableIntStateOf(PAGE) }
     val fillsFlow = remember { PitwallDb.get(context).garage().fillUps() }
     val everyFill by fillsFlow.collectAsState(initial = emptyList())
-    val fills = remember(everyFill, bikes) { everyFill.filter { bikes.shows(it.bikeId) } }
+    val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.filter { b.own(it.bikeId) } }.orEmpty() }
     val scope = rememberCoroutineScope()
     var fixing by remember { mutableStateOf<FillUp?>(null) }   // the fill-up open in the sheet
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->

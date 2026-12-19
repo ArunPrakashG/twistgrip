@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.health
 
+import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.data.BikeRepository
 import android.os.SystemClock
 import androidx.compose.foundation.layout.heightIn
@@ -234,7 +235,8 @@ private fun lastRide(): Pair<Ride, List<Sample>>? {
     val context = LocalContext.current
     val dao = remember { PitwallDb.get(context).rides() }
     val rides by remember { dao.finished() }.collectAsState(initial = emptyList())
-    val last = rides.firstOrNull()
+    val bikes = rememberBikeScope()
+    val last = remember(rides, bikes) { bikes?.let { b -> rides.firstOrNull { b.own(it.bikeId) } } }
     val samples by produceState<List<Sample>>(emptyList(), last?.id) {
         value = last?.let { r -> withContext(Dispatchers.IO) { dao.samples(r.id) } } ?: emptyList()
     }

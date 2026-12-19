@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.findbike
 
+import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.data.BikeRepository
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -73,7 +74,15 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
-    val spots by remember { db.garage().spots() }.collectAsState(initial = null)
+    val allSpots by remember { db.garage().spots() }.collectAsState(initial = null)
+    val rides by remember { db.rides().finished() }.collectAsState(initial = null)
+    // A forgotten bike's spots stay stored but aren't shown.
+    val bikes = rememberBikeScope()
+    val spots = remember(allSpots, rides, bikes) {
+        val r = rides ?: return@remember null
+        val rideBikes = r.associate { it.id to it.bikeId }
+        bikes?.let { b -> allSpots?.filter { b.keeps(it.origin, it.rideId, rideBikes) } }
+    }
     val list = spots ?: return
     val spot = list.firstOrNull()
 
@@ -91,8 +100,7 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val time = hhmm(spot.atMs)
     var sheetPx by remember { mutableIntStateOf(0) }
     // Spots tagged from the handlebar on the ride that ended here.
-    val rides by remember { db.rides().finished() }.collectAsState(initial = emptyList())
-    val ride = spot.rideId?.let { id -> rides.firstOrNull { it.id == id } }
+    val ride = spot.rideId?.let { id -> rides?.firstOrNull { it.id == id } }
     val tags = if (spot.rideId == null) emptyList() else list.drop(1).filter { it.rideId == spot.rideId && it.atMs < spot.atMs - 5_000 }.reversed()
 
     Box(modifier.fillMaxSize().background(c.bg0).testTag("find-bike")) {

@@ -70,7 +70,11 @@ object Pairing {
             s.bikeAddress = mac
             s.bikeName = name
             // The bike already added with this address, or a new one of the model picked at first run.
-            scope.launch { runCatching { Bikes.adopt(activity.applicationContext, mac, name) } }
+            val app = activity.applicationContext
+            scope.launch {
+                runCatching { Bikes.adopt(app, mac, name) }
+                refreshObserving(app)   // every paired bike watched again, and the fast scan armed with this one in it
+            }
             @Suppress("DEPRECATION")   // String overload is the API 31-35 path
             runCatching { cdm.startObservingDevicePresence(mac) }
                 .onFailure { BikeLog.w(TAG, "presence observe failed: $it") }

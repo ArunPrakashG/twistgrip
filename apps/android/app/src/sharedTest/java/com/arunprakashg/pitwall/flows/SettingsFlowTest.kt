@@ -88,13 +88,14 @@ class SettingsFlowTest {
         assertFalse(settings.keepScreenOn)
     }
 
-    @Test fun pairRowOpensAddABikeAndBackComesBack() {
+    /** With no bike paired, Pair opens the same live connect screen as first run, and Not now comes back. */
+    @Test fun pairRowOpensTheConnectScreenAndBackComesBack() {
         open()
         rule.onNodeWithText("Pair your bike").assertExists()
         rule.onNodeWithTag("pair-bike").performClick()
-        rule.onNodeWithTag("add-bike-screen").assertExists()
-        rule.onNodeWithText("Three steps: pair it, say which model it is, name it.").assertExists()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithTag("firstrun-pairing").assertExists()
+        rule.onNodeWithTag("pair-connect").assertExists()
+        rule.onNodeWithTag("pair-skip").performClick()
         rule.onNodeWithTag("settings").assertExists()
     }
 

@@ -1,5 +1,7 @@
 package com.arunprakashg.pitwall.ui.firstrun
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import com.arunprakashg.pitwall.ui.common.ModelPicker
 import androidx.compose.animation.AnimatedVisibility
 import android.os.SystemClock
@@ -95,6 +97,7 @@ internal fun PairingStep(step: Int, onBack: () -> Unit, onDone: () -> Unit, onSk
     var error by remember { mutableStateOf<String?>(null) }
     var connectingAt by remember { mutableLongStateOf(0L) }
     var firstFrameMs by remember { mutableLongStateOf(-1L) }
+    var changing by remember { mutableStateOf(false) }   // the model list open: the radar steps aside for it
 
     LaunchedEffect(link) {
         paired = settings.bikeAddress != null
@@ -130,20 +133,26 @@ internal fun PairingStep(step: Int, onBack: () -> Unit, onDone: () -> Unit, onSk
         StepHeader(step, onBack)
         Spacer(Modifier.height(28.dp))
         Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) { StepTitle(title, sub) }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val side = min(min(maxWidth - 48.dp, maxHeight - 24.dp), 300.dp)
-            Radar(phase, Modifier.size(side))
-        }
+        val picking = changing && phase == PairPhase.Ready
+        if (!picking) {
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                val side = min(min(maxWidth - 48.dp, maxHeight - 24.dp), 300.dp)
+                Radar(phase, Modifier.size(side))
+            }
+        } else Spacer(Modifier.height(16.dp))
+        // The sheet scrolls when it is taller than the room left, so the buttons under the model list stay reachable.
         // The sheet: what to do now, then progress, then the first figures.
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(c.bg1)
-                .navigationBarsPadding().padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp),
+            Modifier.then(if (picking) Modifier.weight(1f) else Modifier).fillMaxWidth()
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(c.bg1)
+                .navigationBarsPadding().verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 20.dp),
         ) {
             Box(Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp).clip(RoundedCornerShape(2.dp)).background(c.bg4))
             Spacer(Modifier.height(20.dp))
             AnimatedContent(phase, transitionSpec = { fadeIn(tween(Motion.LONG)) togetherWith fadeOut(tween(Motion.SHORT)) }, label = "sheet") { p ->
                 when (p) {
-                    PairPhase.Ready -> ReadySheet(error, ::connect, onSkip, step == 0)
+                    PairPhase.Ready -> ReadySheet(error, ::connect, onSkip, step == 0, changing) { changing = it }
                     PairPhase.Connecting -> ConnectingSheet(paired, associating, link, firstFrameMs, onSkip, step == 0)
                     PairPhase.Done -> DoneSheet(firstFrameMs, if (step == 0) "Done" else "Meet your bike", onDone)
                 }
@@ -153,24 +162,24 @@ internal fun PairingStep(step: Int, onBack: () -> Unit, onDone: () -> Unit, onSk
 }
 
 @Composable
-private fun ReadySheet(error: String?, onConnect: () -> Unit, onSkip: () -> Unit, standalone: Boolean) {
+private fun ReadySheet(error: String?, onConnect: () -> Unit, onSkip: () -> Unit, standalone: Boolean, changing: Boolean, onChanging: (Boolean) -> Unit) {
     val c = Pitwall.colors
     val model by BikeRepository.model.collectAsState()
-    var changing by remember { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(c.bg2), contentAlignment = Alignment.Center) {
                 Icon(Icons.Outlined.TwoWheeler, contentDescription = null, tint = c.accent, modifier = Modifier.size(30.dp))
             }
             Spacer(Modifier.width(14.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // The name gives way at large text, so Change keeps its one line.
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 BasicText(model.name, style = Pitwall.type.bodyStrong.copy(fontSize = 20.sp, lineHeight = 24.sp, color = c.text1))
                 Mono("TVS CLUSTER · BLUETOOTH LE", tracking = 0.8f)
             }
-            Spacer(Modifier.weight(1f))
-            TextLink(if (changing) "Done" else "Change", { changing = !changing }, tag = "pair-change-model")
+            Spacer(Modifier.width(8.dp))
+            TextLink(if (changing) "Done" else "Change", { onChanging(!changing) }, tag = "pair-change-model")
         }
-        AnimatedVisibility(changing) { ModelPicker(onPicked = { changing = false }) }
+        AnimatedVisibility(changing) { ModelPicker(onPicked = { onChanging(false) }) }
         BasicText(
             "Turn the key to ON first: the cluster only streams with the ignition on. Android then lists the bikes it " +
                 "finds; pick yours once, and Twistgrip wakes up on its own whenever the bike is near.",

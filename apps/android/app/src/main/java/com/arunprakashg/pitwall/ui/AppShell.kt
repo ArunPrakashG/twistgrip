@@ -335,7 +335,7 @@ fun AppShell(
                         Route.Settings -> SettingsScreen(
                             bikeName = state.bikeName, bikeAddress = state.bikeAddress, link = state.link,
                             theme = state.cockpitTheme,
-                            onPair = { go(Route.AddBike) },
+                            onPair = { go(Route.PairBike) },   // no bike paired: the live connect screen
                             onOpenYourBike = { go(Route.YourBike) },
                             onOpenCallsMusic = { go(Route.CallsMusic) },
                             onOpenYourData = { go(Route.YourData) },
@@ -348,7 +348,7 @@ fun AppShell(
                         )
                         Route.YourBike -> YourBikeScreen(
                             link = state.link,
-                            onBack = { back() }, onAddBike = { go(Route.AddBike) }, onOpenLearn = { go(Route.Learn) },
+                            onBack = { back() }, onAddBike = { go(if (state.paired) Route.AddBike else Route.PairBike) }, onOpenLearn = { go(Route.Learn) },
                             onBikeChanged = actions.onBikeChanged, modifier = pushed,
                         )
                         Route.AddBike -> AddBikeScreen(

@@ -1,6 +1,5 @@
 package com.arunprakashg.pitwall.flows
 
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import com.arunprakashg.pitwall.rides.AutoTrips
 import androidx.compose.ui.test.assertTextEquals
@@ -71,13 +70,13 @@ class YourBikesFlowTest {
         rule.waitUntil(5_000) { runBlocking { PitwallDb.get(freshApp.context).bikes().list() }.any { it.name == "Daily" } }
         rule.onNodeWithTag("bike-name").assertTextEquals("Daily")
 
-        // Adding a third: picking a model names it, and nothing is added or changed until it is paired.
+        // Adding a third: model and name first, pairing last, and nothing is added or changed until it is paired.
         rule.onNodeWithTag("add-bike").scrollTap()
         rule.onNodeWithText("Three steps. Your Daily and its rides stay as they are.").assertExists()
         rule.onNodeWithTag("model-rr310").scrollTap()
         rule.onNodeWithTag("add-name").performScrollTo().assertTextEquals("My RR 310")
-        rule.onNodeWithTag("add-confirm").performScrollTo().assertIsNotEnabled()
-        rule.onNodeWithText("Pair it first.").assertExists()
+        rule.onNodeWithTag("add-pair").performScrollTo().assertTextEquals("Pair My RR 310")
+        rule.onNodeWithTag("add-status").assertDoesNotExist()
         assertEquals(Models.RTR_310.id, settings.modelId)
         rule.onNodeWithContentDescription("Back").scrollTap()
         rule.onNodeWithTag("your-bike").assertExists()
@@ -86,7 +85,7 @@ class YourBikesFlowTest {
 
     private fun rows() = rule.onAllNodesWithTag("ride-row").fetchSemanticsNodes().size
 
-    /** The Logbook follows the bike picked in Your bike at once, and a forgotten bike's rides come back into it. */
+    /** The Logbook follows the bike picked in Your bike at once; a forgotten bike's rides leave it and come back when it is paired again. */
     // A tall screen, so every ride row in the Logbook is drawn at once and can be counted.
     @Test @Config(qualifiers = "w411dp-h3000dp")
     fun logbookFollowsTheActiveBike() {
@@ -106,7 +105,7 @@ class YourBikesFlowTest {
         rule.tab("Logbook").performClick()
         rule.waitUntil(5_000) { rows() == 2 }
 
-        // Forgetting the RTR 310 goes back to the RR 310, and the RTR 310's rides stay in the Logbook beside it.
+        // Forgetting the RTR 310 goes back to the RR 310, and the RTR 310's rides leave the Logbook.
         rule.tab("Settings").performClick()
         rule.onNodeWithTag("open-your-bike").scrollTap()
         rule.onNodeWithTag("forget-bike").scrollTap()
@@ -114,7 +113,11 @@ class YourBikesFlowTest {
         rule.waitUntil(5_000) { settings.modelId == Models.RR_310.id }
         rule.onNodeWithContentDescription("Back").scrollTap()
         rule.tab("Logbook").performClick()
-        rule.waitUntil(5_000) { rows() == 3 }
+        rule.waitUntil(5_000) { rows() == 1 }
+
+        // Pairing the RTR 310 again makes it the active bike, with its two rides back.
+        runBlocking { Bikes.add(freshApp.context, "AA:BB:CC:00:0A:1B", "RTR310_0A1B", "My RTR 310", Models.RTR_310.id) }
+        rule.waitUntil(5_000) { rows() == 2 }
     }
 
     /** Rides minutes apart on two bikes are two trips. */

@@ -94,7 +94,7 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
     val from = remember { InsightMath.monthStart() }
     val every by remember { dao.finishedSince(from) }.collectAsState(initial = null)
     val bikes = rememberBikeScope()
-    val rides = remember(every, bikes) { every?.filter { bikes.own(it.bikeId) } }
+    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
     var data by remember { mutableStateOf<Insights?>(null) }
     var previous by remember { mutableStateOf<RiderMetrics?>(null) }
     val lastFrom = remember { InsightMath.monthStart(from - 1) }
@@ -109,9 +109,10 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
     }
     // Last month only for comparing the rider score; it never sets the economy band. Worked out again only when the bike changes.
     LaunchedEffect(bikes) {
+        val bikeScope = bikes ?: return@LaunchedEffect
         val sweetNow = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
         previous = withContext(Dispatchers.Default) {
-            dao.finishedBetween(lastFrom, from).filter { bikes.own(it.bikeId) }.takeIf { it.isNotEmpty() }?.let { last ->
+            dao.finishedBetween(lastFrom, from).filter { bikeScope.own(it.bikeId) }.takeIf { it.isNotEmpty() }?.let { last ->
                 val lastIds = last.mapTo(HashSet()) { it.id }
                 InsightMath.rider(last, dao.samplesBetween(lastFrom, from).filter { it.rideId in lastIds }, sweetNow)
             }

@@ -149,13 +149,17 @@ fun GarageScreen(
     val db = remember { PitwallDb.get(context) }
     val every by remember { db.rides().finished() }.collectAsState(initial = emptyList())
     val bikes = rememberBikeScope()
-    val last = remember(every, bikes) { every.firstOrNull { bikes.own(it.bikeId) } }
-    val alerts by remember { db.garage().alerts() }.collectAsState(initial = emptyList())
-    val spot = remember { db.garage().spots() }.collectAsState(initial = emptyList()).value.firstOrNull()
+    val last = remember(every, bikes) { bikes?.let { b -> every.firstOrNull { b.own(it.bikeId) } } }
+    val rideBikes = remember(every) { every.associate { it.id to it.bikeId } }
+    val allAlerts by remember { db.garage().alerts() }.collectAsState(initial = emptyList())
+    val alerts = remember(allAlerts, bikes, rideBikes) { bikes?.let { b -> allAlerts.filter { b.keeps(it.origin, it.rideId, rideBikes) } }.orEmpty() }
+    val allSpots by remember { db.garage().spots() }.collectAsState(initial = emptyList())
+    val spot = remember(allSpots, bikes, rideBikes) { bikes?.let { b -> allSpots.firstOrNull { b.keeps(it.origin, it.rideId, rideBikes) } } }
     val unread = alerts.count { it.atMs > settings.alertsSeenMs }
     val model by BikeRepository.model.collectAsState()
     val owned by remember { db.bikes().all() }.collectAsState(initial = emptyList())
-    val bikeName = (owned.firstOrNull { it.id == settings.bikeId } ?: owned.lastOrNull())?.name ?: model.name
+    // A forgotten bike's name goes with it: with no bike paired, the model picked is all there is to say.
+    val bikeName = owned.firstOrNull { it.id == bikes?.active }?.name ?: model.name
     val initial = remember { settings.riderName.trim().take(1).uppercase(Locale.UK).ifEmpty { "R" } }
 
     Column(

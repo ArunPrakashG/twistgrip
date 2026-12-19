@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.alerts
 
+import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import androidx.compose.material.icons.outlined.TwoWheeler
 import com.arunprakashg.pitwall.data.Clock
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
@@ -93,9 +94,15 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings:
     val c = Pitwall.colors
     val context = LocalContext.current
     val settings = remember { Settings(context) }
-    val alerts by remember { PitwallDb.get(context).garage().alerts() }.collectAsState(initial = emptyList())
+    val allAlerts by remember { PitwallDb.get(context).garage().alerts() }.collectAsState(initial = emptyList())
     // Only link rides that finished and were kept; a short or still-recording ride has nothing to open.
     val rides by remember { PitwallDb.get(context).rides().finished() }.collectAsState(initial = emptyList())
+    // A forgotten bike's alerts stay stored but aren't listed.
+    val bikes = rememberBikeScope()
+    val alerts = remember(allAlerts, rides, bikes) {
+        val rideBikes = rides.associate { it.id to it.bikeId }
+        bikes?.let { b -> allAlerts.filter { b.keeps(it.origin, it.rideId, rideBikes) } }.orEmpty()
+    }
     val byId = remember(rides) { rides.associateBy { it.id } }
     // Read once, so what was new when the screen opened stays marked until "Mark all read".
     var seen by remember { mutableLongStateOf(settings.alertsSeenMs) }

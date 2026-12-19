@@ -78,7 +78,7 @@ fun RecordDetailScreen(
     val db = remember { PitwallDb.get(context) }
     val every by remember { db.rides().finished() }.collectAsState(initial = null)
     val bikes = rememberBikeScope()
-    val rides = remember(every, bikes) { every?.filter { bikes.own(it.bikeId) } }
+    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
     val book = rememberBook(rides)
     val record = book?.records?.get(kind)
     val counted = remember(rides) { RecordBook.counted(rides.orEmpty()) }

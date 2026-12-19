@@ -101,8 +101,8 @@ private fun rememberTrips(): List<AutoTrip>? {
     val fillsFlow = remember { PitwallDb.get(context).garage().fillUps() }
     val everyFill by fillsFlow.collectAsState(initial = emptyList())
     val bikes = rememberBikeScope()
-    val rides = remember(every, bikes) { every?.filter { bikes.shows(it.bikeId) } }
-    val fills = remember(everyFill, bikes) { everyFill.filter { bikes.shows(it.bikeId) } }
+    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
+    val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.filter { b.own(it.bikeId) } }.orEmpty() }
     LaunchedEffect(every) {
         every?.let {
             AutoTrips.prune(context, it)
@@ -164,7 +164,7 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
     val everyRide by ridesFlow.collectAsState(initial = null)
     val bikes = rememberBikeScope()
     val demoOnly = remember(everyRide, bikes) {
-        everyRide.orEmpty().filter { bikes.shows(it.bikeId) }.let { r -> r.isNotEmpty() && r.all { it.origin == RideOrigin.DEMO } }
+        everyRide.orEmpty().filter { bikes?.own(it.bikeId) == true }.let { r -> r.isNotEmpty() && r.all { it.origin == RideOrigin.DEMO } }
     }
     var open by rememberSaveable { mutableStateOf(listOf<String>()) }   // folded rows the rider opened, by newest trip key
     var about by rememberSaveable { mutableStateOf(false) }   // what a trip is, behind the ⓘ

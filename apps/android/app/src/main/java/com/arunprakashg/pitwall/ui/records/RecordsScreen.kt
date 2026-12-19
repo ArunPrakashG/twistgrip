@@ -66,7 +66,7 @@ fun RecordsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenRecor
     val db = remember { PitwallDb.get(context) }
     val every by remember { db.rides().finished() }.collectAsState(initial = null)
     val bikes = rememberBikeScope()
-    val all = remember(every, bikes) { every?.filter { bikes.own(it.bikeId) } }
+    val all = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
     // Demo rides don't count towards bests, as in the logbook.
     val rides = remember(all) { RecordBook.counted(all.orEmpty()) }
     val book = rememberBook(all)

@@ -44,6 +44,7 @@ import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.ViewDay
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +114,7 @@ import com.arunprakashg.pitwall.ui.common.Chip
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.LocalBarClearance
 import com.arunprakashg.pitwall.ui.common.NavRow
+import com.arunprakashg.pitwall.ui.common.Status
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.logbook.RideRow
 import com.arunprakashg.pitwall.ui.logbook.km
@@ -144,6 +146,7 @@ fun GarageScreen(
     onOpenFindBike: () -> Unit,
     onOpenCluster: () -> Unit,
     onOpenLearn: () -> Unit,
+    onOpenCamera: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = Pitwall.colors
@@ -217,6 +220,7 @@ fun GarageScreen(
 
         Spacer(Modifier.height(Space.s))
         RideStatus(paired, link, demoOn, onOpenCockpit)
+        CameraRow(onOpenCamera)
 
         Spacer(Modifier.height(Space.s))
         Row(Modifier.fillMaxWidth()) {
@@ -621,6 +625,38 @@ private fun RideStatus(paired: Boolean, link: LinkState, demoOn: Boolean, onOpen
         }
         Spacer(Modifier.width(Space.xs))
         Icon(Icons.Outlined.Speed, contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
+    }
+}
+
+/**
+ * The action camera, while it's connected or connecting, or lost during a ride: its state, battery and video
+ * left. Hidden the rest of the time, so the Garage stays one screen. Opens the camera page.
+ */
+@Composable
+private fun CameraRow(onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val state by com.arunprakashg.pitwall.cameras.ActionCamera.state.collectAsState()
+    val recording by Recorder.recording.collectAsState()
+    val s = state
+    val lost = s is com.arunprakashg.pitwall.cameras.CameraState.Failed && recording == Source.Bike
+    if (s is com.arunprakashg.pitwall.cameras.CameraState.Idle || (s is com.arunprakashg.pitwall.cameras.CameraState.Failed && !lost)) return
+    val name = remember(s) { com.arunprakashg.pitwall.cameras.CameraSettings(context).let { it.name ?: it.kind?.label } } ?: "Action camera"
+    val (words, status) = when (s) {
+        is com.arunprakashg.pitwall.cameras.CameraState.Ready -> {
+            val st = s.status
+            listOfNotNull(
+                when { st.tooHot -> "Too hot"; st.recording -> "Recording"; else -> "Connected" },
+                st.batteryPct?.let { "$it% battery" },
+                st.freeMinutes?.let { "${com.arunprakashg.pitwall.ui.videoLeft(it)} left" },
+            ).joinToString(" · ") to if (st.tooHot) Status.NeedsYou else Status.On
+        }
+        is com.arunprakashg.pitwall.cameras.CameraState.Allow -> "Allow this phone on the camera" to Status.NeedsYou
+        is com.arunprakashg.pitwall.cameras.CameraState.Connecting -> "Connecting" to Status.Off
+        else -> "Lost during the ride" to Status.NeedsYou
+    }
+    Spacer(Modifier.height(Space.s))
+    GroupCard(Modifier.testTag("garage-camera")) {
+        NavRow(name, words, Icons.Outlined.Videocam, "garage-camera-row", onOpen, first = true, status = status)
     }
 }
 

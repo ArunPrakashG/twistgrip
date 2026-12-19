@@ -181,6 +181,16 @@ class MainActivity : ComponentActivity() {
         return token?.takeIf { it.isNotBlank() }?.let { Route.Join(it) }
     }
 
+    override fun onStart() {
+        super.onStart()
+        com.arunprakashg.pitwall.cameras.ActionCamera.appVisible(this, true)
+    }
+
+    override fun onStop() {
+        com.arunprakashg.pitwall.cameras.ActionCamera.appVisible(this, false)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
         lifecycleScope.launch {

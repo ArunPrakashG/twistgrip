@@ -247,10 +247,10 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, contentDescription = label, tint = c.text1) }
 }
 
-/** What the cockpit says about the action camera: recording with the minutes left, or lost mid-ride. */
-private class CamMark(val lost: Boolean, val minutesLeft: Long?)
+/** What the cockpit says about the action camera: connected, recording with the minutes left, or lost mid-ride. */
+private class CamMark(val lost: Boolean, val recording: Boolean, val minutesLeft: Long?)
 
-/** Null when no camera is paired, or it isn't recording and wasn't lost on this ride. */
+/** Null when no camera is paired, or it isn't connected and wasn't lost on this ride. */
 @Composable
 private fun cameraMark(): CamMark? {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -259,12 +259,12 @@ private fun cameraMark(): CamMark? {
     val state by com.arunprakashg.pitwall.cameras.ActionCamera.state.collectAsState()
     val status = (state as? com.arunprakashg.pitwall.cameras.CameraState.Ready)?.status
     val lost = state is com.arunprakashg.pitwall.cameras.CameraState.Failed && com.arunprakashg.pitwall.cameras.CameraRide.riding
-    return if (status?.recording == true || lost) CamMark(lost, status?.freeMinutes) else null
+    return if (status != null || lost) CamMark(lost, status?.recording == true, status?.freeMinutes) else null
 }
 
 /**
- * CAM while the camera records, grey "CAM LOST" when its link dropped during a ride. The video left joins it
- * only where the top bar has room for it beside the two buttons.
+ * CAM with a filled dot while the camera records and a ring while it's only connected, grey "CAM LOST" when its
+ * link dropped during a ride. The video left joins it only where the top bar has room beside the two buttons.
  */
 @Composable
 private fun CameraMark(mark: CamMark) {
@@ -274,15 +274,21 @@ private fun CameraMark(mark: CamMark) {
     Spacer(Modifier.width(8.dp))
     Row(
         Modifier.height(36.dp).clip(CircleShape).background(c.bg2).padding(start = 10.dp, end = 12.dp)
-            .semantics(mergeDescendants = true) { stateDescription = if (mark.lost) "Camera lost" else "Camera recording" }
+            .semantics(mergeDescendants = true) { stateDescription = when { mark.lost -> "Camera lost"; mark.recording -> "Camera recording"; else -> "Camera connected" } }
             .testTag("cockpit-camera"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         val dot = Modifier.size(8.dp).clip(CircleShape)
-        Box(if (mark.lost) dot.border(1.5.dp, c.text4, CircleShape) else dot.background(c.accent))
+        Box(
+            when {
+                mark.lost -> dot.border(1.5.dp, c.text4, CircleShape)
+                mark.recording -> dot.background(c.accent)
+                else -> dot.border(1.5.dp, c.accent, CircleShape)
+            },
+        )
         DataLabel(if (mark.lost) "CAM LOST" else "CAM", color = if (mark.lost) c.text3 else c.text2)
-        if (!mark.lost && roomy && mark.minutesLeft != null) {
+        if (!mark.lost && roomy && mark.minutesLeft != null) {   // connected or recording: what the card still holds
             BasicText(
                 com.arunprakashg.pitwall.ui.videoLeft(mark.minutesLeft),
                 style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1, fontFeatureSettings = "tnum"), maxLines = 1,

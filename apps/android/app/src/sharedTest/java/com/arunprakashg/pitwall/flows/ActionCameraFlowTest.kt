@@ -15,6 +15,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.cameras.ActionCamera
 import com.arunprakashg.pitwall.cameras.CameraKind
 import com.arunprakashg.pitwall.cameras.CameraSettings
+import com.arunprakashg.pitwall.cameras.CameraState
+import com.arunprakashg.pitwall.cameras.CameraStatus
 import com.arunprakashg.pitwall.cameras.DjiProtocol
 import com.arunprakashg.pitwall.ui.MainActivity
 import org.junit.After
@@ -23,6 +25,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,6 +92,43 @@ class ActionCameraFlowTest {
         rule.waitForIdle()
         assertNull(CameraSettings(context).address)
         rule.onNodeWithTag("camera-pair-dji").assertExists()
+    }
+
+    @Test fun leaving_the_camera_page_keeps_the_camera_and_the_garage_shows_it() {
+        CameraSettings(context).apply {
+            address = "02:00:00:C4:4E:01"; kind = CameraKind.DJI; name = "Osmo Action 4"
+        }
+        openCamera()
+        rule.waitForIdle()
+        assertTrue(ActionCamera.state.value is CameraState.Connecting)
+
+        // Back out of the page: the link stays, where it used to drop.
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForIdle()
+        assertTrue(ActionCamera.state.value is CameraState.Connecting)
+
+        rule.onNodeWithContentDescription("Back").performClick()   // Integrations, then Settings
+        rule.waitForIdle()
+        rule.tab("Garage").performClick()
+        rule.onNodeWithTag("garage-camera-row").assert(hasText("Osmo Action 4")).assert(hasText("Connecting"))
+    }
+
+    @Test fun a_connected_camera_shows_on_the_garage_and_in_the_cockpit() {
+        CameraSettings(context).apply {
+            address = "02:00:00:C4:4E:01"; kind = CameraKind.DJI; name = "Osmo Action 4"
+        }
+        rule.onNodeWithTag("garage-camera").assertDoesNotExist()   // nothing connected, nothing shown
+        ActionCamera.showForTest(CameraState.Ready(CameraStatus(batteryPct = 82, freeMb = 40_000, freeMinutes = 100, model = "Osmo Action 4")))
+        rule.waitForIdle()
+        rule.onNodeWithTag("garage-camera-row").assert(state("On"))
+            .assert(hasText("Connected · 82% battery · 1 h 40 left"))
+
+        rule.tab("Cockpit").performClick()
+        rule.onNodeWithTag("cockpit-camera").assert(state("Camera connected"))
+
+        ActionCamera.showForTest(CameraState.Ready(CameraStatus(recording = true, batteryPct = 80, freeMinutes = 99, model = "Osmo Action 4")))
+        rule.waitForIdle()
+        rule.onNodeWithTag("cockpit-camera").assert(state("Camera recording"))
     }
 
     /** DJI's own sample frame from its remote protocol docs: a reply to 0x1D04 with seq 5. */

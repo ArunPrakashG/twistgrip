@@ -1,0 +1,7 @@
+<en-US>
+What's new in 0.20
+• Your action camera stays connected when you leave its page. It lets go a few minutes after you close the app, and reconnects when you come back.
+• The Garage shows a connected camera, with its battery and video left. Tap it to open the camera page.
+• In the cockpit, CAM now also shows when the camera is connected, not only while it records.
+• The action camera is now tested on a DJI Osmo Action 4.
+</en-US>

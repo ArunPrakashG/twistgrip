@@ -74,6 +74,9 @@ import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.ui.records.Kind
 import com.arunprakashg.pitwall.ui.records.RecordsGrid
 import com.arunprakashg.pitwall.ui.records.rememberBook
@@ -100,8 +103,7 @@ fun LogbookScreen(
 ) {
     val c = Pitwall.colors
     val context = LocalContext.current
-    val flow = remember { PitwallDb.get(context).rides().finished() }
-    val every by flow.collectAsState(initial = null)
+    val every = rememberLast(Reads.RIDES) { PitwallDb.get(context).rides().finished() }
     val bikes = rememberBikeScope()
     val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
     val own = remember(rides, bikes) { bikes?.let { b -> rides?.filter { b.own(it.bikeId) } } }
@@ -109,9 +111,8 @@ fun LogbookScreen(
     LaunchedEffect(rides) { rides?.let { com.arunprakashg.pitwall.rides.RidePlaces.fill(context, it) } }
     val book = rememberBook(own)
     var shown by rememberSaveable { mutableIntStateOf(PAGE) }
-    val fillsFlow = remember { PitwallDb.get(context).garage().fillUps() }
-    val everyFill by fillsFlow.collectAsState(initial = emptyList())
-    val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.filter { b.own(it.bikeId) } }.orEmpty() }
+    val everyFill = rememberLast(Reads.FILLS) { PitwallDb.get(context).garage().fillUps() }
+    val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.orEmpty().filter { b.own(it.bikeId) } }.orEmpty() }
     val scope = rememberCoroutineScope()
     var fixing by remember { mutableStateOf<FillUp?>(null) }   // the fill-up open in the sheet
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -142,7 +143,11 @@ fun LogbookScreen(
                 BasicText("Rides log themselves when the engine starts.", style = Pitwall.type.callout.copy(fontSize = 15.sp, color = c.text2))
             }
         }
-        val list = rides ?: return@LazyColumn
+        val list = rides ?: run {
+            // The month card and the calendar hold their places until the rides are read.
+            item(key = "loading") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { LoadingBlock(120.dp); LoadingBlock(180.dp) } }
+            return@LazyColumn
+        }
         item { MonthSoFar(list) }
         item { HeatMap(list, fills) }
         if (list.isEmpty()) {
@@ -156,7 +161,7 @@ fun LogbookScreen(
             return@LazyColumn
         }
         val newest = list.first()
-        if (book != null && book.anyRides) item(key = "records") { RecordsGrid(book, onOpenRecord, onOpenLaunch, Modifier.padding(top = 20.dp)) }
+        if (book != null && book.anyRides) item(key = "records") { RecordsGrid(book, onOpenRecord, onOpenLaunch, Modifier.animateItem().padding(top = 20.dp)) }
 
         // A fill-up made at one of a ride's stops is drawn on that ride; one made while parked has a row of its own.
         // Each goes with one ride: the one it was made in, else the one it was made just after.

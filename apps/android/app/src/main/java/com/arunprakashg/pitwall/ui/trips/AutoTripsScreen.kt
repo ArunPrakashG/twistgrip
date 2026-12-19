@@ -68,6 +68,9 @@ import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.designsystem.Pitwall
@@ -96,10 +99,8 @@ import java.util.Locale
 @Composable
 private fun rememberTrips(): List<AutoTrip>? {
     val context = LocalContext.current
-    val ridesFlow = remember { PitwallDb.get(context).rides().finished() }
-    val every by ridesFlow.collectAsState(initial = null)
-    val fillsFlow = remember { PitwallDb.get(context).garage().fillUps() }
-    val everyFill by fillsFlow.collectAsState(initial = emptyList())
+    val every = rememberLast(Reads.RIDES) { PitwallDb.get(context).rides().finished() }
+    val everyFill = rememberLast(Reads.FILLS) { PitwallDb.get(context).garage().fillUps() }.orEmpty()
     val bikes = rememberBikeScope()
     val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
     val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.filter { b.own(it.bikeId) } }.orEmpty() }
@@ -112,13 +113,20 @@ private fun rememberTrips(): List<AutoTrip>? {
     AutoTrips.load(context)
     val cuts = AutoTrips.endsByHand
     val names = AutoTrips.names
-    val trips by produceState<List<AutoTrip>?>(null, rides, fills, cuts, names) {
+    // The trips last built from these same rides show at once while they are built again.
+    val key = rides?.map { it.id to it.endMs }
+    val trips by produceState(lastTrips?.takeIf { it.first == key }?.second, rides, fills, cuts, names) {
         val list = rides ?: return@produceState
         val ends = AutoTrips.ends(context, list)
-        value = AutoTrips.build(list, ends, fills, cuts, names)
+        value = AutoTrips.build(list, ends, fills, cuts, names).also { lastTrips = key to it }
     }
     return trips
 }
+
+/** The trips last built, with the rides they came from. */
+@Volatile private var lastTrips: Pair<List<Pair<Long, Long?>>?, List<AutoTrip>>? = null
+
+internal fun forgetLastTrips() { lastTrips = null }
 
 /** "48 min", "2 h 54", "1 h 09": the short form the trip screens use. */
 internal fun duration(s: Long): String {
@@ -160,8 +168,7 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
     val trips = rememberTrips()
     val rows = remember(trips) { trips?.let { AutoTrips.rows(it) } }
     val context = LocalContext.current
-    val ridesFlow = remember { PitwallDb.get(context).rides().finished() }
-    val everyRide by ridesFlow.collectAsState(initial = null)
+    val everyRide = rememberLast(Reads.RIDES) { PitwallDb.get(context).rides().finished() }
     val bikes = rememberBikeScope()
     val demoOnly = remember(everyRide, bikes) {
         everyRide.orEmpty().filter { bikes?.own(it.bikeId) == true }.let { r -> r.isNotEmpty() && r.all { it.origin == RideOrigin.DEMO } }
@@ -200,6 +207,7 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
                 }
             }
         }
+        if (rows == null) item(key = "loading") { LoadingBlock(96.dp) }
         if (rows != null && rows.isEmpty()) {
             item {
                 BasicText(

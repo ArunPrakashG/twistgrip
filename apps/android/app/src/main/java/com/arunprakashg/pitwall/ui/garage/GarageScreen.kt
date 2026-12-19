@@ -93,6 +93,9 @@ import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.designsystem.Motion
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.ReduceMotion
@@ -147,19 +150,22 @@ fun GarageScreen(
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     val db = remember { PitwallDb.get(context) }
-    val every by remember { db.rides().finished() }.collectAsState(initial = emptyList())
+    val every = rememberLast(Reads.RIDES) { db.rides().finished() }
     val bikes = rememberBikeScope()
-    val last = remember(every, bikes) { bikes?.let { b -> every.firstOrNull { b.own(it.bikeId) } } }
-    val rideBikes = remember(every) { every.associate { it.id to it.bikeId } }
-    val allAlerts by remember { db.garage().alerts() }.collectAsState(initial = emptyList())
-    val alerts = remember(allAlerts, bikes, rideBikes) { bikes?.let { b -> allAlerts.filter { b.keeps(it.origin, it.rideId, rideBikes) } }.orEmpty() }
-    val allSpots by remember { db.garage().spots() }.collectAsState(initial = emptyList())
-    val spot = remember(allSpots, bikes, rideBikes) { bikes?.let { b -> allSpots.firstOrNull { b.keeps(it.origin, it.rideId, rideBikes) } } }
+    // Until the rides and the bike are both read, the last-ride slot holds its space instead of saying "no rides".
+    val loaded = every != null && bikes != null
+    val last = remember(every, bikes) { bikes?.let { b -> every?.firstOrNull { b.own(it.bikeId) } } }
+    val rideBikes = remember(every) { every.orEmpty().associate { it.id to it.bikeId } }
+    val allAlerts = rememberLast(Reads.ALERTS) { db.garage().alerts() }
+    val alerts = remember(allAlerts, bikes, rideBikes) { bikes?.let { b -> allAlerts.orEmpty().filter { b.keeps(it.origin, it.rideId, rideBikes) } }.orEmpty() }
+    val allSpots = rememberLast(Reads.SPOTS) { db.garage().spots() }
+    val spot = remember(allSpots, bikes, rideBikes) { bikes?.let { b -> allSpots.orEmpty().firstOrNull { b.keeps(it.origin, it.rideId, rideBikes) } } }
     val unread = alerts.count { it.atMs > settings.alertsSeenMs }
     val model by BikeRepository.model.collectAsState()
-    val owned by remember { db.bikes().all() }.collectAsState(initial = emptyList())
+    val owned = rememberLast(Reads.BIKES) { db.bikes().all() }
     // A forgotten bike's name goes with it: with no bike paired, the model picked is all there is to say.
-    val bikeName = owned.firstOrNull { it.id == bikes?.active }?.name ?: model.name
+    // Blank for the moment before the bikes are read, rather than the model's name flicking to the bike's.
+    val bikeName = if (owned == null || bikes == null) "" else owned.firstOrNull { it.id == bikes.active }?.name ?: model.name
     val initial = remember { settings.riderName.trim().take(1).uppercase(Locale.UK).ifEmpty { "R" } }
 
     Column(
@@ -235,7 +241,9 @@ fun GarageScreen(
         }
 
         Spacer(Modifier.height(Space.s))
-        if (last == null) {
+        if (!loaded) {
+            LoadingBlock(68.dp, Modifier.padding(bottom = 6.dp))
+        } else if (last == null) {
             BasicText(
                 "No rides yet. Rides record themselves once the bike moves.",
                 Modifier.padding(vertical = Space.xs).testTag("garage-no-rides"),

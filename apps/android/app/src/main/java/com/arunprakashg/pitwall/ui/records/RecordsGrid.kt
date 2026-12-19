@@ -58,16 +58,29 @@ import java.util.Locale
 @Composable
 fun rememberBook(rides: List<Ride>?): Book? {
     val context = LocalContext.current
-    var book by remember { mutableStateOf<Book?>(null) }
+    // The book last worked out for these same rides comes back at once, so the grid is there on the first frame.
+    val key = rides?.let { bookKey(it) }
+    var book by remember { mutableStateOf(lastBook?.takeIf { it.first == key }?.second) }
     LaunchedEffect(rides) {
         val list = rides ?: return@LaunchedEffect
+        val k = bookKey(list)
+        if (lastBook?.first == k) book = lastBook?.second
         val launch = Settings(context).launchBestMs("0-60")
-        book = withContext(Dispatchers.Default) { RecordBook.build(list, RideScores.cached(context, list), launch) }
+        if (book == null) book = withContext(Dispatchers.Default) { RecordBook.build(list, RideScores.cached(context, list), launch) }
         val scores = withContext(Dispatchers.IO) { RideScores.all(context, list) }
         book = withContext(Dispatchers.Default) { RecordBook.build(list, scores, launch) }
+        lastBook = k to book!!
     }
     return book
 }
+
+/** The last book built, with the rides it was built from. */
+@Volatile private var lastBook: Pair<Long, Book>? = null
+
+internal fun forgetLastBook() { lastBook = null }
+
+private fun bookKey(rides: List<Ride>): Long =
+    rides.fold(rides.size.toLong()) { acc, r -> acc * 31 + r.id * 17 + r.distanceKm.toBits() + (r.endMs ?: 0L) }
 
 /** Short dates and numbers the record screens share. */
 object RecordText {

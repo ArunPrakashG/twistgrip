@@ -10,7 +10,9 @@ import com.arunprakashg.pitwall.data.Bikes
 import kotlinx.coroutines.flow.onEach
 
 /** The scope last read, so a screen opened after the first one has it at once instead of waiting a frame. */
-private var lastScope: BikeScope? = null
+@Volatile private var lastScope: BikeScope? = null
+
+internal fun forgetLastScope() { lastScope = null }
 
 /**
  * Which bike's rides and fill-ups a screen shows; changes as soon as the rider switches bikes. Null only

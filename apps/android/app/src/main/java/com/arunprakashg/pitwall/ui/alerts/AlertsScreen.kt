@@ -70,6 +70,9 @@ import com.arunprakashg.pitwall.data.garage.AlertEvent
 import com.arunprakashg.pitwall.data.garage.AlertKind
 import com.arunprakashg.pitwall.data.garage.AlertSource
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
@@ -94,24 +97,30 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings:
     val c = Pitwall.colors
     val context = LocalContext.current
     val settings = remember { Settings(context) }
-    val allAlerts by remember { PitwallDb.get(context).garage().alerts() }.collectAsState(initial = emptyList())
+    val allAlerts = rememberLast(Reads.ALERTS) { PitwallDb.get(context).garage().alerts() }
     // Only link rides that finished and were kept; a short or still-recording ride has nothing to open.
-    val rides by remember { PitwallDb.get(context).rides().finished() }.collectAsState(initial = emptyList())
+    val every = rememberLast(Reads.RIDES) { PitwallDb.get(context).rides().finished() }
+    val rides = every.orEmpty()
     // A forgotten bike's alerts stay stored but aren't listed.
     val bikes = rememberBikeScope()
+    // Until all three are read the list holds its place, rather than saying "no alerts" for a moment.
+    val loaded = allAlerts != null && every != null && bikes != null
     val alerts = remember(allAlerts, rides, bikes) {
         val rideBikes = rides.associate { it.id to it.bikeId }
-        bikes?.let { b -> allAlerts.filter { b.keeps(it.origin, it.rideId, rideBikes) } }.orEmpty()
+        bikes?.let { b -> allAlerts?.filter { b.keeps(it.origin, it.rideId, rideBikes) } }.orEmpty()
     }
     val byId = remember(rides) { rides.associateBy { it.id } }
     // Read once, so what was new when the screen opened stays marked until "Mark all read".
     var seen by remember { mutableLongStateOf(settings.alertsSeenMs) }
     val fresh = alerts.filter { it.atMs > seen }
     val earlier = alerts.filter { it.atMs <= seen }
-    val sub = when (fresh.size) {
+    val sub = when {
+        !loaded -> " "
+        else -> when (fresh.size) {
         0 -> "Nothing new since your last look"
         1 -> "1 new since your last look"
         else -> "${fresh.size} new since your last look"
+        }
     }
     DetailScaffold("Alerts", "alerts", onBack, modifier, subtitle = sub, trailing = {
         if (fresh.isNotEmpty()) Row(
@@ -135,7 +144,9 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings:
         Spacer(Modifier.height(8.dp))
         Strip(alerts)
         Spacer(Modifier.height(20.dp))
-        if (alerts.isEmpty()) {
+        if (!loaded) {
+            LoadingBlock(160.dp)
+        } else if (alerts.isEmpty()) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).padding(16.dp)) {
                 BasicText("No alerts yet. When something needs you, it lands here as well as on your phone.", style = Pitwall.type.body.copy(fontSize = 14.sp, color = c.text2))
             }

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -103,6 +104,10 @@ import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.ui.fuel.FillUpSheet
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.peekLast
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.Sample
@@ -136,12 +141,14 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
     val dao = db.rides()
-    val ride by remember(rideId) { dao.observe(rideId) }.collectAsState(initial = null)
-    val alerts by remember { db.garage().alerts() }.collectAsState(initial = emptyList())
-    val spots by remember { db.garage().spots() }.collectAsState(initial = emptyList())
-    val allRides by remember { dao.finished() }.collectAsState(initial = emptyList())
+    // Opened from a list, the ride is already known: it draws at once, and the row from the database follows.
+    val ride by remember(rideId) { dao.observe(rideId) }
+        .collectAsState(initial = peekLast<List<Ride>>(Reads.RIDES)?.firstOrNull { it.id == rideId })
+    val alerts = rememberLast(Reads.ALERTS) { db.garage().alerts() }.orEmpty()
+    val spots = rememberLast(Reads.SPOTS) { db.garage().spots() }.orEmpty()
+    val allRides = rememberLast(Reads.RIDES) { dao.finished() }.orEmpty()
     val priced by remember { db.garage().lastPriced(Settings(context).usualFuel) }.collectAsState(initial = null)
-    val fills by remember { db.garage().fillUps() }.collectAsState(initial = emptyList())
+    val fills = rememberLast(Reads.FILLS) { db.garage().fillUps() }.orEmpty()
     var fixing by remember { mutableStateOf<Pair<FillUp, String>?>(null) }   // the fill-up open in the sheet, and its heading
     var samples by remember { mutableStateOf<List<Sample>>(emptyList()) }
     var replay by remember { mutableStateOf<Replay?>(null) }
@@ -159,7 +166,10 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
     var sharing by rememberSaveable { mutableStateOf(autoShare) }
 
     val r = ride ?: run {
-        Box(modifier.fillMaxSize().background(c.bg0))
+        Column(
+            modifier.fillMaxSize().background(c.bg0).statusBarsPadding().padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) { LoadingBlock(64.dp); LoadingBlock(240.dp); LoadingBlock(160.dp) }
         return
     }
     if (sharing) {
@@ -308,7 +318,10 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             }
             Spacer(Modifier.height(16.dp))
             Charts(rp, cursorNow, onCursor = { cursor = it; playing = false })
-        } else if (loaded) {
+        } else if (!loaded) {
+            // The replay and its charts hold their place while the samples are read.
+            LoadingBlock(320.dp)
+        } else {
             BasicText("This ride has no samples to replay.", style = Pitwall.type.callout.copy(color = c.text3))
         }
 

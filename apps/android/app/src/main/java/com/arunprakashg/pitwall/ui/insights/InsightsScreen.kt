@@ -66,6 +66,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
@@ -92,11 +94,13 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val dao = remember { PitwallDb.get(context).rides() }
     val from = remember { InsightMath.monthStart() }
-    val every by remember { dao.finishedSince(from) }.collectAsState(initial = null)
+    val every = rememberLast("rides.since.$from") { dao.finishedSince(from) }
     val bikes = rememberBikeScope()
     val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
-    var data by remember { mutableStateOf<Insights?>(null) }
-    var previous by remember { mutableStateOf<RiderMetrics?>(null) }
+    // What this screen worked out last time for the same rides shows at once; the sums then run again.
+    val ridesKey = rides?.let { r -> r.map { it.id to it.endMs } }
+    var data by remember { mutableStateOf(lastInsights?.takeIf { it.first == ridesKey }?.second) }
+    var previous by remember { mutableStateOf(lastPrevious?.takeIf { it.first == bikes?.active }?.second) }
     val lastFrom = remember { InsightMath.monthStart(from - 1) }
     LaunchedEffect(rides) {
         val r = rides ?: return@LaunchedEffect
@@ -104,6 +108,7 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
         val sweetNow = settings.sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
         val ids = r.mapTo(HashSet()) { it.id }
         data = withContext(Dispatchers.Default) { InsightMath.of(r, dao.samplesSince(from).filter { it.rideId in ids }, sweetNow) }
+        lastInsights = r.map { it.id to it.endMs } to data!!
         // The live economy bar aims at the band this month's riding says is best.
         data?.sweet?.let { settings.sweetKmh = it.fromKmh + 5 }
     }
@@ -117,10 +122,11 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
                 InsightMath.rider(last, dao.samplesBetween(lastFrom, from).filter { it.rideId in lastIds }, sweetNow)
             }
         }
+        lastPrevious = bikeScope.active to previous
     }
     // The efficiency score looks back 90 days, so it shows even in a month with no riding yet.
-    var efficiency by remember { mutableStateOf<List<BikeEfficiency>>(emptyList()) }
-    LaunchedEffect(rides) { if (rides != null) efficiency = withContext(Dispatchers.IO) { EfficiencyStore.load(context) } }
+    var efficiency by remember { mutableStateOf(lastEfficiency) }
+    LaunchedEffect(rides) { if (rides != null) efficiency = withContext(Dispatchers.IO) { EfficiencyStore.load(context) }.also { lastEfficiency = it } }
     val d = data
     val month = remember { SimpleDateFormat("MMMM", Locale.UK).format(Date()) }
     val lastMonth = remember { SimpleDateFormat("MMMM", Locale.UK).format(Date(lastFrom)) }
@@ -138,7 +144,9 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
         ) { Icon(Icons.Outlined.Info, contentDescription = "How insights work", tint = c.text1, modifier = Modifier.size(20.dp)) }
     }) {
         if (info) Note("Everything here is worked out on your phone from the bike's own speed, rpm, gear, throttle and brake data, plus the fuel gauge. Nothing leaves the phone.")
-        if (d == null || d.rides == 0) { EfficiencyScoreCard(efficiency); return@DetailScaffold }
+        // Until the month is worked out, the first two cards hold their places rather than the page filling in from the top.
+        if (d == null) { LoadingBlock(220.dp); Spacer(Modifier.height(12.dp)); LoadingBlock(160.dp); return@DetailScaffold }
+        if (d.rides == 0) { EfficiencyScoreCard(efficiency); return@DetailScaffold }
         RiderScore(d, previous, lastMonth)
         EfficiencyScoreCard(efficiency)
         Economy(rides.orEmpty(), month)
@@ -157,6 +165,13 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
 }
 
 private val num = NumberFormat.getIntegerInstance(Locale.UK)
+
+/** What the screen last worked out, with the rides (or bike) it was for, so a return visit draws at once. */
+@Volatile private var lastInsights: Pair<List<Pair<Long, Long?>>, Insights>? = null
+@Volatile private var lastPrevious: Pair<Long?, RiderMetrics?>? = null
+@Volatile private var lastEfficiency: List<BikeEfficiency> = emptyList()
+
+internal fun forgetLastInsights() { lastInsights = null; lastPrevious = null; lastEfficiency = emptyList() }
 
 /**
  * A labelled card. [info] is the explanation behind the ⓘ beside the label, shown at the top of the

@@ -186,6 +186,13 @@ a:hover { color: var(--volt-hi); }
 .points h3 { margin: 0; font-size: 20px; font-weight: 700; }
 .points p { margin: 0; font-size: 15px; line-height: 1.55; color: var(--tx2); }
 
+/* Open source band */
+.band + .band { margin-top: 20px; }
+.band-lede { margin: 0; font-size: 17px; line-height: 1.6; color: var(--tx2); max-width: 44em; }
+.band-note { margin: 0; font-size: 14px; line-height: 1.6; color: var(--tx3); }
+.band-note a { color: var(--tx2); }
+.oss .band-head a { overflow-wrap: anywhere; }
+
 /* Closing call */
 .cta { padding: clamp(80px, 10vw, 140px) 0; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 20px; }
 .cta .display { font-size: clamp(38px, 5.4vw, 72px); line-height: 0.98; max-width: 12em; }

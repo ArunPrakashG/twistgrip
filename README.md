@@ -1,6 +1,6 @@
 # Twistgrip
 
-A free Android app (with a Wear OS watch app and watch face) for TVS bikes with a Bluetooth cluster. The TVS Apache RTR 310 is the first model tested on a real bike; others are listed in the app's model picker, marked by how far along they are. It talks to the bike's cluster over Bluetooth LE and shows live telemetry, logs rides, and raises alerts, with no wake locks and no always-on location. It's on [Google Play](https://play.google.com/store/apps/details?id=com.arunprakashg.twistgrip), and the site is [twistgrip.arunprakashg.com](https://twistgrip.arunprakashg.com). Made by [Arun Prakash](https://arunprakashg.com).
+A free Android and iPhone app (with a Wear OS watch app and watch face) for TVS bikes with a Bluetooth cluster. The TVS Apache RTR 310 is the first model tested on a real bike; others are listed in the app's model picker, marked by how far along they are. It talks to the bike's cluster over Bluetooth LE and shows live telemetry, logs rides, and raises alerts, with no wake locks and no always-on location. It's on [Google Play](https://play.google.com/store/apps/details?id=com.arunprakashg.twistgrip) and the [App Store](https://apps.apple.com/app/twistgrip/id6847713673), and the site is [twistgrip.arunprakashg.com](https://twistgrip.arunprakashg.com). Made by [Arun Prakash](https://arunprakashg.com).
 
 This repository also holds the BLE protocol notes, the capture logs and tools used to work it out, and the optional group-ride server.
 
@@ -14,12 +14,12 @@ Twistgrip is an independent project. It is not made, endorsed or supported by TV
 | `AGENTS.md`, `CLAUDE.md`, `.claude/rules/` | How to work in this repo: layout, commands, pull requests and the rules every change keeps. Read by people and by coding agents |
 | `docs/DESIGN-SYSTEM.md` | Night Circuit, the design language: colour, type, space, motion, components and how the app writes |
 | `docs/TECH-STACK.md` | The stack, architecture and build order for the Pitwall redesign (the app ships as **Twistgrip**, package `com.arunprakashg.pitwall`; Pitwall stays the codename in code) |
-| `apps/site/` | The website: privacy policy, support, Play links |
+| `apps/site/` | The website: privacy policy, support, store links |
 | `services/api/` | The optional backend for groups and live group rides: one Rust binary on Postgres. See its README and `docs/BACKEND-PLAN.md` |
 | `releases/` | Release notes and checksums for each app version |
 | `store/` | Play Store listing text and graphics, Instagram carousel and story, and `compose.py` that lays them out from emulator captures |
 | `apps/android/` | The Gradle project (Kotlin, Compose, minSdk 31: Android 12): `app/`, `core/protocol/` (plain-Kotlin decoder, frame builder, replay source, demo ride), `core/designsystem/` (Night Circuit theme, fonts, components) |
-| `apps/ios/` | The iPhone app in progress: Swift and SwiftUI, iOS 17, with `TwistgripKit`, the Swift port of the protocol. See its README |
+| `apps/ios/` | The iPhone app, on the App Store: Swift and SwiftUI, iOS 17, with `TwistgripKit`, the Swift port of the protocol. See its README |
 | `shared/protocol-fixtures/` | Frames and decoded values from the Kotlin core that the Swift tests replay, so both apps read the bike the same way |
 | `research/tools/rtr310.py` | Mac/Linux CLI client (Python + bleak): connect, decode, `--watch` changed-bytes mode, `--replay` of captures |
 | `research/tools/capture-scripts/` | Scan, probe and guided-capture scripts used for the live tests |

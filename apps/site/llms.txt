@@ -1,6 +1,6 @@
 # Twistgrip
 
-> Twistgrip is a free, non-commercial companion app for TVS motorcycles with a Bluetooth cluster, tested first on the Apache RTR 310, on Android and Wear OS. It connects to the bike's Bluetooth cluster the moment the ignition turns on, shows a live cockpit, records rides you can replay, works out real fuel costs from your own fill-ups, and does nothing between rides. The RR 310, RTR 160/180, newer Apache models and the N597 can be selected but have not been ridden with it yet; a guided read-only check lets riders teach it their own bike. Designed and built by Arun Prakash as a personal project for educational purposes.
+> Twistgrip is a free, non-commercial companion app for TVS motorcycles with a Bluetooth cluster, tested first on the Apache RTR 310, on Android, Wear OS and iPhone. It is open source. It connects to the bike's Bluetooth cluster the moment the ignition turns on, shows a live cockpit, records rides you can replay, works out real fuel costs from your own fill-ups, and does nothing between rides. The RR 310, RTR 160/180, newer Apache models and the N597 can be selected but have not been ridden with it yet; a guided read-only check lets riders teach it their own bike. Designed and built by Arun Prakash as a personal project for educational purposes.
 
 Rides stay on the phone unless the rider chooses to sign in and back them up. No account needed, no analytics, no ads. The app is not made, affiliated with or endorsed by TVS Motor Company.
 
@@ -14,6 +14,11 @@ Rides stay on the phone unless the rider chooses to sign in and back them up. No
 ## Get the app
 
 - [Google Play](https://play.google.com/store/apps/details?id=com.arunprakashg.twistgrip): Install Twistgrip on a phone and get updates automatically.
+- [App Store](https://apps.apple.com/app/twistgrip/id6847713673): Twistgrip for iPhone, iOS 17 or later. Newer than the Android app, with no watch app, groups or automations yet.
+
+## Source code
+
+- [GitHub](https://github.com/ArunPrakashG/twistgrip): The Android, Wear OS and iPhone apps, the group-ride server and the Bluetooth protocol notes. GPL-3.0 (server AGPL-3.0). Contributions welcome: see CONTRIBUTING.md.
 
 ## Contact
 

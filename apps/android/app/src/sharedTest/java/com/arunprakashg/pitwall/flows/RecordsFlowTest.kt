@@ -124,4 +124,34 @@ class RecordsFlowTest {
         val first = ride(RideOrigin.BIKE, daysAgo(0), 12.0, 70).copy(id = 1)
         assertNull(RecordBook.setBy(listOf(first), 1, emptyMap()))
     }
+
+    /** The records [rides] set as each one is saved, oldest first. */
+    private fun moments(vararg rides: Ride): List<Pair<Kind, Double>?> {
+        val all = rides.mapIndexed { i, r -> r.copy(id = i + 1L) }
+        return all.indices.map { i -> RecordBook.setBy(all.take(i + 1), all[i].id, emptyMap())?.let { it.kind to it.value } }
+    }
+
+    private fun on(year: Int, month: Int, day: Int, hour: Int) = Calendar.getInstance().apply { clear(); set(year, month - 1, day, hour, 0) }.timeInMillis
+
+    @Test fun aMonthADayAndAStreakAreCelebratedOnce() {
+        val bike = RideOrigin.BIKE
+        // 60 km in October. November passes it on the 5th; the rides after that only add to it.
+        assertEquals(
+            listOf(null, null, Kind.Month to 70.0, null, null),
+            moments(ride(bike, on(2026, 10, 1, 8), 60.0, 90), ride(bike, on(2026, 11, 2, 8), 40.0, 80), ride(bike, on(2026, 11, 5, 8), 30.0, 80),
+                ride(bike, on(2026, 11, 9, 8), 10.0, 80), ride(bike, on(2026, 11, 14, 8), 10.0, 80)),
+        )
+        // A second ride on the best day doesn't beat that day's own first ride. The next day passes it once.
+        assertEquals(
+            listOf(null, null, null, Kind.Day to 90.0, null),
+            moments(ride(bike, on(2026, 10, 1, 8), 60.0, 90), ride(bike, on(2026, 10, 1, 18), 20.0, 80), ride(bike, on(2026, 10, 9, 7), 50.0, 80),
+                ride(bike, on(2026, 10, 9, 10), 40.0, 80), ride(bike, on(2026, 10, 9, 18), 5.0, 80)),
+        )
+        // One day ridden, then a run of three: the second day passes it, the third only makes it longer.
+        assertEquals(
+            listOf(null, null, Kind.Streak to 2.0, null),
+            moments(ride(bike, on(2026, 9, 1, 8), 90.0, 90), ride(bike, on(2026, 9, 10, 8), 10.0, 80), ride(bike, on(2026, 9, 11, 8), 10.0, 80),
+                ride(bike, on(2026, 9, 12, 8), 10.0, 80)),
+        )
+    }
 }

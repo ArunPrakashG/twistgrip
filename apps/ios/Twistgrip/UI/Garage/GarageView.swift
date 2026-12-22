@@ -145,7 +145,9 @@ struct GarageView: View {
         switch bike.source {
         case .demo: return "Demo bike on"
         case .bike: return recorder.recording ? "Recording a ride" : "Bike connected"
-        case .none: return bike.hasPairedBike ? "Waiting for your bike" : "No bike connected"
+        case .none:
+            if case .failed(let trouble) = bike.link { return trouble.title }
+            return bike.hasPairedBike ? "Waiting for your bike" : "No bike connected"
         }
     }
 
@@ -154,7 +156,9 @@ struct GarageView: View {
         switch bike.source {
         case .demo: return "Records once it pulls away"
         case .bike: return "Rides log themselves when you ride off"
-        case .none: return bike.hasPairedBike ? "Switch the ignition on" : "Pair in Settings, or try the demo bike"
+        case .none:
+            if case .failed = bike.link { return "Settings has what to try next" }
+            return bike.hasPairedBike ? "Switch the ignition on" : "Pair in Settings, or try the demo bike"
         }
     }
 }

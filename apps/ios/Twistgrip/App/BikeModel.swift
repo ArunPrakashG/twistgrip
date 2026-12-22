@@ -9,27 +9,6 @@ enum Source: Equatable {
     case demo
 }
 
-/// How the Bluetooth link to the saved bike stands.
-enum LinkState: Equatable {
-    case noBike
-    case bluetoothOff
-    case bluetoothNotAllowed
-    case searching
-    case connecting
-    case connected
-
-    var text: String {
-        switch self {
-        case .noBike: return "No bike paired"
-        case .bluetoothOff: return "Bluetooth is off"
-        case .bluetoothNotAllowed: return "Bluetooth not allowed"
-        case .searching: return "Looking for your bike"
-        case .connecting: return "Connecting"
-        case .connected: return "Connected"
-        }
-    }
-}
-
 /// The app's one view of the bike: telemetry from whichever source is live, and the link's state.
 /// Main actor; the Bluetooth queue and the demo bike hand frames over here.
 @MainActor
@@ -63,6 +42,13 @@ final class BikeModel {
     init() {
         ble.onFrame = { [weak self] f in Task { @MainActor in self?.feed(f, from: .bike) } }
         ble.onState = { [weak self] s in Task { @MainActor in self?.linkChanged(s) } }
+        switch LaunchArgs.value("-previewLink") {      // the simulator has no Bluetooth to get here with
+        case "searching": link = .searching
+        case "connecting": link = .connecting
+        case "failed": link = .failed(.noAnswer)
+        case "notfound": link = .failed(.notFound)
+        default: break
+        }
     }
 
     var hasPairedBike: Bool { ble.hasSavedBike }

@@ -1,6 +1,6 @@
 # Crash check mockups, December 2026
 
-Waiting for approval. Drawn on 22 Dec 2026.
+Approved on 22 Dec 2026, and built to (#141).
 
 For #141: after a hard knock and a sudden stop, ask the rider in the app and log the answer. One board (`CrashCheck.html`, with `CrashCheck.png` beside it) in five panels:
 

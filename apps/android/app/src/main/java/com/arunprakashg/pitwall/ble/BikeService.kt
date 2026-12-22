@@ -72,6 +72,7 @@ class BikeService : Service(), LocationFgs {
             )
         }
         Watch.start(this)
+        com.arunprakashg.pitwall.alerts.CrashCheck.start(this)
         EngineTempCheck.load(this)
         com.arunprakashg.pitwall.live.LastKnown.init(this)
         com.arunprakashg.pitwall.data.Trips.init(this)

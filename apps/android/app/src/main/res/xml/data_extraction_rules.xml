@@ -12,6 +12,7 @@
         <include domain="sharedpref" path="rtr310_ui.xml" />
         <include domain="sharedpref" path="trips.xml" />
         <include domain="sharedpref" path="regular_routes.xml" />
+        <include domain="sharedpref" path="crash_checks.xml" />
         <include domain="sharedpref" path="battery_log.xml" />
         <include domain="sharedpref" path="engine_hours.xml" />
         <include domain="sharedpref" path="last_known.xml" />
@@ -23,6 +24,7 @@
         <include domain="sharedpref" path="rtr310_ui.xml" />
         <include domain="sharedpref" path="trips.xml" />
         <include domain="sharedpref" path="regular_routes.xml" />
+        <include domain="sharedpref" path="crash_checks.xml" />
         <include domain="sharedpref" path="battery_log.xml" />
         <include domain="sharedpref" path="engine_hours.xml" />
         <include domain="sharedpref" path="last_known.xml" />

@@ -243,7 +243,7 @@ fun SettingsScreen(
                     Icons.Outlined.NotificationsActive, "open-alerts", onOpenAlerts,
                 )
                 NavRow("Your data", historyCount(shown.size), Icons.Outlined.FileDownload, "open-your-data", onOpenYourData)
-                if (model.clusterFeatures) ExperimentalRow(onOpenExperimental)
+                ExperimentalRow(onOpenExperimental)
                 // Live data, in debug builds, opens from Diagnostics.
                 NavRow("Diagnostics", null, Icons.Outlined.Terminal, "open-diagnostics", onOpenDiagnostics)
             }
@@ -665,6 +665,7 @@ internal object HistoryWipe {
             // Where those rides began and ended goes with them.
             RidePlaces.clear(app)
             RegularRoutes.clear(app)
+            com.arunprakashg.pitwall.alerts.CrashChecks.historyDeleted(app)
             pending.value = false
         }
     }

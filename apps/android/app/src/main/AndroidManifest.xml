@@ -128,6 +128,11 @@
             android:name=".cameras.CameraActions"
             android:exported="false" />
 
+        <!-- "Did you come off?": the notification's two buttons. -->
+        <receiver
+            android:name=".alerts.CrashActions"
+            android:exported="false" />
+
         <!-- Says when a document under Your bike is about to run out. -->
         <receiver
             android:name=".documents.DocumentReminderReceiver"

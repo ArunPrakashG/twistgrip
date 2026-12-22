@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.ui.alerts
 
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import androidx.compose.material.icons.outlined.TwoWheeler
+import androidx.compose.material.icons.outlined.WarningAmber
 import com.arunprakashg.pitwall.data.Clock
 import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.animation.animateContentSize
@@ -65,6 +66,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.alerts.CrashAnswer
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.garage.AlertEvent
@@ -84,6 +86,7 @@ import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.AccessCard
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.IconTile
 import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.logbook.DemoMark
 import com.arunprakashg.pitwall.ui.logbook.rideTitle
@@ -97,7 +100,7 @@ import java.util.Locale
 private const val DAY_MS = 86_400_000L
 
 @Composable
-fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings: () -> Unit, modifier: Modifier = Modifier) {
+fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings: () -> Unit, onOpenCrash: (String) -> Unit, modifier: Modifier = Modifier) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val settings = remember { Settings(context) }
@@ -170,13 +173,13 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings:
                 }
             }
             Spacer(Modifier.height(10.dp))
-            Alerts(fresh, byId, isNew = true, openFirst = true, onOpenRide = onOpenRide)
+            Alerts(fresh, byId, isNew = true, openFirst = true, onOpenRide = onOpenRide, onOpenCrash = onOpenCrash)
             Spacer(Modifier.height(10.dp))
         }
         if (earlier.isNotEmpty()) {
             DataLabel("EARLIER")
             Spacer(Modifier.height(10.dp))
-            Alerts(earlier, byId, isNew = false, openFirst = fresh.isEmpty(), onOpenRide = onOpenRide)
+            Alerts(earlier, byId, isNew = false, openFirst = fresh.isEmpty(), onOpenRide = onOpenRide, onOpenCrash = onOpenCrash)
         }
     }
 }
@@ -184,13 +187,15 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings:
 /**
  * Alerts newest first, those of one kind sharing a row with a count ("Indicator left on ×7") placed at
  * the newest of them; a tap opens each one. A lone alert keeps its own card, and the first opens when [openFirst].
+ * A hard knock always has a row of its own, because each has its own answer.
  */
 @Composable
-private fun Alerts(alerts: List<AlertEvent>, byId: Map<Long, Ride>, isNew: Boolean, openFirst: Boolean, onOpenRide: (Long) -> Unit) {
+private fun Alerts(alerts: List<AlertEvent>, byId: Map<Long, Ride>, isNew: Boolean, openFirst: Boolean, onOpenRide: (Long) -> Unit, onOpenCrash: (String) -> Unit) {
     // Demo and real alerts never share a row, so the demo mark on a group is true of all of it.
-    val groups = remember(alerts) { alerts.groupBy { it.kind to it.origin }.values.toList() }
+    val groups = remember(alerts) { alerts.groupBy { Triple(it.kind, it.origin, it.uuid.takeIf { _ -> it.kind == AlertKind.CRASH }) }.values.toList() }
     groups.forEachIndexed { i, group ->
-        if (group.size == 1) AlertCard(group[0], group[0].rideId?.let { byId[it] }, isNew, startOpen = openFirst && i == 0, onOpenRide = onOpenRide)
+        if (group[0].kind == AlertKind.CRASH) CrashRow(group[0], group[0].rideId?.let { byId[it] }, isNew, onOpenRide, onOpenCrash)
+        else if (group.size == 1) AlertCard(group[0], group[0].rideId?.let { byId[it] }, isNew, startOpen = openFirst && i == 0, onOpenRide = onOpenRide)
         else AlertGroup(group, byId, isNew, onOpenRide)
         Spacer(Modifier.height(10.dp))
     }
@@ -244,6 +249,41 @@ private fun AlertGroup(group: List<AlertEvent>, byId: Map<Long, Ride>, isNew: Bo
     }
 }
 
+/** A hard knock and what the rider said about it. Unanswered it asks; answered it opens its ride. */
+@Composable
+private fun CrashRow(a: AlertEvent, ride: Ride?, isNew: Boolean, onOpenRide: (Long) -> Unit, onOpenCrash: (String) -> Unit) {
+    val c = Pitwall.colors
+    val asked = a.title == CrashAnswer.Asked.title
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).heightIn(min = 72.dp)
+            .clickable(role = Role.Button, onClickLabel = if (asked) "Answer" else if (ride != null) "Open the ride" else "Open") {
+                if (ride != null && !asked) onOpenRide(ride.id) else onOpenCrash(a.uuid)
+            }
+            .padding(horizontal = 16.dp, vertical = 12.dp).testTag("alert-crash"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconTile(Icons.Outlined.WarningAmber, tint = crashTone(a))
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(a.title, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
+            BasicText(
+                "${whenText(a.atMs)} · ${a.detail.replaceFirstChar(Char::lowercase)}",
+                style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
+            )
+        }
+        if (isNew) {
+            Spacer(Modifier.width(8.dp))
+            Box(Modifier.size(7.dp).clip(CircleShape).background(c.warn))
+        }
+        Spacer(Modifier.width(12.dp))
+        DataLabel(if (asked) "ANSWER" else if (ride != null) "RIDE ›" else "OPEN ›", color = if (asked) c.warn else c.text3)
+    }
+}
+
+/** Amber only once the rider has said they came off: until then a knock is not a crash. */
+@Composable
+private fun crashTone(a: AlertEvent) = if (a.title == CrashAnswer.CameOff.title) Pitwall.colors.warn else Pitwall.colors.text2
+
 private class Look(val icon: ImageVector, val tone: Color)
 
 @Composable
@@ -282,7 +322,7 @@ private fun Strip(alerts: List<AlertEvent>) {
     val start = today - 29 * DAY_MS
     val month = alerts.filter { it.atMs >= start }
     val faults = month.count { it.kind == AlertKind.SENSOR || it.kind == AlertKind.MIL }
-    val tones = month.map { a -> ((a.atMs - start) / DAY_MS).toInt().coerceIn(0, 29) to look(a.kind).tone }
+    val tones = month.map { a -> ((a.atMs - start) / DAY_MS).toInt().coerceIn(0, 29) to if (a.kind == AlertKind.CRASH) crashTone(a) else look(a.kind).tone }
     val fmt = remember { SimpleDateFormat("d MMM", Locale.UK) }
     Column(Modifier.semantics(mergeDescendants = true) { contentDescription = "${month.size} alerts in the last 30 days" }.testTag("alert-strip")) {
         Row {

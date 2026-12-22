@@ -94,6 +94,8 @@ object AlertKind {
     const val ENGINE_HOT = "engine_hot"
     const val TYRE_LOW = "tyre_low"
     const val CHAIN_LUBE = "chain_lube"
+    /** A hard knock and a sudden stop, and what the rider said about it. */
+    const val CRASH = "crash"
 }
 
 @Dao
@@ -119,6 +121,25 @@ interface GarageDao {
 
     @Query("UPDATE alert_event SET detail = :detail WHERE id = :id")
     suspend fun setAlertDetail(id: Long, detail: String)
+
+    /** Every alert of one kind, however old: [alerts] stops at the newest 200. */
+    @Query("SELECT * FROM alert_event WHERE kind = :kind ORDER BY atMs DESC")
+    fun alertsOf(kind: String): Flow<List<AlertEvent>>
+
+    @Query("SELECT uuid FROM alert_event WHERE kind = :kind")
+    suspend fun alertUuids(kind: String): List<String>
+
+    @Query("SELECT uuid FROM alert_event WHERE kind = :kind AND rideId = :rideId")
+    suspend fun alertUuids(kind: String, rideId: Long): List<String>
+
+    @Query("UPDATE alert_event SET title = :title WHERE uuid = :uuid")
+    suspend fun setAlertTitle(uuid: String, title: String)
+
+    @Query("DELETE FROM alert_event WHERE uuid = :uuid")
+    suspend fun deleteAlert(uuid: String)
+
+    @Query("DELETE FROM alert_event WHERE kind = :kind AND (rideId IS NULL OR rideId NOT IN (SELECT id FROM ride))")
+    suspend fun deleteAlertsWithoutRide(kind: String)
 
     @Query("SELECT * FROM parking_spot ORDER BY atMs DESC LIMIT 10")
     fun spots(): Flow<List<ParkingSpot>>

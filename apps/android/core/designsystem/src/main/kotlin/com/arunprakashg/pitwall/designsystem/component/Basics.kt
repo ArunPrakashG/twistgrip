@@ -94,6 +94,8 @@ fun PillButton(
     minHeight: Dp = Touch.standard,
     /** An icon before the text, drawn in the text's colour. */
     leading: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    /** Larger on a full-screen question's tall buttons. */
+    textSize: androidx.compose.ui.unit.TextUnit = Pitwall.type.bodyStrong.fontSize,
 ) {
     val c = Pitwall.colors
     val (bg, fg) = when (style) {
@@ -116,7 +118,7 @@ fun PillButton(
                 androidx.compose.material3.Icon(leading, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
                 androidx.compose.foundation.layout.Spacer(Modifier.width(Space.s))
             }
-            BasicText(text, style = Pitwall.type.bodyStrong.copy(color = tint, textAlign = TextAlign.Center))
+            BasicText(text, style = Pitwall.type.bodyStrong.copy(fontSize = textSize, color = tint, textAlign = TextAlign.Center))
         }
     }
 }

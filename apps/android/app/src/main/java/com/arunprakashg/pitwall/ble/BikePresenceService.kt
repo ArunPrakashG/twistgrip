@@ -6,14 +6,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
+import android.app.NotificationManager
 import android.companion.AssociationInfo
 import android.companion.CompanionDeviceService
+import android.content.Context
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.core.app.NotificationCompat
+import com.arunprakashg.pitwall.R
+import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.surfaces.DeepLink
 
 /**
  * The system binds this when the associated bike starts or stops advertising (ignition on/off).
@@ -47,8 +53,26 @@ class BikePresenceService : CompanionDeviceService() {
             // With two bikes, the one switched on becomes the active one, unless the other is being ridden.
             if (mac != null && !Bikes.heard(app, mac)) { BikeLog.i(TAG, "another bike is linked, not switching"); return@launch }
             BikeService.bikeGone = false
-            BikeService.start(app)
+            val nm = app.getSystemService(NotificationManager::class.java)
+            if (BikeService.start(app)) nm.cancel(BLOCKED_ID) else tellBlocked(app, nm)
         }
+    }
+
+    /** The bike is on and the app isn't allowed to connect: say so, or the ride just goes missing. Opens the Garage, which asks. */
+    private fun tellBlocked(app: Context, nm: NotificationManager) {
+        Watch.start(app)   // makes the channel
+        nm.notify(
+            BLOCKED_ID,
+            NotificationCompat.Builder(app, Watch.CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat_pitwall)
+                .setContentTitle("Can't connect to your bike")
+                .setContentText("Tap to allow Nearby devices")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(DeepLink.pending(app, DeepLink.GARAGE))
+                .setOnlyAlertOnce(true)
+                .setAutoCancel(true)
+                .build(),
+        )
     }
 
     private fun disappeared(mac: String?) {
@@ -64,6 +88,7 @@ class BikePresenceService : CompanionDeviceService() {
 
     companion object {
         private const val TAG = "BikePresence"
+        private const val BLOCKED_ID = 4
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     }
 }

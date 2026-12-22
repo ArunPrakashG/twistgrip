@@ -14,14 +14,11 @@ import com.arunprakashg.pitwall.surfaces.Surfaces
 import com.arunprakashg.pitwall.ui.common.ModelPicker
 import androidx.compose.material.icons.outlined.TwoWheeler
 import com.arunprakashg.pitwall.data.BikeRepository
-import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.widget.Toast
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -70,6 +67,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,7 +83,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arunprakashg.pitwall.ble.Pairing
@@ -109,6 +106,8 @@ import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
 import com.arunprakashg.pitwall.rides.Recorder
+import com.arunprakashg.pitwall.ui.common.Access
+import com.arunprakashg.pitwall.ui.common.AccessRow
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.IconTile
@@ -117,6 +116,7 @@ import com.arunprakashg.pitwall.ui.common.Panel
 import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.SectionHeader
 import com.arunprakashg.pitwall.ui.common.SwitchRow
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 import com.arunprakashg.pitwall.ui.firstrun.Segments
@@ -141,9 +141,6 @@ import java.util.Locale
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.math.roundToInt
-
-internal fun Context.has(permission: String) =
-    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
 internal const val UNDO_MS = 5_000L
 
@@ -172,10 +169,10 @@ fun SettingsScreen(
 
     var autoConnect by remember { mutableStateOf(settings.autoConnect) }
     var fastConnect by remember { mutableStateOf(settings.fastConnect) }
+    // Allowed while the bike may already be on: watch for it again, which links to it as opening the app does.
+    val nearby = rememberAccess(Access.Nearby) { Pairing.refreshObserving(context) }
     // Same Nearby devices group as the connect permission, so this is normally granted without a prompt.
-    val scanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
-        if (ok) com.arunprakashg.pitwall.ble.FastScan.arm(context)
-    }
+    val nearbyScan = rememberAccess(Access.NearbyScan) { com.arunprakashg.pitwall.ble.FastScan.arm(context) }
     var recordRides by remember { mutableStateOf(settings.rideLogging) }
     var gpsLogging by remember { mutableStateOf(settings.gpsLogging) }
     var joinStop by remember { mutableStateOf(settings.joinStopMin) }
@@ -188,7 +185,18 @@ fun SettingsScreen(
     val lastPriced by remember(usualFuel) { PitwallDb.get(context).garage().lastPriced(usualFuel) }.collectAsState(initial = null)
     val fuelPrice = remember(lastPriced, resumed) { FuelPrice.current(settings, lastPriced) }
     var showBgDisclosure by remember { mutableStateOf(false) }
-    var bgGranted by remember { mutableStateOf(context.has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)) }
+    // On Android 11+ the background request sends the user to system settings ("Allow all the time").
+    val background = rememberAccess(Access.BackgroundLocation, onRefused = {
+        Toast.makeText(context, "Choose \"Allow all the time\" in the app's location permission", Toast.LENGTH_LONG).show()
+    })
+    // Continue on the disclosure needs plain location first; the background request follows once that is allowed.
+    var wantsBackground by rememberSaveable { mutableStateOf(false) }
+    val location = rememberAccess(Access.Location, onRefused = {
+        if (wantsBackground) Toast.makeText(context, "Precise location is needed first", Toast.LENGTH_LONG).show()
+        wantsBackground = false
+    }) {
+        if (wantsBackground) { wantsBackground = false; background.ask() }
+    }
     val rides by remember { PitwallDb.get(context).rides().finished() }.collectAsState(initial = emptyList())
     val wiping by HistoryWipe.pending.collectAsState()
     val shown = if (wiping) emptyList() else rides
@@ -198,22 +206,9 @@ fun SettingsScreen(
     }
 
     LifecycleResumeEffect(Unit) {
-        bgGranted = context.has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         autoConnect = settings.autoConnect   // the Quick Settings tile can change it
         resumed++
         onPauseOrDispose { }
-    }
-
-    // On Android 11+ the background request sends the user to system settings ("Allow all the time").
-    val bgLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        bgGranted = granted || context.has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        if (!bgGranted) {
-            Toast.makeText(context, "Choose \"Allow all the time\" in the app's location permission", Toast.LENGTH_LONG).show()
-        }
-    }
-    val fineLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
-        else Toast.makeText(context, "Location permission is needed first", Toast.LENGTH_LONG).show()
     }
 
     Box(modifier.fillMaxSize()) {
@@ -252,12 +247,14 @@ fun SettingsScreen(
                 }
                 SwitchRow("Add GPS to rides", null, gpsLogging, "gps-rides", icon = Icons.Outlined.Route) {
                     gpsLogging = it; settings.gpsLogging = it
+                    if (it) location.ask()
                 }
+                if (recordRides && gpsLogging) AccessRow(location, "Rides save no route or parking spot", "gps-permission")
                 NavRow(
                     "Background location",
-                    if (bgGranted) "Allowed all the time" else "Not allowed",
+                    if (background.allowed) "Allowed all the time" else "Not allowed",
                     Icons.Outlined.MyLocation, "background-location",
-                    { if (!bgGranted) showBgDisclosure = true }, chevron = !bgGranted,
+                    { if (!background.allowed) showBgDisclosure = true }, chevron = !background.allowed,
                 )
                 AnimatedVisibility(showBgDisclosure) {
                     // Play's prominent disclosure, shown before any system prompt.
@@ -270,8 +267,7 @@ fun SettingsScreen(
                         onCancel = { showBgDisclosure = false },
                     ) {
                         showBgDisclosure = false
-                        if (!context.has(Manifest.permission.ACCESS_FINE_LOCATION)) fineLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                        else bgLauncher.launch(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+                        if (location.allowed) background.ask() else { wantsBackground = true; location.ask() }
                     }
                 }
                 RowDivider()
@@ -316,14 +312,18 @@ fun SettingsScreen(
                     SwitchRow("Auto-connect", null, autoConnect, "auto-connect", first = true, icon = Icons.Outlined.Bluetooth) {
                         autoConnect = it; settings.autoConnect = it
                         com.arunprakashg.pitwall.ble.FastScan.arm(context)
+                        if (it) nearby.ask()
                     }
+                    // Not only for auto-connect: the bike can't be reached at all without it.
+                    AccessRow(nearby, "Twistgrip can't connect to your bike", "nearby-permission")
                     if (autoConnect) {
                         SwitchRow("Faster connect", "Uses a little battery while parked", fastConnect, "fast-connect", icon = Icons.Outlined.Bolt) {
                             fastConnect = it; settings.fastConnect = it
                             if (!it) com.arunprakashg.pitwall.ble.FastScan.disarm(context)
-                            else if (context.checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED) com.arunprakashg.pitwall.ble.FastScan.arm(context)
-                            else scanPermission.launch(Manifest.permission.BLUETOOTH_SCAN)
+                            else if (nearbyScan.allowed) com.arunprakashg.pitwall.ble.FastScan.arm(context)
+                            else nearbyScan.ask()
                         }
+                        if (fastConnect && nearby.allowed) AccessRow(nearbyScan, "Faster connect does nothing without it", "scan-permission")
                     }
                 }
             }

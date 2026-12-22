@@ -24,6 +24,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.account.Accounts
+import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
@@ -33,9 +34,12 @@ import com.arunprakashg.pitwall.groups.RiderView
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.ui.Confirm
+import com.arunprakashg.pitwall.ui.common.Access
+import com.arunprakashg.pitwall.ui.common.AccessCard
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.SectionHeader
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 import kotlinx.coroutines.launch
@@ -102,6 +106,12 @@ fun LiveRideScreen(session: String, onBack: () -> Unit, modifier: Modifier = Mod
             }
             return@DetailScaffold
         }
+
+        // The others see this rider through the ride's GPS, so without it they get a name and no position.
+        val location = rememberAccess(Access.Location)
+        val gpsOn = remember { Settings(context).gpsLogging }
+        if (!location.allowed) AccessCard(location, "Your group can't see where you are", "live-permission")
+        else if (!gpsOn) Note("Add GPS to rides is off in Settings, so your group can't see where you are.", tag = "live-gps-off")
 
         SectionHeader("RIDERS")
         GroupCard {

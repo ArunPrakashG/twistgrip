@@ -31,6 +31,7 @@ class FastConnectFlowTest {
     }
 
     @Test fun aSightingStartsTheBikeService() {
+        shadowOf(context as android.app.Application).grantPermissions(android.Manifest.permission.BLUETOOTH_CONNECT)
         Settings(context).bikeAddress = "AA:BB:CC:DD:EE:FF"
         sighted()
         val started = shadowOf(context as android.app.Application).nextStartedService

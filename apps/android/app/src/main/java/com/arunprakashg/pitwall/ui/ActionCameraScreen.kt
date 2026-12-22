@@ -1,11 +1,7 @@
 package com.arunprakashg.pitwall.ui
 
-import android.Manifest
-import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import com.arunprakashg.pitwall.cameras.ActionCamera
 import com.arunprakashg.pitwall.cameras.CameraKind
 import com.arunprakashg.pitwall.cameras.CameraPairing
@@ -49,12 +45,14 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
+import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.SectionHeader
 import com.arunprakashg.pitwall.ui.common.SwitchRow
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 
@@ -89,10 +87,16 @@ fun ActionCameraScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         else "Twistgrip starts your camera when a ride starts and stops it when the ride ends. The bike's link and your ride never wait on it.",
     ) {
         if (!paired) {
-            fun pair(kind: CameraKind) {
+            fun associate(kind: CameraKind) {
                 val activity = context as? ComponentActivity ?: return
                 error = null
                 CameraPairing.associate(activity, kind) { ok, msg -> if (ok) version++ else error = msg }
+            }
+            var wanted by rememberSaveable { mutableStateOf(CameraKind.DJI) }
+            val nearby = rememberAccess(Access.Nearby, onRefused = { error = "Twistgrip needs Nearby devices to reach the camera" }) { asked -> if (asked) associate(wanted) }
+            fun pair(kind: CameraKind) {
+                wanted = kind
+                if (nearby.allowed) associate(kind) else nearby.ask()
             }
             SectionHeader("PAIR A CAMERA")
             GroupCard {
@@ -233,12 +237,11 @@ private fun StatusCard(name: String, state: CameraState) {
             if (state is CameraState.Failed) {
                 val context = LocalContext.current
                 // Without Nearby devices, trying again can't work: ask for it, then connect.
-                val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok -> if (ok) ActionCamera.connect(context, keep = true) }
-                val allowed = ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+                val nearby = rememberAccess(Access.Nearby) { ActionCamera.connect(context, keep = true) }
                 Spacer(Modifier.height(12.dp))
                 PillButton(
-                    if (allowed) "Try again" else "Allow Nearby devices",
-                    { if (allowed) ActionCamera.connect(context, keep = true) else ask.launch(Manifest.permission.BLUETOOTH_CONNECT) },
+                    if (nearby.allowed) "Try again" else "Allow Nearby devices",
+                    { if (nearby.allowed) ActionCamera.connect(context, keep = true) else nearby.ask() },
                     Modifier.fillMaxWidth().testTag("camera-retry"), style = PillStyle.Secondary,
                 )
             }

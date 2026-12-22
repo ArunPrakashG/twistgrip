@@ -9,6 +9,7 @@ import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Telemetry
@@ -72,7 +73,7 @@ object Snapshots {
         val startOdo = Recorder.currentRideStartOdo
         val spot = withContext(Dispatchers.IO) { runCatching { PitwallDb.get(app).garage().latestSpot() }.getOrNull() }
         val lastRideRs = runCatching {
-            val ride = withContext(Dispatchers.IO) { PitwallDb.get(app).rides().finished().first().firstOrNull() }
+            val ride = withContext(Dispatchers.IO) { PitwallDb.get(app).rides().finished().first().firstOrNull { it.origin != RideOrigin.DEMO } }
             ride?.let { FuelCost.of(app, it).costRs?.roundToInt() }
         }.getOrNull()
         return Snapshot(

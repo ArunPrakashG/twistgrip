@@ -116,12 +116,12 @@ class AutomationsFlowTest {
         val day = SimpleDateFormat("d MMM", Locale.UK).format(Date(filledAt))
         ActivityScenario.launch<MainActivity>(DeepLink.intent(context, DeepLink.ride(longRide))).use {
             rule.onNodeWithTag("ride-fuel").performScrollTo()
-            rule.onNodeWithText("0.55 L burned · ₹ 58").assertExists()
-            rule.onNodeWithText("At ₹ 105.00 a litre, your fill-up on $day").assertExists()
+            rule.onNodeWithText("≈ 0.55 L burned · ≈\u00A0₹\u00A058").assertExists()
+            rule.onNodeWithText("At ₹\u00A0105.00 a litre, your fill-up on $day").assertExists()
         }
         ActivityScenario.launch<MainActivity>(DeepLink.intent(context, DeepLink.ride(shortRide))).use {
             rule.onNodeWithTag("ride-fuel").performScrollTo()
-            rule.onNodeWithText("0.22 L burned · ₹ 23").assertExists()
+            rule.onNodeWithText("≈ 0.22 L burned · ≈\u00A0₹\u00A023").assertExists()
         }
     }
 }

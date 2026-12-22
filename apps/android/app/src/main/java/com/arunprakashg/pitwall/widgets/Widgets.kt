@@ -156,7 +156,7 @@ private class BikeWidget : PitwallWidget() {
                         style = TextStyle(color = W.tx2, fontSize = 13.sp),
                     )
                 }
-                s.spot?.let { Label("PARKED ${hhmm(it.atMs)}" + (s.lastRideRs?.let { rs -> " · LAST RIDE ₹ %,d".format(rs) } ?: "")) }
+                s.spot?.let { Label("PARKED ${hhmm(it.atMs)}" + (s.lastRideRs?.let { rs -> " · LAST RIDE ≈ ₹ %,d".format(rs) } ?: "")) }
             }
         }
     }

@@ -60,7 +60,7 @@ class TankEconomyFlowTest {
         onFuel {
             // 600 km on 17 L. Leaving the 8 L out would claim 66.7.
             rule.onNodeWithText("600 km on 2 fill-ups", useUnmergedTree = true).performScrollTo().assertExists()
-            rule.onNodeWithText("₹ 1,062 · 35.3 km/l", useUnmergedTree = true).assertExists()
+            rule.onNodeWithText("₹\u00A01,062 · 35.3 km/l", useUnmergedTree = true).assertExists()
         }
     }
 

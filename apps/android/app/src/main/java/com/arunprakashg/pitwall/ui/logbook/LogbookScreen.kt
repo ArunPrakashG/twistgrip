@@ -246,7 +246,7 @@ private sealed interface Entry {
 @Composable
 private fun FillRow(f: FillUp, onClick: () -> Unit) {
     val c = Pitwall.colors
-    val paid = f.pricePerLitre?.let { CostText.rs(it * f.litres) }
+    val paid = CostText.of(f)
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.bg1).clickable(onClickLabel = "Correct this fill-up", onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}.testTag("fill-row"),

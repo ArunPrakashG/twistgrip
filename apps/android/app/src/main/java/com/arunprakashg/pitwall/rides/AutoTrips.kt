@@ -54,8 +54,8 @@ class AutoTrip(
     /** The fuel the rides used, in % of the tank; null when no ride knows. */
     val fuelPct: Int? get() = rides.mapNotNull { it.fuelUsedPct }.filter { it > 0 }.takeIf { it.isNotEmpty() }?.sum()
     val fills: List<FillUp> get() = rideFills.values.flatten() + stops.mapNotNull { it.fill }
-    /** Money spent on fuel during the trip; null when no fill-up has a price. */
-    val spent: Double? get() = fills.mapNotNull { f -> f.pricePerLitre?.let { it * f.litres } }.takeIf { it.isNotEmpty() }?.sum()
+    /** Money spent on fuel during the trip; null when no fill-up the rider entered has a price. One read off the gauge is a guess. */
+    val spent: Double? get() = fills.filter { !it.auto }.mapNotNull { f -> f.pricePerLitre?.let { it * f.litres } }.takeIf { it.isNotEmpty() }?.sum()
     val from: Place? get() = ends[rides.first().id]?.from
     val to: Place? get() = ends[rides.last().id]?.to
     /** Every town the trip set off from or reached, in order. */

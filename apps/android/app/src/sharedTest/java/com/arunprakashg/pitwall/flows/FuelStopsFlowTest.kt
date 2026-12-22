@@ -77,7 +77,7 @@ class FuelStopsFlowTest {
         rule.onNodeWithTag("fuel-stop-1").assertExists()
         rule.onNodeWithText("Fuel stop · 15 min", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("30% to 70% · about 4.0 L · E20 petrol", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("₹ 472", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("≈\u00A0₹\u00A0472", useUnmergedTree = true).assertExists()
         // A fuel stop is not a place to split the ride.
         assertEquals(0, rule.onAllNodesWithTag("split-1", useUnmergedTree = true).fetchSemanticsNodes().size)
 
@@ -99,7 +99,7 @@ class FuelStopsFlowTest {
         val title = "Fill-up · " + twelveHour("EEE d MMM, h:mm a", parkedAt)
         rule.onNodeWithText(title, useUnmergedTree = true).assertExists()
         rule.onNodeWithText("3.0 L · XP95", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText("₹ 390", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("₹\u00A0390", useUnmergedTree = true).assertExists()
 
         rule.onNodeWithTag("fill-row").tap()
         rule.onNodeWithText("FILL-UP · " + twelveHour("d MMM, h:mm a", parkedAt).uppercase(Locale.UK)).assertExists()

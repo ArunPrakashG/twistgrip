@@ -547,9 +547,9 @@ private fun FuelLine(f: FillUp) {
         Icon(Icons.Outlined.LocalGasStation, contentDescription = null, tint = c.accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(10.dp))
         BasicText("Fuel at ${hm(f.atMs)} · ${fillWords(f)}", Modifier.weight(1f), style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
-        f.pricePerLitre?.let {
+        CostText.of(f)?.let {
             Spacer(Modifier.width(8.dp))
-            BasicText(CostText.rs(it * f.litres), style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1))
+            BasicText(it, style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1))
         }
     }
 }

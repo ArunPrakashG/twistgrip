@@ -408,13 +408,13 @@ private fun EconomySpeed(d: Insights) {
         if (sweet != null) {
             Fold("insight-sweet-open", "economy by speed", summary = {
                 Big("${sweet.fromKmh}–${sweet.fromKmh + 10}", "km/h", "Best economy between ${sweet.fromKmh} and ${sweet.fromKmh + 10} kilometres per hour", 44)
-                Line("The cheapest speed to ride, at ${CostText.perKm(price.perLitre / sweet.kmpl)}.", Modifier.testTag("insight-sweet-cost"))
+                Line("The cheapest speed to ride, at about ${CostText.perKm(price.perLitre / sweet.kmpl)}.", Modifier.testTag("insight-sweet-cost"))
             }) {
                 // The band's own economy is in the bars; here only what the summary doesn't say.
                 val worst = d.econBands.filter { it.km >= 5.0 }.minByOrNull { it.kmpl }
                 if (worst != null && worst.fromKmh != sweet.fromKmh) {
                     BasicText(
-                        "The dearest is ${worst.fromKmh}–${worst.fromKmh + 10}\u00A0km/h, at ${CostText.perKm(price.perLitre / worst.kmpl)}.",
+                        "The dearest is ${worst.fromKmh}–${worst.fromKmh + 10}\u00A0km/h, at about ${CostText.perKm(price.perLitre / worst.kmpl)}.",
                         style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2),
                     )
                     Spacer(Modifier.height(12.dp))

@@ -60,7 +60,7 @@ class FuelPriceFlowTest {
         val today = SimpleDateFormat("d MMM", Locale.UK).format(Date())
 
         // 0.55 L at ₹ 111.68 is ₹ 61.
-        rideSays("0.55 L burned · ₹ 61", "At ₹ 111.68 a litre, Bengaluru's on 19 Oct; set yours in Settings")
+        rideSays("≈ 0.55 L burned · ≈\u00A0₹\u00A061", "At ₹\u00A0111.68 a litre, Bengaluru's on 19 Oct; set yours in Settings")
 
         // Settings says what rides are costed at, and that it is Bengaluru's; the price itself is set on Fuel prices.
         ActivityScenario.launch<MainActivity>(DeepLink.intent(context, "Settings")).use {
@@ -81,7 +81,7 @@ class FuelPriceFlowTest {
             rule.onNodeWithText("Set yours", substring = true).assertDoesNotExist()
         }
 
-        rideSays("0.55 L burned · ₹ 55", "At ₹ 100.00 a litre, your price from $today")
+        rideSays("≈ 0.55 L burned · ≈\u00A0₹\u00A055", "At ₹\u00A0100.00 a litre, your price from $today")
 
         // The fill-up form starts from it.
         ActivityScenario.launch<MainActivity>(DeepLink.intent(context, "Fuel")).use {
@@ -92,14 +92,14 @@ class FuelPriceFlowTest {
 
         // A fill-up logged after it is the newer price.
         runBlocking { PitwallDb.get(context).garage().insert(FillUp(atMs = System.currentTimeMillis() + 1_000, odoKm = 12_000.0, litres = 8.0, pricePerLitre = 120.0)) }
-        rideSays("0.55 L burned · ₹ 66", "At ₹ 120.00 a litre, your fill-up on $today")
+        rideSays("≈ 0.55 L burned · ≈\u00A0₹\u00A066", "At ₹\u00A0120.00 a litre, your fill-up on $today")
 
         // One tank of a premium fuel doesn't reprice the rides: they burn the usual fuel.
         runBlocking { PitwallDb.get(context).garage().insert(FillUp(atMs = System.currentTimeMillis() + 2_000, odoKm = 12_200.0, litres = 9.0, pricePerLitre = 135.0, fuel = "XP100")) }
-        rideSays("0.55 L burned · ₹ 66", "At ₹ 120.00 a litre, your fill-up on $today")
+        rideSays("≈ 0.55 L burned · ≈\u00A0₹\u00A066", "At ₹\u00A0120.00 a litre, your fill-up on $today")
 
         // Once XP100 is the usual fuel, its price is the one.
         Settings(context).usualFuel = "XP100"
-        rideSays("0.55 L burned · ₹ 74", "At ₹ 135.00 a litre, your fill-up on $today")
+        rideSays("≈ 0.55 L burned · ≈\u00A0₹\u00A074", "At ₹\u00A0135.00 a litre, your fill-up on $today")
     }
 }

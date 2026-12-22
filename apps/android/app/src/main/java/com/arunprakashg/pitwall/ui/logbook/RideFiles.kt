@@ -145,7 +145,7 @@ internal object RideFiles {
         // Mileage and what the ride cost, from the fuel gauge; left off when the gauge never moved.
         val line = listOfNotNull(
             com.arunprakashg.pitwall.ui.common.EconomyText.ofRide(ride)?.let { com.arunprakashg.pitwall.ui.common.EconomyText.text(it) },
-            fuel?.costRs?.let { c -> "₹ %,.0f".format(Locale.US, c) + (ride.distanceKm.takeIf { it >= 1 }?.let { d -> " · ₹ %.1f/km".format(Locale.US, c / d) } ?: "") },
+            fuel?.costRs?.let { c -> "≈ ₹ %,.0f".format(Locale.US, c) + (ride.distanceKm.takeIf { it >= 1 }?.let { d -> " · ₹ %.1f/km".format(Locale.US, c / d) } ?: "") },
         ).takeIf { options.showFuel }?.joinToString("   ·   ")
         if (!line.isNullOrEmpty()) text(line, 80f, 1274f, 30f, st.ink, display)
         text("twistgrip.arunprakashg.com", 80f, 1316f, 22f, st.ink2, display, label = true)

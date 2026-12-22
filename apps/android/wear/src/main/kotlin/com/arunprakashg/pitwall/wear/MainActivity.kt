@@ -288,7 +288,7 @@ private fun ParkedScreen(p: WearLink.Parked?, onFindBike: () -> Unit) {
                 fontSize = 44.sp, fontWeight = FontWeight.Bold,
             )
             Text("KM RANGE", color = Tx3, fontSize = 11.sp)
-            p?.lastRideRs?.let { Text("Last ride ₹ %,d".format(it), Modifier.testTag("wear-last-ride"), color = Tx3, fontSize = 11.sp) }
+            p?.lastRideRs?.let { Text("Last ride ≈ ₹ %,d".format(it), Modifier.testTag("wear-last-ride"), color = Tx3, fontSize = 11.sp) }
             Spacer(Modifier.height(8.dp))
             Button(
                 onClick = onFindBike,

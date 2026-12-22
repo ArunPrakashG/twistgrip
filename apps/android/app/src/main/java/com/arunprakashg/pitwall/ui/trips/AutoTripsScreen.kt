@@ -89,6 +89,7 @@ import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.ui.common.LocalBarClearance
 import com.arunprakashg.pitwall.ui.fuel.fillWords
 import com.arunprakashg.pitwall.ui.logbook.km
+import com.arunprakashg.pitwall.ui.logbook.placeTitle
 import com.arunprakashg.pitwall.ui.logbook.rideTitleAt
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -156,7 +157,7 @@ private fun foldSpan(f: TripRow.Folded): String {
     return "${SimpleDateFormat(head, Locale.UK).format(a.time)} to ${day(f.endMs)}"
 }
 
-internal fun tripTitle(t: AutoTrip): String = AutoTrips.title(t, { RidePlaces.title(it) }, { rideTitleAt(it) })
+internal fun tripTitle(t: AutoTrip): String = AutoTrips.title(t, { placeTitle(it) }, { rideTitleAt(it) })
 
 /**
  * Trips worked out from the rides: from one place the rider stayed 2 hours or more to the next. Runs of short

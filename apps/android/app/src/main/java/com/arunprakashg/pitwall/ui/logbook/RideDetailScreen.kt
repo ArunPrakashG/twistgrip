@@ -109,6 +109,7 @@ import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
 import com.arunprakashg.pitwall.ui.common.Reads
 import com.arunprakashg.pitwall.ui.common.peekLast
+import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
@@ -138,7 +139,7 @@ private val RATES = listOf(30, 60, 120)
 private class Moment(val atMs: Long, val icon: ImageVector, val tone: Color, val title: String, val detail: String, val kind: String, val group: String, val stop: Boolean = false)
 
 @Composable
-fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modifier, autoShare: Boolean = false) {
+fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modifier, autoShare: Boolean = false, onOpenRoute: (Long) -> Unit = {}) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
@@ -148,7 +149,9 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
         .collectAsState(initial = peekLast<List<Ride>>(Reads.RIDES)?.firstOrNull { it.id == rideId })
     val alerts = rememberLast(Reads.ALERTS) { db.garage().alerts() }.orEmpty()
     val spots = rememberLast(Reads.SPOTS) { db.garage().spots() }.orEmpty()
-    val allRides = rememberLast(Reads.RIDES) { dao.finished() }.orEmpty()
+    val every = rememberLast(Reads.RIDES) { dao.finished() }
+    val allRides = every.orEmpty()
+    val bikes = rememberBikeScope()
     val priced by remember { db.garage().lastPriced(Settings(context).usualFuel) }.collectAsState(initial = null)
     val fills = rememberLast(Reads.FILLS) { db.garage().fillUps() }.orEmpty()
     var fixing by remember { mutableStateOf<Pair<FillUp, String>?>(null) }   // the fill-up open in the sheet, and its heading
@@ -193,6 +196,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
         }
     }
     val baseName = "ride-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(r.startMs))
+    val route = rememberRegularRoutes(every, r.bikeId ?: bikes?.active)?.firstOrNull { it.rides.any { o -> o.id == rideId } }
     val moments = remember(replay, alerts, spots) { replay?.let { moments(r, it, alerts, spots, c) } ?: emptyList() }
 
     Column(
@@ -225,6 +229,10 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
         }
         Spacer(Modifier.height(12.dp))
         FuelLine(FuelCost.of(r, allRides, fills, FuelPrice.current(Settings(context), priced)), EconomyText.ofRide(r), GaugePoint.of(r))
+        route?.let {
+            Spacer(Modifier.height(12.dp))
+            RegularRouteCard(r, it) { onOpenRoute(r.id) }
+        }
         Spacer(Modifier.height(20.dp))
 
         // The cursor is only read where it is drawn, never here: a replay tick or a scrub redraws the route, timeline and

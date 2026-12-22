@@ -54,6 +54,7 @@ fun forgetLastReads() {
     com.arunprakashg.pitwall.ui.records.forgetLastBook()
     com.arunprakashg.pitwall.ui.insights.forgetLastInsights()
     com.arunprakashg.pitwall.ui.trips.forgetLastTrips()
+    com.arunprakashg.pitwall.ui.logbook.forgetLastRoutes()
 }
 
 /** Keys for [rememberLast], one per query, so every screen shares the same kept result. */

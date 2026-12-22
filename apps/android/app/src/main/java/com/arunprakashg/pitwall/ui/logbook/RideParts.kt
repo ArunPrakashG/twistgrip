@@ -66,8 +66,11 @@ internal fun clock(ms: Long): String = String.format(Locale.US, "%d:%02d", ms / 
 
 internal fun dateTime(ms: Long): String = Clock.format("EEE d MMM · ${Clock.hm}", ms)
 
-/** Where the ride went ("Thrissur → Palakkad"), or "Morning ride" and so on when it has no route to go by. */
-internal fun rideTitle(r: Ride): String = com.arunprakashg.pitwall.rides.RidePlaces.title(r) ?: rideTitleAt(r.startMs)
+/** The name of the regular route it was on, where the ride went ("Thrissur → Palakkad"), or "Morning ride" and so on when it has no route to go by. */
+internal fun rideTitle(r: Ride): String = placeTitle(r) ?: rideTitleAt(r.startMs)
+
+/** The name the rider gave its route, else the towns it went between; null without either. */
+internal fun placeTitle(r: Ride): String? = com.arunprakashg.pitwall.rides.RegularRoutes.title(r) ?: com.arunprakashg.pitwall.rides.RidePlaces.title(r)
 
 internal fun rideTitleAt(startMs: Long): String {
     val h = Calendar.getInstance().apply { timeInMillis = startMs }.get(Calendar.HOUR_OF_DAY)

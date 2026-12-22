@@ -91,7 +91,7 @@ object RecordText {
     fun time(ms: Long) = Clock.time(ms)
 
     /** Where the ride went when it is known, else "Friday afternoon ride". */
-    fun rideName(r: Ride): String = com.arunprakashg.pitwall.rides.RidePlaces.title(r) ?: rideName(r.startMs)
+    fun rideName(r: Ride): String = com.arunprakashg.pitwall.ui.logbook.placeTitle(r) ?: rideName(r.startMs)
 
     /** "Friday afternoon ride", from the start time. */
     fun rideName(ms: Long): String {

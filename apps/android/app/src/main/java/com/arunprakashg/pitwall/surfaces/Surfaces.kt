@@ -54,6 +54,7 @@ object Surfaces {
         }
         RideNotification.createChannels(app)
         com.arunprakashg.pitwall.rides.RidePlaces.load(app)
+        com.arunprakashg.pitwall.rides.RegularRoutes.load(app)
         // On the main thread before the first frame, like Live below: it holds Compose state.
         com.arunprakashg.pitwall.data.GaugePoint.start(app)
         // After a restore from Android backup, put the rides' readings back.
@@ -81,6 +82,7 @@ object Surfaces {
             Recorder.saved.collect { id ->
                 // A record this ride set, once per ride: on screen if the app is open, else in the notification.
                 runCatching { com.arunprakashg.pitwall.rides.RidePlaces.fillOne(app, id) }
+                runCatching { com.arunprakashg.pitwall.rides.RegularRoutes.fill(app) }
                 val record = runCatching { RecordMoments.firstTime(app, id) }.getOrNull()
                 val shown = record != null && RecordMoments.watched && RecordMoments.open.tryEmit(id)
                 RideNotification.saved(app, id, record.takeUnless { shown })

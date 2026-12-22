@@ -141,6 +141,10 @@ sealed interface Route {
     data object Integrations : Route
     /** [share] opens the share sheet once the ride loads (from the "Ride saved" notification). */
     data class RideDetail(val id: Long, val share: Boolean = false) : Route
+    /** A route ridden again and again, by any ride on it. */
+    data class RegularRoute(val rideId: Long) : Route
+    /** The regular routes the rider left out. */
+    data object LeftOutRoutes : Route
     /** One worked-out trip, by its first ride's uuid. */
     data class TripDetail(val key: String) : Route
     /** A record in the record book, by its key. */
@@ -160,6 +164,7 @@ sealed interface Route {
     companion object {
         fun save(r: Route): String = when (r) {
             is RideDetail -> "RideDetail:${r.id}"
+            is RegularRoute -> "RegularRoute:${r.rideId}"
             is RecordDetail -> "Record:${r.kind}"
             is TripDetail -> "Trip:${r.key}"
             is ShareMonth -> "ShareMonth:${r.month}"
@@ -180,6 +185,7 @@ sealed interface Route {
             s == "Ranking" || s.startsWith("Profile:") -> Groups
             s.startsWith("RideDetail:") -> RideDetail(s.substringAfter(':').toLong())
             s.startsWith("Share:") -> RideDetail(s.substringAfter(':').toLong(), share = true)
+            s.startsWith("RegularRoute:") -> RegularRoute(s.substringAfter(':').toLong())
             s.startsWith("Record:") -> RecordDetail(s.substringAfter(':'))
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
             s.startsWith("ShareMonth:") -> ShareMonth(s.substringAfter(':'))
@@ -189,7 +195,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Gauge, Health, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, Experimental, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, Experimental, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -349,9 +355,12 @@ fun AppShell(
                             onOpenRide = { go(Route.RideDetail(it)) },
                             onOpenRecord = { go(Route.RecordDetail(it.key)) },
                             onOpenLaunch = { go(Route.LaunchTimer) },
+                            onOpenRoute = { go(Route.RegularRoute(it)) },
                             modifier = Modifier.statusBarsPadding(),
                         )
-                        is Route.RideDetail -> RideDetailScreen(route.id, onBack = { back() }, modifier = Modifier.statusBarsPadding().navigationBarsPadding(), autoShare = route.share)
+                        is Route.RideDetail -> RideDetailScreen(route.id, onBack = { back() }, modifier = Modifier.statusBarsPadding().navigationBarsPadding(), autoShare = route.share, onOpenRoute = { go(Route.RegularRoute(it)) })
+                        is Route.RegularRoute -> com.arunprakashg.pitwall.ui.logbook.RegularRouteScreen(route.rideId, onBack = { back() }, modifier = pushed)
+                        Route.LeftOutRoutes -> com.arunprakashg.pitwall.ui.logbook.LeftOutRoutesScreen(onBack = { back() }, modifier = pushed)
                         Route.Settings -> SettingsScreen(
                             bikeName = state.bikeName, bikeAddress = state.bikeAddress, link = state.link,
                             theme = state.cockpitTheme,
@@ -364,6 +373,7 @@ fun AppShell(
                             onOpenDiagnostics = { go(Route.Diagnostics) },
                             onOpenIntegrations = { go(Route.Integrations) },
                             onOpenFuelPrices = { go(Route.FuelPrices) },
+                            onOpenLeftOutRoutes = { go(Route.LeftOutRoutes) },
                             onOpenPersonalize = { go(Route.Personalize) },
                             modifier = Modifier.statusBarsPadding(),
                         )

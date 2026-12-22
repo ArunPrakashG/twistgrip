@@ -106,6 +106,8 @@ import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
 import com.arunprakashg.pitwall.rides.Recorder
+import com.arunprakashg.pitwall.rides.RegularRoutes
+import com.arunprakashg.pitwall.rides.RidePlaces
 import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.AccessRow
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
@@ -161,6 +163,7 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit,
     onOpenIntegrations: () -> Unit,
     onOpenFuelPrices: () -> Unit,
+    onOpenLeftOutRoutes: () -> Unit,
     onOpenPersonalize: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -288,6 +291,9 @@ fun SettingsScreen(
                     Icons.Outlined.LocalGasStation, "open-fuel-prices", onOpenFuelPrices,
                     trailing = "₹ %.2f".format(Locale.US, fuelPrice.perLitre),
                 )
+                // Only there once a route has been left out, so there is always a way back to it.
+                val out = RegularRoutes.saved.count { it.out }
+                if (out > 0) NavRow("Routes left out", null, Icons.Outlined.Route, "open-routes-left-out", onOpenLeftOutRoutes, trailing = "$out")
                 RowDivider()
                 ShiftLight(shift, onChange = { shift = it; settings.shiftRpm = it.roundToInt() })
             }
@@ -656,6 +662,9 @@ internal object HistoryWipe {
             dao.deleteFinished()   // a ride still recording stays
             frames.forEach { File(Recorder.ridesDir(app), it).delete() }
             RideSumsStore.clear(app)
+            // Where those rides began and ended goes with them.
+            RidePlaces.clear(app)
+            RegularRoutes.clear(app)
             pending.value = false
         }
     }

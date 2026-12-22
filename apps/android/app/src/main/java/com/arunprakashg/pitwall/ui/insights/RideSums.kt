@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.ui.insights
 
 import android.content.Context
+import com.arunprakashg.pitwall.analytics.EfficiencyScore
 import com.arunprakashg.pitwall.analytics.HardBrake
 import com.arunprakashg.pitwall.analytics.RiderMetrics
 import com.arunprakashg.pitwall.analytics.Stop
@@ -101,14 +102,14 @@ internal class RideSums(
  * seen. They stay on this phone and out of its backup: anything missing is worked out again.
  */
 internal object RideSumsStore {
-    /** Bump when [InsightMath.sums] or what it calls changes, so kept sums are worked out again. */
+    /** Bump when [InsightMath.sums] or what it calls changes, so kept sums are worked out again. The rider's scores have [EfficiencyScore.FORMULA]. */
     private const val VERSION = 1
     private const val PART = ".part"
 
     private fun dir(context: Context) = File(context.noBackupFilesDir, "insights")
 
     /** Changes when the ride does: joined, split, moved to another model, or its samples arrive. */
-    private fun stamp(r: Ride) = "$VERSION:${r.startMs}:${r.endMs}:${r.samplesRev}:${r.distanceKm}:${r.modelId}"
+    private fun stamp(r: Ride) = "$VERSION:${EfficiencyScore.FORMULA}:${r.startMs}:${r.endMs}:${r.samplesRev}:${r.distanceKm}:${r.modelId}"
 
     /** The sums of [rides], by ride. A ride without samples has none. */
     suspend fun of(context: Context, rides: List<Ride>): Map<Long, RideSums> {

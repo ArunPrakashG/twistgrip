@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.ui.records
 
 import android.content.Context
+import com.arunprakashg.pitwall.analytics.EfficiencyScore
 import com.arunprakashg.pitwall.analytics.RiderMetrics
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
@@ -162,8 +163,8 @@ object RecordBook {
 object RideScores {
     private const val PREFS = "ride_scores"
 
-    /** Changes when the ride does: merged, trimmed or its samples arrive. */
-    private fun stamp(r: Ride) = "${r.endMs}:${r.samplesRev}:${r.distanceKm}"
+    /** Changes when the ride does (merged, trimmed or its samples arrive), and when the sums do. */
+    private fun stamp(r: Ride) = "${EfficiencyScore.FORMULA}:${r.endMs}:${r.samplesRev}:${r.distanceKm}"
 
     fun cached(context: Context, rides: List<Ride>): Map<Long, Int> {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)

@@ -7,10 +7,11 @@ import kotlin.math.floor
  * The efficiency score: how efficiently a rider uses a bike over the last [WINDOW_DAYS], never a
  * safety rating. A port of the server's `score.rs`, which still scores group rides; the two must
  * agree number for number, and `services/api/spec/vectors/score-1.efficiency.json` holds both to the same figures.
- * Bump [FORMULA] with the server's when the sums change.
+ * Bump [FORMULA] with the server's when the sums change, here or in [RiderMetrics]. Scores the phone has kept are
+ * then worked out again.
  */
 object EfficiencyScore {
-    const val FORMULA = 1
+    const val FORMULA = 2
     const val WINDOW_DAYS = 90
     const val MIN_KM = 300.0
     const val MIN_RIDES = 5

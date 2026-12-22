@@ -11,6 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import kotlin.math.abs
 import kotlin.random.Random
 
 /**
@@ -38,6 +39,17 @@ class ScoreVectorFlowTest {
         assertTrue((zero.anticipation ?: 0) > 0)
         assertEquals(zero.anticipation, real.anticipation)
         assertEquals(zero.eco, real.eco)
+    }
+
+    /** Holding one speed and then another is steady riding; drifting up and down isn't. The server's test has the same figures. */
+    @Test fun a_new_cruising_speed_is_still_a_steady_cruise() {
+        fun steady(kmh: (Int) -> Int) = RiderMetrics.of(List(600) { Sample(1, 1_700_000_000_000 + it * 1000L, kmh(it), 5_000, 25, 6, false, 80, null, null, null, null, 13, null) }).steady
+        assertEquals(100, steady { 60 })
+        assertEquals(96, steady { if (it < 300) 60 else 70 })
+        assertEquals(90, steady { if (it < 300) 60 else 90 })
+        // Between 60 and 80 and back, once a minute and once in two.
+        assertEquals(43, steady { 60 + 20 * abs(it % 60 - 30) / 30 })
+        assertEquals(57, steady { 60 + 20 * abs(it % 120 - 60) / 60 })
     }
 
     /** The efficiency score, worked out on the phone, reaches the server's figures for the same ride. */

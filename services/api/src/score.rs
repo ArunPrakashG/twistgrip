@@ -21,7 +21,7 @@ use crate::error::ApiResult;
 use crate::{AppState, now_s};
 
 /// Bump this when the sums change. The server then scores every stored ride again on its next start.
-pub const FORMULA: i32 = 1;
+pub const FORMULA: i32 = 2;
 pub const WINDOW_DAYS: i64 = 90;
 const MIN_KM: f64 = 300.0;
 const MIN_RIDES: usize = 5;
@@ -60,6 +60,9 @@ fn round(x: f64) -> i32 {
 /// The highest throttle reading that still means shut. The RTR 310's sensor never reads 0: it sits at
 /// 5 to 7 % with the grip fully closed. Same as the app's `THROTTLE_CLOSED_PCT`.
 const THROTTLE_CLOSED_PCT: i32 = 8;
+
+/// How far back a cruise's speed is compared. Same as the app's `STEADY_WINDOW_MS`.
+const STEADY_WINDOW_MS: i64 = 30_000;
 
 /// 100 at zero, easing down: 1.0 of `x` is about 37.
 fn score(x: f64) -> i32 {
@@ -287,23 +290,22 @@ pub fn metrics(list: &[Sample], limits: &Limits) -> Metrics {
         m.anticipation = Some(round(f64::from(led) * 100.0 / f64::from(presses)));
     }
 
+    // On cruises of 20 s or more, how far speed strays from its mean over the last STEADY_WINDOW_MS. Moving to
+    // another steady speed costs little, and wandering around one still counts.
     let (mut dev_sum, mut dev_n) = (0.0, 0usize);
-    let mut run: Vec<i32> = Vec::new();
-    let mut flush = |run: &mut Vec<i32>| {
-        if run.len() >= 20 {
-            let mean = run.iter().map(|&v| f64::from(v)).sum::<f64>() / run.len() as f64;
-            dev_sum += run.iter().map(|&v| (f64::from(v) - mean).abs() / mean).sum::<f64>();
-            dev_n += run.len();
+    for run in list.split(|s| speed(s) < 40 || s.throttle_pct.unwrap_or(0) > 60).filter(|run| run.len() >= 20) {
+        let (mut first, mut sum) = (0, 0i64);
+        for (i, s) in run.iter().enumerate() {
+            sum += i64::from(speed(s));
+            while s.t_ms - run[first].t_ms >= STEADY_WINDOW_MS {
+                sum -= i64::from(speed(&run[first]));
+                first += 1;
+            }
+            let mean = sum as f64 / (i - first + 1) as f64;
+            dev_sum += (f64::from(speed(s)) - mean).abs() / mean;
         }
-        run.clear();
-    };
-    for s in list {
-        match s.speed_kmh {
-            Some(v) if v >= 40 && s.throttle_pct.unwrap_or(0) <= 60 => run.push(v),
-            _ => flush(&mut run),
-        }
+        dev_n += run.len();
     }
-    flush(&mut run);
     if dev_n >= 60 {
         m.steady = Some(score(dev_sum / dev_n as f64 / 0.10));
     }

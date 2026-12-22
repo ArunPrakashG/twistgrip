@@ -77,13 +77,13 @@ object FuelFlow {
 
     /**
      * Fits [scale] so the model matches the gauge, over every ride with a gauge reading. It needs [MIN_RIDES] of
-     * them that used [MIN_DROP_PCT] of a tank of [tankLitres] between them; one ride's drop is mostly rounding, so
+     * them that used [MIN_DROP_PCT] of the gauge between them, at [pointLitres] a point; one ride's drop is mostly rounding, so
      * a ride that shows none counts too. Returns the new scale, or null when there is not enough to go on.
      */
-    fun fit(pairs: List<Pair<Double, Double>>, tankLitres: Int): Double? {
+    fun fit(pairs: List<Pair<Double, Double>>, pointLitres: Double): Double? {
         // pair = (gauge litres, raw model litres)
         val good = pairs.filter { it.second > 0 }
-        if (good.size < MIN_RIDES || good.sumOf { it.first } < MIN_DROP_PCT / 100.0 * tankLitres) return null
+        if (good.size < MIN_RIDES || good.sumOf { it.first } < MIN_DROP_PCT * pointLitres) return null
         return (good.sumOf { it.first } / good.sumOf { it.second }).coerceIn(0.6, 1.6)
     }
 

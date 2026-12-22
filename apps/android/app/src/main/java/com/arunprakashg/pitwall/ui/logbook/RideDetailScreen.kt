@@ -8,6 +8,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.ui.draw.CacheDrawScope
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.FuelCost
+import com.arunprakashg.pitwall.data.GaugePoint
 import com.arunprakashg.pitwall.data.FuelPrice
 import com.arunprakashg.pitwall.data.priceSource
 import androidx.compose.material.icons.outlined.LocalGasStation
@@ -223,7 +224,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             HeroStat("Stopped", stV, stU, Modifier.weight(1f).let { if (stops.isNotEmpty() && legs == null) it.testTag("ride-stops") else it })
         }
         Spacer(Modifier.height(12.dp))
-        FuelLine(FuelCost.of(r, allRides, fills, FuelPrice.current(Settings(context), priced)), EconomyText.ofRide(r))
+        FuelLine(FuelCost.of(r, allRides, fills, FuelPrice.current(Settings(context), priced)), EconomyText.ofRide(r), GaugePoint.of(r))
         Spacer(Modifier.height(20.dp))
 
         // The cursor is only read where it is drawn, never here: a replay tick or a scrub redraws the route, timeline and
@@ -550,7 +551,7 @@ private fun hoursOrMinutes(s: Long): Pair<String, String> =
     if (s >= 3600) String.format(Locale.US, "%d:%02d", s / 3600, (s % 3600) / 60) to "h" else ((s + 30) / 60).toString() to "min"
 
 @Composable
-private fun FuelLine(f: FuelCost, kmpl: Double?) {
+private fun FuelLine(f: FuelCost, kmpl: Double?, gauge: GaugePoint.Point?) {
     val c = Pitwall.colors
     val litres = f.litres ?: return
     val cost = f.costRs
@@ -567,7 +568,8 @@ private fun FuelLine(f: FuelCost, kmpl: Double?) {
                 style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1),
             )
             BasicText(
-                f.atKmpl?.let { "The gauge barely moved, so the litres are the distance at ${EconomyText.text(it)}." } ?: "Litres from the fuel gauge.",
+                f.atKmpl?.let { "The gauge barely moved, so the litres are the distance at ${EconomyText.text(it)}." }
+                    ?: gauge?.let { "Litres from your gauge, measured from ${it.fillUps} fill-ups." } ?: "Litres from the fuel gauge.",
                 style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
             )
             BasicText(

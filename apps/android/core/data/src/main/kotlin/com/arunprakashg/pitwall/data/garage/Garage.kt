@@ -24,7 +24,7 @@ data class FillUp(
     @ColumnInfo(defaultValue = "0") val auto: Boolean = false,
     /** Which fuel went in: E20 petrol unless the rider picked a premium one or named their own. */
     @ColumnInfo(defaultValue = FillUp.E20) val fuel: String = E20,
-    /** The gauge before and after, for a fill-up logged from it; null for one the rider typed in. */
+    /** The gauge before and after, when it was read around the fill-up; null when it wasn't. */
     val fromPct: Int? = null,
     val toPct: Int? = null,
     /** For backup: stable across reinstalls, and which revision of this the backup holds. */

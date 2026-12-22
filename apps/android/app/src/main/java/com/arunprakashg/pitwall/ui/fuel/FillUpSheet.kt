@@ -56,6 +56,9 @@ import java.util.Locale
 
 private fun price2(v: Double) = "%.2f".format(Locale.US, v)
 
+/** "6.72" as the pump printed it, "6.5" and "10.0" when that says it all. */
+private fun litresText(l: Double) = "%.2f".format(Locale.US, l).removeSuffix("0")
+
 /**
  * One fill-up to put right: which fuel went in, the pump's litres and price, and whether the tank
  * was brimmed; or to remove, when the gauge was wrong. [heading] says where it was, such as
@@ -73,7 +76,7 @@ fun FillUpSheet(fill: FillUp, heading: String, onDismiss: () -> Unit, onSave: (F
     val usual = settings.usualFuel
 
     var fuel by rememberSaveable(fill.id) { mutableStateOf(fill.fuel) }
-    var litres by rememberSaveable(fill.id) { mutableStateOf("%.1f".format(Locale.US, fill.litres)) }
+    var litres by rememberSaveable(fill.id) { mutableStateOf(litresText(fill.litres)) }
     var price by rememberSaveable(fill.id) { mutableStateOf(fill.pricePerLitre?.let(::price2) ?: "") }
     var full by rememberSaveable(fill.id) { mutableStateOf(fill.full) }
     // Once the rider types litres they are the pump's, even when they match what the gauge said.
@@ -112,7 +115,7 @@ fun FillUpSheet(fill: FillUp, heading: String, onDismiss: () -> Unit, onSave: (F
             DataLabel(heading)
             Spacer(Modifier.height(6.dp))
             BasicText(
-                "${if (fromGauge) "About " else ""}${"%.1f".format(Locale.US, l ?: fill.litres)} L went in",
+                "${if (fromGauge) "About " else ""}${litresText(l ?: fill.litres)} L went in",
                 style = Pitwall.type.titleM.copy(fontSize = 24.sp, color = c.text1),
             )
             if (fill.auto) {
@@ -148,7 +151,7 @@ fun FillUpSheet(fill: FillUp, heading: String, onDismiss: () -> Unit, onSave: (F
             Spacer(Modifier.height(14.dp))
             PillButton(
                 "Save",
-                onClick = { onSave(fill.copy(fuel = fuel, litres = l!!, pricePerLitre = p, full = full, auto = fromGauge)) },
+                onClick = { onSave(fill.copy(fuel = fuel, litres = if (typed) l!! else fill.litres, pricePerLitre = p, full = full, auto = fromGauge)) },
                 modifier = Modifier.fillMaxWidth().testTag("fill-sheet-save"),
                 enabled = l != null && priceOk,
             )

@@ -115,6 +115,8 @@ sealed interface Route {
     data object Records : Route
     data object Fuel : Route
     data object FuelPrices : Route
+    /** What 1% of the fuel gauge holds, and the fill-ups that say so. */
+    data object Gauge : Route
     data object Health : Route
     data object Alerts : Route
     data object LaunchTimer : Route
@@ -186,7 +188,7 @@ sealed interface Route {
             s.startsWith("Document:") -> Document(s.substringAfter(':'))
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
-                Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Health, Alerts, LaunchTimer, FindBike,
+                Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Gauge, Health, Alerts, LaunchTimer, FindBike,
                 Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, Experimental, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
@@ -331,7 +333,8 @@ fun AppShell(
                         is Route.TripDetail -> com.arunprakashg.pitwall.ui.trips.TripDetailScreen(
                             route.key, onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, modifier = pushed,
                         )
-                        Route.Fuel -> FuelScreen(onBack = { back() }, modifier = pushed, onOpenPrices = { go(Route.FuelPrices) })
+                        Route.Fuel -> FuelScreen(onBack = { back() }, modifier = pushed, onOpenPrices = { go(Route.FuelPrices) }, onOpenGauge = { go(Route.Gauge) })
+                        Route.Gauge -> com.arunprakashg.pitwall.ui.fuel.GaugeScreen(onBack = { back() }, modifier = pushed)
                         Route.FuelPrices -> com.arunprakashg.pitwall.ui.fuel.FuelPricesScreen(onBack = { back() }, modifier = pushed)
                         Route.Health -> HealthScreen(onBack = { back() }, modifier = pushed)
                         Route.Alerts -> AlertsScreen(

@@ -6,15 +6,14 @@ import com.arunprakashg.pitwall.data.garage.FuelMath
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
-import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.ui.common.EconomyText
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** The gauge's drop over the ride in litres of that bike's tank; null without a reading. */
-val Ride.gaugeLitres: Double? get() = fuelUsedPct?.let { it / 100.0 * Models.byId(modelId).tankLitres }
+/** The gauge's drop over the ride in litres, by what 1% holds on that bike ([GaugePoint]); null without a reading. */
+val Ride.gaugeLitres: Double? get() = fuelUsedPct?.let { it * GaugePoint.litres(this) }
 
 /**
  * What a ride burned and what it cost. The gauge reads in whole percent (0.11 L a step), so a
@@ -37,12 +36,16 @@ data class FuelCost(val litres: Double?, val price: FuelPrice, val atKmpl: Doubl
 
         /**
          * What the bike returns over the long run, from its own [rides] and [fills]: full tank to full tank when the
-         * litres came from the pump, else the gauge over the logbook. Not the average the cluster shows: that is there
-         * only while the bike is connected, and an old ride can't cost more for that.
+         * litres came from the pump, else the gauge over the logbook. A gauge measured against the pump ([GaugePoint])
+         * comes first: it is what the rides' litres are worked out with, so the rupees a kilometre and the rupees
+         * burned agree. Not the average the cluster shows: that is there only while the bike is connected, and an old
+         * ride can't cost more for that.
          */
-        fun longRunKmpl(rides: List<Ride>, fills: List<FillUp>): Double? =
-            FuelMath.average(FuelMath.legs(fills).filter { it.measured })
-                ?: EconomyText.ofRides(rides)
+        fun longRunKmpl(rides: List<Ride>, fills: List<FillUp>): Double? {
+            val pump = FuelMath.average(FuelMath.legs(fills).filter { it.measured })
+            val gauge = EconomyText.ofRides(rides)
+            return if (rides.any { GaugePoint.of(it) != null }) gauge ?: pump else pump ?: gauge
+        }
 
         /** [rides] and [fills] may hold every bike's; only the ones of [r]'s bike count, with the ones that name no bike. A real ride never leans on the demo's. */
         fun of(r: Ride, rides: List<Ride>, fills: List<FillUp>, price: FuelPrice): FuelCost {

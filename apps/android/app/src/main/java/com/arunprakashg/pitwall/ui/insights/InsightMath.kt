@@ -7,10 +7,10 @@ import com.arunprakashg.pitwall.analytics.HardBrake
 import com.arunprakashg.pitwall.analytics.Stop
 import com.arunprakashg.pitwall.analytics.RiderMetrics
 import com.arunprakashg.pitwall.analytics.THROTTLE_CLOSED_PCT
+import com.arunprakashg.pitwall.data.GaugePoint
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.Sample
-import com.arunprakashg.pitwall.protocol.Models
 import java.util.Calendar
 import java.util.SortedMap
 import java.util.TreeMap
@@ -107,16 +107,15 @@ object InsightMath {
         var moving = 0
         var fast = 0
         val econ = HashMap<Int, RideSums.Econ>()
-        val tankLitres = Models.byId(ride.modelId).tankLitres
         // Cut the ride at its stops: speed before a break against speed after is not slowing down.
         val parts = parts(ride, samples)
         for ((list, segKm) in parts) {
             stops += Braking.detect(list)
             standstills += Braking.stops(list)
             rider += RideSums.Scored(RiderMetrics.of(list, segKm), Eco.SWEETS.map { RiderMetrics.eco(list, it) })
-            econStretches(list, tankLitres) { band, km, litres ->
+            econStretches(list) { band, km, points ->
                 val e = econ[band]
-                econ[band] = RideSums.Econ((e?.km ?: 0.0) + km, (e?.litres ?: 0.0) + litres, (e?.stretches ?: 0) + 1)
+                econ[band] = RideSums.Econ((e?.km ?: 0.0) + km, (e?.points ?: 0) + points, (e?.stretches ?: 0) + 1)
             }
             for (s in list) s.speedKmh?.let { if (it > 0) { moving++; if (it >= 90) fast++ } }
             for (i in list.indices) {
@@ -172,10 +171,13 @@ object InsightMath {
         val moving = all.sumOf { it.moving }
         val rollOffs = all.sumOf { it.rollOffs }
 
-        val bands = all.flatMap { it.econ.entries }.groupBy({ it.key }, { it.value }).toSortedMap().map { (band, xs) ->
-            val km = xs.sumOf { it.km }
-            EconBand(band, km, km / xs.sumOf { it.litres }, xs.sumOf { it.stretches })
-        }
+        // What a point of the gauge holds is each bike's own, and can change as its fill-ups teach it ([GaugePoint]).
+        val point = rides.associate { it.id to GaugePoint.litres(it) }
+        val bands = sums.toSortedMap().flatMap { (id, s) -> s.econ.map { (band, e) -> band to (e to e.points * point.getValue(id)) } }
+            .groupBy({ it.first }, { it.second }).toSortedMap().map { (band, xs) ->
+                val km = xs.sumOf { it.first.km }
+                EconBand(band, km, km / xs.sumOf { it.second }, xs.sumOf { it.first.stretches })
+            }
         val sweet = bands.filter { it.km >= SWEET_MIN_KM && it.stretches >= SWEET_MIN_STRETCHES }.maxByOrNull { it.kmpl }
 
         val perGear = TreeMap<Int, TreeMap<Int, Int>>()
@@ -285,11 +287,11 @@ object InsightMath {
      * Economy by speed. The gauge steps down in whole percent (0.11 L), so a single step says little;
      * a stretch runs from one step to a later one that is at least [STRETCH_MIN_STEPS] lower, and
      * its economy is the distance over the fuel between the two. [each] gets the 10 km/h band of the
-     * stretch's moving average, its distance and its litres. The gauge only counts as having dropped
+     * stretch's moving average, its distance and the points it burned. The gauge only counts as having dropped
      * when it goes below its lowest reading so far, so the sender wobbling up and down adds nothing.
      * The first reading is somewhere inside a step, so the first stretch waits for the first step down.
      */
-    private fun econStretches(ride: List<Sample>, tankLitres: Int, each: (band: Int, km: Double, litres: Double) -> Unit) = RideMath.fuelStretches(ride).forEach { list ->
+    private fun econStretches(ride: List<Sample>, each: (band: Int, km: Double, points: Int) -> Unit) = RideMath.fuelStretches(ride).forEach { list ->
         var low: Int? = null
         var a = -1
         for (i in list.indices) {
@@ -303,7 +305,7 @@ object InsightMath {
             if (steps < STRETCH_MIN_STEPS) continue
             val km = (list[i].odoKm ?: continue) - (list[a].odoKm ?: continue)
             val moving = (a..i).mapNotNull { list[it].speedKmh }.filter { it > 0 }
-            if (km >= STRETCH_MIN_KM && moving.size >= 60) each((moving.average().toInt() / 10) * 10, km, steps / 100.0 * tankLitres)
+            if (km >= STRETCH_MIN_KM && moving.size >= 60) each((moving.average().toInt() / 10) * 10, km, steps)
             a = i
         }
     }

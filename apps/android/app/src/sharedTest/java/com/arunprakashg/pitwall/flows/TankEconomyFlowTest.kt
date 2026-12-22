@@ -76,6 +76,8 @@ class TankEconomyFlowTest {
         onFuel {
             rule.onNodeWithTag("fuel-prices-link").scrollTap()
             rule.onNodeWithTag("economy-by-fuel").performScrollTo()
+            // The page is up before the fill-ups are read.
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText("30.0 km/l")).fetchSemanticsNodes().isNotEmpty() }
             for (line in listOf("30.0 km/l", "3 tanks · 900 km", "33.0 km/l", "3 tanks · 990 km"))
                 rule.onNode(hasText(line) and hasAnyAncestor(hasTestTag("economy-by-fuel"))).assertExists()
         }

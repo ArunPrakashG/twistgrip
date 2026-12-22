@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.ui.insights
 
 import com.arunprakashg.pitwall.data.Clock
+import com.arunprakashg.pitwall.data.GaugePoint
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.analytics.Eco
@@ -105,16 +106,17 @@ fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (YearMonth) -> U
     val bikes = rememberBikeScope()
     val rides = remember(every, bikes) { bikes?.let { b -> every?.filter(b::counts) } }
     // What this screen worked out last time for the same rides shows at once; the sums then run again.
-    val ridesKey = rides?.let { r -> r.map { it.id to it.endMs } }
+    val gauges = GaugePoint.points
+    val ridesKey = rides?.let { r -> r.map { it.id to it.endMs } to gauges }
     var data by remember { mutableStateOf(lastInsights?.takeIf { it.first == ridesKey }?.second) }
     var previous by remember { mutableStateOf(lastPrevious?.takeIf { it.first == bikes?.active }?.second) }
     val lastFrom = remember { InsightMath.monthStart(from - 1) }
-    LaunchedEffect(rides) {
+    LaunchedEffect(rides, gauges) {
         val r = rides ?: return@LaunchedEffect
         val settings = Settings(context)
         val sweetNow = settings.sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
         data = withContext(Dispatchers.Default) { InsightMath.of(r, RideSumsStore.of(context, r), sweetNow) }
-        lastInsights = r.map { it.id to it.endMs } to data!!
+        lastInsights = (r.map { it.id to it.endMs } to gauges) to data!!
         // The live economy bar aims at the band this month's riding says is best. The demo's riding says nothing about it.
         if (r.none { it.origin == RideOrigin.DEMO }) data?.sweet?.let { settings.sweetKmh = it.fromKmh + 5 }
     }
@@ -192,7 +194,7 @@ fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (YearMonth) -> U
 private val num = NumberFormat.getIntegerInstance(Locale.UK)
 
 /** What the screen last worked out, with the rides (or bike) it was for, so a return visit draws at once. */
-@Volatile private var lastInsights: Pair<List<Pair<Long, Long?>>, Insights>? = null
+@Volatile private var lastInsights: Pair<Pair<List<Pair<Long, Long?>>, Map<Long, GaugePoint.Point>>, Insights>? = null
 @Volatile private var lastPrevious: Pair<Long?, RiderMetrics?>? = null
 @Volatile private var lastEfficiency: List<BikeEfficiency> = emptyList()
 
@@ -286,7 +288,7 @@ private class Economy(val ride: Ride, val kmpl: Double)
 @Composable
 private fun Economy(rides: List<Ride>, month: String) {
     val c = Pitwall.colors
-    val list = remember(rides) {
+    val list = remember(rides, GaugePoint.points) {
         rides.mapNotNull { r -> EconomyText.ofRide(r)?.takeIf { r.distanceKm >= 1 }?.let { Economy(r, it) } }
     }
     Section("ECONOMY", "insight-economy") {

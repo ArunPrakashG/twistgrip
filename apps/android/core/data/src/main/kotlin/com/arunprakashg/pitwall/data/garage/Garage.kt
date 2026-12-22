@@ -89,6 +89,7 @@ object AlertKind {
     const val SERVICE = "service"
     const val SENSOR = "sensor"
     const val WALKED_AWAY = "walked_away"
+    const val KEY_REMINDER = "key_reminder"
     const val STAND = "stand"
     const val ENGINE_HOT = "engine_hot"
     const val TYRE_LOW = "tyre_low"

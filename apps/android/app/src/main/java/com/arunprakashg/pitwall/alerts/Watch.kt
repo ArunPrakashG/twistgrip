@@ -26,6 +26,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import com.arunprakashg.pitwall.surfaces.WearBridge
+import kotlin.math.abs
 
 /**
  * Pitwall's own rules, plus the cluster's warnings, run on every decoded frame from either
@@ -51,17 +52,22 @@ object Watch {
     const val SERVICE_WARN_KM = 1_500
     /** Faster than walking the bike: the stand should be up by now. */
     const val STAND_KMH = 5
-    /** A link that drops this soon after a frame dropped with the cluster still streaming, so the key was on. */
+    /** Frames this recent mean the cluster is streaming. A link that drops this soon after one dropped with the key on. */
     const val STREAMING_MS = 3_000L
+    /** A link going out of range can take this long after its last frame to be declared dead. */
+    const val DROP_MS = 25_000L
+    /** How long after key-off "Got your key?" waits for the rider to walk off. The bike's Bluetooth stays up for about 2 min. */
+    const val KEY_WATCH_MS = 3 * 60_000L
 
     /** A rule's setting the rider steps through by tapping its chip: one of [steps], shown with [unit]. */
     class Threshold(val key: String, val steps: List<Int>, val default: Int, val unit: String)
 
     /** One rule the alerts screen lists, with its switch when the rider can turn it off, and its threshold. */
-    class Rule(val kind: String, val name: String, val desc: String, val source: String, val key: String?, val threshold: Threshold? = null)
+    class Rule(val kind: String, val name: String, val desc: String, val source: String, val key: String?, val threshold: Threshold? = null, val onByDefault: Boolean = true)
 
     val rules = listOf(
-        Rule(AlertKind.WALKED_AWAY, "Walked away, ignition on", "The link drops with the key on", AlertSource.PITWALL, Settings.KEY_ALERT_WALKED_AWAY),
+        Rule(AlertKind.WALKED_AWAY, "Walked away, ignition on", "The bike's signal fades or drops with the key on", AlertSource.PITWALL, Settings.KEY_ALERT_WALKED_AWAY),
+        Rule(AlertKind.KEY_REMINDER, "Key reminder", "Each time you switch off and walk away. The bike can't sense the key", AlertSource.PITWALL, Settings.KEY_ALERT_KEY_REMINDER, onByDefault = false),
         Rule(AlertKind.INDICATOR, "Indicator left on", "Blinking above 15 km/h", AlertSource.PITWALL, Settings.KEY_ALERT_INDICATOR,
             Threshold(Settings.KEY_INDICATOR_S, Settings.INDICATOR_S_STEPS, 25, " s")),
         Rule(AlertKind.FUEL_LOW, "Low fuel", "Tank below this level, read upright", AlertSource.PITWALL, Settings.KEY_ALERT_FUEL,
@@ -114,11 +120,17 @@ object Watch {
     private var overPeak = 0
     private var knownLimit = 0
 
-    // The real bike's last frame, for telling a walk-away from key-off. Kept across [reset]: the
-    // link coming back is what answers a walk-away.
+    // The real bike's last frame and its signal since it was parked, for telling a walk-away from
+    // key-off. Kept across [reset]: the link coming back is what answers a walk-away.
     private var bikeFrameMs = 0L
     private var bikeSpeed = 0
+    private var bikeRpm = 0
+    private val signal = BikeSignal()
+    private var loggedLevel = 0
+    private var keyOffAtMs = 0L
+    private var keyReminded = false
     private var walkedAtMs = 0L
+    private var walkedLinkDown = false
     /** The walk-away alert's row once saved, so coming back can add how long it took. */
     @Volatile internal var walkedAlertId = 0L
         private set
@@ -156,8 +168,10 @@ object Watch {
         val rpm = v[Field.RPM].coerceAtLeast(0)
 
         if (from == Source.Bike) {
-            bikeFrameMs = now; bikeSpeed = speed
-            if (walkedAtMs != 0L) back(now)
+            bikeFrameMs = now; bikeSpeed = speed; bikeRpm = rpm
+            // Back for certain once the bike moves. Otherwise the signal says so, or, without one, the link coming back.
+            if (walkedAtMs != 0L && (speed > 0 || walkedLinkDown && !signal.known)) back(now)
+            if (speed > 0) signal.reset()   // the next stop starts from its own level
             com.arunprakashg.pitwall.data.EngineHours.onFrame(now, rpm)
             com.arunprakashg.pitwall.data.BatteryLog.onFrame(now, v[Field.BATTERY_V], rpm, speed)
             FuelJump.onFrame(s, v[Field.FUEL_PCT], v[Field.SIDE_STAND_DOWN], speed, now)?.let { logFillUp(s, it, v[Field.ODO_DECI_KM]) }
@@ -312,29 +326,108 @@ object Watch {
         }
     }
 
+    /** The ignition went off: the cluster said so, or it went quiet while the link kept answering. */
+    @Synchronized
+    fun onKeyOff(now: Long) {
+        if (keyOffAtMs != 0L) return
+        if (walkedAtMs != 0L) back(now)   // someone is at the key
+        keyOffAtMs = now
+        keyReminded = false
+    }
+
+    /** The ignition is on again, or the engine is running. */
+    @Synchronized
+    fun onKeyOn() { keyOffAtMs = 0L; keyReminded = false }
+
+    /** Whether "Got your key?" is still waiting for the rider to walk off, so the link is worth keeping. */
+    @Synchronized
+    fun keyReminderPending(now: Long): Boolean =
+        settings?.alertKeyReminder == true && keyOffAtMs != 0L && !keyReminded && bikeSpeed == 0 && now - keyOffAtMs <= KEY_WATCH_MS
+
     /**
-     * The link to the real bike timed out (out of range, not key-off: at key-off the link stays up
-     * and the cluster goes quiet). If the cluster was still streaming with the bike stopped, the
-     * rider walked off with the key on.
+     * Whether a signal reading would tell us something: the bike is stopped and a rule is waiting for the rider
+     * to walk off, or to come back.
+     */
+    @Synchronized
+    fun wantsSignal(now: Long): Boolean {
+        val s = settings ?: return false
+        if (keyOffAtMs != 0L) return keyReminderPending(now)
+        return s.alertWalkedAway && bikeFrameMs != 0L && now - bikeFrameMs <= STREAMING_MS && bikeSpeed == 0
+    }
+
+    /** One reading of the link's signal, in dBm. */
+    @Synchronized
+    fun onSignal(rssi: Int, now: Long) {
+        if (!wantsSignal(now)) return
+        signal.add(rssi, now)
+        if (signal.known && abs(signal.level - loggedLevel) >= 5) {
+            loggedLevel = signal.level
+            BikeLog.i(TAG, "parked signal ${signal.level} dBm, ${signal.near} beside the bike")
+        }
+        when {
+            walkedAtMs != 0L -> if (signal.isNear) back(now)
+            !signal.isFar(now) -> Unit
+            keyOffAtMs != 0L -> remindKey()
+            bikeRpm > 0 -> Unit   // warming up while the rider opens the gate; if the link drops, that still counts
+            else -> walkedOff(now, "The bike's signal is fading and the ignition is still on. Check the key.")
+        }
+    }
+
+    /**
+     * The real bike is out of reach: the link timed out, or it stopped both sending and answering. At key-off
+     * the link stays up instead. The signal says whether distance did it; a link that dies at full strength lost
+     * its power. Without readings, only a drop straight after a frame counts.
      */
     @Synchronized
     fun onLinkLost(now: Long) {
         val s = settings ?: return
-        if (!s.alertWalkedAway || bikeFrameMs == 0L || now - bikeFrameMs > STREAMING_MS || bikeSpeed > 0 || walkedAtMs != 0L) return
+        if (walkedAtMs != 0L) { walkedLinkDown = true; return }
+        if (bikeFrameMs == 0L || bikeSpeed > 0) return
+        if (keyOffAtMs != 0L) {
+            if (keyReminderPending(now) && signal.fading) remindKey()
+            return
+        }
+        val quietMs = now - bikeFrameMs
+        val away = if (signal.known) signal.fading && quietMs <= DROP_MS else quietMs <= STREAMING_MS
+        if (!s.alertWalkedAway || !away) return
+        walkedOff(now, "The link dropped with the cluster still on. Check the key.")
+        walkedLinkDown = true
+    }
+
+    private fun walkedOff(now: Long, detail: String) {
         walkedAtMs = now
+        walkedLinkDown = false
         walkedAlertId = 0L
-        fire(Source.Bike, now, AlertKind.WALKED_AWAY, AlertSource.PITWALL, "Walked away, ignition on",
-            "The link dropped with the cluster still on. Check the key.") { walkedAlertId = it }
+        fire(Source.Bike, now, AlertKind.WALKED_AWAY, AlertSource.PITWALL, "Walked away, ignition on", detail) { walkedAlertId = it }
+    }
+
+    /** Not logged with the alerts: it comes on every stop and says nothing about the bike. */
+    private fun remindKey() {
+        keyReminded = true
+        val a = app ?: return
+        val title = "Got your key?"
+        val detail = "You're walking away from the bike. It can't tell whether the key is still in."
+        BikeLog.i(TAG, "key reminder")
+        Automations.alert(a, false, AlertKind.KEY_REMINDER, title, detail)
+        if (muted) return
+        notify(a, AlertKind.KEY_REMINDER.hashCode(), title, detail)
+        WearBridge.alert(a, AlertKind.KEY_REMINDER)
     }
 
     /** Forget the bike's last frame and any walk-away; flows start from a fresh app. */
     @Synchronized
-    internal fun forgetLink() { bikeFrameMs = 0L; bikeSpeed = 0; walkedAtMs = 0L; walkedAlertId = 0L }
+    internal fun forgetLink() {
+        bikeFrameMs = 0L; bikeSpeed = 0; bikeRpm = 0
+        signal.reset(); loggedLevel = 0
+        keyOffAtMs = 0L; keyReminded = false
+        walkedAtMs = 0L; walkedLinkDown = false; walkedAlertId = 0L
+    }
 
-    /** Frames again after a walk-away: the rider is back, and the alert says how long it took. */
+    /** The rider is back after a walk-away, and the alert says how long it took. */
     private fun back(now: Long) {
         val mins = (now - walkedAtMs) / 60_000
         walkedAtMs = 0L
+        walkedLinkDown = false
         val id = walkedAlertId
         val a = app ?: return
         if (id == 0L) return

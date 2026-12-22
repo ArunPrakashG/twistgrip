@@ -31,6 +31,8 @@ data class ModelProfile(
     val gears: Int = 6,
     /** Where the 5B 4A keep-alive carries the call state (`BlePacketsProvider.sendApacheMobileData` in the official app). */
     val statusLayout: StatusLayout = StatusLayout.CALL_STATE_AT_15,
+    /** The bits of 5A 10 byte 11 that are all set when the voice button is pressed (official app, `ApacheClusterDataReceiver`). */
+    val voiceMask: Int = 0x04,
 ) {
     /** The keep-alive is 20 bytes on every model, zero-padded and ending in FF; only the call state moves. */
     enum class StatusLayout {
@@ -60,14 +62,14 @@ object Models {
     val RTR_310 = ModelProfile(
         id = "rtr310", name = "Apache RTR 310", shortName = "RTR 310",
         appCodes = listOf("U400", "U712"), key = 0xEA,
-        support = ModelProfile.Support.VERIFIED, clusterFeatures = true,
+        support = ModelProfile.Support.VERIFIED, clusterFeatures = true, voiceMask = 0x05,
     )
 
     /** Same vehicle id (23), key and decoders as the RTR 310 in the official app. The name is inferred from the codes. */
     val RR_310 = ModelProfile(
         id = "rr310", name = "Apache RR 310", shortName = "RR 310",
         appCodes = listOf("U399", "U490", "U713"), key = 0xEA,
-        support = ModelProfile.Support.UNTESTED, clusterFeatures = false,
+        support = ModelProfile.Support.UNTESTED, clusterFeatures = false, voiceMask = 0x05,
     )
 
     /**

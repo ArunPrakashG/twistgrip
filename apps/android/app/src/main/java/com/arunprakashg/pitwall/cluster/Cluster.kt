@@ -54,8 +54,18 @@ object Cluster {
     fun send(frame: ByteArray) {
         val toBike = Live.source == Source.Bike && featuresEnabled
         log(Sent(System.currentTimeMillis(), ClusterFrames.describe(frame), toBike))
-        if (!toBike) return
+        if (toBike) enqueue(frame)
+    }
+
+    /** Send a frame the cluster has already been told, to keep it on show. Not logged, or it would fill the log. */
+    fun repeat(frame: ByteArray) {
+        if (Live.source == Source.Bike && featuresEnabled) enqueue(frame)
+    }
+
+    private fun enqueue(frame: ByteArray) {
         synchronized(queue) {
+            // Only the latest step matters, and on a slow link repeats must not push a caller out.
+            if (frame[1] == ClusterFrames.ID_NAV.toByte()) queue.removeAll { it[1] == frame[1] }
             if (queue.size >= QUEUE_MAX) queue.removeFirst()   // stale nav or caller frames, newest wins
             queue.addLast(frame.copyOf())
         }

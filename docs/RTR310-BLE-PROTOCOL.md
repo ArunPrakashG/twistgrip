@@ -55,7 +55,7 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 | 8 | 1 | instant mileage (app only reads it while speed > 0) | km/l | 165 at idle (meaningless when stopped) |
 | 9 | 1 | top speed | km/h | 144 |
 | 10 | 1 | throttle | % | 5 to 7 at idle |
-| 11 | 1 | handlebar switch events: 0x80 = location tag / ignition off; `& 5 == 5` = voice assist; other values = call accept/reject, alert OK | | 0 |
+| 11 | 1 | handlebar button: 0x80 = location tag / ignition off [live]; exactly 1 = answer, 2 = reject, 3 = reject with SMS, 4 = voice assist; `& 5 == 5` = voice assist too [code]. The app acts on 2 and 3 even when nothing rings, so they also end a call | | 0 |
 | 12 | 1 | 0-60 time | /10 s, 255 = invalid | 4.3 |
 | 13 | 1 | average mileage | km/l | 30 |
 | 14 | 2 | unused by every parser | | always 0 |
@@ -101,6 +101,7 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 - **5A 5F TPMS** [live, no sensors fitted]: [4..9] sensor MAC, [10] battery x0.1 V, [11] temp - 40 °C, [12] flags (0x20 = rear) plus a 12-bit pressure in the low nibble of [12] and all of [13]; for id 33 the value is round(raw/10) psi.
 - **5A 7D VIN** [live]: [2..18] 17 ASCII characters, the bike's VIN. No checksum. The captures in `research/captures` carry a made-up VIN in its place.
 - **5B 42 cluster MAC** [live]: sent once after connect. Bytes [7..12], reversed, are the cluster's BLE MAC, which matches the GATT System ID. The captures carry a made-up MAC in its place. The Apache parser ignores it; older TVS parsers copy these bytes as a MAC.
+- **5A 6B music button** [code]: [2] 0 play, 1 pause, 2 play or pause, 3 next, 4 previous, 5 volume up, 6 volume down. **Byte 2 is not scrambled**: the app undoes the XOR twice on this frame, and its older U400 parser, which undoes it once, looks for 232, 233 and 238 (2, 3 and 4 XOR 0xEA). The N597 path undoes it once, so there it is scrambled. The app checks neither length nor checksum. It answers with a media key (previous goes twice, since once only restarts the track) or one step of the media volume. Whether the cluster sends it before it has been told that music is playing (`5B 60`) is unknown.
 - **5A 29 WiFi password** [code]: 16 ASCII bytes. Cluster WiFi and map mirroring are gated to other models (ids 42/50/51), so they're probably unused on the RTR 310.
 
 ## 5. Commands (phone to bike)
@@ -113,7 +114,7 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 | `5B 4C` | Custom text line (`5B 4C 00 <feedbackId> <text>`) | Low | [code] |
 | `5B 62/63/61` | Music title / artist / album | Low | [code] |
 | `5B 60` | Music state: [3] 0 play / 1 pause / 254 stop, [5..6] current m:s, [7] volume, [12..13] total m:s | Low | [code] |
-| `5A 4E` | Turn-by-turn navigation: [2..3] distance to turn (m), [4..5] remaining time (min), [6..8] remaining distance (m), [9] pictogram, [11] status (FF = rerouting), [13] alert, [14] prefix; checksum at [18] | Low | [code] |
+| `5A 4E` | Turn-by-turn navigation: [2..3] distance to turn (m), [4..5] remaining time (min), [6..8] remaining distance (m), [9] pictogram, [11] FF while navigating and 0 once within 20 m of the destination, [13] alert, [14] prefix; checksum at [18]. The app repeats it every 400 ms and has no stop frame: it stops repeating | Low | [code] |
 | `5B 7E` | Rider birth date (`02 day month 00 00 01`) | Low | [code] |
 
 The official app can also send frames that change stored settings on the bike: vehicle settings, trip reset, calibration and, on other TVS models, lock and unlock. They are left out of this document on purpose. Twistgrip never sends them, and you shouldn't experiment with them on a bike you rely on.

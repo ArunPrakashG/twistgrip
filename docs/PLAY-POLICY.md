@@ -9,7 +9,7 @@ What the Play Console asks for when Twistgrip (`com.arunprakashg.twistgrip`; Pit
 Declared as "Connected device companion app" and refused on 2026-11-05 ("Unable to verify core functionality of app": the reviewer did not accept that showing the caller on the cluster enables sending and receiving calls). The 0.7 submission was rejected with it.
 
 - **What changed (0.8):** `READ_CALL_LOG` and `READ_CONTACTS` are removed from the manifest. Since Android 9 the number of a ringing call goes only to holders of `READ_CALL_LOG`, so the cluster now shows "Call" instead of the caller. Ringing, missed-call count and handlebar answer and reject are unchanged.
-- **Getting the name back later:** resubmit the declaration with a video and verification steps (a 5 to 8 day review), or read the dialler's notification through the notification listener the Labs features already use. Neither is done.
+- **Getting the name back later:** resubmit the declaration with a video and verification steps (a 5 to 8 day review), or read the dialler's notification through the notification listener that directions and now playing already use. Neither is done.
 
 The remaining call permissions are not restricted:
 
@@ -34,10 +34,10 @@ Both are requested together, in context, when the rider turns on the first call 
 
 This isn't a Play declaration, but reviewers check it. `LabsListener` reads only:
 
-- the ongoing notification from `com.google.android.apps.maps`, with Turn-by-turn arrows on;
+- the ongoing notification from `com.google.android.apps.maps`, with Turn-by-turn directions on;
 - the active media session, with Now playing on.
 
-It ignores every other notification. Settings shows a disclosure before sending the rider to the system screen. Every one of these switches is off by default.
+It ignores every other notification. Both switches are under Settings → Experimental, which shows a disclosure before sending the rider to the system screen. They are off by default.
 
 ## Foreground service types
 

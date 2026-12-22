@@ -100,7 +100,8 @@ object Calls {
 
     private fun apply(context: Context, state: String?) {
         val s = Settings(context)
-        val showCaller = testing || s.callsOnCluster
+        // The cluster only learns that the phone is ringing from the caller frame, so answering from the handlebar needs it too.
+        val showCaller = testing || s.callsOnCluster || s.clusterHandlebar
         val countMissed = testing || s.clusterMissed
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
@@ -163,7 +164,7 @@ object Calls {
         scope.launch { if (Cluster.missedCalls != 0) Cluster.setCall(Cluster.callStatus, 0) }
     }
 
-    /** Byte 11 of each 5A 11 frame. Acts once per press: answer and reject only while the phone rings. */
+    /** The handlebar button in each 5A 10 frame. Acts once per press. As in the stock app, reject also ends a call in progress. */
     fun onHandlebar(context: Context, code: Int) {
         val last = lastHandlebar
         lastHandlebar = code
@@ -185,7 +186,6 @@ object Calls {
 
     @SuppressLint("MissingPermission")   // checked just below
     private fun press(context: Context, code: Int) {
-        if (!ringing) return
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ANSWER_PHONE_CALLS) != PackageManager.PERMISSION_GRANTED) {
             BikeLog.w(TAG, "handlebar ${if (code == Handlebar.ANSWER) "answer" else "reject"} ignored: no ANSWER_PHONE_CALLS")
             return

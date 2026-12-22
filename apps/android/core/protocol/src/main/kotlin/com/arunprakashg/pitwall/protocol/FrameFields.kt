@@ -22,6 +22,7 @@ object FrameFields {
             start == Frame.START_BIKE && id == Frame.ID_TRIP -> "Trip"
             start == Frame.START_BIKE && id == Frame.ID_TPMS -> "Tyres"
             start == Frame.START_BIKE && id == Frame.ID_VIN -> "VIN"
+            start == Frame.START_BIKE && id == Frame.ID_MUSIC_BUTTON -> "Music button"
             start == Frame.START_BIKE && id == ClusterFrames.ID_NAV -> "Turn-by-turn"
             start == Frame.START_CLUSTER && id == Frame.ID_CLUSTER_MAC -> "Cluster address"
             start == Frame.START_CLUSTER && id == Frame.ID_PHONE_STATUS -> "Keep-alive"
@@ -45,7 +46,7 @@ object FrameFields {
                 Field("Fuel", 6, 6, "${u8(f, 6)} %"),
                 Field("Top speed", 9, 9, "${u8(f, 9)} km/h"),
                 Field("Throttle", 10, 10, "${u8(f, 10)} %"),
-                Field("Switch event", 11, 11, hex(u8(f, 11))),
+                Field("Handlebar", 11, 11, handlebar(u8(f, 11))),
                 Field("0-60", 12, 12, u8(f, 12).let { if (it == 0xFF) "none" else "%.1f s".format(it / 10.0) }),
                 Field("Avg economy", 13, 13, "${u8(f, 13)} km/l"),
                 Field("Engine speed", 16, 17, "${u16(f, 16)} rpm"),
@@ -59,7 +60,6 @@ object FrameFields {
                     Field("Gear", 5, 5, u8(f, 5).let { if (it == 0 || it == 8) "N" else "$it" }),
                     Field("Battery", 6, 6, "${u8(f, 6)} V"),
                     Field("Cluster version", 7, 7, "${u8(f, 7)}"),
-                    Field("Handlebar", 11, 11, when (u8(f, 11)) { 1 -> "answer"; 2 -> "reject"; 3 -> "reject + SMS"; 4 -> "voice"; else -> "none" }),
                     Field("Indicators", 12, 12, when (u8(f, 12)) { 1 -> "right"; 2 -> "left"; 3 -> "hazard"; else -> "off" }),
                     Field("Engine temp", 13, 13, "${raw - 25} °C (or ${raw - 40})"),
                     Field("Byte 14", 14, 14, "${hex(u8(f, 14))} · unknown"),
@@ -74,6 +74,9 @@ object FrameFields {
                 Field("Trip economy", 12, 12, "${u8(f, 12)} km/l"),
                 Field("Fuel counter", 13, 14, "${u16(f, 13)} · unit unknown"),
                 Field("Speed warning", 15, 16, "${u8(f, 15)} km/h · ${if (u8(f, 16) and 1 != 0) "on" else "off"}"),
+            )
+            start == Frame.START_BIKE && id == Frame.ID_MUSIC_BUTTON -> listOf(
+                Field("Button", 2, 2, MusicButton.name(u8(f, 2)) ?: hex(u8(f, 2))),
             )
             start == Frame.START_CLUSTER && id == Frame.ID_PHONE_STATUS -> listOf(
                 Field("Signal, battery", 2, 2, "${u8(f, 2) shr 4} · ${u8(f, 2) and 0x0F}"),
@@ -110,6 +113,7 @@ object FrameFields {
             start == Frame.START_BIKE && id == Frame.ID_TRIP -> "range ${u16(f, 3)} km · trip %.1f km".format(u16(f, 8) / 10.0)
             start == Frame.START_BIKE && id == Frame.ID_TPMS -> "tyre pressure"
             start == Frame.START_BIKE && id == Frame.ID_VIN -> "VIN"
+            start == Frame.START_BIKE && id == Frame.ID_MUSIC_BUTTON -> "music button · ${MusicButton.name(u8(f, 2)) ?: hex(u8(f, 2))}"
             start == Frame.START_CLUSTER && id == Frame.ID_CLUSTER_MAC -> "cluster address"
             start == Frame.START_CLUSTER && id == Frame.ID_PHONE_STATUS -> "keep-alive · call ${CallStatus.name(u8(f, 15))} · missed ${u8(f, 10)}"
             else -> ClusterFrames.describe(f)
@@ -131,6 +135,17 @@ object FrameFields {
     )
 
     private fun hex(v: Int) = "0x%02X".format(v)
+
+    /** The raw byte is shown too: the voice bits differ between bikes, and this screen is where they get checked. */
+    private fun handlebar(v: Int): String = when (v) {
+        Handlebar.NONE -> "none"
+        Handlebar.ANSWER -> "answer"
+        Handlebar.REJECT -> "reject"
+        Handlebar.REJECT_WITH_SMS -> "reject + SMS"
+        Handlebar.VOICE_ASSIST -> "voice"
+        0x80 -> "key off or location tag"
+        else -> hex(v)
+    }
 
     private fun switches(v: Int): String = buildList {
         if (v and 0x02 != 0) add("brake")

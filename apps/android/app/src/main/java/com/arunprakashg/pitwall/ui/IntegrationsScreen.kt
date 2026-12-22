@@ -6,6 +6,7 @@ import androidx.compose.material.icons.automirrored.outlined.DirectionsBike
 import androidx.compose.material.icons.outlined.AutoMode
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.ViewDay
 import androidx.compose.material.icons.outlined.Watch
@@ -43,27 +44,25 @@ class IntegrationStates(
     val cluster: Status,
     val groups: Status,
     val headset: Status,
-    val nav: Status?,
-    val music: Status?,
+    /** Directions and now playing on the cluster, which need notification access; null on a model whose cluster takes neither. */
+    val experimental: Status?,
     val automations: Status,
     /** Any of the call switches on; null on a model whose cluster takes nothing from the phone. */
     val calls: Status? = null,
     /** A paired action camera set to record with rides. */
     val camera: Status = Status.Off,
 ) {
-    val needsYou: Int get() = listOfNotNull(cluster, groups, headset, nav, music, automations, camera).count { it == Status.NeedsYou }
+    val needsYou: Int get() = listOfNotNull(cluster, groups, headset, experimental, automations, camera).count { it == Status.NeedsYou }
 
     /** The one dot for the Settings row: amber if anything needs the rider, lime if anything is on. */
-    val overall: Status get() = worst(listOfNotNull(cluster, groups, headset, nav, music, automations, calls, camera))
+    val overall: Status get() = worst(listOfNotNull(cluster, groups, headset, experimental, automations, calls, camera))
 
-    /** The one Calls and music row: calls, the helmet volume, arrows and now playing, which all live on that page. */
-    val callsMusic: Status get() = worst(listOfNotNull(calls, headset, nav, music))
+    /** The one Calls and music row: calls and the helmet volume, which both live on that page. */
+    val callsMusic: Status get() = worst(listOfNotNull(calls, headset))
 
     /** What is on in Calls and music, for its row. */
     val callsMusicOn: List<String> get() = listOfNotNull(
         "Calls".takeIf { calls == Status.On },
-        "Now playing".takeIf { music != null && music != Status.Off },
-        "Arrows".takeIf { nav != null && nav != Status.Off },
         "Helmet volume".takeIf { headset == Status.On },
     )
 
@@ -77,18 +76,11 @@ class IntegrationStates(
         fun read(context: Context): IntegrationStates {
             val s = Settings(context)
             val model = BikeRepository.model.value
-            val listener = Labs.isListenerEnabled(context)
-            fun needsListener(on: Boolean) = when {
-                !on -> Status.Off
-                listener -> Status.On
-                else -> Status.NeedsYou
-            }
             return IntegrationStates(
                 cluster = if (s.bikeAddress != null && model.clusterFeatures) Status.On else Status.Off,
                 groups = if (Account(context).exists) Status.On else Status.Off,
                 headset = if (s.helmetVolume) Status.On else Status.Off,
-                nav = if (model.clusterFeatures) needsListener(s.labsNav) else null,
-                music = if (model.clusterFeatures) needsListener(s.labsMusic) else null,
+                experimental = if (model.clusterFeatures) experimentalStatus(context, s) else null,
                 automations = if (s.automationEvents) Status.On else Status.Off,
                 calls = if (!model.clusterFeatures) null
                 else if (s.callsOnCluster || s.clusterHandlebar || s.clusterMissed || s.clusterVoice) Status.On else Status.Off,
@@ -96,6 +88,13 @@ class IntegrationStates(
             )
         }
     }
+}
+
+/** Something switched on that reads notifications can't work until the rider gives that access. */
+private fun experimentalStatus(context: Context, s: Settings) = when {
+    s.wantsNotificationAccess && !Labs.isListenerEnabled(context) -> Status.NeedsYou
+    s.experimentsOn > 0 -> Status.On
+    else -> Status.Off
 }
 
 /** Twistgrip's Play listing, where the watch app installs from. */
@@ -120,6 +119,7 @@ fun IntegrationsScreen(
     onOpenCluster: () -> Unit,
     onOpenGroups: () -> Unit,
     onOpenCallsMusic: () -> Unit,
+    onOpenExperimental: () -> Unit,
     onOpenAutomations: () -> Unit,
     onOpenCamera: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -205,18 +205,22 @@ fun IntegrationsScreen(
 
         SectionHeader("FROM YOUR PHONE")
         GroupCard {
-            // Calls, now playing, the arrows and the helmet volume are switched on that page: one row here opens it.
+            // Calls and the helmet volume are switched on that page: one row here opens it.
             val cm = states.callsMusic
             NavRow(
                 "Calls and music",
-                when (cm) {
-                    Status.NeedsYou -> "Needs notification access"
-                    Status.On -> states.callsMusicOn.joinToString(" · ")
-                    Status.Off -> null
-                },
+                states.callsMusicOn.joinToString(" · ").ifEmpty { null },
                 Icons.Outlined.MusicNote, "integration-calls-music", onOpenCallsMusic, first = true,
                 trailing = said(cm), trailingColor = color(cm), status = cm,
             )
+            states.experimental?.let { ex ->
+                NavRow(
+                    "Experimental",
+                    if (ex == Status.NeedsYou) "Needs notification access" else "Directions, now playing, a message",
+                    Icons.Outlined.Science, "integration-experimental", onOpenExperimental,
+                    trailing = said(ex), trailingColor = color(ex), status = ex,
+                )
+            }
             val st = states.automations
             NavRow(
                 "Automations",
@@ -244,5 +248,24 @@ internal fun IntegrationsRow(onOpen: () -> Unit) {
         Icons.AutoMirrored.Outlined.DirectionsBike, "open-integrations", onOpen, first = true,
         trailing = when (n) { 0 -> null; 1 -> "1 NEEDS YOU"; else -> "$n NEED YOU" },
         trailingColor = c.warn, status = states.overall,
+    )
+}
+
+/** The Experimental row in Settings: how many are on, or that one of them can't work yet. */
+@Composable
+internal fun ExperimentalRow(onOpen: () -> Unit) {
+    val c = Pitwall.colors
+    val context = LocalContext.current
+    fun read() = Settings(context).let { it.experimentsOn to experimentalStatus(context, it) }
+    var shown by remember { mutableStateOf(read()) }
+    LifecycleResumeEffect(Unit) {
+        shown = read()
+        onPauseOrDispose { }
+    }
+    val (on, status) = shown
+    NavRow(
+        "Experimental", "Directions, now playing, a message", Icons.Outlined.Science, "open-experimental", onOpen,
+        trailing = when (status) { Status.NeedsYou -> "ALLOW"; Status.On -> "$on ON"; Status.Off -> null },
+        trailingColor = if (status == Status.NeedsYou) c.warn else c.accent,
     )
 }

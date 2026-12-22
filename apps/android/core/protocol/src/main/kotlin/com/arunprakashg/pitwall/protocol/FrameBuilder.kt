@@ -8,7 +8,7 @@ object FrameBuilder {
 
     fun live(
         out: ByteArray, speedKmh: Int, odoDeciKm: Int, fuelPct: Int, topSpeedKmh: Int,
-        throttlePct: Int, zeroTo60DeciS: Int, avgKmpl: Int, rpm: Int,
+        throttlePct: Int, zeroTo60DeciS: Int, avgKmpl: Int, rpm: Int, handlebar: Int = Handlebar.NONE,
     ) {
         begin(out, Frame.START_BIKE, Frame.ID_LIVE)
         out[2] = speedKmh.toByte()
@@ -16,6 +16,7 @@ object FrameBuilder {
         out[6] = fuelPct.toByte()
         out[9] = topSpeedKmh.toByte()
         out[10] = throttlePct.toByte()
+        out[11] = handlebar.toByte()
         out[12] = (if (zeroTo60DeciS < 0) 0xFF else zeroTo60DeciS).toByte()
         out[13] = avgKmpl.toByte()
         put16(out, 16, rpm)

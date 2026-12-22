@@ -1,5 +1,7 @@
 package com.arunprakashg.pitwall.flows
 
+import android.app.Notification
+import android.app.NotificationManager
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
@@ -258,6 +260,109 @@ class SpottedFlowTest {
         rule.waitUntil(5_000) { texts("You were back in 4 min", substring = true).isNotEmpty() }
         // Its rule sits behind the gear.
         rule.onNodeWithTag("alerts-settings").performClick()
-        rule.onNodeWithText("The link drops with the key on").performScrollTo().assertExists()
+        rule.onNodeWithText("The bike's signal fades or drops with the key on").performScrollTo().assertExists()
+    }
+
+    /** The phone's readings of the bike's signal, every 2 s from [fromMs], with a frame before each while [streaming]; returns the time after. */
+    private fun walk(fromMs: Long, vararg dbm: Int, streaming: Boolean = true, rpm: Int = 0): Long {
+        var at = fromMs
+        for (d in dbm) {
+            if (streaming) bike(at) { FrameBuilder.live(it, 0, 120_000, fuelPct = 60, topSpeedKmh = 0, throttlePct = 0, zeroTo60DeciS = -1, avgKmpl = 34, rpm = rpm) }
+            rule.runOnUiThread { Watch.onSignal(d, at) }
+            at += 2_000
+        }
+        return at
+    }
+
+    private val notes get() = freshApp.context.getSystemService(NotificationManager::class.java).activeNotifications
+        .map { it.notification.extras.getString(Notification.EXTRA_TITLE) }
+
+    @Test fun theFadingSignalSaysTheIgnitionIsOnBeforeTheLinkDrops() {
+        val dao = PitwallDb.get(freshApp.context).garage()
+        fun walkAways() = runBlocking { dao.alerts().first() }.filter { it.kind == AlertKind.WALKED_AWAY }
+
+        // Beside the bike a body in the way costs 10 dB or more, and one bad reading means nothing.
+        var at = walk(System.currentTimeMillis(), -62, -60, -63, -75, -74, -95, -73, -70, -61)
+        Thread.sleep(300)
+        assertTrue(walkAways().isEmpty())
+
+        // Warming up while the rider opens the gate: far, but the engine is running.
+        at = walk(at, -84, -86, -88, -87, -88, -60, -61, -62, rpm = 1_400)
+        Thread.sleep(300)
+        assertTrue(walkAways().isEmpty())
+
+        // Walking off with the key on: said once, while the link is still up.
+        at = walk(at, -70, -78, -84, -86, -88, -87, -90, -91)
+        rule.waitUntil(5_000) { Watch.walkedAlertId != 0L }
+        assertEquals("The bike's signal is fading and the ignition is still on. Check the key.", walkAways().single().detail)
+        assertEquals(1, notes.count { it == "Walked away, ignition on" })
+        // The link dropping and coming back while still far off isn't another walk-away, nor the rider's return.
+        rule.runOnUiThread { Watch.onLinkLost(at) }
+        at = walk(at + 60_000, -90, -91, -89, -90)
+        Thread.sleep(300)
+        assertEquals("The bike's signal is fading and the ignition is still on. Check the key.", walkAways().single().detail)
+
+        // Back beside it.
+        walk(at + 120_000, -75, -66, -64, -63)
+        rule.waitUntil(5_000) { walkAways().single().detail.startsWith("You were back in ") }
+    }
+
+    @Test fun aLinkThatTakesLongToDieStillCountsWhenTheSignalWasFading() {
+        val dao = PitwallDb.get(freshApp.context).garage()
+        fun walkAways() = runBlocking { dao.alerts().first() }.filter { it.kind == AlertKind.WALKED_AWAY }
+
+        // The bike lost its power beside the rider: the signal never fell.
+        var at = walk(System.currentTimeMillis() - 600_000, -60, -61, -60, -62)
+        rule.runOnUiThread { Watch.onLinkLost(at + 6_000) }
+        Thread.sleep(300)
+        assertTrue(walkAways().isEmpty())
+
+        // Round a corner: a few falling readings, then nothing until the link times out.
+        at = walk(at + 60_000, -60, -61, -60, -72, -76, -78)
+        rule.runOnUiThread { Watch.onLinkLost(at + 18_000) }
+        rule.waitUntil(5_000) { walkAways().size == 1 }
+        assertEquals("The link dropped with the cluster still on. Check the key.", walkAways().single().detail)
+    }
+
+    @Test fun theKeyReminderComesOnceForEachStopWhenItIsOn() {
+        val dao = PitwallDb.get(freshApp.context).garage()
+        val leaving = intArrayOf(-61, -60, -62, -75, -84, -86, -88, -89, -90)
+        fun reminders() = notes.count { it == "Got your key?" }
+
+        // Off until asked for. The cluster streams on for a while after key-off, which must not read as "ignition on".
+        var at = walk(System.currentTimeMillis() - 3_600_000, -60, -61, -60)
+        rule.runOnUiThread { Watch.onKeyOff(at) }
+        at = walk(at, *leaving)
+        rule.runOnUiThread { Watch.onLinkLost(at + 1_000) }
+        Thread.sleep(300)
+        assertEquals(0, reminders())
+        assertTrue(runBlocking { dao.alerts().first() }.isEmpty())
+
+        // Switch it on behind the gear.
+        rule.onNodeWithTag("garage-alerts").performClick()
+        rule.onNodeWithTag("alerts-settings").performClick()
+        rule.onNodeWithText("Key reminder").performScrollTo().performClick()
+        assertTrue(settings.alertKeyReminder)
+
+        // The next stop: quiet after key-off, and the reminder comes on the way out, once.
+        fun ride(from: Long): Long { rule.runOnUiThread { Watch.onKeyOn() }; parked(60, from, speedKmh = 40); return walk(from + 60_000, -60, -61, -60) }
+        at = ride(at + 60_000)
+        rule.runOnUiThread { Watch.onKeyOff(at) }
+        assertTrue(Watch.keyReminderPending(at))
+        at = walk(at, *leaving, -91, -92, streaming = false)
+        assertEquals(1, reminders())
+        assertTrue(!Watch.keyReminderPending(at))
+        // It says nothing about the bike, so the alert history stays clean.
+        Thread.sleep(300)
+        assertTrue(runBlocking { dao.alerts().first() }.isEmpty())
+
+        // Staying beside the bike until its Bluetooth goes to sleep: nothing to say.
+        freshApp.context.getSystemService(NotificationManager::class.java).cancelAll()
+        at = ride(at + 60_000)
+        rule.runOnUiThread { Watch.onKeyOff(at) }
+        at = walk(at, -60, -62, -64, -61, streaming = false)
+        rule.runOnUiThread { Watch.onLinkLost(at) }
+        assertEquals(0, reminders())
+        assertTrue(!Watch.keyReminderPending(at + Watch.KEY_WATCH_MS))
     }
 }

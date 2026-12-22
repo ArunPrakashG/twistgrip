@@ -23,6 +23,7 @@ import com.arunprakashg.pitwall.cluster.Calls
 import com.arunprakashg.pitwall.cluster.Cluster
 import com.arunprakashg.pitwall.cluster.ClusterSetup
 import com.arunprakashg.pitwall.cluster.FrameTap
+import com.arunprakashg.pitwall.cluster.MusicButtons
 import com.arunprakashg.pitwall.launch.Launch
 import com.arunprakashg.pitwall.rides.Recorder
 import com.arunprakashg.pitwall.protocol.Field
@@ -30,6 +31,7 @@ import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.FrameDecoder
 import com.arunprakashg.pitwall.protocol.Frames
 import com.arunprakashg.pitwall.protocol.Frames.toBikeState
+import com.arunprakashg.pitwall.protocol.MusicButton
 import com.arunprakashg.pitwall.protocol.Telemetry
 
 /**
@@ -77,6 +79,7 @@ class BikeLink(
     private var cccdFailures = 0
     private var resubscribed = false
     private var acks = 0
+    private var lastAckMs = 0L            // the bike's last answer to a write
     private var keyOff = false            // latched by the key-off event until the engine runs or the cluster restarts
     private var keyOffReported = false    // onKeyOff already called for this key cycle
     @Volatile private var key = Frame.DEFAULT_KEY   // the model's XOR key, read when the link starts
@@ -84,6 +87,7 @@ class BikeLink(
 
     // written from the binder thread
     @Volatile private var lastFrameMs = 0L
+    private var oddSize = 0               // the last unexpected frame size, so each is logged once
 
     /** True when a frame arrived in the last few seconds. */
     val isLive: Boolean get() = lastFrameMs != 0L && System.currentTimeMillis() - lastFrameMs < LIVE_MS
@@ -150,6 +154,7 @@ class BikeLink(
         subscribedMs = 0L
         lastFrameMs = 0L
         acks = 0
+        lastAckMs = 0L
         cccdFailures = 0
         resubscribed = false
     }
@@ -207,11 +212,15 @@ class BikeLink(
             }
             statusDue = true
             writeNext()
+            // The signal rides on this tick rather than a timer of its own, and only while a stopped bike's rider may walk off.
+            if (g != null && Watch.wantsSignal(now)) g.readRemoteRssi()
 
             val since = if (lastFrameMs != 0L) lastFrameMs else subscribedMs
             if (since != 0L && now - since > LIVE_MS && BikeRepository.linkFlow.value == LinkState.STREAMING) {
                 BikeRepository.linkFlow.value = LinkState.CONNECTING   // shown as waiting, never a stale "Live"
                 ClusterSetup.onSleep(context, lastFrameMs)
+                // Still answering writes: the cluster is off. Not answering either: the bike is out of reach.
+                if (lastAckMs - lastFrameMs > QUIET_ACK_MS) Watch.onKeyOff(now) else Watch.onLinkLost(now)
                 reportKeyOff(lastFrameMs)
             }
             if (g != null && since != 0L && !resubscribed && now - since > RESUBSCRIBE_MS) {
@@ -344,10 +353,16 @@ class BikeLink(
                 val waited = System.currentTimeMillis() - writeSentMs
                 writeSentMs = 0L
                 acks++
+                if (status == BluetoothGatt.GATT_SUCCESS) lastAckMs = System.currentTimeMillis()
                 if (status != BluetoothGatt.GATT_SUCCESS) BikeLog.w(TAG, "write ack status=$status after $waited ms")
                 else if (acks == 1) BikeLog.i(TAG, "first keep-alive ack after $waited ms")
                 writeNext()
             }
+        }
+
+        override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
+            if (status != BluetoothGatt.GATT_SUCCESS) return
+            main.post { if (g == gatt) Watch.onSignal(rssi, System.currentTimeMillis()) }
         }
 
         /** Android 12 delivers notifications here only; 13 and later call the overload with the value. */
@@ -359,14 +374,23 @@ class BikeLink(
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
             if (c.uuid != Frames.RX) return
-            if (value.size != Frame.SIZE) return
+            val music = MusicButton.isFrame(value)
+            if (value.size != Frame.SIZE && !music) {
+                if (value.size != oddSize) BikeLog.w(TAG, "skipping frames of ${value.size} bytes")
+                oddSize = value.size
+                return
+            }
             val now = System.currentTimeMillis()
             val first = lastFrameMs == 0L
             // The link outlives an ignition cycle; frames after a quiet spell mean the cluster switched on again.
             val switchedOn = first || now - lastFrameMs > LIVE_MS
             lastFrameMs = now
-            value.copyInto(rxBuf)
-            Frame.xorInPlace(rxBuf, key)
+            if (music) {
+                MusicButton.plain(value, key, rxBuf)
+            } else {
+                value.copyInto(rxBuf)
+                Frame.xorInPlace(rxBuf, key)
+            }
             // 5A 10 byte 11 = 0x80 is the cluster's ignition-off event. The bike keeps streaming for a while
             // after it (the BLE module stays powered, about a minute on 2026-10-20), so frames alone can't tell.
             val keyOffEvent = rxBuf[0] == 0x5A.toByte() && rxBuf[1] == 0x10.toByte() && rxBuf[11] == 0x80.toByte()
@@ -381,6 +405,7 @@ class BikeLink(
             Watch.onFrame(Source.Bike, telemetry, now)
             Launch.onFrame(Source.Bike, telemetry, now)
             Calls.onHandlebar(context, telemetry[Field.HANDLEBAR])
+            if (music) MusicButtons.onPress(context, rxBuf[2].toInt())
             val s = BikeRepository.stateFlow.value
             val engineRunning = telemetry[Field.RPM] > 0
             main.post {
@@ -394,11 +419,13 @@ class BikeLink(
                     keyOff = false
                     keyOffReported = false
                     com.arunprakashg.pitwall.alerts.FuelJump.onKeyOn()
+                    Watch.onKeyOn()
                 }
                 // The same byte doubles as the official app's "location tag" press, so a running engine rules it out.
                 if (keyOffEvent && !keyOff && !engineRunning) {
                     keyOff = true
                     com.arunprakashg.pitwall.alerts.FuelJump.onKeyOff()
+                    Watch.onKeyOff(now)
                     BikeLog.i(TAG, "ignition-off event from the cluster")
                     BikeRepository.linkFlow.value = LinkState.DISCONNECTED   // parked, even while the module still streams
                     ClusterSetup.onSleep(context, now)
@@ -417,6 +444,8 @@ class BikeLink(
         private const val GATT_CONN_TIMEOUT = 8
         private const val ACK_TIMEOUT_MS = 3_000L
         private const val LIVE_MS = 5_000L
+        /** An answer this long after the last frame means the link is fine and the cluster stopped talking. */
+        private const val QUIET_ACK_MS = 2_000L
         private const val RESUBSCRIBE_MS = 5_000L
         private const val SILENCE_MS = 10_000L
         private const val SILENCE_MAX_MS = 60_000L

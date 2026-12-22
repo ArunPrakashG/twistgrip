@@ -116,6 +116,8 @@ object Haptics {
         val effect = when (kind) {
             // Two short taps for the indicator, one long tap for low fuel.
             "indicator" -> VibrationEffect.createWaveform(longArrayOf(0, 70, 110, 70), -1)
+            // Three long ones for the key: the rider is walking and the phone is in a pocket.
+            "walked_away", "key_reminder" -> VibrationEffect.createWaveform(longArrayOf(0, 450, 200, 450, 200, 450), -1)
             "fuel_low" -> VibrationEffect.createOneShot(600, VibrationEffect.DEFAULT_AMPLITUDE)
             else -> VibrationEffect.createOneShot(250, VibrationEffect.DEFAULT_AMPLITUDE)
         }

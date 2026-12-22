@@ -314,7 +314,8 @@ Phase 5 is not all covered by flows. The Live Update, its buttons and the deep l
 
 Phase 6 is built but not yet tried on the bike. All outbound frames go through one queue that the link drains between keep-alives, one write in flight. The frames are calls, nav and music; the call state and missed-call count ride on the keep-alive. These things remain unverified:
 - the nav checksum;
-- the arrow codes (Diagnostics has a "Next arrow" button for mapping them on the bike);
+- the arrow codes, taken from TVS's app (Diagnostics has a "Next arrow" button that names each one and holds it for 5 seconds, to check against the cluster);
+- whether the cluster clears a turn when told guidance is over (5A 4E with byte 11 at 0), or only once the repeats stop;
 - the handlebar byte;
 - whether the voice button may open the assistant while Pitwall is in the background (the companion-device association should allow it);
 - whether the cluster shows the 5B 4C custom message at all.
@@ -386,7 +387,9 @@ These get settled during implementation.
 
   A `NotificationListenerService` (notification access, Labs, off by default) can read that notification and forward it to the cluster or watch. This is the same approach TVS Connect takes; its manifest declares a NotificationListenerService.
   - **Fragile:** it isn't an API. The text changes with the app's language and with Maps updates.
-  - **The arrow is an image.** Turning it into a cluster arrow code means matching it against a small set of known icons. Build a table of icon hashes from real rides.
+  - **The arrow is an image.** `ArrowReader` compares it with its own simple drawings of each sign, so size and line weight don't matter. If it is close to none of them, or nearly as close to the opposite side, the cluster gets the unknown arrow. Diagnostics logs the shape of an arrow it couldn't read, never the street.
+  - **Words are the fallback, in English only.** When they point the opposite way to the picture, neither is trusted.
+  - **The cluster has to keep hearing it.** `Guidance` repeats the current turn every 400 ms, as TVS's app does, and ends it when Maps takes the notification down or reroutes.
   - **Free, and no key needed.** Google's official Navigation SDK is a paid product, so it stays out.
 - **Download size.** Measured 2026-10-20 with phase 5, R8 and resource shrinking on: `bundleRelease`, then `bundletool get-size total` with an arm64-v8a device spec (xxhdpi, en-IN, API 34), gives a 7.2 MB download (7,159,964 bytes). An armeabi-v7a phone gets about 6.6 MB. That fits the 12 MB budget, and also the original 8 MB one, so the map screens don't need an on-demand module. On the phone it is about 18 MB, since MapLibre's native library is stored uncompressed (13 MB arm64 split plus a 4.8 MB base). The sideload APK, with both ARM ABIs, went from 73 MB to 28 MB. Measure again after adding fonts or large dependencies. The Wear APK is separate and doesn't count.
 - **Service due.** `SERVICE_DUE` is a flag, not a distance, so Health shows due or not due. The distance has to come from the service interval and the odometer.

@@ -62,6 +62,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arunprakashg.pitwall.ble.BikeService
 import com.arunprakashg.pitwall.cluster.Calls
 import com.arunprakashg.pitwall.cluster.Cluster
+import com.arunprakashg.pitwall.cluster.Guidance
 import com.arunprakashg.pitwall.cluster.Labs
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
@@ -176,6 +177,7 @@ internal fun CallsAndMediaCard(settings: Settings) {
     GroupCard {
         SwitchRow("Turn-by-turn arrows", "From Google Maps", nav, "labs-nav", first = true, icon = Icons.Outlined.TurnRight, badge = "EXPERIMENTAL") {
             nav = it; settings.labsNav = it
+            if (!it) Guidance.stop()
             if (it && !listenerOn) showDisclosure = true
         }
     }

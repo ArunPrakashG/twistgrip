@@ -4,6 +4,12 @@ import android.Manifest
 import android.app.Notification
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.drawable.Icon
 import android.telephony.TelephonyManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -25,17 +31,24 @@ import androidx.test.rule.GrantPermissionRule
 import com.arunprakashg.pitwall.cluster.Cluster
 import com.arunprakashg.pitwall.cluster.ClusterSetup
 import com.arunprakashg.pitwall.cluster.FrameTap
-import com.arunprakashg.pitwall.cluster.Labs
+import com.arunprakashg.pitwall.cluster.Guidance
 import com.arunprakashg.pitwall.cluster.PhoneStateReceiver
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.CallStatus
+import com.arunprakashg.pitwall.protocol.ClusterFrames
+import com.arunprakashg.pitwall.protocol.Maneuver
 import com.arunprakashg.pitwall.ui.MainActivity
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * The cluster link without a bike. Every frame the app would send is logged with "toBike" false,
@@ -61,6 +74,7 @@ class ClusterFlowTest {
 
     @Before fun quietCluster() {
         Cluster.setCall(CallStatus.IDLE, 0)
+        Guidance.stop()
         Cluster.clearLog()
     }
 
@@ -76,11 +90,12 @@ class ClusterFlowTest {
         // The live fuel burn's calibration to the gauge is reported here, not on Fuel.
         rule.onNodeWithTag("fuel-calibration").performScrollTo().assert(hasText("Live fuel burn is a model", substring = true))
 
-        // Arrow codes step up one per tap, so the rider can map them on the bike.
+        // Each tap holds the next arrow for a few seconds, so the rider can check them on the bike.
         rule.onNodeWithTag("diag-arrow").scrollTap()
         rule.onNodeWithTag("diag-arrow").performClick()
-        waitForSent("Nav · 150 m · arrow 1")
+        waitForSent("Nav · 150 m · arrow 16")
         assertTrue(sent().toString(), "Nav · 150 m · arrow 0" in sent())
+        rule.onNodeWithText("Sent: turn right (16)", substring = true).assertExists()
 
         rule.onNodeWithTag("diag-track").scrollTap()
         waitForSent("Music · playing")
@@ -247,21 +262,105 @@ class ClusterFlowTest {
         assertTrue(rule.onNodeWithTag("diag-bytes").fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first() == shown)
     }
 
-    @Test fun mapsGuidanceBecomesANavFrame() {
-        // What Google Maps posts while it navigates; Labs reads only this.
-        val n = Notification.Builder(context, "test")
-            .setContentTitle("250 m")
-            .setContentText("Turn right onto MG Road")
-            .setSubText("12 min · 5.3 km · 10:42 ETA")
-            .build()
-        Labs.onMapsNotification(n)
-        waitForSent("Nav · 250 m · arrow 0")
+    /** A right turn as a map app might draw it: rounded lines, a solid head, room around it. [mirrored] turns left. */
+    private fun turnArrow(mirrored: Boolean = false): Icon {
+        val bitmap = Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        if (mirrored) canvas.scale(-1f, 1f, 72f, 72f)
+        val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 13f
+            strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
+        }
+        canvas.drawPath(Path().apply { moveTo(40f, 116f); lineTo(40f, 72f); quadTo(40f, 58f, 54f, 58f); lineTo(88f, 58f) }, line)
+        line.style = Paint.Style.FILL
+        canvas.drawPath(Path().apply { moveTo(84f, 34f); lineTo(110f, 58f); lineTo(84f, 82f); close() }, line)
+        return Icon.createWithBitmap(bitmap)
+    }
 
-        val arrive = Notification.Builder(context, "test")
-            .setContentTitle("Arrive at destination")
-            .setContentText("Your destination is on the left")
-            .build()
-        Labs.onMapsNotification(arrive)
+    /** What Google Maps keeps up while it navigates. */
+    private fun maps(title: String, text: String, sub: String = "", arrow: Icon? = null, key: String = "guidance") =
+        Guidance.onPosted(context, key, Notification.Builder(context, "test").setContentTitle(title).setContentText(text).setSubText(sub).setLargeIcon(arrow).build())
+
+    // Real drawing: Robolectric's default graphics leave paths blank, and the arrow is read from its pixels.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun theArrowOnTheClusterIsTheOneMapsDraws() {
+        // Maps names the street and draws the turn; the words alone don't say which way.
+        maps("250 m", "MG Road towards Kochi", "12 min · 5.3 km · 10:42 ETA", turnArrow())
+        waitForSent("Nav · 250 m · arrow 16")
+        assertEquals(Guidance.Step(250, Maneuver.RIGHT, 12 * 60, 5_300), Guidance.step.value)
+        maps("240 m", "MG Road towards Kochi", "12 min · 5.3 km · 10:42 ETA", turnArrow(mirrored = true))
+        waitForSent("Nav · 240 m · arrow 0")
+
+        // Another Maps notification comes and goes without ending the guidance.
+        maps("Sharing your location", "Until you turn this off", key = "sharing")
+        Guidance.onRemoved("sharing")
+        maps("230 m", "MG Road", arrow = turnArrow())
+        waitForSent("Nav · 230 m · arrow 16")
+        assertTrue(sent().toString(), "Nav · off" !in sent())
+
+        // Rerouting takes the old turn away until there is a new one, and so does the end of the ride.
+        maps("Rerouting…", "")
+        waitForSent("Nav · off")
+        maps("1.2 km", "NH 66", arrow = turnArrow())
+        waitForSent("Nav · 1200 m · arrow 16")
+        Cluster.clearLog()
+        Guidance.onRemoved("guidance")
+        waitForSent("Nav · off")
+        assertNull(Guidance.step.value)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test fun mapsWordsAreUsedWhenThePictureCannotBeRead() {
+        maps("200 m", "Turn left onto Station Road")
+        waitForSent("Nav · 200 m · arrow 0")
+        // A street name is not an instruction: the turn stays unknown rather than wrong.
+        maps("190 m", "Wright Road")
+        waitForSent("Nav · 190 m · arrow 100")
+        // Words and picture that disagree claim neither side.
+        maps("180 m", "Turn left onto Station Road", arrow = turnArrow())
+        waitForSent("Nav · 180 m · arrow 100")
+
+        // Miles, feet and the spaces Maps puts before them.
+        maps("1,000\u00A0ft", "Turn right onto High Street", "1\u00A0hr 5\u00A0min · 4.6\u00A0mi · 11:55 ETA")
+        waitForSent("Nav · 305 m · arrow 16")
+        assertEquals(Guidance.Step(305, Maneuver.RIGHT, 65 * 60, 7_403), Guidance.step.value)
+
+        // The flag comes up near the destination, not when Maps first mentions it.
+        maps("400 m", "Your destination is on the left")
+        waitForSent("Nav · 400 m · arrow 87")
+        maps("60 m", "Your destination is on the left")
+        waitForSent("Nav · 60 m · arrow 34")
+        maps("Arrive at destination", "MG Road")
         waitForSent("Nav · 0 m · arrow 34")
+        Guidance.onRemoved("guidance")
+        waitForSent("Nav · off")
+    }
+
+    @Test fun aTurnIsRepeatedToTheBikeUntilMapsStops() {
+        fun turns() = generateSequence { Cluster.poll() }.filter { it[1] == ClusterFrames.ID_NAV.toByte() }.toList()
+        rule.runOnUiThread { Live.switchTo(Source.Bike) }
+        try {
+            turns()
+            maps("250 m", "Turn right onto MG Road")
+            // The cluster is told again and again, each time as part of a running guidance (byte 11).
+            val heard = mutableListOf<ByteArray>()
+            rule.waitUntil(10_000) { heard += turns(); heard.size >= 4 }
+            assertTrue(heard.all { it[3].toInt() and 0xFF == 250 && it[9].toInt() == 16 && it[11] == 0xFF.toByte() })
+            assertEquals("repeats stay out of the log", 1, sent().count { it.startsWith("Nav") })
+
+            // A link too slow to keep up is left one turn to send, not a backlog of old ones.
+            Thread.sleep(1_500)
+            assertEquals(1, turns().size)
+
+            Guidance.onRemoved("guidance")
+            waitForSent("Nav · off")
+            assertEquals(0, turns().last()[11].toInt())
+            Thread.sleep(1_000)
+            assertTrue("nothing follows the end", turns().isEmpty())
+        } finally {
+            Guidance.stop()
+            rule.runOnUiThread { Live.switchTo(Source.None) }
+            Cluster.clearQueue()
+        }
     }
 }

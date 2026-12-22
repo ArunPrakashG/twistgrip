@@ -2,12 +2,15 @@ import Foundation
 
 /// One second of a ride, as the insights read it. Unknown readings are nil.
 public struct InsightSample: Sendable {
+    /// Seconds from the ride's start.
+    public let t: Double
     public let speedKmh: Int?
     public let rpm: Int?
     public let gear: Int?
+    public let throttlePct: Int?
     public let brake: Bool?
-    public init(speedKmh: Int?, rpm: Int?, gear: Int?, brake: Bool?) {
-        self.speedKmh = speedKmh; self.rpm = rpm; self.gear = gear; self.brake = brake
+    public init(t: Double, speedKmh: Int?, rpm: Int?, gear: Int?, throttlePct: Int?, brake: Bool?) {
+        self.t = t; self.speedKmh = speedKmh; self.rpm = rpm; self.gear = gear; self.throttlePct = throttlePct; self.brake = brake
     }
 }
 
@@ -26,14 +29,16 @@ public struct Insights: Sendable {
     public let upshifts: [Int: Int]
     public let upshiftRpm: Int?
     public let upshiftCount: Int
-    /// Of the speed shed while slowing, the share lost without the brake on.
+    /// Of the speed shed, the share lost on the engine: throttle shut, in gear, no brake.
     public let enginePct: Int?
+    /// And the share lost with the brake on. What is left went to wind, hills and coasting.
+    public let brakePct: Int?
     public let revBands: [RevBand]
     public let before10Pct: Int?
     public let earliestStart: Date?
     /// km/h per 1,000 rpm in each gear, from the bike's own speed and rpm.
     public let ratios: [Int: Double]
-    /// Riding seconds by the hour the ride started.
+    /// Riding seconds by hour of the day, each ride split at the hours it crosses.
     public let hourS: [Double]
     /// Share of moving time at 90 km/h or more.
     public let fastPct: Int?
@@ -42,6 +47,11 @@ public struct Insights: Sendable {
 /// Android's `insights/InsightMath.kt`: the parts that rest on speed, rpm, gear and brake alone. Economy bands,
 /// braking levels, roll-off and the rider score wait for their own ports.
 public enum InsightMath {
+    /// At or under this the throttle is shut.
+    static let throttleClosedPct = 8
+    /// Below this the clutch is in or the engine is idling, so it isn't what slows the bike.
+    static let engineBrakingRpm = 1_800
+
     static let bands: [(String, Range<Int>)] = [
         ("Idle, under 2,000 rpm", 0..<2_000),
         ("2,000 – 4,000 rpm", 2_000..<4_000),
@@ -52,7 +62,7 @@ public enum InsightMath {
 
     public static func of<ID>(_ rides: [(facts: RideFacts<ID>, samples: [InsightSample])], calendar: Calendar = .current) -> Insights {
         var shiftRpms: [Int: [Int]] = [:]
-        var brakeLoss = 0, engineLoss = 0
+        var brakeLoss = 0, engineLoss = 0, otherLoss = 0
         var bandS = [Int](repeating: 0, count: bands.count)
         var perGear: [Int: [Double]] = [:]
         var movingS = 0, fastS = 0
@@ -67,11 +77,19 @@ public enum InsightMath {
             }
             for i in list.indices.dropFirst() {
                 let a = list[i - 1], b = list[i]
+                // Speed before a stop against speed after it is not slowing down.
+                guard b.t - a.t <= RideMath.stopGapS else { continue }
                 if let ga = a.gear, let gb = b.gear, (1...8).contains(ga), gb == ga + 1, let rpm = a.rpm, rpm > 0 {
                     shiftRpms[ga, default: []].append(rpm)
                 }
                 if let sa = a.speedKmh, let sb = b.speedKmh, sb < sa {
-                    if b.brake == true || a.brake == true { brakeLoss += sa - sb } else { engineLoss += sa - sb }
+                    if b.brake == true || a.brake == true {
+                        brakeLoss += sa - sb
+                    } else if (b.throttlePct ?? 100) <= throttleClosedPct, (b.gear ?? 0) >= 1, (b.rpm ?? 0) >= engineBrakingRpm {
+                        engineLoss += sa - sb
+                    } else {
+                        otherLoss += sa - sb
+                    }
                 }
             }
         }
@@ -79,19 +97,17 @@ public enum InsightMath {
         let totalBand = bandS.reduce(0, +)
 
         var hourS = [Double](repeating: 0, count: 24)
-        var before10 = 0.0
         var earliest: Date?
         var earliestMin = Int.max
         for (r, _) in rides {
             let c = calendar.dateComponents([.hour, .minute], from: r.start)
-            let h = c.hour ?? 0
-            hourS[h] += r.seconds
-            if h < 10 { before10 += r.seconds }
-            let m = h * 60 + (c.minute ?? 0)
+            addByHour(from: r.start, to: r.start.addingTimeInterval(r.seconds), into: &hourS, calendar: calendar)
+            let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
             if m < earliestMin { earliestMin = m; earliest = r.start }
         }
         let riding = rides.reduce(0) { $0 + $1.facts.seconds }
-        let lost = brakeLoss + engineLoss
+        let byHour = hourS.reduce(0, +)
+        let lost = brakeLoss + engineLoss + otherLoss
 
         return Insights(
             rides: rides.count,
@@ -101,15 +117,27 @@ public enum InsightMath {
             upshiftRpm: all.isEmpty ? nil : median(all),
             upshiftCount: all.count,
             enginePct: lost > 0 ? Int((Double(engineLoss) * 100 / Double(lost)).rounded()) : nil,
+            brakePct: lost > 0 ? Int((Double(brakeLoss) * 100 / Double(lost)).rounded()) : nil,
             revBands: totalBand == 0 ? [] : bands.enumerated().map { i, b in
                 RevBand(label: b.0, seconds: bandS[i], pct: Int((Double(bandS[i]) * 100 / Double(totalBand)).rounded()))
             },
-            before10Pct: riding > 0 ? Int((before10 * 100 / riding).rounded()) : nil,
+            before10Pct: byHour > 0 ? Int((hourS[..<10].reduce(0, +) * 100 / byHour).rounded()) : nil,
             earliestStart: earliest,
             ratios: perGear.filter { $0.value.count >= 5 }.mapValues { xs in xs.sorted()[xs.count / 2] },
             hourS: hourS,
             fastPct: movingS > 0 ? Int((Double(fastS) * 100 / Double(movingS)).rounded()) : nil
         )
+    }
+
+    /// Adds the time from `from` to `to` to the hours of the day it covers.
+    static func addByHour(from: Date, to: Date, into hourS: inout [Double], calendar: Calendar) {
+        var at = from
+        while at < to {
+            guard let hour = calendar.dateInterval(of: .hour, for: at), hour.end > at else { return }
+            let next = min(hour.end, to)
+            hourS[calendar.component(.hour, from: at)] += next.timeIntervalSince(at)
+            at = next
+        }
     }
 
     /// The median, rounded to the nearest 100 rpm.

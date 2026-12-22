@@ -51,8 +51,8 @@ final class RecordsAndInsightsTests: XCTestCase {
             guard FrameDecoder.decode(f.bytes, into: &t, at: Date(timeIntervalSince1970: f.at)) else { continue }
             if f.at - last >= 1, f.bytes[1] == Frame.idLive {
                 last = f.at
-                samples.append(InsightSample(speedKmh: t.value(Field.speedKmh), rpm: t.value(Field.rpm), gear: t.gear,
-                                             brake: t.value(Field.brake).map { $0 != 0 }))
+                samples.append(InsightSample(t: f.at, speedKmh: t.value(Field.speedKmh), rpm: t.value(Field.rpm), gear: t.gear,
+                                             throttlePct: t.value(Field.throttlePct), brake: t.value(Field.brake).map { $0 != 0 }))
             }
         }
         let i = InsightMath.of([(ride(1, at(3, 7), km: 5), samples)], calendar: cal)
@@ -61,12 +61,54 @@ final class RecordsAndInsightsTests: XCTestCase {
         XCTAssertGreaterThan(i.upshiftCount, 0)
         XCTAssertNotNil(i.upshiftRpm)
         XCTAssertNotNil(i.enginePct)
+        XCTAssertLessThanOrEqual(i.enginePct! + i.brakePct!, 100)
         XCTAssertFalse(i.ratios.isEmpty)
         // Higher gears cover more road per rev.
         let gears = i.ratios.keys.sorted()
         XCTAssertEqual(gears.map { i.ratios[$0]! }, gears.map { i.ratios[$0]! }.sorted())
         XCTAssertEqual(i.before10Pct, 100)
         XCTAssertEqual(i.hourS[7], 600)
+    }
+
+    /// Every 60 seconds the bike slows three times from 60: by 20 on the brake, by 20 on the engine, by 10 with the clutch in.
+    func testSlowingIsSplitThreeWays() {
+        let samples = (0..<600).map { i -> InsightSample in
+            let k = i % 60
+            let slowing = [10, 30, 50].contains(k)
+            return InsightSample(t: Double(i), speedKmh: k == 10 || k == 30 ? 40 : k == 50 ? 50 : 60, rpm: k == 50 ? 1_200 : 4_000,
+                                 gear: 4, throttlePct: slowing ? 0 : 20, brake: k == 10)
+        }
+        let i = InsightMath.of([(ride(1, at(3, 7), km: 5), samples)], calendar: cal)
+        XCTAssertEqual(i.enginePct, 40)
+        XCTAssertEqual(i.brakePct, 40, "the other 20% is neither")
+    }
+
+    func testRidingIsSplitByTheClock() {
+        // 9:30 to 12:30 on a clock half an hour off UTC's, as in India.
+        cal.timeZone = TimeZone(identifier: "Asia/Kolkata")!
+        let start = at(3, 9).addingTimeInterval(1_800)
+        let i = InsightMath.of([(RideFacts(id: 1, start: start, km: 90, seconds: 10_800, topSpeedKmh: 80), [])], calendar: cal)
+        XCTAssertEqual(Array(i.hourS[8...13]), [0, 1_800, 3_600, 3_600, 1_800, 0])
+        XCTAssertEqual(i.before10Pct, 17)
+        XCTAssertEqual(i.ridingS, 10_800)
+    }
+
+    /// Ten minutes from 60% to 50%, `standing` seconds at a pump, then ten more minutes from `after`, down 10 again.
+    func fuel(standing: Double, after: Int) -> [FuelReading] {
+        let out = (0..<600).map { FuelReading(t: Double($0), speedKmh: 50, fuelPct: 60 - $0 / 60) } + [FuelReading(t: 600, speedKmh: 50, fuelPct: 50)]
+        let stand = stride(from: 601.0, to: 601 + standing, by: 1).map { FuelReading(t: $0, speedKmh: 0, fuelPct: 55) }
+        let on = 601 + standing
+        return out + stand + (0..<600).map { FuelReading(t: on + Double($0), speedKmh: 50, fuelPct: after - $0 / 60) } + [FuelReading(t: on + 600, speedKmh: 50, fuelPct: after - 10)]
+    }
+
+    func testAFillUpOnTheWayHidesNoFuel() {
+        XCTAssertEqual(RideMath.fuelUsedPct(fuel(standing: 90, after: 95)), 20, "filled with the key on")
+        XCTAssertEqual(RideMath.fuelUsedPct(fuel(standing: 90, after: 50)), 20, "only stood there; the side stand's reading doesn't count")
+        XCTAssertEqual(RideMath.fuelUsedPct(fuel(standing: 10, after: 50)), 20, "a traffic light")
+        // The key off for two minutes: a hole in the samples, and a fuller tank after it.
+        XCTAssertEqual(RideMath.fuelUsedPct(fuel(standing: 120, after: 95).filter { $0.speedKmh != 0 }), 20)
+        XCTAssertEqual(RideMath.fuelUsedPct([FuelReading(t: 0, speedKmh: 50, fuelPct: 40), FuelReading(t: 1, speedKmh: 50, fuelPct: 40)]), 0, "read, and not a point used")
+        XCTAssertNil(RideMath.fuelUsedPct([FuelReading(t: 0, speedKmh: 0, fuelPct: 40), FuelReading(t: 1, speedKmh: 50, fuelPct: nil)]))
     }
 
     func testMedianRoundsTo100() {

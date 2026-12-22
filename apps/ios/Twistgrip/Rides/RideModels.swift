@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import TwistgripProtocol
+import TwistgripRides
 
 /// A recorded ride. Everything stays on the phone (hard rule 2).
 @Model
@@ -33,10 +34,12 @@ final class Ride {
     var avgKmh: Double { duration > 0 ? distanceKm / (duration / 3600) : 0 }
     var sortedSamples: [RideSample] { samples.sorted { $0.t < $1.t } }
 
-    /// Fuel the gauge says this ride used, in litres, when it moved at all.
-    var fuelUsedLitres: Double? {
-        guard let a = startFuelPct, let b = endFuelPct, a > b else { return nil }
-        return Double(a - b) / 100 * Tank.litres
+    /// Points of the tank the gauge says this ride used, from its own `samples`; nil when it never read the gauge.
+    /// Reads every sample, so work it out once and keep it, not on every redraw.
+    func fuelUsedPct(_ samples: [RideSample]) -> Int? {
+        let kept = RideMath.fuelUsedPct(samples.map { FuelReading(t: $0.t, speedKmh: $0.speedKmh, fuelPct: $0.fuelPct) })
+        // Rides from before samples kept the gauge have only its first and last reading.
+        return kept ?? startFuelPct.flatMap { a in endFuelPct.map { max(0, a - $0) } }
     }
 
     var title: String {

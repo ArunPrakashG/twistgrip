@@ -1,0 +1,63 @@
+<!doctype html><html><head><meta charset=utf-8>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:Archivo,sans-serif;color:#F4F5F8}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.ph{width:390px;min-height:860px;box-sizing:border-box;background:#07080B;border-radius:28px;padding:16px 16px 32px;position:relative}
+.cap{font-family:'Martian Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8E929B;margin:0 0 10px 4px;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;font-size:15px}
+h1{margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.lede{margin:6px 4px 16px;font-size:14px;line-height:20px;color:#BABEC6}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:28px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06)}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:16px}
+.pri{background:#D0FA40;color:#0B0C08}.sec{background:#18191D;color:#F4F5F8}
+.chev{color:#5B5F68}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:#000;border:1px solid #23252A;border-radius:14px;padding:10px 12px}
+.stat .v{font-size:26px;line-height:30px;margin-top:4px}
+.code{font-family:'Martian Mono',monospace;font-size:44px;letter-spacing:.18em;font-weight:600;color:#D0FA40;text-align:center;margin:10px 0 4px}
+.note{font-size:12px;line-height:17px;color:#8E929B;margin:14px 6px 0}
+.pill{font-size:13px;font-weight:600;background:#23252A;border-radius:18px;min-height:36px;padding:0 12px;display:flex;align-items:center;flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.off{color:#8E929B}
+.ph{min-height:0}
+.count{font-size:52px;line-height:54px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn.m{min-height:48px;font-size:15px}
+.nt{background:#18191D;border-radius:24px;padding:14px 16px;margin-top:10px}
+.nt .h{display:flex;align-items:center;gap:8px;font-size:12px;color:#8E929B;margin-bottom:6px}
+.nt .a{display:flex;gap:24px;margin-top:12px;font-size:14px;font-weight:600;color:#D0FA40}
+.mark{display:inline-flex;align-items:center;gap:7px;height:36px;border-radius:18px;background:#18191D;padding:0 12px 0 10px}
+.ring{width:8px;height:8px;box-sizing:border-box;border-radius:4px;border:1.5px solid #D0FA40}
+.mk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid rgba(244,245,248,.06)}
+.mk:first-child{border-top:0}
+
+.full{min-height:800px;display:flex;flex-direction:column}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:15px;border-top:1px solid rgba(244,245,248,.06)}
+.kv:first-child{border-top:0}.kv span:first-child{color:#8E929B;font-size:14px}.kv span:last-child{font-weight:600;text-align:right}
+.warn{color:#FFB02B}.bad{color:#FC4B44}.volt{color:#D0FA40}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;border-radius:22px;background:#18191D;padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#BABEC6}
+.chip.on{background:#D0FA40;color:#0B0C08}
+.field{background:#0F1014;border-radius:16px;padding:12px 16px;min-height:56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.hold{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:15px;color:#FC4B44;border:1px solid rgba(252,75,68,.4)}
+</style></head><body>
+<div class="board">
+<div><p class="cap">1 · Still learning</p><div class="ph"><div class="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Garage</div><h1>Fuel</h1><div class="card pad" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><span class="t">Fuel cost</span><span class="lb">December</span></div><div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><div class="lb">Paid</div><div class="v num">₹ 620</div></div><div class="stat"><div class="lb">Burned</div><div class="v num">≈ ₹ 480</div></div></div></div><div class="card pad" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><span class="t">Your gauge</span><span class="lb">1 of 3 fill-ups</span></div><div style="display:flex;gap:6px;margin-top:12px"><span style="height:6px;flex:1;border-radius:3px;background:#D0FA40"></span><span style="height:6px;flex:1;border-radius:3px;background:#23252A"></span><span style="height:6px;flex:1;border-radius:3px;background:#23252A"></span></div><p class="s" style="margin:12px 0 0;font-size:14px;line-height:21px;color:#BABEC6">Until it knows your gauge, Twistgrip takes 1% as 0.11&nbsp;L, from the tank’s size. Log what the pump says for two more fill-ups and it can measure it.</p></div><p class="note">A fill-up counts when the litres come from the rider and the gauge rose by 20 points or more. Brim-full ones don’t count: a gauge at 100% can’t show the last litres.</p></div></div>
+<div><p class="cap">2 · Learned</p><div class="ph"><div class="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Garage</div><h1>Fuel</h1><div class="card pad" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><span class="t">Fuel cost</span><span class="lb">December</span></div><div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><div class="lb">Paid</div><div class="v num">₹ 1,729</div></div><div class="stat"><div class="lb">Burned</div><div class="v num">≈ ₹ 1,502</div></div></div></div><div class="card pad" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><span class="t">Your gauge</span><span class="lb volt">Measured</span></div><div class="stats" style="grid-template-columns:1fr 1fr"><div class="stat"><div class="lb">1% holds</div><div class="v num">0.096 L</div></div><div class="stat"><div class="lb">From</div><div class="v num">4 fill-ups</div></div></div><p class="s" style="margin:12px 0 0;font-size:14px;line-height:21px;color:#BABEC6">The tank’s size says 0.11&nbsp;L. With your gauge, December reads 33.3 km/L, not 29.1.</p></div><div class="card" style="margin-top:12px"><div class="row f"><span class="tx"><span class="t">How it was worked out</span><span class="s">4 fill-ups, 0.093 to 0.099 L</span></span><span class="chev"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></div></div><p class="note">Used for every ride on this bike, past and new: economy, litres burned and what they cost. Each bike has its own.</p></div></div>
+<div><p class="cap">3 · How it was worked out</p><div class="ph"><div class="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Fuel</div><h1>Your gauge</h1><p class="lede">Litres from the pump, divided by how far the gauge rose.</p><div class="card"><div class="row f"><span class="tx"><span class="t">19 Dec</span><span class="s">6.72 L · 22% to 92%</span></span><span class="num" style="font-size:18px">0.096</span></div><div class="row"><span class="tx"><span class="t">11 Dec</span><span class="s">5.15 L · 31% to 83%</span></span><span class="num" style="font-size:18px">0.099</span></div><div class="row"><span class="tx"><span class="t">2 Dec</span><span class="s">4.93 L · 18% to 71%</span></span><span class="num" style="font-size:18px">0.093</span></div><div class="row"><span class="tx"><span class="t">24 Nov</span><span class="s">6.05 L · 25% to 88%</span></span><span class="num" style="font-size:18px">0.096</span></div></div><h2 class="sh">LEFT OUT</h2><div class="card"><div class="row f"><span class="tx"><span class="t">15 Nov</span><span class="s">Filled to the brim, so the gauge can’t show it all</span></span><span class="s">7.90 L</span></div></div><h2 class="sh">USE IT</h2><div class="card"><div class="row f"><span class="tx"><span class="t">Use my gauge</span><span class="s">Off goes back to the tank’s size: 1% is 0.11&nbsp;L</span></span><span class="sw on"></span></div></div><p class="note">Uses the middle value, so one wrong receipt doesn’t move it much. Follows the last 8 fill-ups.</p></div></div>
+<div><p class="cap">4 · Fill-ups that don’t agree</p><div class="ph"><div class="back"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg>Garage</div><h1>Fuel</h1><div class="card pad" style="margin-top:12px"><div style="display:flex;justify-content:space-between"><span class="t">Your gauge</span><span class="lb">Not used yet</span></div><div style="display:flex;gap:6px;margin-top:12px"><span style="height:6px;flex:1;border-radius:3px;background:#D0FA40"></span><span style="height:6px;flex:1;border-radius:3px;background:#D0FA40"></span><span style="height:6px;flex:1;border-radius:3px;background:#D0FA40"></span></div><p class="s" style="margin:12px 0 0;font-size:14px;line-height:21px;color:#BABEC6">Your last 3 fill-ups give 0.07 to 0.14 L for 1%, too far apart to trust. Check the litres on them, or keep logging.</p></div><div class="card" style="margin-top:12px"><div class="row f"><span class="tx"><span class="t">Check the fill-ups</span></span><span class="chev"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></span></div></div><p class="cap" style="margin:36px 0 10px 4px">On the ride’s page</p><div class="card pad"><div style="display:flex;gap:12px;align-items:center"><span class="volt" style="display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 20V5h9v15M4 20h11M14 10h3v7a1.5 1.5 0 003 0V9l-3-3"/></svg></span><span class="tx"><span class="t" style="font-size:15px">≈ 0.77 L burned · ≈ ₹ 79</span><span class="s">Litres from your gauge, measured from 4 fill-ups.</span></span><span style="text-align:right"><span class="lb">km/L</span><br><span class="num" style="font-size:20px">33.3</span></span></div></div><p class="note">Still marked ≈. Measuring the gauge makes it closer, not exact.</p></div></div>
+</div>
+</body></html>

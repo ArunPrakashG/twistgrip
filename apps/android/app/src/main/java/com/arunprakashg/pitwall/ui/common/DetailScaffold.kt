@@ -54,6 +54,7 @@ fun DetailScaffold(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    subtitleColor: Color = Pitwall.colors.text2,
     trailing: @Composable RowScope.() -> Unit = {},
     leading: @Composable RowScope.() -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
@@ -77,7 +78,7 @@ fun DetailScaffold(
         BasicText(title, Modifier.semantics { heading() }, style = Pitwall.type.heading.copy(color = c.text1))
         if (subtitle != null) {
             Spacer(Modifier.height(4.dp))
-            BasicText(subtitle, style = Pitwall.type.callout.copy(color = c.text2))
+            BasicText(subtitle, style = Pitwall.type.callout.copy(color = subtitleColor))
         }
         Spacer(Modifier.height(20.dp))
         content()

@@ -1,6 +1,6 @@
 # Bike documents mockups, December 2026
 
-Waiting for approval. Drawn on 22 Dec 2026.
+Approved on 22 Dec 2026, and built to (#142).
 
 For #142: keep insurance, PUC, RC and licence under the bike's profile, with a reminder before one runs out. One board (`BikeDocuments.html`, with `BikeDocuments.png` beside it) in five panels:
 

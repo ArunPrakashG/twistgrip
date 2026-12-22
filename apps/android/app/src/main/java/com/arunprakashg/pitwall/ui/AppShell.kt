@@ -147,6 +147,9 @@ sealed interface Route {
     data class ShareMonth(val month: String) : Route
     /** The record a ride just set, opened as it is saved or from the notification. */
     data class NewRecord(val rideId: Long) : Route
+    /** Adding a document under a bike's profile. */
+    data class AddDocument(val bikeId: Long) : Route
+    data class Document(val id: String) : Route
     data object Groups : Route
     data class Join(val token: String) : Route
     data class Group(val id: String) : Route
@@ -159,6 +162,8 @@ sealed interface Route {
             is TripDetail -> "Trip:${r.key}"
             is ShareMonth -> "ShareMonth:${r.month}"
             is NewRecord -> "NewRecord:${r.rideId}"
+            is AddDocument -> "AddDocument:${r.bikeId}"
+            is Document -> "Document:${r.id}"
             is Join -> "Join:${r.token}"
             is Group -> "Group:${r.id}"
             is LiveRide -> "LiveRide:${r.session}"
@@ -177,6 +182,8 @@ sealed interface Route {
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
             s.startsWith("ShareMonth:") -> ShareMonth(s.substringAfter(':'))
             s.startsWith("NewRecord:") -> NewRecord(s.substringAfter(':').toLong())
+            s.startsWith("AddDocument:") -> AddDocument(s.substringAfter(':').toLong())
+            s.startsWith("Document:") -> Document(s.substringAfter(':'))
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Health, Alerts, LaunchTimer, FindBike,
@@ -360,8 +367,11 @@ fun AppShell(
                         Route.YourBike -> YourBikeScreen(
                             link = state.link,
                             onBack = { back() }, onAddBike = { go(if (state.paired) Route.AddBike else Route.PairBike) }, onOpenLearn = { go(Route.Learn) },
+                            onAddDocument = { go(Route.AddDocument(it)) }, onOpenDocument = { go(Route.Document(it)) },
                             onBikeChanged = actions.onBikeChanged, modifier = pushed,
                         )
+                        is Route.AddDocument -> com.arunprakashg.pitwall.ui.documents.AddDocumentScreen(route.bikeId, onBack = { back() }, modifier = pushed)
+                        is Route.Document -> com.arunprakashg.pitwall.ui.documents.DocumentScreen(route.id, onBack = { back() }, modifier = pushed)
                         Route.AddBike -> AddBikeScreen(
                             onBack = { back() }, onDone = { actions.onBikeChanged(); back() }, modifier = pushed,
                         )

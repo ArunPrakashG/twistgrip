@@ -80,6 +80,7 @@ import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.SectionHeader
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
+import com.arunprakashg.pitwall.ui.documents.DocumentsSection
 import com.arunprakashg.pitwall.ui.garage.BikeArt
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -93,6 +94,8 @@ fun YourBikeScreen(
     onBack: () -> Unit,
     onAddBike: () -> Unit,
     onOpenLearn: () -> Unit,
+    onAddDocument: (bikeId: Long) -> Unit,
+    onOpenDocument: (id: String) -> Unit,
     onBikeChanged: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -217,11 +220,13 @@ fun YourBikeScreen(
             }
         }
 
+        if (bike != null) DocumentsSection(bike, onAdd = { onAddDocument(bike.id) }, onOpen = onOpenDocument)
+
         if (paired) {
             SectionHeader("PAIRING")
             GroupCard {
                 NavRow(
-                    "Forget this bike", "Stop connecting to it. Its rides and fuel log are kept, out of sight, and come back if you pair it again.", null, "forget-bike",
+                    "Forget this bike", "Stop connecting to it. Its rides, fuel log and documents are kept, out of sight, and come back if you pair it again.", null, "forget-bike",
                     { confirmForget = !confirmForget }, first = true, titleColor = c.danger, chevron = false,
                 )
                 AnimatedVisibility(confirmForget) {

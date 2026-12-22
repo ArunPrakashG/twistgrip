@@ -127,6 +127,8 @@ sealed interface Route {
     data object AddBike : Route
     data object YourBike : Route
     data object CallsMusic : Route
+    /** What the cluster may show but nobody has confirmed on a bike: directions, now playing, a message. */
+    data object Experimental : Route
     /** The speed alert's old page; it now opens the alert settings, where its controls live. */
     data object SpeedAlert : Route
     /** What raises an alert, behind the gear on Alerts. */
@@ -174,7 +176,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Health, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, Experimental, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -341,6 +343,7 @@ fun AppShell(
                             onOpenCallsMusic = { go(Route.CallsMusic) },
                             onOpenYourData = { go(Route.YourData) },
                             onOpenAlerts = { go(Route.Alerts) },
+                            onOpenExperimental = { go(Route.Experimental) },
                             onOpenDiagnostics = { go(Route.Diagnostics) },
                             onOpenIntegrations = { go(Route.Integrations) },
                             onOpenFuelPrices = { go(Route.FuelPrices) },
@@ -355,7 +358,12 @@ fun AppShell(
                         Route.AddBike -> AddBikeScreen(
                             onBack = { back() }, onDone = { actions.onBikeChanged(); back() }, modifier = pushed,
                         )
-                        Route.CallsMusic -> com.arunprakashg.pitwall.ui.cluster.CallsMusicScreen(onBack = { back() }, modifier = pushed)
+                        Route.CallsMusic -> com.arunprakashg.pitwall.ui.cluster.CallsMusicScreen(
+                            onBack = { back() }, onOpenExperimental = { go(Route.Experimental) }, modifier = pushed,
+                        )
+                        Route.Experimental -> com.arunprakashg.pitwall.ui.cluster.ExperimentalScreen(
+                            onBack = { back() }, onOpenDiagnostics = { go(Route.Diagnostics) }, modifier = pushed,
+                        )
                         Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed)
                         Route.YourData -> YourDataScreen(onBack = { back() }, modifier = pushed)
                         Route.Automations -> AutomationsScreen(onBack = { back() }, modifier = pushed)
@@ -364,6 +372,7 @@ fun AppShell(
                             onOpenCluster = { go(Route.Cluster) },
                             onOpenGroups = { go(Route.Groups) },
                             onOpenCallsMusic = { go(Route.CallsMusic) },
+                            onOpenExperimental = { go(Route.Experimental) },
                             onOpenAutomations = { go(Route.Automations) },
                             onOpenCamera = { go(Route.ActionCamera) },
                             modifier = pushed,

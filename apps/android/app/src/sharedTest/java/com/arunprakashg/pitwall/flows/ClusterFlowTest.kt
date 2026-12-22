@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.flows
 
 import android.Manifest
 import android.app.Notification
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -10,17 +11,17 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.drawable.Icon
+import android.os.Build
 import android.telephony.TelephonyManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,7 +33,10 @@ import com.arunprakashg.pitwall.cluster.Cluster
 import com.arunprakashg.pitwall.cluster.ClusterSetup
 import com.arunprakashg.pitwall.cluster.FrameTap
 import com.arunprakashg.pitwall.cluster.Guidance
+import com.arunprakashg.pitwall.cluster.LabsListener
 import com.arunprakashg.pitwall.cluster.PhoneStateReceiver
+import com.arunprakashg.pitwall.data.BikeRepository
+import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
@@ -44,6 +48,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -180,18 +185,92 @@ class ClusterFlowTest {
         assertTrue("the rider's switch is kept", Settings(context).callsOnCluster)
     }
 
-    @Test fun nowPlayingFromSettingsNeedsOnlyOneSwitch() {
+    private fun openExperimental() {
         rule.tab("Settings").performClick()
-        rule.onNodeWithTag("open-calls-music").scrollTap()
-        rule.onNodeWithTag("labs-music").scrollTap()
-        rule.waitUntil(5_000) { Settings(context).labsMusic }
-        assertTrue("the Labs switch is left alone", !Settings(context).labsOn)
-        // Notification access is off here, so the disclosure comes first and the fix stays on the page.
-        rule.onNodeWithText("Not now").performClick()
-        rule.onNodeWithTag("media-permission").performScrollTo().assertExists()
+        rule.onNodeWithTag("open-experimental").scrollTap()
+        rule.onNodeWithTag("experimental").assertExists()
     }
 
-    @Test fun riderNameWaitsForSwitchOnAndLabsStayLocked() {
+    private fun back() {
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForIdle()
+    }
+
+    private fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
+
+    /** What Android's own settings page does when the rider allows or takes back notification access. */
+    private fun allowNotificationAccess(on: Boolean) {
+        val me = ComponentName(context, LabsListener::class.java).flattenToString()
+        android.provider.Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", if (on) me else "")
+    }
+
+    @Test fun experimentalSaysWhatIsMissingUntilItCanWork() {
+        assumeTrue("only the system can change notification access on a device", Build.FINGERPRINT == "robolectric")
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-experimental").performScrollTo().assert(!hasText("ON", substring = true))
+        openExperimental()
+        rule.onNodeWithTag("cluster-now").assert(hasText("Nothing")).assert(hasText("Everything below is off."))
+        assertTrue("with nothing on, the permission waits at the bottom", top("media-permission") > top("labs-nav"))
+
+        // One switch is enough. Access is off, so the disclosure comes first and the fix moves up the page.
+        rule.onNodeWithTag("labs-music").scrollTap()
+        rule.waitUntil(5_000) { Settings(context).labsMusic }
+        rule.onNodeWithText("Not now").performClick()
+        rule.onNodeWithTag("media-permission").performScrollTo().assert(hasText("ALLOW"))
+        assertTrue("the fix is above the switches", top("media-permission") < top("labs-nav"))
+        rule.onNodeWithTag("cluster-now").assert(hasText("Allow notification access", substring = true))
+        back()
+        rule.onNodeWithTag("open-experimental").performScrollTo().assert(hasText("ALLOW"))
+
+        try {
+            allowNotificationAccess(true)
+            openExperimental()
+            rule.onNodeWithTag("media-permission").performScrollTo().assert(hasText("ON"))
+            rule.onNodeWithTag("cluster-now").assert(hasText("Play a song."))
+            rule.onNodeWithTag("labs-nav").scrollTap()
+            rule.waitUntil(5_000) { Settings(context).labsNav }
+
+            // A turn shows as it is sent; with no bike linked it isn't called live.
+            maps("250 m", "Turn right onto MG Road")
+            rule.waitUntil(5_000) { Guidance.step.value != null }
+            rule.waitForIdle()
+            rule.onNodeWithTag("cluster-now").assert(hasText("250 m")).assert(hasText("Turn right")).assert(hasText("NO BIKE"))
+            rule.runOnUiThread { BikeRepository.linkFlow.value = LinkState.STREAMING }
+            rule.waitForIdle()
+            rule.onNodeWithTag("cluster-now").assert(hasText("LIVE"))
+
+            // Switching it off ends the guidance there and then.
+            rule.onNodeWithTag("labs-nav").scrollTap()
+            waitForSent("Nav · off")
+            rule.onNodeWithTag("cluster-now").assert(hasText("Nothing"))
+            back()
+            rule.onNodeWithTag("open-experimental").performScrollTo().assert(hasText("1 ON"))
+        } finally {
+            allowNotificationAccess(false)
+        }
+    }
+
+    @Test fun callsAndMusicPointsToExperimentalAndArrowsAreTriedFromThere() {
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-calls-music").scrollTap()
+        for (gone in listOf("labs-nav", "labs-music", "media-permission", "cluster-now")) rule.onNodeWithTag(gone).assertDoesNotExist()
+        rule.onNodeWithTag("calls-music-experimental").scrollTap()
+        rule.onNodeWithTag("experimental").assertExists()
+        rule.onNodeWithTag("experimental-diagnostics").scrollTap()
+        rule.onNodeWithTag("diagnostics").assertExists()
+    }
+
+    /** Older versions held these behind a Labs switch. What it held back must stay off after the update. */
+    @Test fun anUpdateKeepsWhatTheLabsSwitchHeldBack() {
+        fun old(labs: Boolean) = context.getSharedPreferences("rtr310", Context.MODE_PRIVATE).edit()
+            .putBoolean("labs_on", labs).putBoolean("labs_message", true).putBoolean("labs_nav", true).commit()
+        old(labs = false)
+        assertEquals(0, Settings(context).experimentsOn)
+        old(labs = true)
+        assertTrue(Settings(context).let { it.labsMessage && it.labsNav && !it.labsMusic })
+    }
+
+    @Test fun riderNameAndMessageWaitForSwitchOn() {
         openCluster()
         rule.onNodeWithText("Up to date").assertExists()
 
@@ -209,12 +288,17 @@ class ClusterFlowTest {
         assertFalse(Cluster.sent.value.any { it.toBike })
         rule.onNodeWithText("1 change waiting").assertExists()
 
-        // Labs rows do nothing until Labs is on.
-        rule.onNodeWithTag("labs-message").performScrollTo().assertIsNotEnabled()
-        rule.onNodeWithTag("labs-toggle").scrollTap()
-        rule.onNodeWithTag("labs-message").performScrollTo().assertIsEnabled().performClick()
-        rule.waitUntil(5_000) { Settings(context).let { it.labsOn && it.labsMessage } }
+        // A message of the rider's own is switched on under Experimental, and waits here the same way.
+        back()   // to Integrations
+        back()   // to Settings
+        openExperimental()
+        rule.onNodeWithTag("custom-message").assertDoesNotExist()
+        rule.onNodeWithTag("labs-message").scrollTap()
+        rule.waitUntil(5_000) { Settings(context).labsMessage }
         rule.onNodeWithTag("custom-message").performScrollTo().assertExists()
+        rule.onNodeWithTag("cluster-now").assert(hasText("Your message goes when the bike switches on."))
+        back()
+        openCluster()
         rule.onNodeWithText("2 changes waiting").assertExists()
         rule.onNodeWithText("RIDE SAFE").assertExists()
 
@@ -223,6 +307,7 @@ class ClusterFlowTest {
         rule.onNodeWithTag("preview-call").performScrollTo()
         rule.mainClock.autoAdvance = false
         rule.onNodeWithTag("preview-call").performClick()
+        rule.waitForIdle()   // the clock is paused: let the tap land before moving time on
         rule.mainClock.advanceTimeBy(500)
         rule.onNodeWithTag("call-overlay").assertExists()
         rule.onNodeWithText("ANSWER ON YOUR PHONE").assertExists()

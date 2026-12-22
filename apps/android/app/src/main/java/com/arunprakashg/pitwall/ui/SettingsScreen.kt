@@ -158,6 +158,7 @@ fun SettingsScreen(
     onOpenCallsMusic: () -> Unit,
     onOpenYourData: () -> Unit,
     onOpenAlerts: () -> Unit,
+    onOpenExperimental: () -> Unit,
     onOpenDiagnostics: () -> Unit,
     onOpenIntegrations: () -> Unit,
     onOpenFuelPrices: () -> Unit,
@@ -241,6 +242,7 @@ fun SettingsScreen(
                     Icons.Outlined.NotificationsActive, "open-alerts", onOpenAlerts,
                 )
                 NavRow("Your data", historyCount(shown.size), Icons.Outlined.FileDownload, "open-your-data", onOpenYourData)
+                if (model.clusterFeatures) ExperimentalRow(onOpenExperimental)
                 // Live data, in debug builds, opens from Diagnostics.
                 NavRow("Diagnostics", null, Icons.Outlined.Terminal, "open-diagnostics", onOpenDiagnostics)
             }

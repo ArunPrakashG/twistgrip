@@ -17,7 +17,7 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * What the cluster is told once per switch-on (the rider name, and the Labs message), plus the
+ * What the cluster is told once per switch-on (the rider name, and the rider's own message), plus the
  * link figures the Cluster screen shows. The stock app sends the name five times, 400 ms apart,
  * right after linking; the cluster draws it under WELCOME at the next switch-on.
  */
@@ -39,7 +39,7 @@ object ClusterSetup {
     fun pending(s: Settings): Int {
         var n = 0
         if (ClusterFrames.clusterText(s.riderName) != (s.sentRiderName ?: "")) n++
-        if (s.labsOn && s.labsMessage && ClusterFrames.clusterText(s.customMessage) != (s.sentMessage ?: "")) n++
+        if (s.labsMessage && ClusterFrames.clusterText(s.customMessage) != (s.sentMessage ?: "")) n++
         return n
     }
 
@@ -48,7 +48,7 @@ object ClusterSetup {
         val s = Settings(context)
         s.linkStartMs = System.currentTimeMillis()
         val name = ClusterFrames.clusterText(s.riderName)
-        val message = if (s.labsOn && s.labsMessage) ClusterFrames.clusterText(s.customMessage) else ""
+        val message = if (s.labsMessage) ClusterFrames.clusterText(s.customMessage) else ""
         scope.launch {
             if (name.isNotEmpty()) {
                 repeat(NAME_REPEATS) {
@@ -59,7 +59,7 @@ object ClusterSetup {
             if (message.isNotEmpty()) Cluster.send(ClusterFrames.customMessage(message))
             if (Live.source == Source.Bike) {   // with the demo the frames are only logged
                 s.sentRiderName = name
-                if (s.labsOn && s.labsMessage) s.sentMessage = message
+                if (s.labsMessage) s.sentMessage = message
             }
             BikeLog.i(TAG, "switch-on: name ${if (name.isEmpty()) "none" else "sent"}${if (message.isNotEmpty()) ", message sent" else ""}")
             _version.value++

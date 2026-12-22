@@ -274,15 +274,13 @@ class Settings(context: Context) {
         get() = p.getString("sent_rider_name", null)
         set(v) = p.edit().putString("sent_rider_name", v).apply()
 
-    /** Labs master switch: nothing untested is sent while it is off. */
-    var labsOn: Boolean
-        get() = p.getBoolean("labs_on", false)
-        set(v) = p.edit().putBoolean("labs_on", v).apply()
+    /** The Labs switch older versions had over these three. Only read, so an update sends nothing the rider had held back with it. */
+    private val oldLabsOn: Boolean get() = p.getBoolean("labs_on", false)
 
-    /** Labs: a line of the rider's own on the cluster. */
+    /** A line of the rider's own on the cluster at switch-on. */
     var labsMessage: Boolean
-        get() = p.getBoolean("labs_message", false)
-        set(v) = p.edit().putBoolean("labs_message", v).apply()
+        get() = p.getBoolean("message_on_cluster", oldLabsOn && p.getBoolean("labs_message", false))
+        set(v) = p.edit().putBoolean("message_on_cluster", v).apply()
 
     var customMessage: String
         get() = p.getString("custom_message", "Ride safe") ?: "Ride safe"
@@ -310,18 +308,21 @@ class Settings(context: Context) {
         get() = p.getInt("sent_count", 0)
         set(v) = p.edit().putInt("sent_count", v).apply()
 
-    /** Google Maps turn distance and direction on the cluster. Needs notification access. Installs from before it left the Labs switch keep what they had. */
+    /** Google Maps turn distance and direction on the cluster. Needs notification access. */
     var labsNav: Boolean
-        get() = p.getBoolean("nav_on_cluster", labsOn && p.getBoolean("labs_nav", false))
+        get() = p.getBoolean("nav_on_cluster", oldLabsOn && p.getBoolean("labs_nav", false))
         set(v) = p.edit().putBoolean("nav_on_cluster", v).apply()
 
-    /** The playing track on the cluster. Needs notification access. Installs from before it left the Labs switch keep what they had. */
+    /** The playing track on the cluster. Needs notification access. */
     var labsMusic: Boolean
-        get() = p.getBoolean("music_on_cluster", labsOn && p.getBoolean("labs_music", false))
+        get() = p.getBoolean("music_on_cluster", oldLabsOn && p.getBoolean("labs_music", false))
         set(v) = p.edit().putBoolean("music_on_cluster", v).apply()
 
-    /** Something on the Calls and media card reads notifications. */
+    /** Something on the Experimental page reads notifications. */
     val wantsNotificationAccess: Boolean get() = labsNav || labsMusic
+
+    /** How many of the Experimental page's switches are on. */
+    val experimentsOn: Int get() = listOf(labsNav, labsMusic, labsMessage).count { it }
 
     /** Cockpit layout name: Full or Focus. */
     var cockpitLayout: String

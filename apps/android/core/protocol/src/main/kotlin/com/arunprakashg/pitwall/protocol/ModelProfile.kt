@@ -33,6 +33,11 @@ data class ModelProfile(
     val statusLayout: StatusLayout = StatusLayout.CALL_STATE_AT_15,
     /** The bits of 5A 10 byte 11 that are all set when the voice button is pressed (official app, `ApacheClusterDataReceiver`). */
     val voiceMask: Int = 0x04,
+    /**
+     * What the tank holds, in litres. The gauge reads in percent of this. 11 is the RTR 310's and RR 310's; 12 is what
+     * TVS's other Apaches are sold with, taken for the profiles whose exact model isn't confirmed.
+     */
+    val tankLitres: Int = 12,
 ) {
     /** The keep-alive is 20 bytes on every model, zero-padded and ending in FF; only the call state moves. */
     enum class StatusLayout {
@@ -62,14 +67,14 @@ object Models {
     val RTR_310 = ModelProfile(
         id = "rtr310", name = "Apache RTR 310", shortName = "RTR 310",
         appCodes = listOf("U400", "U712"), key = 0xEA,
-        support = ModelProfile.Support.VERIFIED, clusterFeatures = true, voiceMask = 0x05,
+        support = ModelProfile.Support.VERIFIED, clusterFeatures = true, voiceMask = 0x05, tankLitres = 11,
     )
 
     /** Same vehicle id (23), key and decoders as the RTR 310 in the official app. The name is inferred from the codes. */
     val RR_310 = ModelProfile(
         id = "rr310", name = "Apache RR 310", shortName = "RR 310",
         appCodes = listOf("U399", "U490", "U713"), key = 0xEA,
-        support = ModelProfile.Support.UNTESTED, clusterFeatures = false, voiceMask = 0x05,
+        support = ModelProfile.Support.UNTESTED, clusterFeatures = false, voiceMask = 0x05, tankLitres = 11,
     )
 
     /**

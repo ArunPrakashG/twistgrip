@@ -10,7 +10,7 @@ import com.arunprakashg.pitwall.analytics.THROTTLE_CLOSED_PCT
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.Sample
-import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
+import com.arunprakashg.pitwall.protocol.Models
 import java.util.Calendar
 
 /** What a month of rides says about how you ride. Times come from the clock on each sample, which are a little over a second apart. */
@@ -104,6 +104,7 @@ object InsightMath {
         val standstills = ArrayList<Stop>()
         val perRide = ArrayList<RiderMetrics>()
         val kmOf = rides.associate { it.id to it.distanceKm }
+        val tankOf = rides.associate { it.id to Models.byId(it.modelId).tankLitres }
 
         var movingS = 0L
         var fastS = 0L
@@ -116,11 +117,11 @@ object InsightMath {
             val cuts = RideMath.stops(whole)
             if (cuts.isNotEmpty()) { ridesWithBreaks++; breaks += cuts.size; breakS += cuts.sumOf { it.seconds }; longestBreakS = maxOf(longestBreakS, cuts.maxOf { it.seconds }) }
         }
-        for ((_, list, segKm) in parts(byRide, kmOf)) {
+        for ((rideId, list, segKm) in parts(byRide, kmOf)) {
             stops += Braking.detect(list)
             standstills += Braking.stops(list)
             perRide += RiderMetrics.of(list, segKm, sweetNow)
-            econStretches(list) { band, km, litres ->
+            econStretches(list, tankOf[rideId] ?: Models.DEFAULT.tankLitres) { band, km, litres ->
                 econKm[band] = (econKm[band] ?: 0.0) + km
                 econL[band] = (econL[band] ?: 0.0) + litres
                 econN[band] = (econN[band] ?: 0) + 1
@@ -275,13 +276,15 @@ object InsightMath {
      * its economy is the distance over the fuel between the two. [each] gets the 10 km/h band of the
      * stretch's moving average, its distance and its litres. The gauge only counts as having dropped
      * when it goes below its lowest reading so far, so the sender wobbling up and down adds nothing.
+     * The first reading is somewhere inside a step, so the first stretch waits for the first step down.
      */
-    private fun econStretches(list: List<Sample>, each: (band: Int, km: Double, litres: Double) -> Unit) {
-        var low = Int.MAX_VALUE
+    private fun econStretches(ride: List<Sample>, tankLitres: Int, each: (band: Int, km: Double, litres: Double) -> Unit) = RideMath.fuelStretches(ride).forEach { list ->
+        var low: Int? = null
         var a = -1
         for (i in list.indices) {
             if ((list[i].speedKmh ?: 0) <= 0) continue   // parked, the sender reads the tank at a lean
             val f = list[i].fuelPct ?: continue
+            if (low == null) { low = f; continue }
             if (f >= low) continue
             low = f
             if (a == -1) { a = i; continue }
@@ -289,7 +292,7 @@ object InsightMath {
             if (steps < STRETCH_MIN_STEPS) continue
             val km = (list[i].odoKm ?: continue) - (list[a].odoKm ?: continue)
             val moving = (a..i).mapNotNull { list[it].speedKmh }.filter { it > 0 }
-            if (km >= STRETCH_MIN_KM && moving.size >= 60) each((moving.average().toInt() / 10) * 10, km, steps / 100.0 * TANK_LITRES)
+            if (km >= STRETCH_MIN_KM && moving.size >= 60) each((moving.average().toInt() / 10) * 10, km, steps / 100.0 * tankLitres)
             a = i
         }
     }

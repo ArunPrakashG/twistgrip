@@ -1,9 +1,9 @@
 package com.arunprakashg.pitwall.ui.common
 
 import com.arunprakashg.pitwall.data.FuelCost
+import com.arunprakashg.pitwall.data.gaugeLitres
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.ui.Appearance
-import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
 import java.util.Locale
 
 /** How economy reads everywhere in the app. Stored in Settings by name. */
@@ -40,11 +40,15 @@ object EconomyText {
 
     val unit: String get() = Appearance.economy.label
 
-    /** Distance over fuel for the rides whose gauge dropped enough to measure; null when none did. */
+    /**
+     * Distance over fuel for every ride with a gauge reading, or null when the gauge hardly moved over all of them.
+     * A short ride counts even when it shows no drop: the next one shows a step too many, and leaving out only the
+     * ones that read low would make the bike look thirsty.
+     */
     fun ofRides(rides: List<Ride>): Double? {
-        val fuelled = rides.filter { ofRide(it) != null }
-        val litres = fuelled.sumOf { it.fuelUsedPct!! / 100.0 * TANK_LITRES }
-        return if (litres > 0) fuelled.sumOf { it.distanceKm } / litres else null
+        val read = rides.filter { it.fuelUsedPct != null }
+        if (read.sumOf { it.fuelUsedPct!! } < FuelCost.MIN_GAUGE_PCT) return null
+        return (read.sumOf { it.distanceKm } / read.sumOf { it.gaugeLitres!! }).takeIf { it <= MAX_BELIEVABLE_KMPL }
     }
 
     /**
@@ -52,7 +56,7 @@ object EconomyText {
      * percent (0.11 L a step) and lags, so a 15 km ride showing a 1% drop would claim 138 km/l.
      */
     fun ofRide(r: Ride): Double? = r.fuelUsedPct?.takeIf { it >= FuelCost.MIN_GAUGE_PCT }
-        ?.let { r.distanceKm / (it / 100.0 * TANK_LITRES) }?.takeIf { it <= MAX_BELIEVABLE_KMPL }
+        ?.let { r.distanceKm / r.gaugeLitres!! }?.takeIf { it <= MAX_BELIEVABLE_KMPL }
 
     /** No road bike gets near this; a figure above it is the gauge lagging behind the ride. */
     private const val MAX_BELIEVABLE_KMPL = 70.0

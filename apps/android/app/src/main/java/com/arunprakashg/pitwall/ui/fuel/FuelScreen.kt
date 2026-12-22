@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.ui.fuel
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.data.FuelCost
+import com.arunprakashg.pitwall.data.gaugeLitres
 import com.arunprakashg.pitwall.analytics.FuelFlow
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
@@ -114,8 +115,6 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.sin
 
-const val TANK_LITRES = 11
-
 private const val UNKNOWN = Telemetry.UNKNOWN
 
 @Composable
@@ -144,11 +143,10 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     LaunchedEffect(rides) {
         if (!loaded) return@LaunchedEffect
         val pairs = withContext(Dispatchers.IO) {
-            rides.filter { (it.fuelUsedPct ?: 0) >= FuelFlow.MIN_DROP_PCT }.take(40).map {
-                (it.fuelUsedPct!! / 100.0 * TANK_LITRES) to FuelFlow.rawLitres(db.rides().samples(it.id))
-            }
+            rides.filter { it.fuelUsedPct != null }.take(40).map { it.gaugeLitres!! to FuelFlow.rawLitres(db.rides().samples(it.id)) }
+                .filter { it.second > 0 }
         }
-        FuelFlow.fit(pairs)?.let { settings.fuelScale = it.toFloat(); settings.fuelScaleRides = pairs.size; FuelFlow.scale = it }
+        FuelFlow.fit(pairs, settings.model.tankLitres)?.let { settings.fuelScale = it.toFloat(); settings.fuelScaleRides = pairs.size; FuelFlow.scale = it }
     }
     var editing by remember { mutableStateOf<FillUp?>(null) }
     var logging by rememberSaveable { mutableStateOf(false) }
@@ -158,7 +156,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
 
     DetailScaffold("Fuel & range", "fuel", onBack, modifier, subtitle = sub, leading = {
         Spacer(Modifier.width(14.dp))
-        DataLabel("TANK $TANK_LITRES L")
+        DataLabel("TANK ${settings.model.tankLitres} L")
     }) {
         Gauge()
         Spacer(Modifier.height(12.dp))
@@ -263,8 +261,8 @@ private fun Spend(fills: List<FillUp>, rides: List<Ride>, price: FuelPrice) {
     val month = remember { Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val paidMonth = FuelCost.paid(fills, month)
     val paidAll = FuelCost.paid(fills)
-    val burnedMonth = FuelCost.rupees(rides.filter { it.startMs >= month }, rides, price)
-    val kmpl = FuelCost.longRunKmpl(rides)
+    val kmpl = FuelCost.longRunKmpl(rides, fills)
+    val burnedMonth = FuelCost.rupees(rides.filter { it.startMs >= month }, kmpl, price)
     Panel("Fuel cost", bold = true, trailing = { DataLabel(SimpleDateFormat("MMMM", Locale.UK).format(Date()).uppercase()) }) {
         // Spaced, and aligned on the figures, so a label that wraps doesn't run into the next one.
         Row(Modifier.fillMaxWidth().testTag("fuel-spend"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
@@ -454,7 +452,7 @@ private fun LogFillUpSheet(fills: List<FillUp>, onDismiss: () -> Unit, onSave: (
     val l = if (amt != null && p != null) Math.round(amt / p * 100) / 100.0 else null
     // What filling from the upright reading would cost: the hint.
     val pct = Live.uprightFuelPct.intValue
-    val guessRs = if (pct == UNKNOWN || p == null) null else Math.round((100 - pct) / 100.0 * TANK_LITRES * p / 10) * 10
+    val guessRs = if (pct == UNKNOWN || p == null) null else Math.round((100 - pct) / 100.0 * settings.model.tankLitres * p / 10) * 10
     // The bike's odometer now, else where it stood when the bike was last connected.
     val live = Live.odoDeciKm.intValue.takeIf { it != UNKNOWN }
     val odo = live ?: LastKnown.odoDeciKm.intValue.takeIf { it != UNKNOWN }

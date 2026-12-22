@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.rule.GrantPermissionRule
@@ -84,7 +85,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
 }
 
 /** A control in the floating bottom bar, by its label or icon description. */
-fun AndroidComposeTestRule<*, *>.tab(label: String): SemanticsNodeInteraction =
+fun ComposeTestRule.tab(label: String): SemanticsNodeInteraction =
     onNode((hasText(label).or(hasContentDescription(label))).and(hasAnyAncestor(hasTestTag("bottom-bar"))), useUnmergedTree = true)
 
 /** Press and keep holding until a hold-to-confirm button fires. */

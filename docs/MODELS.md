@@ -13,13 +13,16 @@ carries only what differs between bikes. Tracking issue: #15.
 
 ## What differs
 
-| Profile | App codes | Key | Support | Cluster extras |
-|---|---|---|---|---|
-| RTR 310 | U400, U712 | `0xEA` | Tested on a real bike | On |
-| RR 310 | U399, U490, U713 | `0xEA` | Not tested yet | Held back |
-| RTR 160 and RTR 180 | U449, U469 | `0xEB` | Not tested yet | Held back |
-| Newer Apache models | U796, U797, U857, U858 | `0xEA` | Not tested yet | Held back |
-| Apache N597 | N597 | `0xEA` | Not tested yet | Held back |
+| Profile | App codes | Key | Tank | Support | Cluster extras |
+|---|---|---|---|---|---|
+| RTR 310 | U400, U712 | `0xEA` | 11 L | Tested on a real bike | On |
+| RR 310 | U399, U490, U713 | `0xEA` | 11 L | Not tested yet | Held back |
+| RTR 160 and RTR 180 | U449, U469 | `0xEB` | 12 L | Not tested yet | Held back |
+| Newer Apache models | U796, U797, U857, U858 | `0xEA` | 12 L | Not tested yet | Held back |
+| Apache N597 | N597 | `0xEA` | 12 L | Not tested yet | Held back |
+
+The fuel gauge reads in percent of the tank. The 12 L of the last two rows is what TVS's other Apaches are sold
+with, as those two profiles' exact models aren't known.
 
 Marketing names for the codes are inferred from the app, not confirmed. The model is chosen by the
 rider (first run step 2, or Settings → Bike model); it can't be read from the bike's advertised name.

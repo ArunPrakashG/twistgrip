@@ -145,10 +145,10 @@ class Settings(context: Context) {
         get() = p.getInt("join_stop_min", 30)
         set(v) = p.edit().putInt("join_stop_min", v).apply()
 
-    /** The logbook's fuel figures were recounted once from moving readings only. */
+    /** The logbook's fuel figures were recounted once the way they are counted now. The key moves on when that changes. */
     var fuelRecounted: Boolean
-        get() = p.getBoolean("fuel_recounted", false)
-        set(v) = p.edit().putBoolean("fuel_recounted", v).apply()
+        get() = p.getBoolean("fuel_recounted_2", false)
+        set(v) = p.edit().putBoolean("fuel_recounted_2", v).apply()
 
     /** The logbook was swept once for rides split by a stop. */
     var stopsMerged: Boolean

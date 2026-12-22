@@ -222,7 +222,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             HeroStat("Stopped", stV, stU, Modifier.weight(1f).let { if (stops.isNotEmpty() && legs == null) it.testTag("ride-stops") else it })
         }
         Spacer(Modifier.height(12.dp))
-        FuelLine(FuelCost.of(r, allRides, FuelPrice.current(Settings(context), priced)), EconomyText.ofRide(r))
+        FuelLine(FuelCost.of(r, allRides, fills, FuelPrice.current(Settings(context), priced)), EconomyText.ofRide(r))
         Spacer(Modifier.height(20.dp))
 
         // The cursor is only read where it is drawn, never here: a replay tick or a scrub redraws the route, timeline and

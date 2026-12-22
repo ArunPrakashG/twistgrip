@@ -302,7 +302,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenL
             val fitted = remember { Settings(context).fuelScaleRides }
             BasicText(
                 if (fitted >= FuelFlow.MIN_RIDES) "Live fuel burn is tuned to your gauge from $fitted rides (x${String.format(Locale.US, "%.2f", FuelFlow.scale)})."
-                else "Live fuel burn is a model. It tunes itself once ${FuelFlow.MIN_RIDES} rides show a gauge drop of ${FuelFlow.MIN_DROP_PCT}% or more.",
+                else "Live fuel burn is a model. It tunes itself once ${FuelFlow.MIN_RIDES} rides or more have used ${FuelFlow.MIN_DROP_PCT}% of a tank between them.",
                 Modifier.padding(vertical = 16.dp).testTag("fuel-calibration"),
                 style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text2),
             )

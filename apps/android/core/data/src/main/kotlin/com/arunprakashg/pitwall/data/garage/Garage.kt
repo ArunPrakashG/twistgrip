@@ -149,8 +149,9 @@ object FuelMath {
     /**
      * From one full tank to the next, both with a known odometer: [km] on every litre that went in after the first,
      * over [fills] fill-ups. [fuel] is what those kilometres burned, or null when more than one fuel went in.
+     * [measured] when every litre came from a pump and none was read off the gauge.
      */
-    data class Leg(val fill: FillUp, val km: Double, val kmpl: Double, val fuel: String?, val fills: Int)
+    data class Leg(val fill: FillUp, val km: Double, val kmpl: Double, val fuel: String?, val fills: Int, val measured: Boolean)
 
     /**
      * Every leg in [fills], one bike's. A full tank with no odometer can't end a leg, but its litres were burned all
@@ -161,18 +162,21 @@ object FuelMath {
         var from: FillUp? = null
         var litres = 0.0
         var count = 0
+        var measured = true
         val burned = HashSet<String>()
         for (f in fills.sortedBy { it.atMs }) {
             litres += f.litres
             count++
+            if (f.auto) measured = false
             val odo = f.odoKm
             if (f.full && odo != null) {
                 val start = from
                 val km = if (start != null) odo - start.odoKm!! else 0.0
-                if (km > 0 && litres > 0) out += Leg(f, km, km / litres, burned.singleOrNull(), count)
+                if (km > 0 && litres > 0) out += Leg(f, km, km / litres, burned.singleOrNull(), count, measured)
                 from = f
                 litres = 0.0
                 count = 0
+                measured = true
                 burned.clear()
             }
             // What went in now is burned from here on.

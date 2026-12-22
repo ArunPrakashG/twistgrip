@@ -2,16 +2,20 @@ package com.arunprakashg.pitwall.data
 
 import android.content.Context
 import com.arunprakashg.pitwall.data.garage.FillUp
+import com.arunprakashg.pitwall.data.garage.FuelMath
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.EconomyText
-import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+/** The gauge's drop over the ride in litres of that bike's tank; null without a reading. */
+val Ride.gaugeLitres: Double? get() = fuelUsedPct?.let { it / 100.0 * Models.byId(modelId).tankLitres }
 
 /**
  * What a ride burned and what it cost. The gauge reads in whole percent (0.11 L a step), so a
@@ -25,23 +29,35 @@ data class FuelCost(val litres: Double?, val price: FuelPrice) {
         const val MIN_GAUGE_PCT = 3
 
         fun litres(r: Ride, kmpl: Double?): Double? {
-            r.fuelUsedPct?.takeIf { it >= MIN_GAUGE_PCT }?.let { return it / 100.0 * TANK_LITRES }
+            if ((r.fuelUsedPct ?: 0) >= MIN_GAUGE_PCT) return r.gaugeLitres
             return kmpl?.takeIf { it > 0 && r.distanceKm > 0 }?.let { r.distanceKm / it }
         }
 
-        /** The bike's running average when it has sent one, else the logbook's. */
-        fun longRunKmpl(rides: List<Ride>): Double? =
-            Live.avgKmpl.intValue.takeIf { it != Telemetry.UNKNOWN && it > 0 }?.toDouble() ?: EconomyText.ofRides(rides)
+        /**
+         * What the bike returns over the long run, from its own [rides] and [fills]: full tank to full tank when the
+         * litres came from the pump, else its running average when it has sent one, else the gauge over the logbook.
+         */
+        fun longRunKmpl(rides: List<Ride>, fills: List<FillUp>): Double? =
+            FuelMath.average(FuelMath.legs(fills).filter { it.measured })
+                ?: Live.avgKmpl.intValue.takeIf { it != Telemetry.UNKNOWN && it > 0 }?.toDouble()
+                ?: EconomyText.ofRides(rides)
 
-        fun of(r: Ride, rides: List<Ride>, price: FuelPrice) = FuelCost(litres(r, longRunKmpl(rides)), price)
+        /** [rides] and [fills] may hold every bike's; only the ones of [r]'s bike count, with the ones that name no bike. */
+        fun of(r: Ride, rides: List<Ride>, fills: List<FillUp>, price: FuelPrice): FuelCost {
+            fun own(bike: Long?) = bike == null || bike == r.bikeId
+            return FuelCost(litres(r, longRunKmpl(rides.filter { own(it.bikeId) }, fills.filter { own(it.bikeId) })), price)
+        }
 
-        /** Rupees one ride cost at [price], with [kmpl] from [longRunKmpl] worked out once for the list. */
-        fun rupees(r: Ride, kmpl: Double?, price: FuelPrice): Double? = litres(r, kmpl)?.let { it * price.perLitre }
-
-        /** Rupees of fuel [rides] burned at [price]; null when none of them gives a litre figure. */
-        fun rupees(rides: List<Ride>, all: List<Ride>, price: FuelPrice): Double? {
-            val kmpl = longRunKmpl(all)
-            val litres = rides.mapNotNull { litres(it, kmpl) }
+        /**
+         * Rupees of fuel [rides] burned at [price], with [kmpl] from [longRunKmpl]; null when nothing gives a litre
+         * figure. The gauge is judged on what it dropped over all of them: picking out the rides where it happened to
+         * show [MIN_GAUGE_PCT] would leave out the ones it rounded down.
+         */
+        fun rupees(rides: List<Ride>, kmpl: Double?, price: FuelPrice): Double? {
+            val (read, unread) = rides.partition { it.fuelUsedPct != null }
+            val gauge = if (read.sumOf { it.fuelUsedPct!! } >= MIN_GAUGE_PCT) read else emptyList()
+            val litres = gauge.mapNotNull { it.gaugeLitres } +
+                (if (gauge.isEmpty()) rides else unread).mapNotNull { litres(it, kmpl) }
             return if (litres.isEmpty()) null else litres.sum() * price.perLitre
         }
 
@@ -52,7 +68,7 @@ data class FuelCost(val litres: Double?, val price: FuelPrice) {
         suspend fun of(context: Context, r: Ride): FuelCost {
             val db = PitwallDb.get(context)
             val settings = Settings(context)
-            return of(r, db.rides().finished().first(), FuelPrice.current(settings, db.garage().lastPriced(settings.usualFuel).first()))
+            return of(r, db.rides().finished().first(), db.garage().fillUps().first(), FuelPrice.current(settings, db.garage().lastPriced(settings.usualFuel).first()))
         }
     }
 }

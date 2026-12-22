@@ -266,30 +266,32 @@ private fun Economy(rides: List<Ride>, month: String) {
         rides.mapNotNull { r -> EconomyText.ofRide(r)?.takeIf { r.distanceKm >= 1 }?.let { Economy(r, it) } }
     }
     Section("ECONOMY", "insight-economy") {
-        if (list.isEmpty()) {
-            BasicText("Economy needs the fuel gauge to drop during a ride. It shows up after a longer one.", style = Pitwall.type.callout.copy(color = c.text2))
+        // Every ride the gauge was read on, not only the ones long enough for a figure of their own.
+        val read = rides.filter { it.fuelUsedPct != null }
+        val kmpl = EconomyText.ofRides(read) ?: if (list.isEmpty()) null else list.sumOf { it.ride.distanceKm } / list.sumOf { it.ride.distanceKm / it.kmpl }
+        if (kmpl == null) {
+            BasicText("Economy needs the fuel gauge to drop during a ride. It shows up after a longer one, or a few short ones.", style = Pitwall.type.callout.copy(color = c.text2))
             return@Section
         }
-        val litres = list.sumOf { it.ride.distanceKm / it.kmpl }
-        val month_ = list.sumOf { it.ride.distanceKm } / litres
         // The month's fuel cost lives on Fuel (Burned riding, Per km); here only the economy.
-        Fold("insight-economy-open", "each ride's economy", summary = {
-            Big(EconomyText.value(month_), "${EconomyText.unit.replace(' ', '\u00A0')} in $month", "${EconomyText.spoken(month_)} in $month", 52)
-            Line("From ${list.size} ${if (list.size == 1) "ride" else "rides"} with a fuel reading.")
-        }) { EconomyRides(list) }
+        val summary: @Composable ColumnScope.() -> Unit = {
+            Big(EconomyText.value(kmpl), "${EconomyText.unit.replace(' ', '\u00A0')} in $month", "${EconomyText.spoken(kmpl)} in $month", 52)
+            Line("From ${read.size} ${if (read.size == 1) "ride" else "rides"} with a fuel reading.")
+        }
+        // Rides too short for a figure each still give the month one.
+        if (list.isEmpty()) summary() else Fold("insight-economy-open", "each ride's economy", summary = summary) { EconomyRides(list, read) }
     }
 }
 
 /** Fast against slow rides, then each ride by its average speed; step through them with the arrows. */
 @Composable
-private fun EconomyRides(list: List<Economy>) {
+private fun EconomyRides(list: List<Economy>, read: List<Ride>) {
     val c = Pitwall.colors
     Column {
-        val fast = list.filter { it.ride.avgSpeedKmh >= 45 }
-        val slow = list.filter { it.ride.avgSpeedKmh < 45 }
-        if (fast.isNotEmpty() && slow.isNotEmpty()) {
-            // Distance over fuel for each group, so a long ride counts for more than a short one.
-            val f = EconomyText.ofRides(fast.map { it.ride })!!; val s = EconomyText.ofRides(slow.map { it.ride })!!
+        // Distance over fuel for each group, so a long ride counts for more than a short one.
+        val (fast, slow) = read.partition { it.avgSpeedKmh >= 45 }
+        val f = EconomyText.ofRides(fast); val s = EconomyText.ofRides(slow)
+        if (f != null && s != null) {
             BasicText(
                 if (f >= s) "Open roads return the most. Slower rides average ${EconomyText.text(s)}, faster ones ${EconomyText.value(f)}."
                 else "Town riding returns the most: ${EconomyText.text(s)}, against ${EconomyText.value(f)} on faster rides.",

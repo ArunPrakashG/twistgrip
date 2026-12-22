@@ -156,7 +156,7 @@ object RideJoin {
         }
     }
 
-    /** Once, after the update that brings this: rides saved before fuel came from moving readings only. A ride without samples keeps its figure. */
+    /** Once, after the update that brings this: rides saved before fuel came from moving readings only and a fill-up with the key on was told apart. A ride without samples keeps its figure. */
     suspend fun recountFuel(app: Context, dao: RideDao = PitwallDb.get(app).rides()) {
         val settings = Settings(app)
         if (settings.fuelRecounted) return

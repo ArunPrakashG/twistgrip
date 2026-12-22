@@ -320,13 +320,47 @@ object RideMath {
         return false
     }
 
+    /** How long the bike has to stand still with the key on before it can have been filled up there. */
+    private const val PUMP_STOP_MS = 30_000L
+    /** Moving readings compared on each side of a standstill, and the fewest that say anything. */
+    private const val PUMP_READINGS = 20
+    private const val PUMP_MIN_READINGS = 5
+    /** The level has to settle this much higher after a standstill to be fuel going in, not the sender wobbling. */
+    private const val PUMP_MIN_PTS = 3
+
+    /**
+     * The samples cut where fuel may have gone in: at every stop, and at a standstill with the key on that the gauge
+     * came out of higher. The gauge only falls within one of these, so its drop there is what was burned.
+     */
+    fun fuelStretches(samples: List<Sample>): List<List<Sample>> = segments(samples).flatMap { stretch ->
+        val moving = stretch.indices.filter { (stretch[it].speedKmh ?: 0) > 0 && stretch[it].fuelPct != null }
+        fun level(at: List<Int>) = at.map { stretch[it].fuelPct!! }.sorted()[at.size / 2]
+        val out = ArrayList<List<Sample>>()
+        var from = 0
+        var start = 0
+        for (k in 1 until moving.size) {
+            val a = moving[k - 1]; val b = moving[k]
+            if (stretch[b].tMs - stretch[a].tMs < PUMP_STOP_MS) continue
+            // Standing the whole time, and not just moving with no gauge reading.
+            if ((a + 1 until b).any { (stretch[it].speedKmh ?: 0) > 0 }) continue
+            val before = moving.subList(maxOf(start, k - PUMP_READINGS), k)
+            val after = moving.subList(k, minOf(moving.size, k + PUMP_READINGS))
+            if (before.size < PUMP_MIN_READINGS || after.size < PUMP_MIN_READINGS || level(after) - level(before) < PUMP_MIN_PTS) continue
+            out += stretch.subList(from, b)
+            from = b
+            start = k
+        }
+        out += stretch.subList(from, stretch.size)
+        out
+    }
+
     /**
      * The gauge's drop over a ride, from readings taken while moving: its sender reads the tank at a lean, so
-     * on the side stand it shows several percent more than upright. Each stretch between stops counts alone,
-     * as a stop may have been for fuel. Null when no stretch has a moving reading.
+     * on the side stand it shows several percent more than upright. Each of the [fuelStretches] counts alone.
+     * Null when none has a moving reading.
      */
     fun fuelUsedPct(samples: List<Sample>): Int? {
-        val drops = segments(samples).mapNotNull { stretch ->
+        val drops = fuelStretches(samples).mapNotNull { stretch ->
             val moving = stretch.filter { (it.speedKmh ?: 0) > 0 }.mapNotNull { it.fuelPct }
             if (moving.isEmpty()) null else (moving.first() - moving.last()).coerceAtLeast(0)
         }

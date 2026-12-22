@@ -3,7 +3,6 @@ package com.arunprakashg.pitwall.alerts
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.protocol.Telemetry
-import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
 import kotlin.math.roundToInt
 
 /**
@@ -20,7 +19,7 @@ import kotlin.math.roundToInt
  */
 object FuelJump {
     private const val TAG = "FuelJump"
-    /** 15% of the 11 L tank is about 1.7 L; a settled level wanders less than that. */
+    /** 15% of an 11 L tank is about 1.7 L; a settled level wanders less than that. */
     const val MIN_PTS = 15
     /** A jump to this level or above is taken as a brimmed tank. */
     const val FULL_PCT = 95
@@ -28,9 +27,9 @@ object FuelJump {
     const val HOLD_MS = 20_000L
     private const val WOBBLE_PTS = 1
 
-    class Jump(val fromPct: Int, val toPct: Int, val atMs: Long) {
+    class Jump(val fromPct: Int, val toPct: Int, val atMs: Long, private val tankLitres: Int) {
         /** What the jump says went in, to the nearest half litre. */
-        val litres: Double get() = ((toPct - fromPct) / 100.0 * TANK_LITRES * 2).roundToInt() / 2.0
+        val litres: Double get() = ((toPct - fromPct) / 100.0 * tankLitres * 2).roundToInt() / 2.0
         val full: Boolean get() = toPct >= FULL_PCT
     }
 
@@ -79,6 +78,6 @@ object FuelJump {
         BikeLog.i(TAG, "$base% -> $fuel% (${if (onStand) "stand" else "upright"}, settled)")
         // The other baseline is from before the fill-up too; let it start over rather than jump again.
         if (onStand) s.fuelBaselineUpright = -1 else s.fuelBaselineStand = -1
-        return Jump(base, fuel, sinceMs)
+        return Jump(base, fuel, sinceMs, s.model.tankLitres)
     }
 }

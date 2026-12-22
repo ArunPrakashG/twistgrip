@@ -56,7 +56,6 @@ import com.arunprakashg.pitwall.ui.common.AccessCard
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
-import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
 import com.arunprakashg.pitwall.ui.speedAlertNote
 
 private val PRESETS = listOf(60, 80, 100, 120)
@@ -213,7 +212,7 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lea
                 var level by remember { mutableIntStateOf(t?.let { settings.int(it.key, it.default) } ?: 0) }
                 Column(Modifier.weight(1f)) {
                     BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                    val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level) else null
+                    val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level, settings.model.tankLitres) else null
                     BasicText(range?.let { "${r.desc} · ≈ $it\u00A0km of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                 }
                 if (t != null) {
@@ -244,12 +243,12 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lea
 }
 
 /** Roughly how far the bike goes on [pct] of the tank, from the cluster's own range when it has one. */
-private fun rangeAt(pct: Int): Int? {
+private fun rangeAt(pct: Int, tankLitres: Int): Int? {
     val fuel = Live.uprightFuelPct.intValue
     val range = Live.uprightRangeKm.intValue
     val kmPerPct = when {
         fuel > 0 && range > 0 -> range.toFloat() / fuel
-        Live.avgKmpl.intValue > 0 -> Live.avgKmpl.intValue * TANK_LITRES / 100f
+        Live.avgKmpl.intValue > 0 -> Live.avgKmpl.intValue * tankLitres / 100f
         else -> return null
     }
     return (kmPerPct * pct).toInt()

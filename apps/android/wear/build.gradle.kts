@@ -14,8 +14,8 @@ android {
         applicationId = "com.arunprakashg.twistgrip"
         minSdk = 33          // Wear OS 4
         targetSdk = 36
-        versionCode = 1016   // 1000 + the phone's: one package, so Play needs the codes apart
-        versionName = "0.16"
+        versionCode = 1021   // 1000 + the phone's: one package, so Play needs the codes apart
+        versionName = "0.21"
     }
 
     // Play builds sign with the upload key named in keystore.properties (kept out of git); without it,

@@ -51,12 +51,18 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.ui.common.Access
+import com.arunprakashg.pitwall.ui.common.AccessCard
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
 import com.arunprakashg.pitwall.ui.speedAlertNote
 
 private val PRESETS = listOf(60, 80, 100, 120)
+
+/** What notifications being off costs, on both alert pages. */
+internal const val ALERTS_LOST = "Alerts still land in the app, but can't pop up on your phone"
 
 /**
  * What raises an alert, behind the settings icon on Alerts: the speed alert first, then every rule
@@ -72,8 +78,13 @@ fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         modifier = modifier,
         subtitle = "What Twistgrip watches for, and what the cluster sends.",
     ) {
-        RuleCard(AlertSource.PITWALL, "WHAT TWISTGRIP WATCHES") { SpeedAlert() }
-        RuleCard(AlertSource.CLUSTER, "FROM THE CLUSTER")
+        val notifications = rememberAccess(Access.Notifications)
+        if (!notifications.allowed) {
+            AccessCard(notifications, ALERTS_LOST, "alert-settings-permission")
+            Spacer(Modifier.height(20.dp))
+        }
+        RuleCard(AlertSource.PITWALL, "WHAT TWISTGRIP WATCHES", notifications::ask) { SpeedAlert() }
+        RuleCard(AlertSource.CLUSTER, "FROM THE CLUSTER", notifications::ask)
         Spacer(Modifier.height(14.dp))
         BasicText(
             "Cluster alerts reach the phone within a second. Twistgrip's own rules run on the phone, from the bike's live data, so they need the link.",
@@ -180,9 +191,9 @@ private fun BigStep(icon: ImageVector, label: String, enabled: Boolean, tag: Str
     ) { Icon(icon, contentDescription = null, tint = if (enabled) c.text1 else c.text4, modifier = Modifier.size(22.dp)) }
 }
 
-/** One source's rules in a card under [heading], with [lead] on top of them. */
+/** One source's rules in a card under [heading], with [lead] on top of them. [onSwitchedOn] runs when the rider turns a rule on. */
 @Composable
-private fun RuleCard(src: String, heading: String, lead: (@Composable ColumnScope.() -> Unit)? = null) {
+private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lead: (@Composable ColumnScope.() -> Unit)? = null) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val settings = remember { Settings(context) }
@@ -194,7 +205,7 @@ private fun RuleCard(src: String, heading: String, lead: (@Composable ColumnScop
             if (i > 0 || lead != null) Box(Modifier.fillMaxWidth().padding(start = 70.dp).height(1.dp).background(c.text1.copy(alpha = 0.06f)))
             val key = r.key
             var on by remember { mutableStateOf(key == null || settings.flag(key, r.onByDefault)) }
-            val toggle = if (key != null) Modifier.toggleable(on, role = Role.Switch) { on = it; settings.setFlag(key, it) } else Modifier.semantics(mergeDescendants = true) {}
+            val toggle = if (key != null) Modifier.toggleable(on, role = Role.Switch) { on = it; settings.setFlag(key, it); if (it) onSwitchedOn() } else Modifier.semantics(mergeDescendants = true) {}
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(toggle).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 KindIcon(r.kind, 36)
                 Spacer(Modifier.width(14.dp))

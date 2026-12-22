@@ -33,6 +33,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.EmojiEvents
@@ -88,6 +89,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.ble.Pairing
 import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.LinkState
@@ -110,11 +112,13 @@ import com.arunprakashg.pitwall.protocol.ModelProfile
 import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.rides.Recorder
+import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.Chip
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.LocalBarClearance
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.Status
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.logbook.RideRow
 import com.arunprakashg.pitwall.ui.logbook.km
@@ -169,6 +173,9 @@ fun GarageScreen(
     // A forgotten bike's name goes with it: with no bike paired, the model picked is all there is to say.
     // Blank for the moment before the bikes are read, rather than the model's name flicking to the bike's.
     val bikeName = if (owned == null || bikes == null) "" else owned.firstOrNull { it.id == bikes.active }?.name ?: model.name
+    // Without it nothing here can go live, whatever the key does. Allowed again, watch for the bike as opening the app does.
+    val nearby = rememberAccess(Access.Nearby) { Pairing.refreshObserving(context) }
+    val unreachable = paired && !nearby.allowed
     val initial = remember { settings.riderName.trim().take(1).uppercase(Locale.UK).ifEmpty { "R" } }
 
     Column(
@@ -181,7 +188,7 @@ fun GarageScreen(
             .testTag("garage"),
     ) {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
-            StatusDot(paired, link)
+            StatusDot(paired, link, unreachable)
             Spacer(Modifier.width(Space.xs))
             BasicText(
                 bikeName,
@@ -219,7 +226,7 @@ fun GarageScreen(
         Chips(onOpenHealth, onOpenYourBike)
 
         Spacer(Modifier.height(Space.s))
-        RideStatus(paired, link, demoOn, onOpenCockpit)
+        RideStatus(paired, link, demoOn, unreachable, nearby::ask, onOpenCockpit)
         CameraRow(onOpenCamera)
 
         Spacer(Modifier.height(Space.s))
@@ -270,12 +277,13 @@ private val MAX_BIKE_HEIGHT = 156.dp
 
 /** The top row's dot, with words for TalkBack: connected, connecting, parked, demo, or no bike yet. */
 @Composable
-private fun StatusDot(paired: Boolean, link: LinkState) {
+private fun StatusDot(paired: Boolean, link: LinkState, unreachable: Boolean) {
     val c = Pitwall.colors
     val (words, color, lit) = when {
         Live.source == Source.Demo -> Triple("Demo bike, invented data", c.accent, true)
         link == LinkState.STREAMING -> Triple("Connected", c.ok, true)
         link == LinkState.CONNECTING -> Triple("Connecting", c.warn, true)
+        unreachable -> Triple("Nearby devices not allowed", c.warn, true)
         paired -> Triple("Parked", c.text3, false)
         else -> Triple("No bike paired yet", c.text4, false)
     }
@@ -567,9 +575,10 @@ private fun Tool(icon: ImageVector, label: String, note: String?, onClick: () ->
 /**
  * The way into the cockpit, and what the link is doing. There is nothing to start: the app connects when the
  * bike turns on and records once it moves. Live states are lit ("Ready to ride", recording); the rest are quiet.
+ * With Nearby devices refused it can't connect at all, so it says that and a tap asks for it.
  */
 @Composable
-private fun RideStatus(paired: Boolean, link: LinkState, demoOn: Boolean, onOpenCockpit: () -> Unit) {
+private fun RideStatus(paired: Boolean, link: LinkState, demoOn: Boolean, unreachable: Boolean, onAllow: () -> Unit, onOpenCockpit: () -> Unit) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val recording by Recorder.recording.collectAsState()
@@ -588,16 +597,18 @@ private fun RideStatus(paired: Boolean, link: LinkState, demoOn: Boolean, onOpen
             sub = String.format(Locale.US, "%d:%02d", secs / 60, secs % 60) + km
         }
         demoOn || link == LinkState.STREAMING -> { title = "Ready to ride"; sub = if (logging) null else "Ride recording is off in Settings" }
+        unreachable -> { title = "Can't reach the bike"; sub = "Tap to allow Nearby devices" }
         link == LinkState.CONNECTING -> { title = "Connecting"; sub = null }
         paired -> { title = "Waiting for the bike"; sub = "Turn the key to connect" }
         else -> { title = "No bike paired yet"; sub = null }
     }
     val live = riding || demoOn || link == LinkState.STREAMING
+    val blocked = unreachable && !live
     val fg = if (live) c.onAccent else c.text1
     val dot = when {
         riding -> c.danger
         live -> c.onAccent
-        link == LinkState.CONNECTING -> c.warn
+        blocked || link == LinkState.CONNECTING -> c.warn
         else -> c.text3
     }
     // The recording dot breathes; with reduced motion it stays still.
@@ -611,7 +622,7 @@ private fun RideStatus(paired: Boolean, link: LinkState, demoOn: Boolean, onOpen
             .clip(Shapes.pill)
             .background(if (live) c.accentFill else c.bg1)
             .border(1.dp, if (live) Color.Transparent else c.text1.copy(alpha = 0.08f), Shapes.pill)
-            .clickable(role = Role.Button, onClickLabel = "Open the cockpit", onClick = onOpenCockpit)
+            .clickable(role = Role.Button, onClickLabel = if (blocked) "Allow Nearby devices" else "Open the cockpit", onClick = if (blocked) onAllow else onOpenCockpit)
             .semantics(mergeDescendants = true) { stateDescription = listOfNotNull(title, sub).joinToString(". ") }
             .padding(start = 22.dp, end = 20.dp, top = Space.xs, bottom = Space.xs)
             .testTag("ride-status"),
@@ -624,7 +635,7 @@ private fun RideStatus(paired: Boolean, link: LinkState, demoOn: Boolean, onOpen
             sub?.let { BasicText(it, style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 15.sp, color = fg.copy(alpha = 0.72f), fontFeatureSettings = "tnum")) }
         }
         Spacer(Modifier.width(Space.xs))
-        Icon(Icons.Outlined.Speed, contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
+        Icon(if (blocked) Icons.Outlined.Bluetooth else Icons.Outlined.Speed, contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
     }
 }
 

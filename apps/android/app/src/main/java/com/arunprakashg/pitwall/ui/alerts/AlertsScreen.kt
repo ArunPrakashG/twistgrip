@@ -81,7 +81,10 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.ReduceMotion
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
+import com.arunprakashg.pitwall.ui.common.Access
+import com.arunprakashg.pitwall.ui.common.AccessCard
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.logbook.DemoMark
 import com.arunprakashg.pitwall.ui.logbook.rideTitle
 import kotlinx.coroutines.Dispatchers
@@ -142,6 +145,12 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings:
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Gear, contentDescription = "Alert settings", tint = c.text1, modifier = Modifier.size(22.dp)) }
     }) {
+        val notifications = rememberAccess(Access.Notifications)
+        if (!notifications.allowed) {
+            Spacer(Modifier.height(8.dp))
+            AccessCard(notifications, ALERTS_LOST, "alerts-permission")
+            Spacer(Modifier.height(12.dp))
+        }
         Spacer(Modifier.height(8.dp))
         Strip(alerts)
         Spacer(Modifier.height(20.dp))

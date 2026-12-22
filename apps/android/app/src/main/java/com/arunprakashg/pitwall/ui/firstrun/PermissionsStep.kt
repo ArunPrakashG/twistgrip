@@ -1,14 +1,6 @@
 package com.arunprakashg.pitwall.ui.firstrun
 
-import android.Manifest
-import android.app.Activity
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -40,79 +32,48 @@ import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
-import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arunprakashg.pitwall.designsystem.Motion
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
+import com.arunprakashg.pitwall.ui.common.Access
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 
-private class Perm(val permission: String, val key: String, val title: String, val need: String, val body: String, val icon: ImageVector)
+private class Perm(val access: Access, val key: String, val title: String, val need: String, val body: String, val icon: ImageVector)
 
 // Android 12 has no notification permission: notifications are on until the rider turns them off.
 private val PERMS = listOfNotNull(
     Perm(
-        Manifest.permission.BLUETOOTH_CONNECT, "nearby", "Nearby devices", "REQUIRED",
+        Access.Nearby, "nearby", "Nearby devices", "REQUIRED",
         "Connects to your bike's cluster. Twistgrip only talks to the bike you pair.", Icons.Outlined.Bluetooth,
     ),
     Perm(
-        Manifest.permission.ACCESS_FINE_LOCATION, "location", "Location", "RECOMMENDED",
+        Access.Location, "location", "Location", "RECOMMENDED",
         "Draws your route and saves where you parked. Used only while a ride records.", Icons.Outlined.LocationOn,
     ),
     if (Build.VERSION.SDK_INT < 33) null else Perm(
-        Manifest.permission.POST_NOTIFICATIONS, "notifications", "Notifications", "RECOMMENDED",
+        Access.Notifications, "notifications", "Notifications", "RECOMMENDED",
         "A live ride notification, plus alerts like an indicator left on.", Icons.Outlined.Notifications,
     ),
 )
-
-private fun Context.has(permission: String) =
-    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
 
 /** Step 1: each permission is asked for by its own button, with its reason beside it. */
 @Composable
 internal fun PermissionsStep(onBack: () -> Unit, onContinue: () -> Unit) {
     val c = Pitwall.colors
-    val context = LocalContext.current
-    var granted by remember { mutableStateOf(PERMS.associate { it.permission to context.has(it.permission) }) }
-    // Asked once already: a second tap after a refusal opens the app's settings instead.
-    var asked by rememberSaveable { mutableStateOf(setOf<String>()) }
-    fun refresh() { granted = PERMS.associate { it.permission to context.has(it.permission) } }
-    LifecycleResumeEffect(Unit) {
-        refresh()
-        onPauseOrDispose { }
-    }
-    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
-
-    fun ask(p: Perm) {
-        if (granted[p.permission] == true) return
-        val activity = context as? Activity
-        val blocked = p.permission in asked && activity?.shouldShowRequestPermissionRationale(p.permission) == false
-        if (blocked) {
-            context.startActivity(
-                Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-            )
-        } else {
-            asked = asked + p.permission
-            launcher.launch(p.permission)
-        }
-    }
-
-    val ready = granted[Manifest.permission.BLUETOOTH_CONNECT] == true
+    val held = PERMS.map { key(it.key) { rememberAccess(it.access) } }
+    val ready = held.first { it.access == Access.Nearby }.allowed
     Column(Modifier.fillMaxSize().background(c.bg0).statusBarsPadding().navigationBarsPadding().testTag("firstrun-permissions")) {
         StepHeader(1, onBack)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -120,7 +81,7 @@ internal fun PermissionsStep(onBack: () -> Unit, onContinue: () -> Unit) {
             StepTitle(if (PERMS.size == 3) "Three permissions, each with a job" else "Two permissions, each with a job", "Change any of them later in Settings.")
             Spacer(Modifier.height(24.dp))
             Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PERMS.forEach { p -> PermCard(p, granted[p.permission] == true) { ask(p) } }
+                PERMS.forEachIndexed { i, p -> PermCard(p, held[i].allowed, held[i]::ask) }
             }
             Spacer(Modifier.height(20.dp))
             Row(Modifier.padding(horizontal = 24.dp), verticalAlignment = Alignment.Top) {

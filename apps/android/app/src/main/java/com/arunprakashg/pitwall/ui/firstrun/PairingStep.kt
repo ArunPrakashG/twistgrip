@@ -2,7 +2,10 @@ package com.arunprakashg.pitwall.ui.firstrun
 
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.ModelPicker
+import com.arunprakashg.pitwall.ui.common.NEEDS_NEARBY
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import androidx.compose.animation.AnimatedVisibility
 import android.os.SystemClock
 import androidx.activity.ComponentActivity
@@ -113,7 +116,7 @@ internal fun PairingStep(step: Int, onBack: () -> Unit, onDone: () -> Unit, onSk
         else -> PairPhase.Ready
     }
 
-    fun connect() {
+    fun associate() {
         val activity = context as? ComponentActivity ?: return
         error = null
         associating = true
@@ -122,6 +125,9 @@ internal fun PairingStep(step: Int, onBack: () -> Unit, onDone: () -> Unit, onSk
             if (ok) paired = true else error = msg ?: "Pairing failed"
         }
     }
+    // Opened from Settings, this can be reached without the permission first run asks for.
+    val nearby = rememberAccess(Access.Nearby, onRefused = { error = NEEDS_NEARBY }) { asked -> if (asked) associate() }
+    fun connect() { if (nearby.allowed) associate() else nearby.ask() }
 
     val (title, sub) = when (phase) {
         PairPhase.Ready -> "Find your bike" to "Keep your phone close to the bike."

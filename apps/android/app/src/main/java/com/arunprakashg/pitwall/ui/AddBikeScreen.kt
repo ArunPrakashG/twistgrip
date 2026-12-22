@@ -47,8 +47,11 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.protocol.Models
+import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.ModelPicker
+import com.arunprakashg.pitwall.ui.common.NEEDS_NEARBY
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 import kotlinx.coroutines.launch
@@ -93,6 +96,17 @@ fun AddBikeScreen(onBack: () -> Unit, onDone: () -> Unit, modifier: Modifier = M
         BikeService.start(context)   // it is switched on right now: connect, and let the cluster ask for its code
     }
 
+    fun associate() {
+        val activity = context as? ComponentActivity ?: return
+        error = null
+        picking = true
+        Pairing.associate(activity, onAssociated = { a, n -> added(a.uppercase(), n) }) { ok, msg ->
+            picking = false
+            if (!ok) error = msg
+        }
+    }
+    val nearby = rememberAccess(Access.Nearby, onRefused = { error = NEEDS_NEARBY }) { asked -> if (asked) associate() }
+
     val others = active?.name?.takeIf { addedMac == null }
     DetailScaffold(
         title = "Add a bike",
@@ -123,15 +137,7 @@ fun AddBikeScreen(onBack: () -> Unit, onDone: () -> Unit, modifier: Modifier = M
             if (mac == null) {
                 BasicText("Turn the key to ON, then tap Pair. Android lists the bikes nearby; pick the new one. The cluster may then show a code for Android to confirm.", style = body())
                 Spacer(Modifier.height(14.dp))
-                PillButton(if (picking) "Looking for bikes" else "Pair $label", enabled = !picking, onClick = {
-                    val activity = context as? ComponentActivity ?: return@PillButton
-                    error = null
-                    picking = true
-                    Pairing.associate(activity, onAssociated = { a, n -> added(a.uppercase(), n) }) { ok, msg ->
-                        picking = false
-                        if (!ok) error = msg
-                    }
-                }, modifier = Modifier.fillMaxWidth().testTag("add-pair"))
+                PillButton(if (picking) "Looking for bikes" else "Pair $label", enabled = !picking, onClick = { if (nearby.allowed) associate() else nearby.ask() }, modifier = Modifier.fillMaxWidth().testTag("add-pair"))
                 error?.let { Spacer(Modifier.height(8.dp)); BasicText(it, Modifier.testTag("add-error"), style = body().copy(color = c.warn)) }
                 if (others != null) {
                     Spacer(Modifier.height(10.dp))

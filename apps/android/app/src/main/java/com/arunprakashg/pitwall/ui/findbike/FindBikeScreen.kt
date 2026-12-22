@@ -65,7 +65,11 @@ import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.PillButton
+import com.arunprakashg.pitwall.ui.common.Access
+import com.arunprakashg.pitwall.ui.common.AccessCard
+import com.arunprakashg.pitwall.ui.common.AccessRow
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.Panel
 import com.arunprakashg.pitwall.ui.map.SpotMap
 import java.text.SimpleDateFormat
@@ -93,12 +97,17 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val spot = list.firstOrNull()
 
     if (spot == null) {
+        val location = rememberAccess(Access.Location)
         DetailScaffold("Find my bike", "find-bike", onBack, modifier) {
             Panel(null) {
                 BasicText(
                     "No parking spot yet. When a ride ends with GPS on, Twistgrip keeps where the bike was left.",
                     style = Pitwall.type.body.copy(color = c.text2),
                 )
+            }
+            if (!location.allowed) {
+                Spacer(Modifier.height(12.dp))
+                AccessCard(location, "Twistgrip can't save where you park", "find-permission")
             }
         }
         return
@@ -135,7 +144,8 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 private fun Sheet(spot: ParkingSpot, ride: Ride?, tags: List<ParkingSpot>, modifier: Modifier) {
     val c = Pitwall.colors
     val context = LocalContext.current
-    val here = remember { lastKnown(context) }
+    val location = rememberAccess(Access.Location)
+    val here = remember(location.allowed) { lastKnown(context) }
     val metres = here?.let { distance(it.latitude, it.longitude, spot.lat, spot.lon) }
     val time = hhmm(spot.atMs)
     Column(
@@ -175,6 +185,10 @@ private fun Sheet(spot: ParkingSpot, ride: Ride?, tags: List<ParkingSpot>, modif
                 Modifier.size(52.dp).clip(CircleShape).background(c.bg2).clickable(onClickLabel = "Share where the bike is") { share(context, spot) },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.Share, contentDescription = "Share", tint = c.text1, modifier = Modifier.size(20.dp)) }
+        }
+        if (!location.allowed) {
+            Spacer(Modifier.height(16.dp))
+            AccessRow(location, "Needed to show how far away the bike is and to save where you park", "find-permission", first = true)
         }
         if (tags.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))

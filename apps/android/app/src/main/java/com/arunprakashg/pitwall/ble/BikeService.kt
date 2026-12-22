@@ -227,9 +227,18 @@ class BikeService : Service(), LocationFgs {
             if (running) com.arunprakashg.pitwall.audio.HelmetVolume.sync(context)
         }
 
-        fun start(context: Context) {
+        /**
+         * False without Nearby devices. The link can't work then, and from Android 14 the system won't let this
+         * service run in the foreground, which after startForegroundService ends the app.
+         */
+        fun start(context: Context): Boolean {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                BikeLog.w(TAG, "not starting: no BLUETOOTH_CONNECT")
+                return false
+            }
             bikeGone = false
             ContextCompat.startForegroundService(context, Intent(context, BikeService::class.java))
+            return true
         }
 
         fun stop(context: Context) {

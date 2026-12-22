@@ -88,7 +88,7 @@ class AutoTripsFlowTest {
             rule.onNodeWithTag("auto-trips").performScrollToNode(hasText("Thrissur → Palakkad"))
             rule.onNodeWithText("Thrissur → Palakkad").performClick()
             rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("trip-counts").assertTextEquals("2 RIDES · 1 STOP · 1 FUEL") }.isSuccess }
-            check(rule.onAllNodesWithText("₹ 590", substring = true).fetchSemanticsNodes().size == 2) { "spent and the fill-up both show ₹ 590" }
+            check(rule.onAllNodesWithText("₹\u00A0590", substring = true).fetchSemanticsNodes().size == 2) { "spent and the fill-up both show ₹\u00A0590" }
             rule.onNodeWithText("Stopped 40 min").assertExists()
 
             rule.onNodeWithTag("trip-detail").performScrollToNode(hasTestTag("trip-rename"))

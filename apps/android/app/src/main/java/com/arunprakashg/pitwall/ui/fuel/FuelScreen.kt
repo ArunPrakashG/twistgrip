@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.arunprakashg.pitwall.data.FuelPrice
+import com.arunprakashg.pitwall.data.priceSource
 import com.arunprakashg.pitwall.data.Fuels
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import com.arunprakashg.pitwall.data.Settings
@@ -21,7 +22,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,12 +79,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -241,8 +246,8 @@ private fun DetectedFill(f: FillUp, onCorrect: () -> Unit, onRemove: () -> Unit)
         Spacer(Modifier.height(6.dp))
         BasicText(
             "The gauge jumped at $at, so Twistgrip logged about ${"%.1f".format(Locale.US, f.litres)} L" +
-                (f.pricePerLitre?.let { " (₹ ${"%,.0f".format(Locale.US, it * f.litres)})" } ?: "") +
-                ". The gauge reads in steps, so the pump's figure is better if you have it.",
+                (CostText.of(f)?.let { " ($it)" } ?: "") +
+                ". The gauge reads in steps, so it isn't counted as paid until you type the pump's litres.",
             style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 19.sp, color = c.text2),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -267,31 +272,63 @@ private fun Spend(fills: List<FillUp>, rides: List<Ride>, price: FuelPrice) {
     val month = remember { Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
     val paidMonth = FuelCost.paid(fills, month)
     val paidAll = FuelCost.paid(fills)
+    val guessed = fills.count { it.auto && it.atMs >= month }
     val kmpl = FuelCost.longRunKmpl(rides, fills)
     val burnedMonth = FuelCost.rupees(rides.filter { it.startMs >= month }, kmpl, price)
     Panel("Fuel cost", bold = true, trailing = { DataLabel(SimpleDateFormat("MMMM", Locale.UK).format(Date()).uppercase()) }) {
-        // Spaced, and aligned on the figures, so a label that wraps doesn't run into the next one.
-        Row(Modifier.fillMaxWidth().testTag("fuel-spend"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
-            SpendFigure("PAID AT THE PUMP", if (paidMonth > 0) CostText.rs(paidMonth) else "--", Modifier.weight(1f))
-            SpendFigure("BURNED RIDING", burnedMonth?.let { CostText.rs(it) } ?: "--", Modifier.weight(1f))
-            SpendFigure("PER KM", kmpl?.let { CostText.perKm(price.perLitre / it) } ?: "--", Modifier.weight(0.9f))
-        }
+        SpendFigures(
+            listOf(
+                "PAID AT THE PUMP" to if (paidMonth > 0) CostText.rs(paidMonth) else "--",
+                "BURNED RIDING" to (burnedMonth?.let { CostText.about(it) } ?: "--"),
+                "PER KM" to (kmpl?.let { "≈\u00A0" + CostText.perKm(price.perLitre / it) } ?: "--"),
+            ),
+        )
         Spacer(Modifier.height(8.dp))
+        val note = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 17.sp, color = c.text3)
         BasicText(
-            if (paidAll > 0) "${CostText.rs(paidAll)} paid at the pump in all. Riding cost is the litres the gauge says you burned, at ${"₹ %.2f".format(Locale.US, price.perLitre)} a litre."
-            else "Fill-ups you log, or that Twistgrip spots from the gauge, add up here. Riding cost is the litres the gauge says you burned.",
-            style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 17.sp, color = c.text3),
+            (if (paidAll > 0) "${CostText.rs(paidAll)} paid at the pump in all." else "Fill-ups you log add up here.") + when (guessed) {
+                0 -> ""
+                1 -> " One this month was read off the gauge; open it and type the pump's litres to count it."
+                else -> " $guessed this month were read off the gauge; open them and type the pump's litres to count them."
+            },
+            Modifier.testTag("paid-note"), style = note,
+        )
+        Spacer(Modifier.height(4.dp))
+        BasicText(
+            "≈\u00A0is an estimate: litres from the gauge, or from the distance on short rides, at ${CostText.perLitre(price.perLitre)} a litre, ${priceSource(price)}.",
+            Modifier.testTag("burned-note"), style = note,
         )
     }
 }
 
+/** The figures side by side in equal columns; with large text or a narrow phone they run on to the next line instead of being cut. */
 @Composable
-private fun SpendFigure(label: String, value: String, modifier: Modifier) {
-    val c = Pitwall.colors
+private fun SpendFigures(figures: List<Pair<String, String>>) {
+    val style = Pitwall.type.bodyStrong.copy(fontSize = 18.sp, color = Pitwall.colors.text1)
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(Modifier.fillMaxWidth().testTag("fuel-spend")) {
+        val gap = 8.dp
+        val column = with(LocalDensity.current) { ((maxWidth - gap * (figures.size - 1)) / figures.size).toPx() }
+        val fits = figures.all { (_, value) -> measurer.measure(value, style, maxLines = 1).size.width <= column }
+        if (fits) {
+            // Aligned on the figures, so a label that wraps doesn't push its own down.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.Bottom) {
+                figures.forEach { (label, value) -> SpendFigure(label, value, style, Modifier.weight(1f)) }
+            }
+        } else {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                figures.forEach { (label, value) -> SpendFigure(label, value, style) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpendFigure(label: String, value: String, style: TextStyle, modifier: Modifier = Modifier) {
     Column(modifier) {
         DataLabel(label)
         Spacer(Modifier.height(4.dp))
-        BasicText(value, style = Pitwall.type.bodyStrong.copy(fontSize = 18.sp, color = c.text1), maxLines = 1)
+        BasicText(value, style = style, maxLines = 1)
     }
 }
 
@@ -537,7 +574,7 @@ private fun History(fills: List<FillUp>, legs: List<FuelMath.Leg>, usual: String
     val byId = legs.associateBy { it.fill.id }
     val fmt = remember { SimpleDateFormat("d MMM", Locale.UK) }
     val month = remember { Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0) }.timeInMillis }
-    val spent = fills.filter { it.atMs >= month }.sumOf { (it.pricePerLitre ?: 0.0) * it.litres }
+    val spent = FuelCost.paid(fills, month)
     Panel("Fill-ups", bold = true, trailing = {
         DataLabel(SimpleDateFormat("MMMM", Locale.UK).format(Date()).uppercase() + if (spent > 0) " · ₹ ${"%,.0f".format(Locale.US, spent)}" else "")
     }) {
@@ -559,8 +596,8 @@ private fun History(fills: List<FillUp>, legs: List<FuelMath.Leg>, usual: String
                     )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    BasicText("%.1f L".format(Locale.US, f.litres), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                    val tail = listOfNotNull(f.pricePerLitre?.let { "₹ %,.0f".format(Locale.US, it * f.litres) }, leg?.let { EconomyText.text(it.kmpl) })
+                    BasicText((if (f.auto) "≈ " else "") + "%.1f L".format(Locale.US, f.litres), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
+                    val tail = listOfNotNull(CostText.of(f), leg?.let { EconomyText.text(it.kmpl) })
                     if (tail.isNotEmpty()) BasicText(tail.joinToString(" · "), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                 }
             }

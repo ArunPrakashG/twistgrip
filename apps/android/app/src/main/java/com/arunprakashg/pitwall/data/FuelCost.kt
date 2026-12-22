@@ -6,10 +6,7 @@ import com.arunprakashg.pitwall.data.garage.FuelMath
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
-import com.arunprakashg.pitwall.live.Live
-import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Models
-import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.EconomyText
 import kotlinx.coroutines.flow.first
 import java.text.SimpleDateFormat
@@ -22,9 +19,12 @@ val Ride.gaugeLitres: Double? get() = fuelUsedPct?.let { it / 100.0 * Models.byI
 /**
  * What a ride burned and what it cost. The gauge reads in whole percent (0.11 L a step), so a
  * short ride's drop is mostly rounding: below [MIN_GAUGE_PCT] the litres come from the distance
- * and the bike's own average economy instead. The price comes from [FuelPrice].
+ * and the bike's own average economy instead. The price comes from [FuelPrice]. Either way it is an
+ * estimate, and is shown as one; only a fill-up the rider entered is money known to be spent.
+ *
+ * [atKmpl] is the economy the litres were worked out at, or null when the gauge gave them.
  */
-data class FuelCost(val litres: Double?, val price: FuelPrice) {
+data class FuelCost(val litres: Double?, val price: FuelPrice, val atKmpl: Double? = null) {
     val costRs: Double? get() = litres?.let { it * price.perLitre }
 
     companion object {
@@ -37,17 +37,18 @@ data class FuelCost(val litres: Double?, val price: FuelPrice) {
 
         /**
          * What the bike returns over the long run, from its own [rides] and [fills]: full tank to full tank when the
-         * litres came from the pump, else its running average when it has sent one, else the gauge over the logbook.
+         * litres came from the pump, else the gauge over the logbook. Not the average the cluster shows: that is there
+         * only while the bike is connected, and an old ride can't cost more for that.
          */
         fun longRunKmpl(rides: List<Ride>, fills: List<FillUp>): Double? =
             FuelMath.average(FuelMath.legs(fills).filter { it.measured })
-                ?: Live.avgKmpl.intValue.takeIf { Live.source == Source.Bike && it != Telemetry.UNKNOWN && it > 0 }?.toDouble()
                 ?: EconomyText.ofRides(rides)
 
         /** [rides] and [fills] may hold every bike's; only the ones of [r]'s bike count, with the ones that name no bike. A real ride never leans on the demo's. */
         fun of(r: Ride, rides: List<Ride>, fills: List<FillUp>, price: FuelPrice): FuelCost {
             fun own(bike: Long?) = bike == null || bike == r.bikeId
-            return FuelCost(litres(r, longRunKmpl(rides.filter { own(it.bikeId) && (r.origin == RideOrigin.DEMO || it.origin != RideOrigin.DEMO) }, fills.filter { own(it.bikeId) })), price)
+            val kmpl = longRunKmpl(rides.filter { own(it.bikeId) && (r.origin == RideOrigin.DEMO || it.origin != RideOrigin.DEMO) }, fills.filter { own(it.bikeId) })
+            return FuelCost(litres(r, kmpl), price, kmpl.takeIf { (r.fuelUsedPct ?: 0) < MIN_GAUGE_PCT })
         }
 
         /**
@@ -63,9 +64,9 @@ data class FuelCost(val litres: Double?, val price: FuelPrice) {
             return if (litres.isEmpty()) null else litres.sum() * price.perLitre
         }
 
-        /** What a pump paid for: the fill-ups since [fromMs] that carry a price. */
+        /** What was paid at the pump: the fill-ups since [fromMs] the rider entered, or gave the pump's litres for. One read off the gauge is a guess. */
         fun paid(fills: List<FillUp>, fromMs: Long = 0L): Double =
-            fills.filter { it.atMs >= fromMs }.sumOf { (it.pricePerLitre ?: 0.0) * it.litres }
+            fills.filter { !it.auto && it.atMs >= fromMs }.sumOf { (it.pricePerLitre ?: 0.0) * it.litres }
 
         suspend fun of(context: Context, r: Ride): FuelCost {
             val db = PitwallDb.get(context)
@@ -98,7 +99,8 @@ data class FuelPrice(val perLitre: Double, val atMs: Long, val source: Source) {
         /** What [fuel] cost last: the newer of [lastPriced] (its last priced fill-up) and a price set for it. Null when neither. */
         fun of(fuel: String, settings: Settings, lastPriced: FillUp?): FuelPrice? {
             val set = settings.fuelPriceSet(fuel)?.let { (v, at) -> FuelPrice(v, at, Source.Settings) }
-            val paid = lastPriced?.takeIf { it.fuel == fuel }?.pricePerLitre?.let { FuelPrice(it, lastPriced.atMs, Source.FillUp) }
+            // A fill-up spotted from the gauge before the rider ever gave a price was logged at the default: that is no price they paid.
+            val paid = lastPriced?.takeIf { it.fuel == fuel && !(it.auto && it.pricePerLitre == DEFAULT_PER_LITRE) }?.pricePerLitre?.let { FuelPrice(it, lastPriced.atMs, Source.FillUp) }
             return listOfNotNull(set, paid).maxByOrNull { it.atMs }
         }
 

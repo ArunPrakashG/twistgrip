@@ -450,12 +450,12 @@ object Watch {
             runCatching {
                 val garage = PitwallDb.get(a).garage()
                 if (garage.fillUps().first().any { !it.auto && j.atMs - it.atMs in 0..MANUAL_WINDOW_MS }) return@runCatching
-                // The rider's usual fuel at its price; they can pick another on the fill-up.
+                // The rider's usual fuel at its price; they can pick another on the fill-up. No price of theirs yet, no price here.
                 val usual = s.usualFuel
                 val price = FuelPrice.current(s, garage.lastPriced(usual).first())
                 garage.insert(FillUp(
                     atMs = j.atMs, odoKm = odoDeciKm.takeIf { it != Telemetry.UNKNOWN }?.let { it / 10.0 },
-                    litres = j.litres, pricePerLitre = price.perLitre, full = j.full, auto = true,
+                    litres = j.litres, pricePerLitre = price.perLitre.takeIf { price.source != FuelPrice.Source.Default }, full = j.full, auto = true,
                     fuel = usual, fromPct = j.fromPct, toPct = j.toPct, bikeId = com.arunprakashg.pitwall.data.Bikes.current(a),
                 ))
                 BikeLog.i(TAG, "fill-up logged: ${j.fromPct}% to ${j.toPct}%, ${j.litres} L")

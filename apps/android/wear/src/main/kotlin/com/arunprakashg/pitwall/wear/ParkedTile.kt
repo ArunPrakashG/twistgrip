@@ -48,7 +48,7 @@ class ParkedTile : Material3TileService(allowDynamicTheme = false, defaultColorS
                     colors = filledTonalCardColors(),
                     title = { text((p?.rangeKm?.toString() ?: "--").layoutString, typography = Typography.NUMERAL_MEDIUM) },
                     content = { text("KM RANGE".layoutString) },
-                    secondaryText = { text(("Fuel ${p?.fuelPct?.let { "$it%" } ?: "--"}" + (p?.lastRideRs?.let { " · ₹ %,d".format(it) } ?: "")).layoutString) },
+                    secondaryText = { text(("Fuel ${p?.fuelPct?.let { "$it%" } ?: "--"}" + (p?.lastRideRs?.let { " · ≈ ₹ %,d".format(it) } ?: "")).layoutString) },
                     width = expand(),
                     height = expand(),
                 )

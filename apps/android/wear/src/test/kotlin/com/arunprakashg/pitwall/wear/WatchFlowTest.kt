@@ -28,7 +28,7 @@ class WatchFlowTest {
         // The phone puts the parked state: range and fuel, and a spot to walk back to.
         val parked = WearLink.Parked(fuelPct = 36, rangeKm = 122, lat = 12.9716, lon = 77.5946, savedAtMs = System.currentTimeMillis(), demo = false, lastRideRs = 1234)
         rule.runOnUiThread { WearState.onParked(context, WearLink.encode(parked)) }
-        rule.onNodeWithText("Last ride ₹ 1,234").assertExists()
+        rule.onNodeWithText("Last ride ≈ ₹ 1,234").assertExists()
         rule.onNodeWithTag("wear-parked").assertExists()
         rule.onNodeWithContentDescription("122 kilometres range").assertExists()
         rule.onNodeWithContentDescription("Fuel 36%").assertExists()

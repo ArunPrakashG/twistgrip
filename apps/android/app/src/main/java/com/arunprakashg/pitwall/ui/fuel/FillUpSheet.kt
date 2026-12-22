@@ -53,7 +53,6 @@ import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.ui.common.CostText
 import java.util.Locale
-import kotlin.math.abs
 
 private fun price2(v: Double) = "%.2f".format(Locale.US, v)
 
@@ -77,6 +76,8 @@ fun FillUpSheet(fill: FillUp, heading: String, onDismiss: () -> Unit, onSave: (F
     var litres by rememberSaveable(fill.id) { mutableStateOf("%.1f".format(Locale.US, fill.litres)) }
     var price by rememberSaveable(fill.id) { mutableStateOf(fill.pricePerLitre?.let(::price2) ?: "") }
     var full by rememberSaveable(fill.id) { mutableStateOf(fill.full) }
+    // Once the rider types litres they are the pump's, even when they match what the gauge said.
+    var typed by rememberSaveable(fill.id) { mutableStateOf(false) }
     // A fill-up without a price takes its fuel's last one once the log has loaded.
     LaunchedEffect(fills == null) {
         if (fills != null && price.isEmpty()) FuelPrice.of(fuel, settings, others)?.let { price = price2(it.perLitre) }
@@ -92,7 +93,7 @@ fun FillUpSheet(fill: FillUp, heading: String, onDismiss: () -> Unit, onSave: (F
     val l = litres.replace(',', '.').toDoubleOrNull()?.takeIf { it > 0 && it <= 30 }
     val p = price.replace(',', '.').toDoubleOrNull()?.takeIf { it in FuelPrice.MIN..FuelPrice.MAX }
     val priceOk = price.isBlank() || p != null
-    val fromGauge = fill.auto && l != null && abs(l - fill.litres) < 0.05
+    val fromGauge = fill.auto && !typed
     val known = FuelPrice.of(fuel, settings, others)
     val priceSub = when {
         price.isBlank() -> "per litre, type it"
@@ -118,7 +119,7 @@ fun FillUpSheet(fill: FillUp, heading: String, onDismiss: () -> Unit, onSave: (F
                 Spacer(Modifier.height(6.dp))
                 BasicText(
                     (if (fill.fromPct != null && fill.toPct != null) "The gauge went from ${fill.fromPct}% to ${fill.toPct}%. " else "Logged from the gauge. ") +
-                        "It reads in steps, so type the pump's litres if you have them.",
+                        "It reads in steps, so type the pump's litres if you have them. Until then it isn't counted as paid.",
                     style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 19.sp, color = c.text2),
                 )
             }
@@ -128,7 +129,7 @@ fun FillUpSheet(fill: FillUp, heading: String, onDismiss: () -> Unit, onSave: (F
             FuelChips(fuels, usual, fuel, onPick = ::pick, onAdd = { name -> Fuels.add(settings, name).also { fuels = Fuels.all(settings) } })
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Figure("LITRES", litres, { litres = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(5) }, " L",
+                Figure("LITRES", litres, { litres = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(5); typed = true }, " L",
                     if (fromGauge) "from the gauge" else "from the pump", "Litres", "fill-sheet-litres", Modifier.weight(1f))
                 Figure("PRICE", price, { price = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(6) }, "",
                     priceSub, "Price per litre in rupees", "fill-sheet-price", Modifier.weight(1f), prefix = "₹ ")
@@ -137,7 +138,7 @@ fun FillUpSheet(fill: FillUp, heading: String, onDismiss: () -> Unit, onSave: (F
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 BasicText("Paid", Modifier.weight(1f), style = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text2))
                 BasicText(
-                    if (l != null && p != null) CostText.rs(l * p) else "--",
+                    if (l == null || p == null) "--" else if (fromGauge) CostText.about(l * p) else CostText.rs(l * p),
                     Modifier.testTag("fill-sheet-paid"),
                     style = Pitwall.type.numM.copy(fontSize = 24.sp, color = c.text1),
                 )

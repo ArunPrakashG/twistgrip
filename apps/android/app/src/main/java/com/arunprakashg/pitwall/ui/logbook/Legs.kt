@@ -272,7 +272,7 @@ private fun StopRow(n: Int, stop: RideMath.Stop, onSplit: ((RideMath.Stop) -> Un
 @Composable
 private fun FuelStopRow(n: Int, stop: RideMath.Stop, fill: FillUp, onClick: () -> Unit) {
     val c = Pitwall.colors
-    val paid = fill.pricePerLitre?.let { CostText.rs(it * fill.litres) }
+    val paid = CostText.of(fill)
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
         Box(Modifier.width(RAIL).fillMaxHeight()) { Rail(Modifier.align(Alignment.TopCenter)) }
         Spacer(Modifier.width(8.dp))

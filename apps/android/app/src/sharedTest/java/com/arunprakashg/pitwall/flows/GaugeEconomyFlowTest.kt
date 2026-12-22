@@ -136,9 +136,9 @@ class GaugeEconomyFlowTest {
         fill(1, 1_000.0)
         // Litres Twistgrip read off the gauge are no better than the gauge.
         fill(2, 1_400.0, auto = true)
-        perKm("₹ 6.6/km")
+        perKm("≈\u00A0₹\u00A06.6/km")
         fill(3, 1_700.0)
-        perKm("₹ 4.0/km")
+        perKm("≈\u00A0₹\u00A04.0/km")
     }
 
     @Test fun eachModelHasItsOwnTank() {

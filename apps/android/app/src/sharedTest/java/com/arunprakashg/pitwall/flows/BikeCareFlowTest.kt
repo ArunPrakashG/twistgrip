@@ -80,7 +80,7 @@ class BikeCareFlowTest {
         // Saving closes the sheet, and the fill-up is in the list.
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("log-fill-sheet")).fetchSemanticsNodes().isEmpty() }
         rule.waitUntil(5_000) { rule.onAllNodesWithTextCompat("300 km since the last fill").isNotEmpty() }
-        rule.onNodeWithText("₹ 1,050 · 30.0 km/l").performScrollTo().assertExists()
+        rule.onNodeWithText("₹\u00A01,050 · 30.0 km/l").performScrollTo().assertExists()
         rule.onNodeWithContentDescription("Back").scrollTap()
 
         // Your bike: the demo's VIN and Bluetooth address masked, and marked as demo.

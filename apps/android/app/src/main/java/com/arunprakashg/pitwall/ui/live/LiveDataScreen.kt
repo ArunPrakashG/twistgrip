@@ -134,7 +134,7 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
             Fact("Instant economy (estimate)", flow?.takeIf { it > 0 && Live.speed.intValue >= 5 }?.let { "${EconomyText.value(Live.speed.intValue * 1000.0 / it)} ${EconomyText.unit}" })
             Fact("Fuel used this session (estimate)", Live.fuelUsedMl.intValue.takeIf { flow != null }?.let { String.format(Locale.UK, "%.2f L", it / 1000.0) })
             Fact("Trip", tripKm?.let { String.format(Locale.UK, "%.1f ${Units.distUnit}", Units.dist(it)) })
-            Fact("Trip fuel cost", if (tripKm != null && tripEco != null) CostText.rs(tripKm / tripEco * price.perLitre) else null)
+            Fact("Trip fuel cost", if (tripKm != null && tripEco != null) CostText.about(tripKm / tripEco * price.perLitre) else null)
             Fact("Trip time", state.tripTime?.takeIf { bike })
             Fact("Odometer", Live.odoDeciKm.intValue.known()?.let { String.format(Locale.UK, "%,.1f ${Units.distUnit}", Units.dist(it / 10.0)) })
             Fact("Top speed this session", Live.topSpeed.intValue.takeIf { it > 0 }?.let { "${Units.speed(it)} ${Units.speedUnit}" })

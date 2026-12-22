@@ -16,6 +16,7 @@ import com.arunprakashg.pitwall.designsystem.Motion
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
+import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.ui.common.EconomyText
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -562,11 +563,15 @@ private fun FuelLine(f: FuelCost, kmpl: Double?) {
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             BasicText(
-                "%.2f L burned".format(Locale.US, litres) + (cost?.let { " · ₹ %,.0f".format(Locale.US, it) } ?: ""),
+                "≈ %.2f L burned".format(Locale.US, litres) + (cost?.let { " · ${CostText.about(it)}" } ?: ""),
                 style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1),
             )
             BasicText(
-                "At ₹ %.2f a litre, ".format(Locale.US, f.price.perLitre) + priceSource(f.price),
+                f.atKmpl?.let { "The gauge barely moved, so the litres are the distance at ${EconomyText.text(it)}." } ?: "Litres from the fuel gauge.",
+                style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
+            )
+            BasicText(
+                "At ${CostText.perLitre(f.price.perLitre)} a litre, ${priceSource(f.price)}",
                 style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
             )
         }

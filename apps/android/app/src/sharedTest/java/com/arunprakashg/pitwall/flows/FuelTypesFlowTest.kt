@@ -64,15 +64,15 @@ class FuelTypesFlowTest {
             rule.onNodeWithTag("fill-up").scrollTap()
             rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("fill-sheet")).fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("About 6.0 L went in").assertExists()
-            rule.onNodeWithText("The gauge went from 29% to 83%. It reads in steps, so type the pump's litres if you have them.").assertExists()
+            rule.onNodeWithText("The gauge went from 29% to 83%. It reads in steps, so type the pump's litres if you have them. Until then it isn't counted as paid.").assertExists()
             rule.onNode(inSheet and hasText("E20 petrol · usual")).assertExists()
-            rule.onNodeWithTag("fill-sheet-paid").assert(hasText("₹ 708"))
+            rule.onNodeWithTag("fill-sheet-paid").assert(hasText("≈\u00A0₹\u00A0708"))
 
             // It was XP95, never bought before: no price until the rider types the pump's.
             rule.onNode(inSheet and hasTestTag("fuel-XP95")).tap()
             rule.onNodeWithText("per litre, type it").assertExists()
             rule.onNodeWithTag("fill-sheet-price").performTextInput("135")
-            rule.onNodeWithTag("fill-sheet-paid").assert(hasText("₹ 810"))
+            rule.onNodeWithTag("fill-sheet-paid").assert(hasText("≈\u00A0₹\u00A0810"))
             rule.onNodeWithTag("fill-sheet-save").scrollTap()
             rule.waitUntil(5_000) { fills().single().fuel == "XP95" }
             val f = fills().single()
@@ -128,7 +128,7 @@ class FuelTypesFlowTest {
             rule.onNode(inSheet and hasTestTag("fuel-XP95")).tap()
             rule.onNodeWithTag("fill-sheet-price").assert(hasText("132.50"))
             rule.onNodeWithText("per litre, your last XP95").assertExists()
-            rule.onNodeWithTag("fill-sheet-paid").assert(hasText("₹ 795"))
+            rule.onNodeWithTag("fill-sheet-paid").assert(hasText("≈\u00A0₹\u00A0795"))
         }
     }
 

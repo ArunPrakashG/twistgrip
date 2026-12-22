@@ -61,6 +61,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         runBlocking { com.arunprakashg.pitwall.groups.GroupRide.finish() }
         FrameTap.clear()
         Watch.forgetLink()
+        com.arunprakashg.pitwall.launch.Launch.cancel()
         EngineTemp.offset = EngineTemp.OFFSET_A; EngineTemp.confirmed = false
         ReduceMotion.forced = null
         Live.switchTo(Source.None)

@@ -128,7 +128,7 @@ object Live {
             fuelFlowMlH.intValue = ((flowMeter.lph ?: 0.0) * 1000).toInt()
             fuelUsedMl.intValue = (flowMeter.litres * 1000).toInt()
             fuelUsedKmX10.intValue = (flowMeter.km * 10).toInt()
-            if (from == Source.Bike || from == Source.Demo) com.arunprakashg.pitwall.data.Trips.onFrame(System.currentTimeMillis(), v[Field.ODO_DECI_KM], speed.intValue, flowMeter.litres)
+            if (from == Source.Bike) com.arunprakashg.pitwall.data.Trips.onFrame(System.currentTimeMillis(), v[Field.ODO_DECI_KM], speed.intValue, flowMeter.litres)
         }
         if (t.changed and STATUS_MASK != 0L) {
             gear.intValue = v[Field.GEAR].coerceAtLeast(0)
@@ -172,6 +172,11 @@ object Live {
 
     /** The live reading, or the last one the bike gave when it is not connected. */
     fun odoOrLast(): Int = odoDeciKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.odoDeciKm.intValue
+    /**
+     * The odometer of the rider's own bike: live from it, else where it last stood. Anything that keeps an odometer
+     * (a lube, a service, a fill-up) reads this one, so the demo's invented figure is never stored.
+     */
+    fun ownOdoDeciKm(): Int = if (source == Source.Bike) odoOrLast() else LastKnown.odoDeciKm.intValue
     fun batteryOrLast(): Int = batteryV.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.batteryV.intValue
     fun serviceOrLast(): Int = serviceDueKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.serviceDue.intValue
     fun fuelOrLast(): Int = fuelPct.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.fuelPct.intValue

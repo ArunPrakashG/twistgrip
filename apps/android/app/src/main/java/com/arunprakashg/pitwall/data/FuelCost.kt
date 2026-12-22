@@ -5,7 +5,9 @@ import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.garage.FuelMath
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.EconomyText
@@ -39,13 +41,13 @@ data class FuelCost(val litres: Double?, val price: FuelPrice) {
          */
         fun longRunKmpl(rides: List<Ride>, fills: List<FillUp>): Double? =
             FuelMath.average(FuelMath.legs(fills).filter { it.measured })
-                ?: Live.avgKmpl.intValue.takeIf { it != Telemetry.UNKNOWN && it > 0 }?.toDouble()
+                ?: Live.avgKmpl.intValue.takeIf { Live.source == Source.Bike && it != Telemetry.UNKNOWN && it > 0 }?.toDouble()
                 ?: EconomyText.ofRides(rides)
 
-        /** [rides] and [fills] may hold every bike's; only the ones of [r]'s bike count, with the ones that name no bike. */
+        /** [rides] and [fills] may hold every bike's; only the ones of [r]'s bike count, with the ones that name no bike. A real ride never leans on the demo's. */
         fun of(r: Ride, rides: List<Ride>, fills: List<FillUp>, price: FuelPrice): FuelCost {
             fun own(bike: Long?) = bike == null || bike == r.bikeId
-            return FuelCost(litres(r, longRunKmpl(rides.filter { own(it.bikeId) }, fills.filter { own(it.bikeId) })), price)
+            return FuelCost(litres(r, longRunKmpl(rides.filter { own(it.bikeId) && (r.origin == RideOrigin.DEMO || it.origin != RideOrigin.DEMO) }, fills.filter { own(it.bikeId) })), price)
         }
 
         /**

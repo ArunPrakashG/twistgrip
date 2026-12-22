@@ -122,6 +122,7 @@ import com.arunprakashg.pitwall.ui.common.rowTitle
 import com.arunprakashg.pitwall.ui.firstrun.Segments
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import com.arunprakashg.pitwall.ui.common.EconomyText
+import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.common.EconomyUnit
 import com.arunprakashg.pitwall.ui.logbook.RideFiles
 import kotlinx.coroutines.CoroutineScope
@@ -201,6 +202,7 @@ fun SettingsScreen(
     val rides by remember { PitwallDb.get(context).rides().finished() }.collectAsState(initial = emptyList())
     val wiping by HistoryWipe.pending.collectAsState()
     val shown = if (wiping) emptyList() else rides
+    val bikes = rememberBikeScope()
     val learned = remember(model.id) { settings.learn(model.id) }
     val monthStart = remember {
         Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
@@ -297,7 +299,7 @@ fun SettingsScreen(
                     Surfaces.refreshNow(context)
                 }
                 RowDivider()
-                EconomyRow(EconomyText.ofRides(shown.filter { it.startMs >= monthStart }))
+                EconomyRow(bikes?.let { b -> EconomyText.ofRides(shown.filter { it.startMs >= monthStart && b.counts(it) }) })
                 // Cockpit theme and accent live on Personalize, with the preview; this row says which are on.
                 NavRow(
                     "Theme and accent", null, Icons.Outlined.Palette, "open-personalize", onOpenPersonalize,

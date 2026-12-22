@@ -107,7 +107,7 @@ private fun systems(): List<Part> {
     val t = Live.engineTempC.intValue
     val faults = Live.sensorFaults.intValue
     val flag = Live.serviceDueKm.intValue
-    val odo = Live.odoDeciKm.intValue
+    val odo = bikeOdo()
     val toGo = if (plan != null && odo != UNKNOWN) plan.toGoKm(odo / 10.0) else null
     return listOf(
         Part("SERVICE", when { flag != UNKNOWN && flag != 0 -> State.Warn; toGo != null && toGo <= 0 -> State.Warn; toGo != null || flag == 0 -> State.Ok; else -> State.Unknown },
@@ -539,7 +539,7 @@ private fun Service() {
     var editing by remember { mutableStateOf(false) }
     var hoursRef by remember { mutableStateOf({ 0 }) }
     val flag = Live.serviceDueKm.intValue   // the cluster sends a flag byte, not a distance
-    val odo = Live.odoDeciKm.intValue.takeIf { it != UNKNOWN }?.let { it / 10.0 }
+    val odo = bikeOdo().takeIf { it != UNKNOWN }?.let { it / 10.0 }
     val toGo = plan?.let { p -> odo?.let { p.toGoKm(it) } }
     val due = (flag != UNKNOWN && flag != 0) || (toGo != null && toGo <= 0)
     Panel("Service", bold = true, trailing = {
@@ -641,6 +641,9 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
 
 private fun km(v: Double) = String.format(Locale.US, "%,.0f", v)
 
+/** The odometer while the rider's bike is connected. Service and chain are its own, so the demo's says nothing about them. */
+private fun bikeOdo(): Int = if (Live.source == Source.Bike) Live.odoDeciKm.intValue else UNKNOWN
+
 /** Chain lube: log it, see the distance since, get a reminder when the interval runs out. */
 @Composable
 private fun Chain() {
@@ -648,7 +651,7 @@ private fun Chain() {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     var lubed by remember { mutableStateOf(settings.chainLubeKm) }
-    val odo = Live.odoDeciKm.intValue.takeIf { it != UNKNOWN }?.let { it / 10.0 }
+    val odo = bikeOdo().takeIf { it != UNKNOWN }?.let { it / 10.0 }
     val since = lubed?.let { l -> odo?.let { it - l } }
     val interval = settings.chainLubeIntervalKm
     val chip = when {
@@ -662,9 +665,9 @@ private fun Chain() {
         Note("Log it when you lube the chain and Twistgrip reminds you every $interval km.")
         Spacer(Modifier.height(12.dp))
         PillButton("Lubed it just now", onClick = {
-            val now = odo ?: Live.odoOrLast().takeIf { it != UNKNOWN }?.let { it / 10.0 }
+            val now = Live.ownOdoDeciKm().takeIf { it != UNKNOWN }?.let { it / 10.0 }
             if (now != null) { settings.chainLubeKm = now.toFloat(); lubed = now.toFloat() }
-        }, Modifier.fillMaxWidth().testTag("chain-log"), style = PillStyle.Secondary, enabled = odo != null || Live.odoOrLast() != UNKNOWN)
+        }, Modifier.fillMaxWidth().testTag("chain-log"), style = PillStyle.Secondary, enabled = Live.ownOdoDeciKm() != UNKNOWN)
     }
 }
 

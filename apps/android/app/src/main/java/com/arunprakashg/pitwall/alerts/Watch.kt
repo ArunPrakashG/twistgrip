@@ -247,9 +247,12 @@ object Watch {
             }
         }
 
+        // Chain and service are counted on the bike's own odometer and hours, so the demo never uses up their one alert.
+        val own = from == Source.Bike
+
         // Chain lube: once per logged lube, when the interval has run out.
         val lubed = s.chainLubeKm
-        if (s.alertService && lubed != null && v[Field.ODO_DECI_KM] != Telemetry.UNKNOWN && s.chainAlertedFor != lubed) {
+        if (own && s.alertService && lubed != null && v[Field.ODO_DECI_KM] != Telemetry.UNKNOWN && s.chainAlertedFor != lubed) {
             val left = (lubed + s.chainLubeIntervalKm - v[Field.ODO_DECI_KM] / 10f).toInt()
             if (left <= 0) {
                 s.chainAlertedFor = lubed
@@ -276,7 +279,7 @@ object Watch {
         // Service: once per logged service, when the next one is close.
         val odo = v[Field.ODO_DECI_KM]
         val last = s.serviceLastKm
-        if (s.alertService && odo != Telemetry.UNKNOWN && last != null && s.serviceAlertedFor != last) {
+        if (own && s.alertService && odo != Telemetry.UNKNOWN && last != null && s.serviceAlertedFor != last) {
             val left = (last + s.serviceIntervalKm - odo / 10f).toInt()
             if (left <= SERVICE_WARN_KM) {
                 s.serviceAlertedFor = last
@@ -287,7 +290,7 @@ object Watch {
         }
 
         // Service by engine hours, for riding the odometer undersells (traffic, idling). Off until the rider sets hours.
-        if (s.alertService && s.serviceIntervalHours > 0 && s.serviceHoursAlertedFor != s.serviceEngineMs) {
+        if (own && s.alertService && s.serviceIntervalHours > 0 && s.serviceHoursAlertedFor != s.serviceEngineMs) {
             val h = (com.arunprakashg.pitwall.data.EngineHours.totalMs.longValue - s.serviceEngineMs) / 3_600_000.0
             if (h >= s.serviceIntervalHours) {
                 s.serviceHoursAlertedFor = s.serviceEngineMs

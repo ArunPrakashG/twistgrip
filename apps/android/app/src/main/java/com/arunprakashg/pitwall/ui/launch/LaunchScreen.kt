@@ -188,7 +188,11 @@ private fun status(s: LaunchState): String = when (s) {
     is LaunchState.Armed -> if (s.target.from == 0) "Armed · come to a stop" else "Armed · drop under ${s.target.from} km/h"
     is LaunchState.Ready -> if (s.target.from == 0) "Ready · go when you are" else "Rolling · timer starts at ${s.target.from}"
     is LaunchState.Running -> "Timing"
-    is LaunchState.Done -> if (s.newBest) "New best" else "+${secs(s.ms - s.bestMs)} s off your best"
+    is LaunchState.Done -> when {
+        s.demo -> "Demo run · not saved"
+        s.newBest -> "New best"
+        else -> "+${secs(s.ms - s.bestMs)} s off your best"
+    }
     is LaunchState.Cancelled -> s.reason
 }
 

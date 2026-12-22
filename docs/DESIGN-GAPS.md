@@ -86,7 +86,8 @@ Since #54 the Garage is one screen, built to the "less is more" board: the bike 
 - [done] Rule rows with icons and threshold chips. Tapping a chip steps the threshold: indicator 15, 20, 25 or 30 s (25 by default), low fuel 10, 15, 20 or 25% (10 by default). The low-fuel row says roughly how much range that leaves ("≈ 66 km of range"), from the cluster's own range. The cockpit's indicator pill follows the same setting.
 - [done] New rule: "Side stand down", from the Main board's "indicator · overspeed · stand". It fires once when the stand reads down at 5 km/h or more, and again only after the stand has gone up.
 - [done] New rule: "Service due", 1,500 km before, once per logged service.
-- [done] New rule: "Walked away, ignition on". At key-off the link stays up and the cluster goes quiet; walking away drops the link (a supervision timeout) within 3 s of a frame, with the bike stopped. When frames come back, the alert says how long the rider was away.
+- [done] New rule: "Walked away, ignition on". With the bike stopped, the app reads the link's signal every 2 s (`readRemoteRssi`). It alerts when the signal stays 18 dB below its level beside the bike and under -82 dBm for 4 s, or when the link dies while fading. Not while the engine runs, unless the link drops. When the signal recovers, the alert says how long the rider was away. The levels haven't been tuned on a real walk yet: the log shows "parked signal" lines for that.
+- [done] New rule: "Key reminder", off by default. After key-off, the same fading signal brings "Got your key?" on the phone and the watch, once per stop. The bike can't sense the key, so it's a nudge and isn't logged with the alerts. It waits up to 3 min; the bike's Bluetooth stays up for about 2 min after key-off.
 
 ## Launch timer
 - [done] Best time beside the run type, a ready chip, speed and gear with a 0–60 bar.

@@ -366,6 +366,17 @@ class Settings(context: Context) {
     private fun fuelPriceKeys(fuel: String) =
         if (fuel == com.arunprakashg.pitwall.data.garage.FillUp.E20) "fuel_price" to "fuel_price_at_ms" else "fuel_price:$fuel" to "fuel_price_at_ms:$fuel"
 
+    /** The bikes whose measured gauge the rider switched off, by id; see [GaugePoint]. */
+    var gaugeOff: Set<Long>
+        get() = p.getStringSet("gauge_off", null)?.mapNotNullTo(HashSet()) { it.toLongOrNull() } ?: emptySet()
+        set(v) = p.edit().putStringSet("gauge_off", v.mapTo(HashSet()) { it.toString() }).apply()
+
+    /** The gauges [GaugePoint] had in use last, by bike id: "3=0.096/4" is 0.096 L for 1%, from 4 fill-ups. */
+    var gaugePoints: Map<Long, GaugePoint.Point>
+        get() = p.getStringSet("gauge_points", null).orEmpty()
+            .mapNotNull { s -> runCatching { s.split('=', '/').let { (id, litres, n) -> id.toLong() to GaugePoint.Point(litres.toDouble(), n.toInt()) } }.getOrNull() }.toMap()
+        set(v) = p.edit().putStringSet("gauge_points", v.mapTo(HashSet()) { (id, g) -> "$id=${g.litres}/${g.fillUps}" }).apply()
+
     /** The fuel the rider usually buys. A fill-up spotted from the gauge is logged as this, and rides are costed at its price. */
     var usualFuel: String
         get() = p.getString("usual_fuel", null) ?: com.arunprakashg.pitwall.data.garage.FillUp.E20

@@ -1,6 +1,6 @@
 # Gauge learning mockups, December 2026
 
-Waiting for approval. Drawn on 22 Dec 2026.
+Approved on 22 Dec 2026, and built to (#143).
 
 For #143: work out how much fuel one gauge point holds on this bike from the rider's own fill-ups. One board (`GaugeLearning.html`, with `GaugeLearning.png` beside it) in four panels:
 

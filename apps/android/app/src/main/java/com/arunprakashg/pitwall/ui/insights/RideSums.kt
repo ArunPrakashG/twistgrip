@@ -37,13 +37,13 @@ internal class RideSums(
     /** Moving readings, and those at 90 km/h or more. */
     val moving: Int,
     val fast: Int,
-    /** Distance, litres and stretches by 10 km/h band. */
+    /** Distance, points off the gauge and stretches by 10 km/h band. */
     val econ: Map<Int, Econ>,
     /** The rider scores of each stretch between stops. */
     val rider: List<Scored>,
 ) {
     class Upshift(val gear: Int, val speedKmh: Int, val rpm: Int)
-    class Econ(val km: Double, val litres: Double, val stretches: Int)
+    class Econ(val km: Double, val points: Int, val stretches: Int)
 
     /** One stretch's scores, with its eco share against each of [com.arunprakashg.pitwall.analytics.Eco.SWEETS], since the best speed moves as the rider's own economy fills in. */
     class Scored(val metrics: RiderMetrics, val eco: List<Int?>)
@@ -61,7 +61,7 @@ internal class RideSums(
         each(hardStops) { writeLong(it.atMs); writeInt(it.fromKmh); writeInt(it.toKmh); writeDouble(it.peakG); writeInt(it.seconds); writeBoolean(it.braked); writeInt(it.distanceM) }
         each(standstills) { writeLong(it.atMs); writeInt(it.fromKmh); writeDouble(it.seconds); writeDouble(it.distanceM); writeDouble(it.avgG); writeDouble(it.peakG); writeDouble(it.jerkG ?: Double.NaN) }
         writeInt(moving); writeInt(fast)
-        each(econ.entries) { (band, e) -> writeInt(band); writeDouble(e.km); writeDouble(e.litres); writeInt(e.stretches) }
+        each(econ.entries) { (band, e) -> writeInt(band); writeDouble(e.km); writeInt(e.points); writeInt(e.stretches) }
         each(rider) { s ->
             val m = s.metrics
             writeInt(m.movingS)
@@ -88,7 +88,7 @@ internal class RideSums(
                 hardStops = each { HardBrake(readLong(), readInt(), readInt(), readDouble(), readInt(), readBoolean(), readInt()) },
                 standstills = each { Stop(readLong(), readInt(), readDouble(), readDouble(), readDouble(), readDouble(), readDouble().takeIf { !it.isNaN() }) },
                 moving = readInt(), fast = readInt(),
-                econ = each { readInt() to Econ(readDouble(), readDouble(), readInt()) }.toMap(),
+                econ = each { readInt() to Econ(readDouble(), readInt(), readInt()) }.toMap(),
                 rider = each {
                     Scored(RiderMetrics(readInt(), score(), score(), score(), score(), score(), score(), score(), score(), readInt(), readDouble()), each { score() })
                 },
@@ -103,7 +103,7 @@ internal class RideSums(
  */
 internal object RideSumsStore {
     /** Bump when [InsightMath.sums] or what it calls changes, so kept sums are worked out again. The rider's scores have [EfficiencyScore.FORMULA]. */
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val PART = ".part"
 
     private fun dir(context: Context) = File(context.noBackupFilesDir, "insights")

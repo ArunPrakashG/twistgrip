@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.ui.fuel
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.data.FuelCost
+import com.arunprakashg.pitwall.data.GaugePoint
 import com.arunprakashg.pitwall.data.gaugeLitres
 import com.arunprakashg.pitwall.analytics.FuelFlow
 import androidx.compose.runtime.LaunchedEffect
@@ -113,6 +114,7 @@ import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.insights.InsightMath
 import com.arunprakashg.pitwall.ui.common.Panel
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -125,7 +127,7 @@ import kotlin.math.sin
 private const val UNKNOWN = Telemetry.UNKNOWN
 
 @Composable
-fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: () -> Unit = {}) {
+fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: () -> Unit = {}, onOpenGauge: () -> Unit = {}) {
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
     val dao = remember { db.garage() }
@@ -145,16 +147,17 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
         else -> "$pct% · about $range km left"
     }
 
-    // Refit the burn estimate against the gauge whenever the ride list changes. Too few of the bike's own rides puts it
-    // back to the plain estimate, so a fit made from demo rides doesn't stay.
+    // Refit the burn estimate against the gauge whenever the ride list, or what a point of the gauge holds, changes.
+    // Too few of the bike's own rides puts it back to the plain estimate, so a fit made from demo rides doesn't stay.
     val settings = remember { Settings(context) }
-    LaunchedEffect(rides) {
+    val gauges = GaugePoint.points
+    LaunchedEffect(rides, gauges) {
         if (!loaded) return@LaunchedEffect
         val pairs = withContext(Dispatchers.IO) {
             rides.filter { it.fuelUsedPct != null && it.origin != RideOrigin.DEMO }.take(40).map { it.gaugeLitres!! to FuelFlow.rawLitres(db.rides().samples(it.id)) }
                 .filter { it.second > 0 }
         }
-        val fit = FuelFlow.fit(pairs, settings.model.tankLitres)
+        val fit = FuelFlow.fit(pairs, GaugePoint.litres(settings))
         settings.fuelScale = (fit ?: 1.0).toFloat()
         settings.fuelScaleRides = if (fit == null) 0 else pairs.size
         FuelFlow.scale = fit ?: 1.0
@@ -163,6 +166,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     var logging by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val price = rememberFuelPrice()
+    val monthStart = remember { InsightMath.monthStart() }
     val detected = fills.firstOrNull { it.auto && System.currentTimeMillis() - it.atMs < DETECTED_BANNER_MS }
 
     DetailScaffold("Fuel & range", "fuel", onBack, modifier, subtitle = sub, leading = {
@@ -176,7 +180,11 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
             DetectedFill(detected, onCorrect = { editing = detected }, onRemove = { scope.launch { dao.deleteFillUp(detected.id) } })
             Spacer(Modifier.height(12.dp))
         }
-        if (loaded) Spend(fills, rides, price)
+        if (loaded) {
+            Spend(fills, rides, price)
+            Spacer(Modifier.height(12.dp))
+            GaugeCard(bikes.active ?: GaugePoint.NO_BIKE, rides.filter { it.startMs >= monthStart }, onOpenGauge)
+        }
         Spacer(Modifier.height(12.dp))
         PricesLink(price, onOpenPrices)
         Spacer(Modifier.height(12.dp))
@@ -195,9 +203,11 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
             onSave = { f ->
                 // Saved in the screen's scope: the sheet's own goes away as it closes.
                 scope.launch {
-                    // A fill-up typed in replaces one Twistgrip logged from the gauge a moment ago.
-                    fills.filter { it.auto && f.atMs - it.atMs in 0..SUPERSEDE_MS }.forEach { dao.deleteFillUp(it.id) }
-                    dao.insert(f)
+                    // A fill-up typed in replaces one Twistgrip logged from the gauge a moment ago, and keeps what the gauge
+                    // read: with the pump's litres that says what 1% holds. With two of them, nobody knows which the litres are for.
+                    val seen = fills.filter { it.auto && f.atMs - it.atMs in 0..SUPERSEDE_MS }
+                    seen.forEach { dao.deleteFillUp(it.id) }
+                    dao.insert(seen.singleOrNull()?.let { f.copy(fromPct = it.fromPct, toPct = it.toPct) } ?: f)
                 }
                 logging = false
             },
@@ -269,7 +279,7 @@ private fun DetectedFill(f: FillUp, onCorrect: () -> Unit, onRemove: () -> Unit)
 @Composable
 private fun Spend(fills: List<FillUp>, rides: List<Ride>, price: FuelPrice) {
     val c = Pitwall.colors
-    val month = remember { Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis }
+    val month = remember { InsightMath.monthStart() }
     val paidMonth = FuelCost.paid(fills, month)
     val paidAll = FuelCost.paid(fills)
     val guessed = fills.count { it.auto && it.atMs >= month }

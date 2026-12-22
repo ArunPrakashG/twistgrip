@@ -54,6 +54,8 @@ object Surfaces {
         }
         RideNotification.createChannels(app)
         com.arunprakashg.pitwall.rides.RidePlaces.load(app)
+        // On the main thread before the first frame, like Live below: it holds Compose state.
+        com.arunprakashg.pitwall.data.GaugePoint.start(app)
         // After a restore from Android backup, put the rides' readings back.
         scope.launch { runCatching { com.arunprakashg.pitwall.backup.DeviceBackup.finishRestore(app) } }
         // Riders who paired before bikes were kept get theirs made, with their rides and fill-ups on it.

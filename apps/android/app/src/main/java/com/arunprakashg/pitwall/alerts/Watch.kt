@@ -442,21 +442,25 @@ object Watch {
     /**
      * A fill-up spotted from the gauge goes straight into the Fuel log, marked as detected so the
      * rider can correct the litres or remove it. A fill-up logged by hand in the last half hour
-     * means they got there first.
+     * means they got there first; it takes the gauge's readings, which with their litres say what 1% holds.
      */
     private fun logFillUp(s: Settings, j: FuelJump.Jump, odoDeciKm: Int) {
         val a = app ?: return
         scope.launch {
             runCatching {
                 val garage = PitwallDb.get(a).garage()
-                if (garage.fillUps().first().any { !it.auto && j.atMs - it.atMs in 0..MANUAL_WINDOW_MS }) return@runCatching
+                val bike = com.arunprakashg.pitwall.data.Bikes.current(a)
+                garage.fillUps().first().firstOrNull { !it.auto && j.atMs - it.atMs in 0..MANUAL_WINDOW_MS }?.let { typed ->
+                    if (typed.toPct == null && typed.bikeId == bike) garage.update(typed.copy(fromPct = j.fromPct, toPct = j.toPct))
+                    return@runCatching
+                }
                 // The rider's usual fuel at its price; they can pick another on the fill-up. No price of theirs yet, no price here.
                 val usual = s.usualFuel
                 val price = FuelPrice.current(s, garage.lastPriced(usual).first())
                 garage.insert(FillUp(
                     atMs = j.atMs, odoKm = odoDeciKm.takeIf { it != Telemetry.UNKNOWN }?.let { it / 10.0 },
                     litres = j.litres, pricePerLitre = price.perLitre.takeIf { price.source != FuelPrice.Source.Default }, full = j.full, auto = true,
-                    fuel = usual, fromPct = j.fromPct, toPct = j.toPct, bikeId = com.arunprakashg.pitwall.data.Bikes.current(a),
+                    fuel = usual, fromPct = j.fromPct, toPct = j.toPct, bikeId = bike,
                 ))
                 BikeLog.i(TAG, "fill-up logged: ${j.fromPct}% to ${j.toPct}%, ${j.litres} L")
             }.onFailure { BikeLog.w(TAG, "fill-up not logged: $it") }

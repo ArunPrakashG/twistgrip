@@ -11,7 +11,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -19,16 +18,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.PhoneMissed
@@ -38,7 +33,6 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PowerSettingsNew
-import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -55,7 +49,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -63,7 +56,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -72,8 +64,6 @@ import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.SectionHeader
-import com.arunprakashg.pitwall.ui.common.SwitchRow
-import com.arunprakashg.pitwall.ui.common.Switchable
 import com.arunprakashg.pitwall.ui.common.TextEntry
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
@@ -97,8 +87,8 @@ import java.util.Date
 import java.util.Locale
 
 /**
- * What Pitwall puts on the bike's display: a live preview, the rider name, Labs (frames from TVS's
- * code nobody has tried on an RTR 310), and the link's figures. Calls and media are in Settings.
+ * What Pitwall puts on the bike's display: a live preview, the rider name and the link's figures.
+ * Calls are in Settings, and what nobody has confirmed on a bike is on [ExperimentalScreen].
  */
 @Composable
 fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Modifier = Modifier) {
@@ -114,14 +104,13 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
     val handlebar = remember { settings.clusterHandlebar }
     val missed = remember { settings.clusterMissed }
     val voice = remember { settings.clusterVoice }
-    var labs by remember { mutableStateOf(settings.labsOn) }
     val nav = remember { settings.labsNav }
     val music = remember { settings.labsMusic }
-    var message by remember { mutableStateOf(settings.labsMessage) }
-    var messageText by remember { mutableStateOf(settings.customMessage) }
+    val message = remember { settings.labsMessage }
+    val messageText = remember { settings.customMessage }
 
     // Recomputed whenever a setting below changes or the bike confirms a switch-on.
-    val pending = remember(version, name, labs, message, messageText) { ClusterSetup.pending(settings) }
+    val pending = remember(version, name) { ClusterSetup.pending(settings) }
 
     var callPreview by remember { mutableIntStateOf(0) }
     var replay by remember { mutableIntStateOf(0) }
@@ -140,7 +129,6 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
             name = ClusterFrames.clusterText(name).uppercase(),
             showMissed = missed, showVoice = voice,
             slot = when {
-                !labs -> null
                 nav -> Slot.Nav
                 music -> Slot.Music
                 message -> Slot.Message(ClusterFrames.clusterText(messageText).uppercase())
@@ -184,7 +172,7 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
             )
             RowDivider()
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                     BasicText("Clock", style = rowTitle())
                     BasicText("Kept in time by your phone. The cluster takes 12-hour time only.", style = rowSub())
                 }
@@ -197,61 +185,22 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
                     }
                 }
             }
-        }
-
-        SectionHeader("LABS · UNTESTED", color = c.warn)
-        GroupCard(Modifier.border(1.dp, c.warn.copy(alpha = 0.28f), RoundedCornerShape(24.dp))) {
+            RowDivider()
+            val level = Live.backlight.intValue
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(c.warn.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center,
-                ) { Icon(Icons.Outlined.Science, contentDescription = null, tint = c.warn, modifier = Modifier.size(18.dp)) }
-                Spacer(Modifier.width(12.dp))
-                Switchable(
-                    "Try Labs features", null, labs, "labs-toggle", track = c.warn, modifier = Modifier.weight(1f),
-                ) {
-                    labs = it; settings.labsOn = it
-                }
-            }
-            BasicText(
-                "These messages are in the official app’s code but haven’t been tried on an ${model.shortName} yet. " +
-                    "Twistgrip won’t send them unless you switch Labs on.",
-                Modifier.padding(bottom = 12.dp),
-                style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text2),
-            )
-            val dim = if (labs) 1f else 0.4f
-            Column(Modifier.fillMaxWidth().semantics(mergeDescendants = false) {}) {
-                RowDivider()
-                val level = Live.backlight.intValue
-                Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).alpha(dim), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        BasicText("Backlight", style = rowTitle())
-                        BasicText(
-                            if (level == Telemetry.UNKNOWN) "Read from the bike once it’s linked" else "Read from the bike. Change it on the cluster.",
-                            style = rowSub(),
-                        )
-                    }
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    BasicText("Backlight", style = rowTitle())
                     BasicText(
-                        if (level == Telemetry.UNKNOWN) "–" else "Level $level",
-                        Modifier.testTag("backlight-level"),
-                        style = Pitwall.type.bodyStrong.copy(color = c.text1),
+                        if (level == Telemetry.UNKNOWN) "Read from the bike once it’s linked" else "Read from the bike. Change it on the cluster.",
+                        style = rowSub(),
                     )
                 }
-                SwitchRow("Custom message", "A line of your own, like “RIDE SAFE”", labs && message, "labs-message", enabled = labs) {
-                    message = it; settings.labsMessage = it
-                }
-                if (labs && message) {
-                    TextEntry(
-                        value = messageText,
-                        onChange = { v ->
-                            messageText = v.filter { it.isLetterOrDigit() && it.code < 128 || it == ' ' }.take(ClusterFrames.TEXT_MAX)
-                            settings.customMessage = messageText
-                        },
-                        placeholder = "Ride safe",
-                        tag = "custom-message",
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
+                Spacer(Modifier.width(12.dp))
+                BasicText(
+                    if (level == Telemetry.UNKNOWN) "–" else "Level $level",
+                    Modifier.testTag("backlight-level"),
+                    style = Pitwall.type.bodyStrong.copy(color = c.text1),
+                )
             }
         }
 
@@ -540,7 +489,7 @@ private fun HeldBack(shortName: String) {
         HeldRow("Navigation arrows", null, on = false)
     }
     BasicText(
-        "Held back means Twistgrip never sends them. It isn’t a setting. Labs stays off for the same reason.",
+        "Held back means Twistgrip never sends them. It isn’t a setting. The Experimental page is left out for the same reason.",
         Modifier.padding(top = 12.dp),
         style = rowSub(),
     )

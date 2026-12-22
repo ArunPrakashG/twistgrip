@@ -50,10 +50,17 @@ object Labs {
         nowPlaying.value = null
     }
 
-    /** The title and artist last sent to the cluster, for the Calls and music page; null when nothing is. */
+    /** The title and artist last sent to the cluster, for the Experimental page; null when nothing is. */
     val nowPlaying = androidx.compose.runtime.mutableStateOf<Pair<String, String>?>(null)
 
     private var appContext: Context? = null
+
+    /** Now playing was just switched on: send the track that is already playing, not only the next one. */
+    fun resend() {
+        val c = controller ?: return
+        pushTrack(c.metadata)
+        pushState(c.playbackState)
+    }
 
     private fun follow(context: Context, c: MediaController?) {
         if (c?.sessionToken == controller?.sessionToken) return
@@ -96,7 +103,7 @@ object Labs {
     }
 }
 
-/** Notification access, for Turn-by-turn arrows and Now playing. Reads Google Maps guidance and nothing else. */
+/** Notification access, for Turn-by-turn directions and Now playing. Reads Google Maps guidance and nothing else. */
 class LabsListener : NotificationListenerService() {
     override fun onListenerConnected() {
         BikeLog.i("Labs", "notification access connected")

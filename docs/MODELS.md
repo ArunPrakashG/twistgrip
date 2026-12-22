@@ -31,7 +31,7 @@ rider (first run step 2, or Settings → Bike model); it can't be read from the 
 - **Needs a capture** (badge: "Locked") is kept for a model whose frames can't be derived from TVS's code. The
   model is listed but can't be picked until someone records a ride. No model is locked today.
 - **Cluster extras held back** means `Cluster.send` refuses everything except the keep-alive: rider
-  name, clock, calls and voice, music, navigation arrows, and Labs. It isn't a setting.
+  name, clock, calls and voice, music, navigation arrows and the custom message. It isn't a setting.
 
 ## The keep-alive on each model
 

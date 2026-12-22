@@ -146,25 +146,37 @@ interface GarageDao {
 }
 
 object FuelMath {
-    /** One economy figure per full fill-up that follows another full one with a known odometer. */
-    data class Leg(val fill: FillUp, val km: Double, val kmpl: Double, val fuel: String = fill.fuel)
+    /**
+     * From one full tank to the next, both with a known odometer: [km] on every litre that went in after the first,
+     * over [fills] fill-ups. [fuel] is what those kilometres burned, or null when more than one fuel went in.
+     */
+    data class Leg(val fill: FillUp, val km: Double, val kmpl: Double, val fuel: String?, val fills: Int)
 
+    /**
+     * Every leg in [fills], one bike's. A full tank with no odometer can't end a leg, but its litres were burned all
+     * the same, so they count towards the leg that ends at the next one that has it.
+     */
     fun legs(fills: List<FillUp>): List<Leg> {
-        val sorted = fills.filter { it.odoKm != null }.sortedBy { it.odoKm }
         val out = ArrayList<Leg>()
-        var lastFull: FillUp? = null
+        var from: FillUp? = null
         var litres = 0.0
-        for (f in sorted) {
+        var count = 0
+        val burned = HashSet<String>()
+        for (f in fills.sortedBy { it.atMs }) {
             litres += f.litres
-            val prev = lastFull
-            if (f.full) {
-                if (prev != null && litres > 0) {
-                    val km = f.odoKm!! - prev.odoKm!!
-                    if (km > 0) out += Leg(f, km, km / litres, fuel = prev.fuel)   // the tank was filled with prev's fuel
-                }
-                lastFull = f
+            count++
+            val odo = f.odoKm
+            if (f.full && odo != null) {
+                val start = from
+                val km = if (start != null) odo - start.odoKm!! else 0.0
+                if (km > 0 && litres > 0) out += Leg(f, km, km / litres, burned.singleOrNull(), count)
+                from = f
                 litres = 0.0
+                count = 0
+                burned.clear()
             }
+            // What went in now is burned from here on.
+            burned += f.fuel
         }
         return out
     }

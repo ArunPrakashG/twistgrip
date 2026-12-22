@@ -43,6 +43,9 @@ class RiderMetrics(
         return (mean - minOf(15.0, stops * 1.5)).coerceIn(0.0, 100.0).toInt()
     }
 
+    /** The same ride with [eco] judged against another sweet spot. */
+    fun withEco(eco: Int?) = RiderMetrics(movingS, smooth, throttle, anticipation, steady, gearFit, eco, stopSmooth, grip, hardBrakes, km)
+
     companion object {
         /** Distance-and-time weighted blend of several rides' metrics. */
         fun combine(rides: List<RiderMetrics>): RiderMetrics {
@@ -122,15 +125,6 @@ class RiderMetrics(
             }
             val gearFit = if (inGear >= 60) (100 - 250.0 * lug / inGear - 150.0 * over / inGear).coerceIn(0.0, 100.0).toInt() else null
 
-            // Eco: replay the live meter over the ride and count the seconds it called economical.
-            val meter = Eco.Meter()
-            var ecoN = 0; var good = 0
-            for (s in list) {
-                val v = meter.push(s.tMs, s.speedKmh ?: 0, s.rpm ?: 0, s.gear ?: 0, s.throttlePct ?: 0, s.brake == true, sweetKmh)
-                if (v != null) { ecoN++; if (v >= Eco.GOOD) good++ }
-            }
-            val eco = if (ecoN >= 60) Math.round(good * 100.0 / ecoN).toInt() else null
-
             // Stops: ordinary ones scored on how evenly the brake was squeezed, emergency ones on grip used.
             val stops = Braking.stops(list)
             val calm = stops.filter { it.peakG < 0.5 && it.jerkG != null }
@@ -138,7 +132,19 @@ class RiderMetrics(
             val emergency = stops.filter { it.peakG >= 0.5 }
             val grip = if (emergency.isNotEmpty()) Math.round(emergency.map { it.gripUsed }.average() * 100).toInt() else null
 
-            return RiderMetrics(moving, smooth, throttle, anticipation, steady, gearFit, eco, stopSmooth, grip, hard, km)
+            return RiderMetrics(moving, smooth, throttle, anticipation, steady, gearFit, eco(list, sweetKmh), stopSmooth, grip, hard, km)
+        }
+
+        /** The eco part alone: replays the live meter over the ride and counts the seconds it called economical. */
+        fun eco(list: List<Sample>, sweetKmh: Int): Int? {
+            if (list.count { (it.speedKmh ?: 0) > 5 } < MIN_MOVING_S) return null
+            val meter = Eco.Meter()
+            var n = 0; var good = 0
+            for (s in list) {
+                val v = meter.push(s.tMs, s.speedKmh ?: 0, s.rpm ?: 0, s.gear ?: 0, s.throttlePct ?: 0, s.brake == true, sweetKmh)
+                if (v != null) { n++; if (v >= Eco.GOOD) good++ }
+            }
+            return if (n >= 60) Math.round(good * 100.0 / n).toInt() else null
         }
 
         /** 100 at zero, easing down: 1.0 of [x] is about 37. */

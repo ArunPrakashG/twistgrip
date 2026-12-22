@@ -124,6 +124,7 @@ import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import com.arunprakashg.pitwall.ui.common.EconomyText
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.common.EconomyUnit
+import com.arunprakashg.pitwall.ui.insights.RideSumsStore
 import com.arunprakashg.pitwall.ui.logbook.RideFiles
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -654,6 +655,7 @@ internal object HistoryWipe {
             val frames = dao.finished().first().mapNotNull { it.framesFile }
             dao.deleteFinished()   // a ride still recording stays
             frames.forEach { File(Recorder.ridesDir(app), it).delete() }
+            RideSumsStore.clear(app)
             pending.value = false
         }
     }

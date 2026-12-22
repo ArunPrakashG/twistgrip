@@ -77,6 +77,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         context.getSharedPreferences("record_moments", Context.MODE_PRIVATE).edit().clear().commit()
         com.arunprakashg.pitwall.rides.RidePlaces.clear(context)
         com.arunprakashg.pitwall.ui.insights.EfficiencyStore.clear(context)
+        com.arunprakashg.pitwall.ui.insights.RideSumsStore.clear(context)
         BikeRepository.linkFlow.value = LinkState.NOT_PAIRED
         BikeRepository.modelFlow.value = com.arunprakashg.pitwall.protocol.Models.DEFAULT
         BikeRepository.stateFlow.value = com.arunprakashg.pitwall.data.BikeState()

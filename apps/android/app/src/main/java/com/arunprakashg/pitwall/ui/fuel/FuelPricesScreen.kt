@@ -52,6 +52,7 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.EconomyText
+import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,6 +67,7 @@ fun FuelPricesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     val fills by remember { PitwallDb.get(context).garage().fillUps() }.collectAsState(initial = emptyList())
+    val bikes = rememberBikeScope()
     var fuels by remember { mutableStateOf(Fuels.all(settings)) }
     var usual by remember { mutableStateOf(settings.usualFuel) }
     var edits by remember { mutableIntStateOf(0) }   // a typed price redraws the list
@@ -111,7 +113,8 @@ fun FuelPricesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(22.dp))
         DataLabel("ECONOMY BY FUEL")
         Spacer(Modifier.height(10.dp))
-        EconomyByFuel(fuels, usual, fills)
+        // Prices are the pump's, so every bike's fill-up counts; kilometres are one bike's.
+        EconomyByFuel(fuels, usual, remember(fills, bikes) { fills.filter { f -> bikes?.own(f.bikeId) == true } })
         Spacer(Modifier.height(32.dp))
     }
 }
@@ -206,7 +209,8 @@ private fun AddFuel(onAdd: (String) -> String?) {
 @Composable
 private fun EconomyByFuel(fuels: List<String>, usual: String, fills: List<FillUp>) {
     val c = Pitwall.colors
-    val byFuel = FuelMath.legs(fills).groupBy { it.fuel }.filterValues { it.size >= MIN_TANKS }
+    val byFuel = HashMap<String, MutableList<FuelMath.Leg>>().also { m -> FuelMath.legs(fills).forEach { leg -> leg.fuel?.let { m.getOrPut(it) { ArrayList() } += leg } } }
+        .filterValues { it.size >= MIN_TANKS }
     if (byFuel.size >= 2) {
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).padding(horizontal = 16.dp, vertical = 6.dp).testTag("economy-by-fuel")) {
             fuels.filter { it in byFuel }.forEach { f ->

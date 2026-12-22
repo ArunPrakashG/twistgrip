@@ -101,6 +101,7 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.PillButton
+import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
@@ -454,6 +455,9 @@ private fun LogFillUpSheet(fills: List<FillUp>, onDismiss: () -> Unit, onSave: (
     // What filling from the upright reading would cost: the hint.
     val pct = Live.uprightFuelPct.intValue
     val guessRs = if (pct == UNKNOWN || p == null) null else Math.round((100 - pct) / 100.0 * TANK_LITRES * p / 10) * 10
+    // The bike's odometer now, else where it stood when the bike was last connected.
+    val live = Live.odoDeciKm.intValue.takeIf { it != UNKNOWN }
+    val odo = live ?: LastKnown.odoDeciKm.intValue.takeIf { it != UNKNOWN }
     fun step(by: Int) { amount = ((amt ?: guessRs?.toDouble() ?: 0.0) + by).coerceIn(0.0, 5000.0).let { "%.0f".format(Locale.US, it) } }
 
     ModalBottomSheet(
@@ -466,7 +470,12 @@ private fun LogFillUpSheet(fills: List<FillUp>, onDismiss: () -> Unit, onSave: (
             BasicText("Log a fill-up", Modifier.semantics { heading() }, style = Pitwall.type.titleM.copy(fontSize = 24.sp, color = c.text1))
             Spacer(Modifier.height(6.dp))
             BasicText(
-                "Enter what you paid; the litres are worked out from the price, and the odometer comes from the bike.",
+                "Enter what you paid; the litres are worked out from the price. " + when {
+                    live != null -> "The odometer comes from the bike."
+                    odo != null -> "The bike isn't connected, so this goes in at %,.0f km, read %s.".format(Locale.US, odo / 10.0, LastKnown.ago() ?: "last time")
+                    else -> "Twistgrip hasn't read this bike's odometer yet, so this one won't get a km per litre of its own."
+                },
+                Modifier.testTag("fill-odo"),
                 style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3),
             )
             Spacer(Modifier.height(14.dp))
@@ -509,8 +518,7 @@ private fun LogFillUpSheet(fills: List<FillUp>, onDismiss: () -> Unit, onSave: (
             BrimRow(full) { full = it }
             Spacer(Modifier.height(10.dp))
             PillButton("Save fill-up", enabled = l != null && l > 0 && l <= 30 && p != null, onClick = {
-                val odo = Live.odoDeciKm.intValue.takeIf { it != UNKNOWN }?.let { it / 10.0 }
-                val f = FillUp(atMs = System.currentTimeMillis(), odoKm = odo, litres = l!!, pricePerLitre = p, full = full, fuel = fuel, bikeId = com.arunprakashg.pitwall.data.Bikes.current(context))
+                val f = FillUp(atMs = System.currentTimeMillis(), odoKm = odo?.let { it / 10.0 }, litres = l!!, pricePerLitre = p, full = full, fuel = fuel, bikeId = com.arunprakashg.pitwall.data.Bikes.current(context))
                 onSave(f)
                 amount = ""
             }, modifier = Modifier.fillMaxWidth().testTag("fill-save"))
@@ -538,7 +546,7 @@ private fun History(fills: List<FillUp>, legs: List<FuelMath.Leg>, usual: String
                     BasicText(
                         (if (f.fuel != usual) "${Fuels.label(f.fuel)} · " else "") + when {
                             f.auto && leg == null -> "Logged from the gauge"
-                            leg != null -> "%,.0f km since the last fill".format(Locale.US, leg.km) + if (f.auto) " · from the gauge" else ""
+                            leg != null -> (if (leg.fills > 1) "%,.0f km on ${leg.fills} fill-ups" else "%,.0f km since the last fill").format(Locale.US, leg.km) + if (f.auto) " · from the gauge" else ""
                             !f.full -> "Top-up"
                             f.odoKm != null -> "At %,.0f km".format(Locale.US, f.odoKm)
                             else -> "Full tank"

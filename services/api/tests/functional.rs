@@ -587,6 +587,21 @@ fn the_sensor_idle_reading_counts_as_a_shut_throttle() {
     assert_eq!(b.eco_share, a.eco_share);
 }
 
+/// Holding one speed and then another is steady riding; drifting up and down isn't. The app's test has the same figures.
+#[test]
+fn a_new_cruising_speed_is_still_a_steady_cruise() {
+    let steady = |kmh: &dyn Fn(i64) -> i64| {
+        let secs: Vec<Sec> = (0..600).map(|s| (kmh(s), 5_000, 25, 6, 0)).collect();
+        score::metrics(&blob::decode(&blob_of(&secs)).unwrap(), &score::limits("rtr310")).steady
+    };
+    assert_eq!(steady(&|_| 60), Some(100));
+    assert_eq!(steady(&|s| if s < 300 { 60 } else { 70 }), Some(96));
+    assert_eq!(steady(&|s| if s < 300 { 60 } else { 90 }), Some(90));
+    // Between 60 and 80 and back, once a minute and once in two.
+    assert_eq!(steady(&|s| 60 + 20 * (s % 60 - 30).abs() / 30), Some(43));
+    assert_eq!(steady(&|s| 60 + 20 * (s % 120 - 60).abs() / 60), Some(57));
+}
+
 #[test]
 fn fast_riding_costs_points_only_through_fuel() {
     let (at80, at100, at150) = (overall(&cruise(80, 5_000, 30, 30)), overall(&cruise(100, 6_000, 35, 30)), overall(&cruise(150, 9_000, 85, 30)));
@@ -645,6 +660,21 @@ async fn the_score_waits_for_enough_riding_and_stays_private() {
 
     let o: Value = a.req(reqwest::Method::GET, "/me/score", &other).send().await.unwrap().json().await.unwrap();
     assert_eq!(o["bikes"], json!([]));
+
+    // Rides scored by an older formula are scored again when the server starts.
+    sqlx::query("UPDATE ride_scores SET formula = formula - 1, parts = jsonb_set(parts, '{steady}', '1')").execute(&a.db).await.unwrap();
+    let old: Value = a.req(reqwest::Method::GET, "/me/score", &t).send().await.unwrap().json().await.unwrap();
+    assert_eq!(old["bikes"][0]["parts"]["steady"], 1);
+    score::spawn_backfill(a.db.clone(), Crypto::new(&[7u8; 32]));
+    for _ in 0..100 {
+        let (stale,): (i64,) = sqlx::query_as("SELECT count(*) FROM ride_scores WHERE formula <> $1").bind(score::FORMULA).fetch_one(&a.db).await.unwrap();
+        if stale == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let again: Value = a.req(reqwest::Method::GET, "/me/score", &t).send().await.unwrap().json().await.unwrap();
+    assert_eq!(again, s);
 
     // Deleting a ride takes it out, and the score goes back to waiting.
     a.req(reqwest::Method::DELETE, &format!("/rides/{last}"), &t).send().await.unwrap();

@@ -65,6 +65,8 @@ class RiderMetrics(
         private const val JERK_FLOOR = 0.35
         private const val JERK_SCALE = 1.5
         private const val TWITCH_SCALE = 12.0
+        /** How far back a cruise's speed is compared. Same as the server's. */
+        private const val STEADY_WINDOW_MS = 30_000L
 
         fun of(list: List<Sample>, km: Double = 0.0, sweetKmh: Int = Eco.DEFAULT_SWEET_KMH): RiderMetrics {
             val moving = list.count { (it.speedKmh ?: 0) > 5 }
@@ -103,15 +105,24 @@ class RiderMetrics(
             }
             val anticipation = if (presses >= 3) Math.round(led * 100.0 / presses).toInt() else null
 
-            // Steadiness: on cruises of 20 s or more above 40 km/h, how far speed strays from its own running mean.
+            // Steadiness: on cruises of 20 s or more above 40 km/h, how far speed strays from its mean over the last
+            // STEADY_WINDOW_MS. Moving to another steady speed costs little, and wandering around one still counts.
             var devSum = 0.0; var devN = 0
-            var run = ArrayList<Int>()
-            fun flush() {
-                if (run.size >= 20) { val m = run.average(); devSum += run.sumOf { abs(it - m) / m }; devN += run.size }
-                run = ArrayList()
+            fun cruise(from: Int, until: Int) {
+                if (until - from < 20) return
+                var first = from; var sum = 0
+                for (i in from until until) {
+                    val v = list[i].speedKmh!!
+                    sum += v
+                    while (list[i].tMs - list[first].tMs >= STEADY_WINDOW_MS) sum -= list[first++].speedKmh!!
+                    val mean = sum.toDouble() / (i - first + 1)
+                    devSum += abs(v - mean) / mean
+                }
+                devN += until - from
             }
-            for (s in list) { val v = s.speedKmh; if (v != null && v >= 40 && (s.throttlePct ?: 0) <= 60) run += v else flush() }
-            flush()
+            var from = 0
+            for (i in list.indices) if ((list[i].speedKmh ?: 0) < 40 || (list[i].throttlePct ?: 0) > 60) { cruise(from, i); from = i + 1 }
+            cruise(from, list.size)
             val steady = if (devN >= 60) score(devSum / devN / 0.10) else null
 
             // Gear fit: lugging (low revs, throttle open, in gear) and the top of the range.

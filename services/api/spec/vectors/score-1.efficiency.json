@@ -1,5 +1,5 @@
 {
-  "five_rides_350_km": 76,
+  "five_rides_350_km": 77,
   "hard_brakes": 2,
   "moving_s": 1347,
   "parts": {
@@ -9,7 +9,7 @@
     "gear_fit": 92,
     "shifts": 100,
     "smooth": 69,
-    "steady": 50,
+    "steady": 65,
     "stop_smooth": 89,
     "throttle": 64
   }

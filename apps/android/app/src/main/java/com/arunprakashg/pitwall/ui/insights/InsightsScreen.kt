@@ -70,6 +70,7 @@ import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
 import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.Touch
@@ -97,7 +98,7 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
     val from = remember { InsightMath.monthStart() }
     val every = rememberLast("rides.since.$from") { dao.finishedSince(from) }
     val bikes = rememberBikeScope()
-    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } } }
+    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter(b::counts) } }
     // What this screen worked out last time for the same rides shows at once; the sums then run again.
     val ridesKey = rides?.let { r -> r.map { it.id to it.endMs } }
     var data by remember { mutableStateOf(lastInsights?.takeIf { it.first == ridesKey }?.second) }
@@ -110,15 +111,15 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
         val ids = r.mapTo(HashSet()) { it.id }
         data = withContext(Dispatchers.Default) { InsightMath.of(r, dao.samplesSince(from).filter { it.rideId in ids }, sweetNow) }
         lastInsights = r.map { it.id to it.endMs } to data!!
-        // The live economy bar aims at the band this month's riding says is best.
-        data?.sweet?.let { settings.sweetKmh = it.fromKmh + 5 }
+        // The live economy bar aims at the band this month's riding says is best. The demo's riding says nothing about it.
+        if (r.none { it.origin == RideOrigin.DEMO }) data?.sweet?.let { settings.sweetKmh = it.fromKmh + 5 }
     }
     // Last month only for comparing the rider score; it never sets the economy band. Worked out again only when the bike changes.
     LaunchedEffect(bikes) {
         val bikeScope = bikes ?: return@LaunchedEffect
         val sweetNow = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
         previous = withContext(Dispatchers.Default) {
-            dao.finishedBetween(lastFrom, from).filter { bikeScope.own(it.bikeId) }.takeIf { it.isNotEmpty() }?.let { last ->
+            dao.finishedBetween(lastFrom, from).filter(bikeScope::counts).takeIf { it.isNotEmpty() }?.let { last ->
                 val lastIds = last.mapTo(HashSet()) { it.id }
                 InsightMath.rider(last, dao.samplesBetween(lastFrom, from).filter { it.rideId in lastIds }, sweetNow)
             }

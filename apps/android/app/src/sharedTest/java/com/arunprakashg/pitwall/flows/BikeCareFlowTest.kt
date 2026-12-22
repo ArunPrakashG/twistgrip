@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.ui.MainActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
@@ -30,8 +31,10 @@ import org.junit.runner.RunWith
 class BikeCareFlowTest {
 
     @get:Rule(order = 0) val permissions = grantAppPermissions()
-    // A full tank logged 300 km before the demo bike's odometer, so the next fill-up has a leg to measure.
+    // A full tank logged 300 km before the rider's bike was last seen, so the next fill-up has a leg to measure.
     @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context ->
+        LastKnown.init(ctx)
+        LastKnown.offer(123_450, 50, 150, 12, 0)
         runBlocking { PitwallDb.get(ctx).garage().insert(FillUp(atMs = System.currentTimeMillis() - 86_400_000L * 9, odoKm = 12_045.0, litres = 10.5, full = true)) }
     }
     @get:Rule(order = 2) val rule = createAndroidComposeRule<MainActivity>()
@@ -65,7 +68,7 @@ class BikeCareFlowTest {
         rule.onNodeWithTag("economy-chart").assertDoesNotExist()
         rule.onNodeWithTag("fuel-calibration").assertDoesNotExist()
 
-        // Log 10 litres at ₹ 105 in the fill-up sheet; the odometer comes from the bike. 300 km on 10 litres is 30 km/l.
+        // Log 10 litres at ₹ 105 in the fill-up sheet; the odometer is where the rider's bike last stood. 300 km on 10 litres is 30 km/l.
         rule.onNodeWithTag("fill-log").scrollTap()
         rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("log-fill-sheet")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("fill-amount").performScrollTo().performTextInput("1050")

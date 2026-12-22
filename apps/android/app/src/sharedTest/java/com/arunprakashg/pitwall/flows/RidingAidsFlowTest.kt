@@ -8,6 +8,7 @@ import android.os.SystemClock
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -151,6 +152,8 @@ class RidingAidsFlowTest {
         assertEquals(EconomyUnit.LitresPer100Km.name, settings.economyUnit)
 
         rule.tab("Insights").performClick()   // the month's economy moved here from the Garage's Fuel card (#54)
+        // The month is added up off the main thread, so the figure comes a moment after the screen.
+        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("3.3 litres per 100 kilometres in $month")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("3.3 litres per 100 kilometres in $month").performScrollTo().assertExists()
 
         // It sticks across a restart, and km/l comes back the same way.
@@ -160,6 +163,7 @@ class RidingAidsFlowTest {
         rule.onNodeWithTag("economy-km/l").scrollTap()
         rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 30.0 km/l")
         rule.tab("Insights").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("30.0 kilometres per litre in $month")).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("30.0 kilometres per litre in $month").performScrollTo().assertExists()
     }
 

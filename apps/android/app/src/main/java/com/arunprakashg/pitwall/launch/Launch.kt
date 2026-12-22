@@ -28,6 +28,8 @@ sealed interface LaunchState {
     data class Done(
         val target: LaunchTarget, val ms: Long, val bestMs: Long, val newBest: Boolean,
         val trace: List<TracePoint>, val clusterZeroTo60Ms: Long?,
+        /** Timed on the demo bike, so it was shown and not kept. */
+        val demo: Boolean = false,
     ) : LaunchState
     data class Cancelled(val target: LaunchTarget, val reason: String) : LaunchState
 }
@@ -35,6 +37,7 @@ sealed interface LaunchState {
 /**
  * Times a launch from the bike's own speed frames, about ten a second, interpolating the
  * moment the target speed was crossed. Braking or a run over [MAX_RUN_MS] cancels it.
+ * Only the rider's own bike sets a best: the demo's run is invented.
  */
 object Launch {
     private const val MAX_RUN_MS = 30_000L
@@ -88,7 +91,7 @@ object Launch {
                     trace = arrayListOf(TracePoint(0, if (target.from == 0) 0 else target.from), TracePoint(now - start, kmh))
                     _live.value = trace.toList()
                     _state.value = LaunchState.Running(target, start)
-                    if (kmh >= target.to) finish(target, start, cross(lastMs, lastKmh, now, kmh, target.to), t)
+                    if (kmh >= target.to) finish(target, start, cross(lastMs, lastKmh, now, kmh, target.to), t, from)
                 }
             }
             is LaunchState.Running -> {
@@ -100,7 +103,7 @@ object Launch {
                     trace.add(TracePoint(now - st.startMs, kmh))
                     _live.value = trace.toList()
                 }
-                if (kmh >= target.to) finish(target, st.startMs, cross(lastMs, lastKmh, now, kmh, target.to), t)
+                if (kmh >= target.to) finish(target, st.startMs, cross(lastMs, lastKmh, now, kmh, target.to), t, from)
             }
             else -> Unit
         }
@@ -112,16 +115,17 @@ object Launch {
     private fun cross(t0: Long, v0: Int, t1: Long, v1: Int, at: Int): Long =
         if (v1 <= v0) t1 else t0 + ((t1 - t0) * (at - v0).toDouble() / (v1 - v0)).toLong().coerceIn(0, t1 - t0)
 
-    private fun finish(target: LaunchTarget, startMs: Long, endMs: Long, t: Telemetry) {
+    private fun finish(target: LaunchTarget, startMs: Long, endMs: Long, t: Telemetry, from: Source) {
         val ms = (endMs - startMs).coerceAtLeast(1)
         val s = settings
         val best = s?.launchBestMs(target.key) ?: 0L
-        val newBest = best == 0L || ms < best
+        val own = from == Source.Bike
+        val newBest = own && (best == 0L || ms < best)
         if (newBest) {
             s?.setLaunchBestMs(target.key, ms)
             s?.setLaunchBestTrace(target.key, trace.joinToString(",") { "${it.ms}:${it.kmh}" })
         }
         val cluster = t[Field.ZERO_TO_60_DECI_S].takeIf { it > 0 && target == LaunchTarget.ZeroTo60 }?.let { it * 100L }
-        _state.value = LaunchState.Done(target, ms, if (newBest) ms else best, newBest, trace.toList(), cluster)
+        _state.value = LaunchState.Done(target, ms, if (newBest) ms else best, newBest, trace.toList(), cluster, demo = !own)
     }
 }

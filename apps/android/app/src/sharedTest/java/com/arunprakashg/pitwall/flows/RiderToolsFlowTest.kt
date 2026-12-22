@@ -173,7 +173,8 @@ class RiderToolsFlowTest {
         rule.onNodeWithTag("tool-launch").scrollTap()
         rule.onNodeWithText("Arm the timer").scrollTap()
         rule.waitUntil(30_000) { rule.onAllNodes(runTime).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("NEW BEST").assertExists()
+        // The demo's time is shown and not kept: it is nobody's best.
+        rule.onNodeWithText("DEMO RUN · NOT SAVED").assertExists()
         val secs = rule.onNode(runTime).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
             .removePrefix("Run took ").removeSuffix(" seconds").toDouble()
         assertTrue("0-60 took $secs s", secs in 2.4..3.4)

@@ -148,8 +148,10 @@ fun LogbookScreen(
             item(key = "loading") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { LoadingBlock(120.dp); LoadingBlock(180.dp) } }
             return@LazyColumn
         }
-        item { MonthSoFar(list) }
-        item { HeatMap(list, fills) }
+        // The demo's rides are in the list, marked; its kilometres are not the rider's.
+        val counted = bikes?.let { b -> list.filter(b::counts) } ?: list
+        item { MonthSoFar(counted) }
+        item { HeatMap(counted, fills) }
         if (list.isEmpty()) {
             item {
                 BasicText(

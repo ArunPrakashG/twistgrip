@@ -98,12 +98,14 @@ import com.arunprakashg.pitwall.ui.common.LoadingBlock
 import com.arunprakashg.pitwall.ui.common.Reads
 import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.Panel
@@ -128,7 +130,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     // Spend and the history hold their places until the fill-ups and rides are read, so nothing jumps below them.
     val loaded = everyFill != null && every != null && bikes != null
     val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill?.filter { b.own(it.bikeId) } }.orEmpty() }
-    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter { b.own(it.bikeId) } }.orEmpty() }
+    val rides = remember(every, bikes) { bikes?.let { b -> every?.filter(b::counts) }.orEmpty() }
     val legs = remember(fills) { FuelMath.legs(fills) }
     val pct = Live.uprightFuelPct.intValue
     val range = Live.uprightRangeKm.intValue
@@ -138,15 +140,19 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
         else -> "$pct% · about $range km left"
     }
 
-    // Refit the burn estimate against the gauge whenever the ride list changes.
+    // Refit the burn estimate against the gauge whenever the ride list changes. Too few of the bike's own rides puts it
+    // back to the plain estimate, so a fit made from demo rides doesn't stay.
     val settings = remember { Settings(context) }
     LaunchedEffect(rides) {
         if (!loaded) return@LaunchedEffect
         val pairs = withContext(Dispatchers.IO) {
-            rides.filter { it.fuelUsedPct != null }.take(40).map { it.gaugeLitres!! to FuelFlow.rawLitres(db.rides().samples(it.id)) }
+            rides.filter { it.fuelUsedPct != null && it.origin != RideOrigin.DEMO }.take(40).map { it.gaugeLitres!! to FuelFlow.rawLitres(db.rides().samples(it.id)) }
                 .filter { it.second > 0 }
         }
-        FuelFlow.fit(pairs, settings.model.tankLitres)?.let { settings.fuelScale = it.toFloat(); settings.fuelScaleRides = pairs.size; FuelFlow.scale = it }
+        val fit = FuelFlow.fit(pairs, settings.model.tankLitres)
+        settings.fuelScale = (fit ?: 1.0).toFloat()
+        settings.fuelScaleRides = if (fit == null) 0 else pairs.size
+        FuelFlow.scale = fit ?: 1.0
     }
     var editing by remember { mutableStateOf<FillUp?>(null) }
     var logging by rememberSaveable { mutableStateOf(false) }
@@ -454,8 +460,8 @@ private fun LogFillUpSheet(fills: List<FillUp>, onDismiss: () -> Unit, onSave: (
     val pct = Live.uprightFuelPct.intValue
     val guessRs = if (pct == UNKNOWN || p == null) null else Math.round((100 - pct) / 100.0 * settings.model.tankLitres * p / 10) * 10
     // The bike's odometer now, else where it stood when the bike was last connected.
-    val live = Live.odoDeciKm.intValue.takeIf { it != UNKNOWN }
-    val odo = live ?: LastKnown.odoDeciKm.intValue.takeIf { it != UNKNOWN }
+    val live = Live.odoDeciKm.intValue.takeIf { it != UNKNOWN && Live.source == Source.Bike }
+    val odo = Live.ownOdoDeciKm().takeIf { it != UNKNOWN }
     fun step(by: Int) { amount = ((amt ?: guessRs?.toDouble() ?: 0.0) + by).coerceIn(0.0, 5000.0).let { "%.0f".format(Locale.US, it) } }
 
     ModalBottomSheet(

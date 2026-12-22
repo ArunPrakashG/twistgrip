@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.data
 import android.content.Context
 import com.arunprakashg.pitwall.data.bikes.Bike
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.protocol.Models
@@ -183,6 +184,9 @@ object Bikes {
 data class BikeScope(val active: Long?, val forgotten: Set<Long>) {
     /** The active bike's ride or fill-up. With no bike active, only the demo's. */
     fun own(bikeId: Long?) = bikeId == null || bikeId == active
+
+    /** A ride for sums and averages. The demo's count only while there is no bike, to show what the screens do. */
+    fun counts(r: Ride) = own(r.bikeId) && (r.origin != RideOrigin.DEMO || active == null)
 
     /**
      * An alert or a parking spot. Those carry no bike of their own, so they go by the ride they came from;

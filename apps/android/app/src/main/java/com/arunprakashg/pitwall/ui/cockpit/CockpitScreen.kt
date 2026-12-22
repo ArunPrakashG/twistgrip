@@ -74,10 +74,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.analytics.Eco
@@ -223,9 +225,11 @@ private fun TopBar(
 ) {
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         val cam = cameraMark()
-        SessionPill(showRate = cam == null)
-        if (cam != null) CameraMark(cam)
-        Spacer(Modifier.weight(1f))
+        // The pills share what the two buttons leave, so a long one never squeezes them.
+        Row(Modifier.weight(1f).padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+            SessionPill(showRate = cam == null, showClock = cam == null || Live.source != Source.None)
+            if (cam != null) CameraMark(cam)
+        }
         RoundButton(
             if (sunlight) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
             if (sunlight) "Night colours" else "Sunlight colours",
@@ -247,8 +251,8 @@ private fun RoundButton(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, contentDescription = label, tint = c.text1) }
 }
 
-/** What the cockpit says about the action camera: connected, recording with the minutes left, or lost mid-ride. */
-private class CamMark(val lost: Boolean, val recording: Boolean, val minutesLeft: Long?)
+/** What the cockpit says about the action camera: connected, recording with the minutes left, about to start or stop ([plan]), or lost mid-ride. */
+private class CamMark(val lost: Boolean, val recording: Boolean, val minutesLeft: Long?, val plan: com.arunprakashg.pitwall.cameras.CameraPlan?)
 
 /** Null when no camera is paired, or it isn't connected and wasn't lost on this ride. */
 @Composable
@@ -259,47 +263,71 @@ private fun cameraMark(): CamMark? {
     val state by com.arunprakashg.pitwall.cameras.ActionCamera.state.collectAsState()
     val status = (state as? com.arunprakashg.pitwall.cameras.CameraState.Ready)?.status
     val lost = state is com.arunprakashg.pitwall.cameras.CameraState.Failed && com.arunprakashg.pitwall.cameras.CameraRide.riding
-    return if (status != null || lost) CamMark(lost, status?.recording == true, status?.freeMinutes) else null
+    val plan by com.arunprakashg.pitwall.cameras.CameraRide.plan.collectAsState()
+    return if (status != null || lost) CamMark(lost, status?.recording == true, status?.freeMinutes, plan.takeIf { !lost }) else null
 }
 
 /**
  * CAM with a filled dot while the camera records and a ring while it's only connected, grey "CAM LOST" when its
- * link dropped during a ride. The video left joins it only where the top bar has room beside the two buttons.
+ * link dropped during a ride. "CAM IN" and "CAM STOPS" count down to what it does by itself next. It says as much
+ * as fits in the room it's given, down to the dot alone; TalkBack always hears the state in full.
  */
 @Composable
 private fun CameraMark(mark: CamMark) {
     val c = Pitwall.colors
-    val config = androidx.compose.ui.platform.LocalConfiguration.current
-    val roomy = config.screenWidthDp >= 400 && config.fontScale <= 1.1f
+    val starting = mark.plan is com.arunprakashg.pitwall.cameras.CameraPlan.Start
+    // A label and the time beside it, the fullest first.
+    val options: List<Pair<String, String?>> = when {
+        mark.lost -> listOf("CAM LOST" to null, "LOST" to null)
+        mark.plan != null -> {
+            val left = com.arunprakashg.pitwall.ui.rememberCountdown(mark.plan)
+            if (starting) listOf("CAM IN" to left) else listOf("CAM STOPS" to left, "CAM STOPS" to null)
+        }
+        // Connected or recording: what the card still holds.
+        else -> listOf("CAM" to mark.minutesLeft?.let { com.arunprakashg.pitwall.ui.videoLeft(it) })
+    } + ("CAM" to null)
+    val labelStyle = Pitwall.type.label.copy(color = if (mark.lost) c.text3 else c.text2)
+    val timeStyle = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1, fontFeatureSettings = "tnum")
+    val measurer = rememberTextMeasurer()
     Spacer(Modifier.width(8.dp))
-    Row(
-        Modifier.height(36.dp).clip(CircleShape).background(c.bg2).padding(start = 10.dp, end = 12.dp)
-            .semantics(mergeDescendants = true) { stateDescription = when { mark.lost -> "Camera lost"; mark.recording -> "Camera recording"; else -> "Camera connected" } }
-            .testTag("cockpit-camera"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        val dot = Modifier.size(8.dp).clip(CircleShape)
-        Box(
-            when {
-                mark.lost -> dot.border(1.5.dp, c.text4, CircleShape)
-                mark.recording -> dot.background(c.accent)
-                else -> dot.border(1.5.dp, c.accent, CircleShape)
-            },
-        )
-        DataLabel(if (mark.lost) "CAM LOST" else "CAM", color = if (mark.lost) c.text3 else c.text2)
-        if (!mark.lost && roomy && mark.minutesLeft != null) {   // connected or recording: what the card still holds
-            BasicText(
-                com.arunprakashg.pitwall.ui.videoLeft(mark.minutesLeft),
-                style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1, fontFeatureSettings = "tnum"), maxLines = 1,
+    BoxWithConstraints {
+        val density = LocalDensity.current
+        val (label, time) = options.firstOrNull { (label, time) ->
+            val text = measurer.measure(label, labelStyle, maxLines = 1).size.width + (time?.let { measurer.measure(it, timeStyle, maxLines = 1).size.width } ?: 0)
+            text + with(density) { (if (time == null) 36.dp else 42.dp).roundToPx() } <= constraints.maxWidth   // the ends, the dot and the gaps
+        } ?: ("" to null)
+        Row(
+            Modifier.height(36.dp).clip(CircleShape).background(c.bg2).padding(start = 10.dp, end = 12.dp)
+                .semantics(mergeDescendants = true) {
+                    stateDescription = when {
+                        mark.lost -> "Camera lost"
+                        starting -> "Camera waiting to start"
+                        mark.plan != null -> "Camera recording, about to stop"
+                        mark.recording -> "Camera recording"
+                        else -> "Camera connected"
+                    }
+                }
+                .testTag("cockpit-camera"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            val dot = Modifier.size(8.dp).clip(CircleShape)
+            Box(
+                when {
+                    mark.lost -> dot.border(1.5.dp, c.text4, CircleShape)
+                    mark.recording -> dot.background(c.accent)
+                    else -> dot.border(1.5.dp, c.accent, CircleShape)
+                },
             )
+            if (label.isNotEmpty()) BasicText(label, style = labelStyle, maxLines = 1, softWrap = false)
+            if (time != null) BasicText(time, style = timeStyle, maxLines = 1, softWrap = false)
         }
     }
 }
 
 /** REC (or DEMO) with the session clock, and how many frames a second the bike is sending. */
 @Composable
-private fun SessionPill(showRate: Boolean = true) {
+private fun SessionPill(showRate: Boolean = true, showClock: Boolean = true) {
     val c = Pitwall.colors
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     var rate by remember { mutableFloatStateOf(0f) }
@@ -329,7 +357,7 @@ private fun SessionPill(showRate: Boolean = true) {
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
             DataLabel(label, color = c.text2)
-            BasicText(clock(sec), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
+            if (showClock) BasicText(clock(sec), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
         }
         if (showRate && Live.source != Source.None) {
             Spacer(Modifier.width(10.dp))

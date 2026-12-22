@@ -43,7 +43,7 @@ It ignores every other notification. Both switches are under Settings → Experi
 
 | Type | Service | Declaration text |
 |---|---|---|
-| `connectedDevice` | `BikeService` | Keeps the Bluetooth link to the motorcycle's instrument cluster while it is on: live speed, fuel and alerts, and calls and navigation sent to the cluster. Starts when the paired bike comes in range (CompanionDeviceManager presence). If the rider paired an action camera, the same service starts and stops its recording with the ride; no location goes to the camera. |
+| `connectedDevice` | `BikeService` | Keeps the Bluetooth link to the motorcycle's instrument cluster while it is on: live speed, fuel and alerts, and calls and navigation sent to the cluster. Starts when the paired bike comes in range (CompanionDeviceManager presence). If the rider paired an action camera, the same service starts and stops its recording with the ride; if they set it to keep recording after a ride, the service stays until it has stopped, 15 minutes at most, with a notification that can stop it at once. No location goes to the camera. |
 | `location` | `BikeService` while a ride records | Records the route of a ride the rider is on. Stops when the ride ends. |
 
 Video for both: the bike turning on, the ride notification appearing, and the ride ending.

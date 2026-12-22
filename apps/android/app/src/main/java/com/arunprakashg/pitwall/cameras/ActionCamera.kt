@@ -57,6 +57,7 @@ object ActionCamera {
     private const val CONNECT_TIMEOUT_MS = 20_000L
     private const val ALLOW_TIMEOUT_MS = 40_000L
     private const val GOPRO_KEEP_ALIVE_MS = 3_000L
+    private const val SIGNAL_EVERY_MS = 2_000L
     /** How long the link outlasts the app leaving the screen, so a quick look at another app doesn't drop it. */
     private const val AWAY_LET_GO_MS = 5 * 60_000L
     private val CCCD: UUID = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
@@ -74,29 +75,36 @@ object ActionCamera {
     private var visible = false
     private val away = Runnable { if (!needed()) close() }
 
-    private fun needed() = CameraRide.riding || (kept && visible)
+    private fun needed() = CameraRide.riding || CameraRide.busy || (kept && visible)
 
     val ready: Boolean get() = _state.value is CameraState.Ready
+
+    /** Every change and every report goes to the ride too, including one that says the same as the last: its waits are checked on them. */
+    private fun say(state: CameraState) {
+        _state.value = state
+        CameraRide.onCamera(state)
+    }
 
     /**
      * Connects to the paired camera, if it isn't already. Safe to call again. [keep] is for the rider's own
      * connect, from the camera page: the link then stays while the app is in use, not only while a ride needs it.
      */
     fun connect(context: Context, keep: Boolean = false) {
+        CameraRide.init(context)
         main.post {
             if (keep) kept = true
             if (session != null) return@post
             val s = CameraSettings(context)
             val address = s.address ?: return@post
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-                _state.value = CameraState.Failed("Twistgrip needs Nearby devices to reach the camera")
+                say(CameraState.Failed("Twistgrip needs Nearby devices to reach the camera"))
                 return@post
             }
             val kind = s.kind ?: return@post
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter ?: return@post
             val device = runCatching { adapter.getRemoteDevice(address) }.getOrNull() ?: return@post
             if (kind == CameraKind.GOPRO && device.bondState != BluetoothDevice.BOND_BONDED) {
-                _state.value = CameraState.Failed("Pair the GoPro again")
+                say(CameraState.Failed("Pair the GoPro again"))
                 return@post
             }
             session = Session(context.applicationContext, device, kind).also { it.open() }
@@ -115,6 +123,7 @@ object ActionCamera {
 
     /** Twistgrip came onto the screen or left it. Called from the activity's onStart and onStop. */
     fun appVisible(context: Context, on: Boolean) {
+        CameraRide.init(context)
         main.post {
             visible = on
             main.removeCallbacks(away)
@@ -123,24 +132,38 @@ object ActionCamera {
         }
     }
 
-    /** For flow tests, which have no camera to talk to: shows what a connected camera reports. */
+    /** For flow tests, which have no camera to talk to: stands in for what a connected camera reports. */
     @androidx.annotation.VisibleForTesting
-    internal fun showForTest(state: CameraState) { _state.value = state }
+    internal fun showForTest(state: CameraState) {
+        session?.close()
+        session = null
+        say(state)
+    }
+
+    /** For flow tests: what the camera was last told, true to record and false to stop. */
+    @androidx.annotation.VisibleForTesting
+    @Volatile internal var lastRecord: Boolean? = null
 
     private fun close() {
         main.removeCallbacks(away)
         pendingRecord = null
         session?.close()
         session = null
-        _state.value = CameraState.Idle
+        say(CameraState.Idle)
     }
 
     /** Starts or stops recording, now if the camera is ready, else as soon as it is. */
     fun record(on: Boolean) {
+        lastRecord = on
         main.post {
             val s = session
             if (s != null && _state.value is CameraState.Ready) s.record(on) else pendingRecord = on
         }
+    }
+
+    /** Drops a start or stop that is still waiting for the camera to connect. */
+    fun forgetPending() {
+        main.post { pendingRecord = null }
     }
 
     private fun lost(s: Session, reason: String) {
@@ -149,13 +172,13 @@ object ActionCamera {
         session = null
         pendingRecord = null
         kept = false   // lost: the rider connects again from the page, or the next ride does
-        _state.value = CameraState.Failed(reason)
+        say(CameraState.Failed(reason))
     }
 
     private fun readyNow(s: Session, status: CameraStatus) {
         if (session !== s) return
         val first = _state.value !is CameraState.Ready
-        _state.value = CameraState.Ready(status)
+        say(CameraState.Ready(status))
         if (first) pendingRecord?.let { pendingRecord = null; s.record(it) }
     }
 
@@ -165,6 +188,7 @@ object ActionCamera {
         private val ops = ArrayDeque<() -> Boolean>()
         private var busy = false
         private var status = CameraStatus(model = CameraSettings(context).name)
+        private var signalMs = 0L
 
         // DJI
         private val djiReader = DjiProtocol.Reader()
@@ -176,7 +200,7 @@ object ActionCamera {
         private val timeout = Runnable { lost(this, "Camera not found. Switch it on and keep it close.") }
 
         fun open() {
-            _state.value = CameraState.Connecting
+            say(CameraState.Connecting)
             BikeLog.i(TAG, "connect ${kind.name}")
             gatt = device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
             main.postDelayed(timeout, CONNECT_TIMEOUT_MS)
@@ -234,6 +258,14 @@ object ActionCamera {
             }
         }
 
+        /** Rides on the camera's own reports and keep-alives, and only while it waits to stop. */
+        private fun readSignal() {
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (!CameraRide.wantsSignal || now - signalMs < SIGNAL_EVERY_MS) return
+            signalMs = now
+            queue { gatt?.readRemoteRssi() == true }
+        }
+
         private fun nextSeq(): Int { seq = (seq + 1) and 0xFFFF; return seq }
 
         private fun dji(cmd: Int, type: Int, payload: ByteArray, seqNo: Int = nextSeq()) =
@@ -280,6 +312,7 @@ object ActionCamera {
             override fun run() {
                 if (closed) return
                 write(GoProProtocol.SERVICE, GoProProtocol.SETTING, GoProProtocol.keepAlive)
+                readSignal()
                 main.postDelayed(this, GOPRO_KEEP_ALIVE_MS)
             }
         }
@@ -290,7 +323,7 @@ object ActionCamera {
                     if (!DjiProtocol.ok(f.payload.copyOfRange(4.coerceAtMost(f.payload.size), f.payload.size))) {
                         lost(this, "The camera turned the connection down. Try pairing again.")
                     } else if (!CameraSettings(context).djiAllowed) {
-                        _state.value = CameraState.Allow(verifyCode)
+                        say(CameraState.Allow(verifyCode))
                     }
                 } else {
                     val req = DjiProtocol.cameraRequest(f.payload) ?: return
@@ -313,7 +346,8 @@ object ActionCamera {
                         freeMinutes = st.freeRecordS / 60,
                         tooHot = st.heat >= 2,
                     )
-                    if (_state.value is CameraState.Ready) _state.value = CameraState.Ready(status)
+                    if (_state.value is CameraState.Ready) say(CameraState.Ready(status))
+                    readSignal()
                 }
                 DjiProtocol.RECORD -> if (f.isReply && !DjiProtocol.ok(f.payload)) BikeLog.w(TAG, "record refused")
             }
@@ -374,6 +408,13 @@ object ActionCamera {
                 main.post {
                     if (status != BluetoothGatt.GATT_SUCCESS) BikeLog.w(TAG, "write ${c.uuid} status=$status")
                     done()
+                }
+            }
+
+            override fun onReadRemoteRssi(g: BluetoothGatt, rssi: Int, status: Int) {
+                main.post {
+                    done()
+                    if (!closed && status == BluetoothGatt.GATT_SUCCESS) CameraRide.onSignal(rssi)
                 }
             }
 

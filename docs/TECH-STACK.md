@@ -268,6 +268,8 @@ Things that would add a paid service, and so stay out:
 
 The signal reading behind "Walked away, ignition on" and the key reminder comes from the live link (`readRemoteRssi`), so it needs no scan. It is compared in memory and never stored.
 
+The action camera's waits (start after, stop after, cooldown) add no permission and hold no wake lock. They are checked each time the camera reports, with one timer and one alarm behind that for a sleeping phone. While a stop is still to come, `BikeService` stays for it, 15 minutes at most, and the camera's own signal is read the same way as the bike's, to stop it early when the rider walks off with the phone.
+
 ## Modules
 
 ```

@@ -60,7 +60,7 @@ private val PERMS = listOfNotNull(
     ),
     Perm(
         Access.Location, "location", "Location", "RECOMMENDED",
-        "Draws your route and saves where you parked. Used only while a ride records.", Icons.Outlined.LocationOn,
+        "Draws your route, saves where you parked and shows how far away the bike is.", Icons.Outlined.LocationOn,
     ),
     if (Build.VERSION.SDK_INT < 33) null else Perm(
         Access.Notifications, "notifications", "Notifications", "RECOMMENDED",

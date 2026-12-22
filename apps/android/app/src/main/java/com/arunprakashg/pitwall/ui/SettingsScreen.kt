@@ -262,7 +262,7 @@ fun SettingsScreen(
                     // Play's prominent disclosure, shown before any system prompt.
                     Confirm(
                         "Twistgrip collects location data to add GPS tracks to your ride logs, even when the app is closed " +
-                            "or not in use. Location is used only while a ride records. It stays on this phone, except for rides " +
+                            "or not in use. It also saves where you park and shows how far away the bike is. Location stays on this phone, except for rides " +
                             "you take on a group ride, whose route that group sees. It's never used for ads. On the next " +
                             "screen, choose \"Allow all the time\".",
                         "Continue", "background-continue", cancel = "No thanks", danger = false,

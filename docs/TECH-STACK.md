@@ -261,7 +261,7 @@ Things that would add a paid service, and so stay out:
 | `BLUETOOTH_CONNECT` | The link (onboarding: "Nearby devices") |
 | `POST_NOTIFICATIONS`, `POST_PROMOTED_NOTIFICATIONS` | Ride notification, alerts, Live Update |
 | `FOREGROUND_SERVICE_CONNECTED_DEVICE`, CDM presence permissions | Waking up when the bike is near |
-| `ACCESS_FINE_LOCATION`, `FOREGROUND_SERVICE_LOCATION` | Route and parking spot, only while a ride records |
+| `ACCESS_FINE_LOCATION`, `FOREGROUND_SERVICE_LOCATION` | Route while a ride records, one fix for the parking spot at key-off, and the last known location for the distance on Find my bike and its widget (read, not saved) |
 | `ACCESS_BACKGROUND_LOCATION` | Routes for rides that start with the phone in a pocket (the current build has this; see open questions) |
 | `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS` | Calls on the cluster, requested in context. No call log or contacts, so the cluster says "Call" without a name |
 | Notification access | Nav arrows, now playing |

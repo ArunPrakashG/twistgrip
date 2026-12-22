@@ -1,0 +1,4 @@
+<en-US>
+What's new in 0.21
+• A stronger buzz when you walk away with the ignition on, and for the new Key reminder. Turn the reminder on in the phone app's Alert settings.
+</en-US>

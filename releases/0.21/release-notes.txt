@@ -1,0 +1,8 @@
+<en-US>
+What's new in 0.21
+• Key reminder: a nudge on phone and watch when you switch off and walk away. Turn it on in Alert settings.
+• Bike buttons can change music and answer calls. New, so tell us how it goes on your bike.
+• Google Maps turns on the cluster, in Settings → Experimental.
+• Action camera: start and stop waits, cooldown, low battery stop, and an alert if it stops by itself.
+• Asks for a permission when it's needed, and says what's missing.
+</en-US>

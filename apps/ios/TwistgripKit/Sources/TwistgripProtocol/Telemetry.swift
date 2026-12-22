@@ -103,7 +103,7 @@ public enum Field {
     public static let tpmsFrontPaired = 35    // 0 = cluster reports no sensor
     public static let tpmsRearPaired = 36
 
-    // 5A 11 byte 11: the last handlebar press
+    // 5A 10 byte 11: the handlebar button held right now
     public static let handlebar = 37
 
     public static let count = 38

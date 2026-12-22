@@ -204,7 +204,7 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lea
         Watch.rules.filter { it.source == src }.forEachIndexed { i, r ->
             if (i > 0 || lead != null) Box(Modifier.fillMaxWidth().padding(start = 70.dp).height(1.dp).background(c.text1.copy(alpha = 0.06f)))
             val key = r.key
-            var on by remember { mutableStateOf(key == null || settings.flag(key)) }
+            var on by remember { mutableStateOf(key == null || settings.flag(key, r.onByDefault)) }
             val toggle = if (key != null) Modifier.toggleable(on, role = Role.Switch) { on = it; settings.setFlag(key, it); if (it) onSwitchedOn() } else Modifier.semantics(mergeDescendants = true) {}
             Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).then(toggle).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 KindIcon(r.kind, 36)

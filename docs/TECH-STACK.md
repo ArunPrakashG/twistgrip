@@ -140,7 +140,7 @@ Design-system assets:
 | Package | Version | Use |
 |---|---|---|
 | `androidx.room:room-runtime` + `room-compiler` (KSP) + Room Gradle plugin | 2.8.5 | Rides, fill-ups, alerts, moments, connection log |
-| `androidx.datastore:datastore` | 1.2.1 | Typed settings (units, theme, accent, shift light, alerts, Labs). Replaces SharedPreferences |
+| `androidx.datastore:datastore` | 1.2.1 | Typed settings (units, theme, accent, shift light, alerts, experimental features). Replaces SharedPreferences |
 | `com.squareup.okio:okio` | 3.18.2 | Frame files, deflate, GPX/CSV export |
 | `androidx.work:work-runtime` | 2.12.0 | After-ride processing (insights, gear ratios), service reminders, cleanup |
 | `com.google.android.gms:play-services-location` | 21.4.0 | Route points during a ride and the parking fix |
@@ -266,7 +266,7 @@ Things that would add a paid service, and so stay out:
 | `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS` | Calls on the cluster, requested in context. No call log or contacts, so the cluster says "Call" without a name |
 | Notification access | Nav arrows, now playing |
 
-The Find my bike signal reading comes from the live link (`readRemoteRssi`), so Pitwall never needs a scan permission.
+The signal reading behind "Walked away, ignition on" and the key reminder comes from the live link (`readRemoteRssi`), so it needs no scan. It is compared in memory and never stored.
 
 ## Modules
 
@@ -310,16 +310,17 @@ Phases 1–6 are built. On the API 34 emulator, cold start is 426 ms without the
 
 Phase 5 is not all covered by flows. The Live Update, its buttons and the deep links run as flows on the JVM and the emulator. The widgets and the QS tile were checked by hand on the emulator, because Glance can't be driven from a test. The watch flow runs on Robolectric only, since there is no Wear emulator or paired watch yet. On API 34 the widget picker shows the app icon, because generated previews need API 35.
 
-6. **Cluster link and Play readiness.** Calls, Labs, diagnostics; Play policy declarations.
+6. **Cluster link and Play readiness.** Calls, experimental features, diagnostics; Play policy declarations.
 
 Phase 6 is built but not yet tried on the bike. All outbound frames go through one queue that the link drains between keep-alives, one write in flight. The frames are calls, nav and music; the call state and missed-call count ride on the keep-alive. These things remain unverified:
 - the nav checksum;
-- the arrow codes (Diagnostics has a "Next arrow" button for mapping them on the bike);
-- the handlebar byte;
+- the arrow codes, taken from TVS's app (Diagnostics has a "Next arrow" button that names each one and holds it for 5 seconds, to check against the cluster);
+- whether the cluster clears a turn when told guidance is over (5A 4E with byte 11 at 0), or only once the repeats stop;
+- the handlebar buttons: answer, reject and voice in `5A 10` byte 11, and the music buttons in `5A 6B`. Both follow TVS's code and neither has shown up in a capture;
 - whether the voice button may open the assistant while Pitwall is in the background (the companion-device association should allow it);
 - whether the cluster shows the 5B 4C custom message at all.
 
-The Cluster screen (Settings → Cluster) follows the canvas board. It has a drawn preview of the cluster, the rider name (5B 52, sent five times 400 ms apart at each switch-on, as TVS does), and separate switches for the caller, handlebar answer, missed calls and the voice button. Labs sits behind its own master switch, with a custom message on 5B 4C. Parts of the board aren't built, because the protocol can't do them:
+The Cluster screen (Settings → Cluster) follows the canvas board. It has a drawn preview of the cluster, the rider name (5B 52, sent five times 400 ms apart at each switch-on, as TVS does), and the backlight level read from the bike. The call switches and the voice button are under Settings → Calls and music. Parts of the board aren't built, because the protocol can't do them:
 - the 12/24 h clock toggle: the keep-alive carries 12-hour time only;
 - the backlight buttons: the level is in 5A F1, which Pitwall never sends, so the screen shows the level read from the bike;
 - the birthday greeting: TVS's code and our notes disagree on its frame id.
@@ -336,9 +337,12 @@ Diagnostics is now the frame inspector:
 The flows cover these with no bike linked, where frames are logged and not sent:
 - the Diagnostics test buttons;
 - an answered call, and the missed-call switch;
-- the rider name waiting for switch-on, and Labs staying locked;
+- the rider name and a custom message waiting for switch-on;
+- the Experimental page, from nothing allowed to a turn on the cluster;
 - the inspector decoding the demo stream;
 - Maps guidance. The declarations, data safety answers and privacy policy are in [PLAY-POLICY.md](PLAY-POLICY.md). Settings shows a prominent disclosure before it asks for background location.
+
+**Experimental** (Settings → Experimental) is where everything built from TVS's code and not yet confirmed on a bike is switched on: turn-by-turn directions, now playing and a custom message on 5B 4C. Each has its own switch, off by default. The page shows what is being sent to the cluster right now, or why nothing is, and asks for notification access. Something that works on a bike moves out of it. Versions up to 0.20 had a Labs master switch over the same three; an update leaves off whatever that switch held back.
 
 **First run and Settings** follow the canvas boards.
 
@@ -384,9 +388,11 @@ These get settled during implementation.
   - The text is the instruction or street.
   - The large icon is the manoeuvre arrow.
 
-  A `NotificationListenerService` (notification access, Labs, off by default) can read that notification and forward it to the cluster or watch. This is the same approach TVS Connect takes; its manifest declares a NotificationListenerService.
+  A `NotificationListenerService` (notification access, switched on under Experimental, off by default) can read that notification and forward it to the cluster or watch. This is the same approach TVS Connect takes; its manifest declares a NotificationListenerService.
   - **Fragile:** it isn't an API. The text changes with the app's language and with Maps updates.
-  - **The arrow is an image.** Turning it into a cluster arrow code means matching it against a small set of known icons. Build a table of icon hashes from real rides.
+  - **The arrow is an image.** `ArrowReader` compares it with its own simple drawings of each sign, so size and line weight don't matter. If it is close to none of them, or nearly as close to the opposite side, the cluster gets the unknown arrow. Diagnostics logs the shape of an arrow it couldn't read, never the street.
+  - **Words are the fallback, in English only.** When they point the opposite way to the picture, neither is trusted.
+  - **The cluster has to keep hearing it.** `Guidance` repeats the current turn every 400 ms, as TVS's app does, and ends it when Maps takes the notification down or reroutes.
   - **Free, and no key needed.** Google's official Navigation SDK is a paid product, so it stays out.
 - **Download size.** Measured 2026-10-20 with phase 5, R8 and resource shrinking on: `bundleRelease`, then `bundletool get-size total` with an arm64-v8a device spec (xxhdpi, en-IN, API 34), gives a 7.2 MB download (7,159,964 bytes). An armeabi-v7a phone gets about 6.6 MB. That fits the 12 MB budget, and also the original 8 MB one, so the map screens don't need an on-demand module. On the phone it is about 18 MB, since MapLibre's native library is stored uncompressed (13 MB arm64 split plus a 4.8 MB base). The sideload APK, with both ARM ABIs, went from 73 MB to 28 MB. Measure again after adding fonts or large dependencies. The Wear APK is separate and doesn't count.
 - **Service due.** `SERVICE_DUE` is a flag, not a distance, so Health shows due or not due. The distance has to come from the service interval and the odometer.

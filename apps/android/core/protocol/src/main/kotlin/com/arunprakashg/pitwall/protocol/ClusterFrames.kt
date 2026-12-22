@@ -50,13 +50,14 @@ object ClusterFrames {
 
     /**
      * 5A 4E turn-by-turn. Distances in metres, time in seconds. [pictogram] is a cluster arrow code
-     * ([Nav.ARRIVED] for the flag); [prefix] is one of [Nav]. The checksum makes bytes 0..18 sum to
-     * 0xFF, the rule every inbound frame follows. TVS's own builder is ambiguous here, so this is
-     * unverified until the cluster shows an arrow.
+     * ([Maneuver.code], or [Nav.ARRIVED] for the flag); [prefix] is one of [Nav]. [navigating] is byte
+     * 11: TVS's app holds it at FF for as long as it guides and 0 otherwise, and repeats the frame
+     * every [Nav.REPEAT_MS]. The checksum makes bytes 0..18 sum to 0xFF, the rule every inbound frame
+     * follows and the one TVS's builder uses. All [code]: no RTR 310 has been seen showing it yet.
      */
     fun nav(
         distanceToTurnM: Int, remainingS: Int, remainingM: Int, pictogram: Int,
-        prefix: Int, rerouting: Boolean = false, alert: Boolean = false,
+        prefix: Int, navigating: Boolean = true, alert: Boolean = false,
     ): ByteArray = ByteArray(Frame.SIZE).also {
         it[0] = Frame.START_BIKE.toByte()
         it[1] = ID_NAV.toByte()
@@ -66,7 +67,7 @@ object ClusterFrames {
         it[6] = (m shr 16).toByte(); it[7] = (m shr 8).toByte(); it[8] = m.toByte()
         it[9] = pictogram.toByte()
         it[10] = 1                                  // one line of text follows (none is sent)
-        it[11] = if (rerouting) 0xFF.toByte() else 0
+        it[11] = if (navigating) 0xFF.toByte() else 0
         it[13] = if (alert) 1 else 0
         it[14] = prefix.toByte()
         var sum = 0
@@ -74,6 +75,9 @@ object ClusterFrames {
         it[18] = (0xFF - (sum and 0xFF)).toByte()
         it[19] = 0xFF.toByte()
     }
+
+    /** 5A 4E with nothing to show: guidance ended, or has no turn to give. */
+    fun navOff(): ByteArray = nav(0, 0, 0, Maneuver.UNKNOWN.code, Nav.PREFIX_NONE, navigating = false)
 
     /** Text the cluster font can draw: A-Z, a-z, 0-9 and space. Anything else is dropped. */
     fun clusterText(text: String): String =
@@ -107,8 +111,10 @@ object ClusterFrames {
             start == Frame.START_CLUSTER && id == ID_RIDER_NAME -> "Rider name · ${text()}"
             start == Frame.START_CLUSTER && id == ID_CUSTOM_TEXT -> "Message · ${text()}"
             start == Frame.START_CLUSTER && id == ID_MUSIC_STATE -> "Music · ${when (f[3].toInt() and 0xFF) { 0 -> "playing"; 1 -> "paused"; else -> "stopped" }}"
-            start == Frame.START_BIKE && id == ID_NAV ->
-                "Nav · ${Frame.u16(f, 2)} m · arrow ${f[9].toInt() and 0xFF}"
+            start == Frame.START_BIKE && id == ID_NAV -> {
+                val code = f[9].toInt() and 0xFF
+                if (f[11].toInt() == 0 && code != Nav.ARRIVED) "Nav · off" else "Nav · ${Frame.u16(f, 2)} m · arrow $code"
+            }
             else -> "%02X %02X".format(start, id)
         }
     }
@@ -124,16 +130,67 @@ object CallStatus {
     fun name(v: Int) = when (v) { IN_CALL -> "in call"; REJECTED -> "rejected"; ENDED -> "ended"; else -> "idle" }
 }
 
-/** 5A 11 byte 11: what the rider pressed on the handlebar while the phone rang. */
+/**
+ * 5A 10 byte 11: the button the rider pressed on the handlebar, for calls and the voice assistant.
+ * Read from the official app (`TelephonyUtils`, `ApacheClusterDataReceiver`); not yet seen in a capture.
+ */
 object Handlebar {
     const val NONE = 0
     const val ANSWER = 1
     const val REJECT = 2
     const val REJECT_WITH_SMS = 3
     const val VOICE_ASSIST = 4
+
+    /** The press in a raw byte 11. 0x80, the location tag and key-off event, is not a press. */
+    fun of(raw: Int, model: ModelProfile): Int = when {
+        raw in ANSWER..VOICE_ASSIST -> raw
+        raw and model.voiceMask == model.voiceMask -> VOICE_ASSIST
+        else -> NONE
+    }
 }
 
-/** 5A 4E byte 14 and the arrival pictogram. */
+/**
+ * 5A 6B byte 2: a music button on the bike. Read from the official app (`BluetoothUtil.processMusicControls`); not yet
+ * seen in a capture.
+ *
+ * This frame is not scrambled like the others. The official app undoes the XOR on every frame and then a second time on
+ * this one, which leaves the byte as the bike sent it. Its N597 path undoes it only once, so [plain] takes either form:
+ * the two sets of values never overlap.
+ */
+object MusicButton {
+    const val PLAY = 0
+    const val PAUSE = 1
+    const val PLAY_PAUSE = 2
+    const val NEXT = 3
+    const val PREVIOUS = 4
+    const val VOLUME_UP = 5
+    const val VOLUME_DOWN = 6
+
+    /** True when [wire], as it arrived, is a music button frame. The official app doesn't check its length or checksum. */
+    fun isFrame(wire: ByteArray): Boolean =
+        wire.size > 2 && Frame.u8(wire, 0) == Frame.START_BIKE && Frame.u8(wire, 1) == Frame.ID_MUSIC_BUTTON
+
+    /** Writes [wire] into [out] as a plain, full-length frame. */
+    fun plain(wire: ByteArray, key: Int, out: ByteArray) {
+        out.fill(0)
+        wire.copyInto(out, 0, 0, minOf(wire.size, out.size))
+        if (Frame.u8(out, 2) !in PLAY..VOLUME_DOWN) Frame.xorInPlace(out, key)
+    }
+
+    /** What a value of byte 2 means, or null when it is none of the buttons. */
+    fun name(button: Int): String? = when (button) {
+        PLAY -> "play"
+        PAUSE -> "pause"
+        PLAY_PAUSE -> "play or pause"
+        NEXT -> "next"
+        PREVIOUS -> "previous"
+        VOLUME_UP -> "volume up"
+        VOLUME_DOWN -> "volume down"
+        else -> null
+    }
+}
+
+/** 5A 4E byte 14, the arrival pictogram, and how TVS's app uses them. All [code]. */
 object Nav {
     const val PREFIX_NONE = 0
     const val PREFIX_TURN = 1
@@ -142,4 +199,59 @@ object Nav {
     const val PREFIX_STRAIGHT = 5
     const val PREFIX_NO_GPS = 6
     const val ARRIVED = 0x22
+
+    /** How often TVS's app sends the current step again. It never sends a stop, so the cluster must time out. */
+    const val REPEAT_MS = 400L
+
+    /** The flag comes up this close to the destination, and guidance is over this close to it. */
+    const val ARRIVING_M = 75
+    const val ARRIVED_M = 20
+
+    /** Far off, the cluster is told "straight on"; at the turn itself, which side it is on. */
+    fun prefix(distanceM: Int, side: Side): Int = when {
+        distanceM >= 1000 -> PREFIX_STRAIGHT
+        distanceM >= 65 -> PREFIX_TURN
+        side == Side.LEFT -> PREFIX_LEFT
+        side == Side.RIGHT -> PREFIX_RIGHT
+        else -> PREFIX_NONE
+    }
+}
+
+enum class Side { LEFT, RIGHT, NONE }
+
+/**
+ * A turn, with the arrow code TVS's app sends for it in 5A 4E byte 9 (ApacheUtils.mapPictoIdForApache,
+ * [code]). Traffic goes round a roundabout clockwise where it keeps left, as in India.
+ */
+enum class Maneuver(val code: Int, val side: Side, val label: String) {
+    LEFT(0, Side.LEFT, "Turn left"),
+    RIGHT(16, Side.RIGHT, "Turn right"),
+    SHARP_LEFT(1, Side.LEFT, "Sharp left"),
+    SHARP_RIGHT(17, Side.RIGHT, "Sharp right"),
+    SLIGHT_LEFT(2, Side.LEFT, "Slight left"),
+    SLIGHT_RIGHT(18, Side.RIGHT, "Slight right"),
+    KEEP_LEFT(7, Side.LEFT, "Keep left"),
+    KEEP_RIGHT(23, Side.RIGHT, "Keep right"),
+    UTURN_LEFT(9, Side.LEFT, "U-turn"),
+    UTURN_RIGHT(25, Side.RIGHT, "U-turn"),
+    STRAIGHT(87, Side.NONE, "Straight on"),
+    MERGE(103, Side.NONE, "Merge"),
+    DESTINATION(87, Side.NONE, "Destination"),
+    UNKNOWN(100, Side.NONE, "Next turn"),
+    CLOCKWISE_STRAIGHT(72, Side.NONE, "Roundabout, straight on"),
+    CLOCKWISE_LEFT(40, Side.LEFT, "Roundabout, left"),
+    CLOCKWISE_RIGHT(50, Side.RIGHT, "Roundabout, right"),
+    CLOCKWISE_SLIGHT_LEFT(41, Side.LEFT, "Roundabout, slight left"),
+    CLOCKWISE_SLIGHT_RIGHT(49, Side.RIGHT, "Roundabout, slight right"),
+    CLOCKWISE_SHARP_LEFT(39, Side.LEFT, "Roundabout, sharp left"),
+    CLOCKWISE_SHARP_RIGHT(51, Side.RIGHT, "Roundabout, sharp right"),
+    CLOCKWISE_UTURN(96, Side.NONE, "Roundabout, U-turn"),
+    COUNTERCLOCKWISE_STRAIGHT(86, Side.NONE, "Roundabout, straight on"),
+    COUNTERCLOCKWISE_LEFT(57, Side.LEFT, "Roundabout, left"),
+    COUNTERCLOCKWISE_RIGHT(53, Side.RIGHT, "Roundabout, right"),
+    COUNTERCLOCKWISE_SLIGHT_LEFT(56, Side.LEFT, "Roundabout, slight left"),
+    COUNTERCLOCKWISE_SLIGHT_RIGHT(54, Side.RIGHT, "Roundabout, slight right"),
+    COUNTERCLOCKWISE_SHARP_LEFT(64, Side.LEFT, "Roundabout, sharp left"),
+    COUNTERCLOCKWISE_SHARP_RIGHT(52, Side.RIGHT, "Roundabout, sharp right"),
+    COUNTERCLOCKWISE_UTURN(97, Side.NONE, "Roundabout, U-turn"),
 }

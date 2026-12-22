@@ -31,7 +31,7 @@ rider (first run step 2, or Settings → Bike model); it can't be read from the 
 - **Needs a capture** (badge: "Locked") is kept for a model whose frames can't be derived from TVS's code. The
   model is listed but can't be picked until someone records a ride. No model is locked today.
 - **Cluster extras held back** means `Cluster.send` refuses everything except the keep-alive: rider
-  name, clock, calls and voice, music, navigation arrows, and Labs. It isn't a setting.
+  name, clock, calls and voice, music, navigation arrows and the custom message. It isn't a setting.
 
 ## The keep-alive on each model
 
@@ -102,6 +102,7 @@ after the XOR step. Multi-byte fields are big-endian.
 | `5A 16` | lap time min `2`, s `3`, ms `4`, lap number `5`, best lap min `6`, s `7`, ms `8`, best lap number `9`, lap trigger `10` |
 | `5A 18` | engine load `2`, total injection time `3..4`, manifold pressure `5`, barometric pressure `6`, intake air temperature `7`, engine temperature `8`, injection time `9..10`, battery voltage `11`, run time `12..13`, distance `14..15`, injection volume `16..17` |
 | `5A 29` | Wi-Fi password, 16 opaque bytes |
+| `5A 6B` | music button `2`, sent unscrambled except on N597 |
 
 ### Where the app branches by model
 

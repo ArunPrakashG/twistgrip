@@ -13,7 +13,7 @@ public enum FrameDecoder {
         switch f[0] {
         case Frame.startBike:
             switch f[1] {
-            case Frame.idLive: handled = Frame.checksumOK(f) && live(f, &next)
+            case Frame.idLive: handled = Frame.checksumOK(f) && live(f, &next, model)
             case Frame.idStatus: handled = Frame.checksumOK(f) && status(f, &next, model)
             case Frame.idTrip: handled = Frame.checksumOK(f) && trip(f, &next)
             case Frame.idTPMS: handled = Frame.checksumOK(f) && tpms(f, &next, model)
@@ -32,12 +32,13 @@ public enum FrameDecoder {
         return true
     }
 
-    private static func live(_ f: [UInt8], _ t: inout Telemetry) -> Bool {
+    private static func live(_ f: [UInt8], _ t: inout Telemetry, _ model: ModelProfile) -> Bool {
         t.set(Field.speedKmh, Frame.u8(f, 2))
         t.set(Field.odoDeciKm, Frame.u24(f, 3))
         t.set(Field.fuelPct, Frame.u8(f, 6))
         t.set(Field.topSpeedKmh, Frame.u8(f, 9))
         t.set(Field.throttlePct, Frame.u8(f, 10))
+        t.set(Field.handlebar, handlebar(Frame.u8(f, 11), model))
         let z = Frame.u8(f, 12)
         t.set(Field.zeroTo60DeciS, z == 0xFF ? Telemetry.unknown : z)
         t.set(Field.avgKmpl, Frame.u8(f, 13))
@@ -58,14 +59,18 @@ public enum FrameDecoder {
         t.set(Field.batteryV, Frame.u8(f, 6))
         t.set(Field.clusterSW, Frame.u8(f, 7))
         t.set(Field.mil, Frame.u8(f, 10) == 32 ? 1 : 0)
-        let h = Frame.u8(f, 11)
-        t.set(Field.handlebar, (1...4).contains(h) ? h : 0)
         let ind = Frame.u8(f, 12)
         t.set(Field.indicator, (1...3).contains(ind) ? ind : Indicator.off)
         t.set(Field.engineTempRaw, Frame.u8(f, 13))
         t.set(Field.rideMode, rideMode(lights & 0x0F, model))
         t.set(Field.backlightPct, (lights >> 4) * 10)
         return true
+    }
+
+    /// 5A 10 byte 11: 1 answer, 2 reject, 3 reject with SMS, 4 voice, 0 none. The voice bits differ per bike.
+    static func handlebar(_ raw: Int, _ model: ModelProfile) -> Int {
+        if (1...4).contains(raw) { return raw }
+        return raw & model.voiceMask == model.voiceMask ? 4 : 0
     }
 
     /// The official app's two maps: premium keeps 0-4 and folds 10 into 4; standard keeps 0-3 and folds 9-12 into 3.

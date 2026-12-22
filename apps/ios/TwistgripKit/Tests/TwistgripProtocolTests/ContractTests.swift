@@ -60,6 +60,16 @@ final class ContractTests: XCTestCase {
         XCTAssertEqual(row, expected.count)
     }
 
+    /// The handlebar buttons sit in 5A 10, and the voice bits differ per bike.
+    func testHandlebarMatchesKotlin() throws {
+        for line in try lines("shared/protocol-fixtures/handlebar.txt") {
+            let p = line.split(separator: " ", maxSplits: 3)
+            var t = Telemetry()
+            XCTAssertTrue(FrameDecoder.decode(hex(p[3]), into: &t, at: Date(), model: Models.byID(String(p[0]))))
+            XCTAssertEqual(t[Field.handlebar], Int(p[2])!, String(line))
+        }
+    }
+
     /// The keep-alive is the frame Twistgrip writes most; it must match Android byte for byte.
     func testKeepAliveMatchesKotlin() throws {
         for line in try lines("shared/protocol-fixtures/keep-alive.txt") {

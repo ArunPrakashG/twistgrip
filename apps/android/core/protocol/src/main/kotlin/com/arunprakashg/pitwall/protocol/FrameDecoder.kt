@@ -17,7 +17,7 @@ object FrameDecoder {
         t.changed = 0L
         val handled = when (u8(f, 0)) {
             Frame.START_BIKE -> when (u8(f, 1)) {
-                Frame.ID_LIVE -> Frame.checksumOk(f) && live(f, t)
+                Frame.ID_LIVE -> Frame.checksumOk(f) && live(f, t, model)
                 Frame.ID_STATUS -> Frame.checksumOk(f) && status(f, t, model)
                 Frame.ID_TRIP -> Frame.checksumOk(f) && trip(f, t)
                 Frame.ID_TPMS -> Frame.checksumOk(f) && tpms(f, t, model)
@@ -37,12 +37,13 @@ object FrameDecoder {
         return handled
     }
 
-    private fun live(f: ByteArray, t: Telemetry): Boolean {
+    private fun live(f: ByteArray, t: Telemetry, model: ModelProfile): Boolean {
         t.set(Field.SPEED_KMH, u8(f, 2))
         t.set(Field.ODO_DECI_KM, u24(f, 3))
         t.set(Field.FUEL_PCT, u8(f, 6))
         t.set(Field.TOP_SPEED_KMH, u8(f, 9))
         t.set(Field.THROTTLE_PCT, u8(f, 10))
+        t.set(Field.HANDLEBAR, Handlebar.of(u8(f, 11), model))
         t.set(Field.ZERO_TO_60_DECI_S, u8(f, 12).let { if (it == 0xFF) UNKNOWN else it })
         t.set(Field.AVG_KMPL, u8(f, 13))
         t.set(Field.RPM, u16(f, 16))
@@ -61,7 +62,6 @@ object FrameDecoder {
         t.set(Field.BATTERY_V, u8(f, 6))
         t.set(Field.CLUSTER_SW, u8(f, 7))
         t.set(Field.MIL, if (u8(f, 10) == 32) 1 else 0)
-        t.set(Field.HANDLEBAR, u8(f, 11).let { if (it in 1..4) it else Handlebar.NONE })
         t.set(Field.INDICATOR, u8(f, 12).let { if (it in 1..3) it else Indicator.OFF })
         t.set(Field.ENGINE_TEMP_RAW, u8(f, 13))
         t.set(Field.RIDE_MODE, rideMode(lights and 0x0F, model))

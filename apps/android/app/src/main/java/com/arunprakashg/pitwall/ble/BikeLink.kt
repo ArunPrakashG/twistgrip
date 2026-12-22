@@ -23,6 +23,7 @@ import com.arunprakashg.pitwall.cluster.Calls
 import com.arunprakashg.pitwall.cluster.Cluster
 import com.arunprakashg.pitwall.cluster.ClusterSetup
 import com.arunprakashg.pitwall.cluster.FrameTap
+import com.arunprakashg.pitwall.cluster.MusicButtons
 import com.arunprakashg.pitwall.launch.Launch
 import com.arunprakashg.pitwall.rides.Recorder
 import com.arunprakashg.pitwall.protocol.Field
@@ -30,6 +31,7 @@ import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.FrameDecoder
 import com.arunprakashg.pitwall.protocol.Frames
 import com.arunprakashg.pitwall.protocol.Frames.toBikeState
+import com.arunprakashg.pitwall.protocol.MusicButton
 import com.arunprakashg.pitwall.protocol.Telemetry
 
 /**
@@ -84,6 +86,7 @@ class BikeLink(
 
     // written from the binder thread
     @Volatile private var lastFrameMs = 0L
+    private var oddSize = 0               // the last unexpected frame size, so each is logged once
 
     /** True when a frame arrived in the last few seconds. */
     val isLive: Boolean get() = lastFrameMs != 0L && System.currentTimeMillis() - lastFrameMs < LIVE_MS
@@ -359,14 +362,23 @@ class BikeLink(
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
             if (c.uuid != Frames.RX) return
-            if (value.size != Frame.SIZE) return
+            val music = MusicButton.isFrame(value)
+            if (value.size != Frame.SIZE && !music) {
+                if (value.size != oddSize) BikeLog.w(TAG, "skipping frames of ${value.size} bytes")
+                oddSize = value.size
+                return
+            }
             val now = System.currentTimeMillis()
             val first = lastFrameMs == 0L
             // The link outlives an ignition cycle; frames after a quiet spell mean the cluster switched on again.
             val switchedOn = first || now - lastFrameMs > LIVE_MS
             lastFrameMs = now
-            value.copyInto(rxBuf)
-            Frame.xorInPlace(rxBuf, key)
+            if (music) {
+                MusicButton.plain(value, key, rxBuf)
+            } else {
+                value.copyInto(rxBuf)
+                Frame.xorInPlace(rxBuf, key)
+            }
             // 5A 10 byte 11 = 0x80 is the cluster's ignition-off event. The bike keeps streaming for a while
             // after it (the BLE module stays powered, about a minute on 2026-10-20), so frames alone can't tell.
             val keyOffEvent = rxBuf[0] == 0x5A.toByte() && rxBuf[1] == 0x10.toByte() && rxBuf[11] == 0x80.toByte()
@@ -381,6 +393,7 @@ class BikeLink(
             Watch.onFrame(Source.Bike, telemetry, now)
             Launch.onFrame(Source.Bike, telemetry, now)
             Calls.onHandlebar(context, telemetry[Field.HANDLEBAR])
+            if (music) MusicButtons.onPress(context, rxBuf[2].toInt())
             val s = BikeRepository.stateFlow.value
             val engineRunning = telemetry[Field.RPM] > 0
             main.post {

@@ -316,7 +316,7 @@ Phase 6 is built but not yet tried on the bike. All outbound frames go through o
 - the nav checksum;
 - the arrow codes, taken from TVS's app (Diagnostics has a "Next arrow" button that names each one and holds it for 5 seconds, to check against the cluster);
 - whether the cluster clears a turn when told guidance is over (5A 4E with byte 11 at 0), or only once the repeats stop;
-- the handlebar byte;
+- the handlebar buttons: answer, reject and voice in `5A 10` byte 11, and the music buttons in `5A 6B`. Both follow TVS's code and neither has shown up in a capture;
 - whether the voice button may open the assistant while Pitwall is in the background (the companion-device association should allow it);
 - whether the cluster shows the 5B 4C custom message at all.
 

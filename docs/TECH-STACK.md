@@ -266,7 +266,7 @@ Things that would add a paid service, and so stay out:
 | `READ_PHONE_STATE`, `ANSWER_PHONE_CALLS` | Calls on the cluster, requested in context. No call log or contacts, so the cluster says "Call" without a name |
 | Notification access | Nav arrows, now playing |
 
-The Find my bike signal reading comes from the live link (`readRemoteRssi`), so Pitwall never needs a scan permission.
+The signal reading behind "Walked away, ignition on" and the key reminder comes from the live link (`readRemoteRssi`), so it needs no scan. It is compared in memory and never stored.
 
 ## Modules
 

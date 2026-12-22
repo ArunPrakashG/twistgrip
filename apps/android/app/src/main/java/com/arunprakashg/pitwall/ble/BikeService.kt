@@ -47,6 +47,14 @@ class BikeService : Service(), LocationFgs {
     private var lastNotifiedLink: LinkState? = null
     private var lastNotifiedRecording = false
 
+    /** Presence left the service up for "Got your key?"; that wait is over. */
+    private val keyWatchOver = Runnable {
+        if (bikeGone && BikeRepository.link.value != LinkState.STREAMING) {
+            BikeLog.i(TAG, "bike gone, stopping")
+            stopSelf()
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -81,7 +89,8 @@ class BikeService : Service(), LocationFgs {
             com.arunprakashg.pitwall.live.LastKnown.flush()
             Recorder.onSourceEnded(Source.Bike)   // stale telemetry must not keep a ride open
             refreshNotification()
-            if (bikeGone) {   // presence said the bike left while we were still linked; nothing left to wait for
+            // Presence said the bike left while we were still linked: nothing left to wait for, but "Got your key?".
+            if (bikeGone && !Watch.keyReminderPending(System.currentTimeMillis())) {
                 BikeLog.i(TAG, "link down and bike gone, stopping")
                 stopSelf()
             }
@@ -89,6 +98,8 @@ class BikeService : Service(), LocationFgs {
             BikeLog.i(TAG, "key off")
             gps.parkFix(atMs)
             refreshNotification()
+            main.removeCallbacks(keyWatchOver)
+            main.postDelayed(keyWatchOver, Watch.KEY_WATCH_MS + 1_000)
         }) { s ->
             refreshNotification()
         }

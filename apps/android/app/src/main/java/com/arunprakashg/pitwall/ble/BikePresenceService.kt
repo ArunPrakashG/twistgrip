@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ble
 
+import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.Bikes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -56,6 +57,10 @@ class BikePresenceService : CompanionDeviceService() {
         BikeService.bikeGone = true
         if (BikeRepository.link.value == LinkState.STREAMING) {
             BikeLog.i(TAG, "bike disappeared but link is streaming, keeping it")
+            return
+        }
+        if (Watch.keyReminderPending(System.currentTimeMillis())) {   // BikeService stops itself once that is settled
+            BikeLog.i(TAG, "bike disappeared, waiting for the key reminder")
             return
         }
         BikeLog.i(TAG, "bike disappeared, stopping")

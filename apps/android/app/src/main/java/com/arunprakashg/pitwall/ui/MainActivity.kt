@@ -100,6 +100,7 @@ class MainActivity : ComponentActivity() {
 
         Recorder.start(this)
         Watch.start(this)
+        com.arunprakashg.pitwall.alerts.CrashCheck.start(this)
         Surfaces.start(this)
         deepLink = routeFrom(intent)
         if (settings.demoBike) DemoBike.start()

@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.TurnLeft
 import androidx.compose.material.icons.outlined.TurnRight
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -46,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.arunprakashg.pitwall.alerts.CrashCheck
 import com.arunprakashg.pitwall.cluster.Guidance
 import com.arunprakashg.pitwall.cluster.Labs
 import com.arunprakashg.pitwall.data.BikeRepository
@@ -55,19 +57,22 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.protocol.ClusterFrames
 import com.arunprakashg.pitwall.protocol.Side
+import com.arunprakashg.pitwall.ui.common.Access
+import com.arunprakashg.pitwall.ui.common.AccessRow
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.SectionHeader
 import com.arunprakashg.pitwall.ui.common.SwitchRow
 import com.arunprakashg.pitwall.ui.common.TextEntry
+import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 import java.util.Locale
 
 /**
- * Everything sent to the cluster that nobody has confirmed on a bike, in one place. The card on top
- * says what is being sent, so the rider can hold it against what the bike shows.
+ * Everything that nobody has confirmed on a bike, in one place: the crash check, and what is sent to the cluster.
+ * That part's card says what is being sent, so the rider can hold it against what the bike shows.
  */
 @Composable
 fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifier: Modifier = Modifier) {
@@ -80,6 +85,10 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
     var access by remember { mutableStateOf(Labs.isListenerEnabled(context)) }
     var showDisclosure by remember { mutableStateOf(false) }
     val blocked = !access && (nav || music)
+    var crash by remember { mutableStateOf(settings.crashCheck) }
+    val notifications = rememberAccess(Access.Notifications)
+    val feels = remember { CrashCheck.hasSensor(context) }
+    val model by BikeRepository.model.collectAsState()
 
     LifecycleResumeEffect(Unit) {
         access = Labs.isListenerEnabled(context)
@@ -91,8 +100,29 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
         tag = "experimental",
         onBack = onBack,
         modifier = modifier,
-        subtitle = "Built from the official app’s code and not yet confirmed on a bike. They may show nothing, or show it wrong.",
+        subtitle = "Not yet confirmed on a bike. They may not work, or get it wrong.",
     ) {
+        // The page's own gap above and this heading's together would leave a hole at the top.
+        BasicText("ON A RIDE", Modifier.padding(start = 8.dp, bottom = 8.dp), style = Pitwall.type.label.copy(fontSize = 10.sp, letterSpacing = 1.4.sp, color = Pitwall.colors.text3))
+        GroupCard {
+            SwitchRow(
+                "Crash check",
+                if (feels) "Asks if you came off after a hard knock and a sudden stop. Logs your answer with the ride."
+                else "This phone has no motion sensor to feel a knock with, so it can’t ask.",
+                crash, "labs-crash", first = true, icon = Icons.Outlined.WarningAmber,
+            ) {
+                crash = it; settings.crashCheck = it
+                CrashCheck.refresh()
+                if (it && !notifications.allowed) notifications.ask()
+            }
+            if (crash) AccessRow(notifications, "It can only ask while Twistgrip is open", "crash-permission")
+        }
+        Spacer(Modifier.height(12.dp))
+        CanAndCant()
+
+        // The rest is for a cluster that can show it.
+        if (!model.clusterFeatures) return@DetailScaffold
+        Spacer(Modifier.height(32.dp))
         SentNow(nav, music, message, access)
 
         // The fix comes up to the top while something that is on can't work without it.
@@ -159,6 +189,19 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
             },
             dismissButton = { TextButton(onClick = { showDisclosure = false }) { Text("Not now") } },
         )
+    }
+}
+
+@Composable
+private fun CanAndCant() {
+    val c = Pitwall.colors
+    val words = Pitwall.type.callout.copy(lineHeight = 21.sp, color = c.text2)
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.bg1).padding(16.dp).testTag("crash-limits")) {
+        BasicText("What it can and can’t do", style = rowTitle())
+        Spacer(Modifier.height(6.dp))
+        BasicText("It asks you, and keeps a record. It doesn’t call or message anyone.", style = words)
+        Spacer(Modifier.height(8.dp))
+        BasicText("It hasn’t been tried in a real crash. It can miss one, and it can ask after a pothole or a dropped phone.", style = words)
     }
 }
 

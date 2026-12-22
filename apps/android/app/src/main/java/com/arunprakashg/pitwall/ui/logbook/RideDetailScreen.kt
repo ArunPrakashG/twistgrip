@@ -70,6 +70,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +102,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.alerts.CrashAnswer
+import com.arunprakashg.pitwall.alerts.CrashChecks
 import com.arunprakashg.pitwall.data.garage.AlertEvent
+import com.arunprakashg.pitwall.data.garage.AlertKind
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.ui.fuel.FillUpSheet
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
@@ -139,7 +143,7 @@ private val RATES = listOf(30, 60, 120)
 private class Moment(val atMs: Long, val icon: ImageVector, val tone: Color, val title: String, val detail: String, val kind: String, val group: String, val stop: Boolean = false)
 
 @Composable
-fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modifier, autoShare: Boolean = false, onOpenRoute: (Long) -> Unit = {}) {
+fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modifier, autoShare: Boolean = false, onOpenRoute: (Long) -> Unit = {}, onOpenCrash: (String) -> Unit = {}) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
@@ -148,6 +152,8 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
     val ride by remember(rideId) { dao.observe(rideId) }
         .collectAsState(initial = peekLast<List<Ride>>(Reads.RIDES)?.firstOrNull { it.id == rideId })
     val alerts = rememberLast(Reads.ALERTS) { db.garage().alerts() }.orEmpty()
+    // However old: the alerts above stop at the newest 200.
+    val knocks by remember { db.garage().alertsOf(AlertKind.CRASH) }.collectAsState(initial = alerts.filter { it.kind == AlertKind.CRASH })
     val spots = rememberLast(Reads.SPOTS) { db.garage().spots() }.orEmpty()
     val every = rememberLast(Reads.RIDES) { dao.finished() }
     val allRides = every.orEmpty()
@@ -233,7 +239,6 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             Spacer(Modifier.height(12.dp))
             RegularRouteCard(r, it) { onOpenRoute(r.id) }
         }
-        Spacer(Modifier.height(20.dp))
 
         // The cursor is only read where it is drawn, never here: a replay tick or a scrub redraws the route, timeline and
         // charts, and recomposes the small readouts, but not the page.
@@ -247,6 +252,22 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
         var legTaps by remember { mutableIntStateOf(0) }   // restarts a replay already running from the tapped leg
         val replayView = remember { BringIntoViewRequester() }
         val rp = replay
+        knocks.filter { it.rideId == r.id }.mapNotNull { CrashChecks.of(it.uuid) }.sortedBy { it.atMs }.forEach { k ->
+            key(k.uuid) {
+                Spacer(Modifier.height(12.dp))
+                CrashCard(
+                    k, samples, onOpen = { onOpenCrash(k.uuid) },
+                    onMap = rp?.takeIf { r.hasRoute && it.route != null }?.let {
+                        {
+                            cursor = ((k.atMs - it.t0).toFloat() / it.total).coerceIn(0f, 1f)
+                            playing = false
+                            scope.launch { replayView.bringIntoView() }
+                        }
+                    },
+                )
+            }
+        }
+        Spacer(Modifier.height(20.dp))
         if (legs != null && rp != null) {
             val fuel = remember(legs, fills) { RideMath.fuelStops(RideMath.between(legs), fills.filter { RideMath.duringRide(r, it) }) }
             LegsSection(
@@ -390,6 +411,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             scope.launch {
                 withContext(Dispatchers.IO) {
                     dao.delete(r.id)
+                    CrashChecks.rideDeleted(context, r.id)
                     r.framesFile?.let { File(Recorder.ridesDir(context), it).delete() }
                 }
                 onBack()
@@ -523,6 +545,11 @@ private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<P
     val out = ArrayList<Moment>()
     alerts.filter { it.rideId == r.id }.forEach { a ->
         val name = com.arunprakashg.pitwall.alerts.Watch.groupName(a.kind, a.title)
+        if (a.kind == AlertKind.CRASH) {
+            // Amber only once the rider has said they came off.
+            out += Moment(a.atMs, Icons.Outlined.WarningAmber, if (a.title == CrashAnswer.CameOff.title) c.warn else c.text2, a.title, listOfNotNull(a.detail, kmAt(a.atMs)).joinToString(SEP), "crash-${a.title}", name)
+            return@forEach
+        }
         out += Moment(a.atMs, Icons.Outlined.WarningAmber, c.warn, a.title, listOfNotNull(a.detail.takeIf { it.isNotBlank() }, kmAt(a.atMs)).joinToString(SEP), "alert-${a.kind}", name)
     }
     val end = r.endMs ?: samples.last().tMs

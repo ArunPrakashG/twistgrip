@@ -137,7 +137,7 @@ In `core/designsystem/.../component/`. Use these before writing a new one.
 |---|---|
 | `MetricTile` | A label, a big tabular number and its unit |
 | `DataLabel` | The uppercase label above every number |
-| `PillButton` | `Primary` (accent fill), `Secondary`, `Danger`; optional leading icon |
+| `PillButton` | `Primary` (accent fill), `Secondary`, `Danger`; optional leading icon. A full-screen question's two answers are 72 dp tall with 18 sp text |
 | `SegmentedControl` | A choice between a few options; selected segment is `bg4` |
 | `LinkStatus` | Dot plus words for the bike link: Connected, Connecting, Looking for bike, Not connected |
 | `SectionCard` | A `bg1` card |

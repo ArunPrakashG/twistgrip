@@ -368,7 +368,7 @@ object Recorder {
         val ride = dao.get(rideId) ?: return false
         val summary = RideMath.summarise(ride, dao.samples(rideId))
         val done = if (s == null) summary else summary.copy(upshifts = s.upshifts, clutchlessUpshifts = s.clutchless)
-        if (RideMath.worthKeeping(done)) {
+        if (RideMath.worthKeeping(done) || com.arunprakashg.pitwall.alerts.CrashChecks.keepsRide(app, rideId)) {
             dao.update(done)
             BikeLog.i(TAG, "ride $rideId kept ($why): ${done.distanceKm} km, ${done.durationS} s")
             return true

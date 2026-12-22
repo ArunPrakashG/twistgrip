@@ -318,11 +318,16 @@ class Settings(context: Context) {
         get() = p.getBoolean("music_on_cluster", oldLabsOn && p.getBoolean("labs_music", false))
         set(v) = p.edit().putBoolean("music_on_cluster", v).apply()
 
+    /** Asks after a hard knock and a sudden stop. See [com.arunprakashg.pitwall.alerts.CrashCheck]. */
+    var crashCheck: Boolean
+        get() = p.getBoolean("crash_check", false)
+        set(v) = p.edit().putBoolean("crash_check", v).apply()
+
     /** Something on the Experimental page reads notifications. */
     val wantsNotificationAccess: Boolean get() = labsNav || labsMusic
 
     /** How many of the Experimental page's switches are on. */
-    val experimentsOn: Int get() = listOf(labsNav, labsMusic, labsMessage).count { it }
+    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsMusic, labsMessage).count { it }
 
     /** Last month's cards that have been opened, "2026-11/3" for bike 3, so Insights stops offering them. */
     var monthCardsOpened: Set<String>

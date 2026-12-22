@@ -29,6 +29,7 @@ import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.surfaces.WearBridge
+import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.NavRow
@@ -45,7 +46,7 @@ class IntegrationStates(
     val groups: Status,
     val headset: Status,
     /** Directions and now playing on the cluster, which need notification access; null on a model whose cluster takes neither. */
-    val experimental: Status?,
+    val experimental: Status,
     val automations: Status,
     /** Any of the call switches on; null on a model whose cluster takes nothing from the phone. */
     val calls: Status? = null,
@@ -80,7 +81,7 @@ class IntegrationStates(
                 cluster = if (s.bikeAddress != null && model.clusterFeatures) Status.On else Status.Off,
                 groups = if (Account(context).exists) Status.On else Status.Off,
                 headset = if (s.helmetVolume) Status.On else Status.Off,
-                experimental = if (model.clusterFeatures) experimentalStatus(context, s) else null,
+                experimental = experimentalStatus(context, s),
                 automations = if (s.automationEvents) Status.On else Status.Off,
                 calls = if (!model.clusterFeatures) null
                 else if (s.callsOnCluster || s.clusterHandlebar || s.clusterMissed || s.clusterVoice) Status.On else Status.Off,
@@ -90,12 +91,23 @@ class IntegrationStates(
     }
 }
 
-/** Something switched on that reads notifications can't work until the rider gives that access. */
+/** What something switched on there can't work without: reading notifications, or showing its own. Null when nothing is missing. */
+private fun experimentalNeeds(context: Context, s: Settings): String? = when {
+    BikeRepository.model.value.clusterFeatures && s.wantsNotificationAccess && !Labs.isListenerEnabled(context) -> "Needs notification access"
+    s.crashCheck && !Access.Notifications.allowed(context) -> "Needs notifications"
+    else -> null
+}
+
 private fun experimentalStatus(context: Context, s: Settings) = when {
-    s.wantsNotificationAccess && !Labs.isListenerEnabled(context) -> Status.NeedsYou
-    s.experimentsOn > 0 -> Status.On
+    experimentalNeeds(context, s) != null -> Status.NeedsYou
+    experimentsOn(s) > 0 -> Status.On
     else -> Status.Off
 }
+
+/** The ones for the cluster don't count on a bike that has none to show them. */
+private fun experimentsOn(s: Settings) = if (BikeRepository.model.value.clusterFeatures) s.experimentsOn else if (s.crashCheck) 1 else 0
+
+private fun experimentalList() = if (BikeRepository.model.value.clusterFeatures) "Crash check, directions, now playing, a message" else "Crash check"
 
 /** Twistgrip's Play listing, where the watch app installs from. */
 private fun openPlayListing(context: Context) {
@@ -213,10 +225,10 @@ fun IntegrationsScreen(
                 Icons.Outlined.MusicNote, "integration-calls-music", onOpenCallsMusic, first = true,
                 trailing = said(cm), trailingColor = color(cm), status = cm,
             )
-            states.experimental?.let { ex ->
+            states.experimental.let { ex ->
                 NavRow(
                     "Experimental",
-                    if (ex == Status.NeedsYou) "Needs notification access" else "Directions, now playing, a message",
+                    remember(states) { experimentalNeeds(context, Settings(context)) } ?: experimentalList(),
                     Icons.Outlined.Science, "integration-experimental", onOpenExperimental,
                     trailing = said(ex), trailingColor = color(ex), status = ex,
                 )
@@ -256,7 +268,7 @@ internal fun IntegrationsRow(onOpen: () -> Unit) {
 internal fun ExperimentalRow(onOpen: () -> Unit) {
     val c = Pitwall.colors
     val context = LocalContext.current
-    fun read() = Settings(context).let { it.experimentsOn to experimentalStatus(context, it) }
+    fun read() = Settings(context).let { experimentsOn(it) to experimentalStatus(context, it) }
     var shown by remember { mutableStateOf(read()) }
     LifecycleResumeEffect(Unit) {
         shown = read()
@@ -264,7 +276,7 @@ internal fun ExperimentalRow(onOpen: () -> Unit) {
     }
     val (on, status) = shown
     NavRow(
-        "Experimental", "Directions, now playing, a message", Icons.Outlined.Science, "open-experimental", onOpen,
+        "Experimental", experimentalList(), Icons.Outlined.Science, "open-experimental", onOpen,
         trailing = when (status) { Status.NeedsYou -> "ALLOW"; Status.On -> "$on ON"; Status.Off -> null },
         trailingColor = if (status == Status.NeedsYou) c.warn else c.accent,
     )

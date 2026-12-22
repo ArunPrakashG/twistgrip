@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui
 
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.foundation.text.TextAutoSize
@@ -153,6 +154,8 @@ sealed interface Route {
     data class ShareMonth(val month: String) : Route
     /** The record a ride just set, opened as it is saved or from the notification. */
     data class NewRecord(val rideId: Long) : Route
+    /** "Did you come off?", and what the rider adds once they said yes. */
+    data class Crash(val uuid: String) : Route
     /** Adding a document under a bike's profile. */
     data class AddDocument(val bikeId: Long) : Route
     data class Document(val id: String) : Route
@@ -169,6 +172,7 @@ sealed interface Route {
             is TripDetail -> "Trip:${r.key}"
             is ShareMonth -> "ShareMonth:${r.month}"
             is NewRecord -> "NewRecord:${r.rideId}"
+            is Crash -> "Crash:${r.uuid}"
             is AddDocument -> "AddDocument:${r.bikeId}"
             is Document -> "Document:${r.id}"
             is Join -> "Join:${r.token}"
@@ -190,6 +194,7 @@ sealed interface Route {
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
             s.startsWith("ShareMonth:") -> ShareMonth(s.substringAfter(':'))
             s.startsWith("NewRecord:") -> NewRecord(s.substringAfter(':').toLong())
+            s.startsWith("Crash:") -> Crash(s.substringAfter(':'))
             s.startsWith("AddDocument:") -> AddDocument(s.substringAfter(':').toLong())
             s.startsWith("Document:") -> Document(s.substringAfter(':'))
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
@@ -272,6 +277,14 @@ fun AppShell(
         onDeepLinkOpened()
     }
 
+    // A hard knock while the app is on screen: the question goes over whatever is open, so Back returns to it.
+    val screen = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    LaunchedEffect(screen) {
+        screen.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            com.arunprakashg.pitwall.alerts.CrashCheck.open.collect { go(Route.Crash(it)) }
+        }
+    }
+
     val current = backStack.last()
     // The tab the bar highlights while it fades out over a pushed screen.
     val lastTab = backStack.lastOrNull { it.tab } ?: Route.Garage
@@ -344,8 +357,9 @@ fun AppShell(
                         Route.FuelPrices -> com.arunprakashg.pitwall.ui.fuel.FuelPricesScreen(onBack = { back() }, modifier = pushed)
                         Route.Health -> HealthScreen(onBack = { back() }, modifier = pushed)
                         Route.Alerts -> AlertsScreen(
-                            onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, onOpenSettings = { go(Route.AlertSettings) }, modifier = pushed,
+                            onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, onOpenSettings = { go(Route.AlertSettings) }, onOpenCrash = { go(Route.Crash(it)) }, modifier = pushed,
                         )
+                        is Route.Crash -> com.arunprakashg.pitwall.ui.alerts.CrashScreen(route.uuid, onBack = { back() }, modifier = pushed)
                         Route.LaunchTimer -> LaunchScreen(onBack = { back() }, modifier = pushed)
                         Route.FindBike -> FindBikeScreen(onBack = { back() }, modifier = pushed)
                         Route.Diagnostics -> DiagnosticsScreen(onBack = { back() }, onOpenLiveData = { go(Route.LiveData) }, modifier = pushed)
@@ -358,7 +372,7 @@ fun AppShell(
                             onOpenRoute = { go(Route.RegularRoute(it)) },
                             modifier = Modifier.statusBarsPadding(),
                         )
-                        is Route.RideDetail -> RideDetailScreen(route.id, onBack = { back() }, modifier = Modifier.statusBarsPadding().navigationBarsPadding(), autoShare = route.share, onOpenRoute = { go(Route.RegularRoute(it)) })
+                        is Route.RideDetail -> RideDetailScreen(route.id, onBack = { back() }, modifier = Modifier.statusBarsPadding().navigationBarsPadding(), autoShare = route.share, onOpenRoute = { go(Route.RegularRoute(it)) }, onOpenCrash = { go(Route.Crash(it)) })
                         is Route.RegularRoute -> com.arunprakashg.pitwall.ui.logbook.RegularRouteScreen(route.rideId, onBack = { back() }, modifier = pushed)
                         Route.LeftOutRoutes -> com.arunprakashg.pitwall.ui.logbook.LeftOutRoutesScreen(onBack = { back() }, modifier = pushed)
                         Route.Settings -> SettingsScreen(

@@ -346,6 +346,8 @@ The flows cover these with no bike linked, where frames are logged and not sent:
 
 **Experimental** (Settings → Experimental) is where everything built from TVS's code and not yet confirmed on a bike is switched on: turn-by-turn directions, now playing and a custom message on 5B 4C. Each has its own switch, off by default. The page shows what is being sent to the cluster right now, or why nothing is, and asks for notification access. Something that works on a bike moves out of it. Versions up to 0.20 had a Labs master switch over the same three; an update leaves off whatever that switch held back.
 
+Crash check (`alerts/CrashCheck.kt`) is on the same page because its limits are untried: a knock over 4 g (or just under what the phone's sensor can read, if that is lower), from 15 km/h or more, with the bike at a standstill within 5 seconds and staying there for 5. It reads the accelerometer only while a ride records, asks the rider and logs the answer (`CrashChecks`). It messages nobody.
+
 **First run and Settings** follow the canvas boards.
 
 The first run has five steps: Welcome, Permissions, Pairing, First contact and Personalize.

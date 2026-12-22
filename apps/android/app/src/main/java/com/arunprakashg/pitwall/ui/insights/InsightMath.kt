@@ -13,7 +13,7 @@ import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.ui.fuel.TANK_LITRES
 import java.util.Calendar
 
-/** What a month of rides says about how you ride. Samples are one a second, so one sample is one second. */
+/** What a month of rides says about how you ride. Times come from the clock on each sample, which are a little over a second apart. */
 class Insights(
     val rides: Int,
     val km: Double,
@@ -93,7 +93,7 @@ object InsightMath {
         // Slowing: speed lost with the brake on versus rolled off.
         var brakeLoss = 0L
         var engineLoss = 0L
-        val bandS = LongArray(BANDS.size)
+        val bandMs = LongArray(BANDS.size)
         val perGear = HashMap<Int, MutableList<Double>>()
         val points = ArrayList<Pair<Int, Int>>()
         val rollOffs = ArrayList<Long>()
@@ -150,14 +150,14 @@ object InsightMath {
                     if (b.brake == true || a.brake == true) brakeLoss += sa - sb else engineLoss += sa - sb
                 }
             }
-            for (s in list) {
-                val rpm = s.rpm ?: continue
+            for (i in 1 until list.size) {
+                val rpm = list[i - 1].rpm ?: continue
                 val idx = BANDS.indexOfFirst { rpm in it.second }
-                if (idx >= 0) bandS[idx]++
+                if (idx >= 0) bandMs[idx] += RideMath.heldMs(list[i - 1], list[i])
             }
         }
         val all = shiftRpms.values.flatten()
-        val totalBand = bandS.sum()
+        val totalBand = bandMs.sum()
         val bands = econKm.keys.sorted().map { EconBand(it, econKm.getValue(it), econKm.getValue(it) / econL.getValue(it), econN.getValue(it)) }
         val sweet = bands.filter { it.km >= SWEET_MIN_KM && it.stretches >= SWEET_MIN_STRETCHES }.maxByOrNull { it.kmpl }
         val ratios = perGear.filterValues { it.size >= 5 }.toSortedMap().mapValues { (_, xs) -> xs.sorted()[xs.size / 2] }
@@ -190,7 +190,7 @@ object InsightMath {
             enginePct = (brakeLoss + engineLoss).takeIf { it > 0 }?.let { Math.round(engineLoss * 100.0 / it).toInt() },
             presses = presses,
             pressesPer10Km = if (km >= 1) presses * 10 / km else null,
-            revBands = if (totalBand == 0L) emptyList() else BANDS.mapIndexed { i, b -> RevBand(b.first, bandS[i], Math.round(bandS[i] * 100.0 / totalBand).toInt()) },
+            revBands = if (totalBand == 0L) emptyList() else BANDS.mapIndexed { i, b -> RevBand(b.first, bandMs[i] / 1000, Math.round(bandMs[i] * 100.0 / totalBand).toInt()) },
             before10Pct = if (riding > 0) Math.round(before10 * 100.0 / riding).toInt() else null,
             earliestStartMs = earliest,
             ratios = ratios,
@@ -209,7 +209,7 @@ object InsightMath {
             sweet = sweet,
             sweetFromGearKmh = ratios.entries.maxByOrNull { it.key }?.takeIf { it.key >= 5 }?.let { (Math.round(it.value * 4 / 5) * 5).toInt() },
             fastPct = if (movingS >= 300) Math.round(fastS * 100.0 / movingS).toInt() else null,
-            idlePct = if (totalBand > 0) Math.round(bandS[0] * 100.0 / totalBand).toInt() else null,
+            idlePct = if (totalBand > 0) Math.round(bandMs[0] * 100.0 / totalBand).toInt() else null,
             breaks = breaks,
             breakS = breakS,
             longestBreakS = longestBreakS,

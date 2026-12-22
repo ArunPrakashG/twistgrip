@@ -422,16 +422,16 @@ private class Replay(
 
     companion object {
         fun of(samples: List<Sample>, km: Double, sweetKmh: Int): Replay {
-            val perGear = IntArray(7)
+            val gearMs = LongArray(7)
             for (k in 1 until samples.size) {
                 val g = samples[k - 1].gear ?: continue
-                if (g in 1..6 && (samples[k - 1].speedKmh ?: 0) > 0) perGear[g] += ((samples[k].tMs - samples[k - 1].tMs) / 1000).toInt().coerceIn(0, 10)
+                if (g in 1..6 && (samples[k - 1].speedKmh ?: 0) > 0) gearMs[g] += RideMath.heldMs(samples[k - 1], samples[k])
             }
             return Replay(
                 samples, RideMath.stops(samples), RideMath.legs(samples), com.arunprakashg.pitwall.analytics.Braking.detect(samples), RouteShape.of(samples),
                 samples.firstNotNullOfOrNull { it.odoKm },
                 samples.maxOf { it.speedKmh ?: 0 }, samples.maxOf { it.rpm ?: 0 }, samples.maxOf { it.gear ?: 0 },
-                perGear, com.arunprakashg.pitwall.analytics.RiderMetrics.of(samples, km, sweetKmh),
+                IntArray(7) { (gearMs[it] / 1000).toInt() }, com.arunprakashg.pitwall.analytics.RiderMetrics.of(samples, km, sweetKmh),
             )
         }
     }

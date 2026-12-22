@@ -41,6 +41,7 @@ import com.arunprakashg.pitwall.ui.common.LoadingBlock
 import com.arunprakashg.pitwall.ui.common.Reads
 import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.EconomyText
@@ -167,24 +168,26 @@ private suspend fun compute(rides: List<Ride>, db: PitwallDb): Trends {
     val now = System.currentTimeMillis()
     val recent = rides.filter { it.startMs >= now - WEEKS * WEEK_MS }.sortedByDescending { it.startMs }.take(MAX_RIDES)
     val byWeek = Array(WEEKS) { ArrayList<Int>() }
-    val gear = IntArray(8)
-    var limiter = 0; var lug = 0; var moving = 0
+    val gear = LongArray(8)
+    var limiter = 0L; var lug = 0L; var moving = 0L
     for (r in recent) {
         val samples = db.rides().samples(r.id)
         val wk = WEEKS - 1 - ((now - r.startMs) / WEEK_MS).toInt().coerceIn(0, WEEKS - 1)
         RiderMetrics.of(samples, r.distanceKm).overall?.let { byWeek[wk].add(it) }
         if (now - r.startMs <= 30 * 24 * 3_600_000L) {
             for (i in 1 until samples.size) {
-                val s = samples[i]
-                if ((s.speedKmh ?: 0) <= 0 || s.tMs - samples[i - 1].tMs > 2_000) continue
-                moving++
+                val s = samples[i - 1]
+                val ms = RideMath.heldMs(s, samples[i])
+                if ((s.speedKmh ?: 0) <= 0 || ms == 0L) continue
+                moving += ms
                 val g = s.gear ?: 0
-                if (g in 1..7) gear[g]++
-                if ((s.rpm ?: 0) > 10_000) limiter++
-                if (g >= 2 && (s.rpm ?: Int.MAX_VALUE) < 2_000) lug++
+                if (g in 1..7) gear[g] += ms
+                if ((s.rpm ?: 0) > 10_000) limiter += ms
+                if (g >= 2 && (s.rpm ?: Int.MAX_VALUE) < 2_000) lug += ms
             }
         }
     }
     val weeks = byWeek.mapIndexed { i, l -> Week(now - (WEEKS - i) * WEEK_MS, if (l.isEmpty()) null else l.average().toInt(), l.size) }
-    return Trends(weeks, gear, limiter, lug, moving)
+    fun s(ms: Long) = (ms / 1000).toInt()
+    return Trends(weeks, IntArray(8) { s(gear[it]) }, s(limiter), s(lug), s(moving))
 }

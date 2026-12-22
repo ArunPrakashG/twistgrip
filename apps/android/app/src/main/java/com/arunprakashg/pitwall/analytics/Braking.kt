@@ -9,7 +9,7 @@ enum class BrakeLevel(val label: String, val minG: Double) {
     PANIC("Panic", 0.70),
 }
 
-/** One hard stop: the run of seconds where speed fell faster than [BrakeLevel.FIRM]. */
+/** One hard stop: the run of readings where speed fell faster than [BrakeLevel.FIRM]. */
 class HardBrake(
     val atMs: Long,
     val fromKmh: Int,
@@ -26,7 +26,7 @@ class HardBrake(
 }
 
 /**
- * Hard stops from the recorded samples (one a second). Speed is whole km/h, so a step is good to
+ * Hard stops from the recorded samples (a little over a second apart). Speed is whole km/h, so a step is good to
  * about 0.03 g; 1 g is 35.3 km/h lost every second.
  */
 object Braking {
@@ -60,7 +60,7 @@ object Braking {
             val rebound = list.getOrNull(end + 1)?.speedKmh?.let { it > to + 8 } == true
             val braked = (maxOf(0, start - 1)..end).any { list[it].brake == true }
             if (from >= MIN_FROM_KMH && from - to >= MIN_LOST_KMH && !rebound && (braked || peak >= UNBRAKED_G)) {
-                out += HardBrake(list[start].tMs, from, to, peak, end - start, braked, Math.round(Braking.distanceM(list, start, end)).toInt())
+                out += HardBrake(list[start].tMs, from, to, peak, Math.round((list[end].tMs - list[start].tMs) / 1000.0).toInt(), braked, Math.round(Braking.distanceM(list, start, end)).toInt())
             }
             i = end + 1
         }

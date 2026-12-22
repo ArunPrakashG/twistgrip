@@ -462,6 +462,8 @@ private fun Shifts(d: Insights) {
     }
 }
 
+private const val CHART_DOTS = 300
+
 @Composable
 private fun ShiftDetails(d: Insights, shift: Int, setShift: (Int) -> Unit, editing: Boolean, setEditing: (Boolean) -> Unit) {
     val c = Pitwall.colors
@@ -553,6 +555,8 @@ private fun Step(label: String, onClick: () -> Unit) {
 private fun ShiftChart(d: Insights, shift: Int) {
     val c = Pitwall.colors
     val maxSpeed = 120.0
+    // A busy month has thousands of shifts: draw an even spread of them.
+    val dots = remember(d) { d.shiftPoints.let { all -> if (all.size <= CHART_DOTS) all else List(CHART_DOTS) { all[(it.toLong() * all.size / CHART_DOTS).toInt()] } } }
     val maxRpm = ((maxOf(10_000, shift + 1_000, (d.shiftPoints.maxOfOrNull { it.second } ?: 0) + 500) + 999) / 1000 * 1000).toDouble()
     Column {
         Canvas(Modifier.fillMaxWidth().aspectRatio(1.6f).semantics { contentDescription = "Upshifts by speed and rpm" }) {
@@ -566,7 +570,7 @@ private fun ShiftChart(d: Insights, shift: Int) {
             }
             if (shift > 0) drawLine(c.warn, Offset(left, y(shift.toDouble())), Offset(size.width, y(shift.toDouble())), 1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
-            d.shiftPoints.forEach { (v, r) -> drawCircle(c.accent.copy(alpha = 0.7f), 2.5.dp.toPx(), Offset(x(v.toDouble()), y(r.toDouble()))) }
+            dots.forEach { (v, r) -> drawCircle(c.accent.copy(alpha = 0.7f), 2.5.dp.toPx(), Offset(x(v.toDouble()), y(r.toDouble()))) }
             drawLine(c.text1.copy(alpha = 0.15f), Offset(left, bottom), Offset(size.width, bottom), 1.dp.toPx())
         }
         Row(Modifier.fillMaxWidth().padding(start = 26.dp, top = 4.dp)) {

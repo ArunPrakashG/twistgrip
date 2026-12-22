@@ -30,7 +30,7 @@ class Insights(
     val earliestStartMs: Long?,
     /** km/h per 1,000 rpm in each gear, from the bike's own speed and rpm. */
     val ratios: Map<Int, Double> = emptyMap(),
-    /** Speed and rpm at each upshift, for the chart. */
+    /** Speed and rpm at every upshift. */
     val shiftPoints: List<Pair<Int, Int>> = emptyList(),
     /** Seconds from closing the throttle to pressing the brake, on average. */
     val rollOffS: Double? = null,
@@ -143,7 +143,7 @@ object InsightMath {
                 val ga = a.gear; val gb = b.gear; val rpm = a.rpm
                 if (ga != null && gb != null && ga in 1..8 && gb == ga + 1 && rpm != null && rpm > 0) {
                     shiftRpms.getOrPut(ga) { ArrayList() } += rpm
-                    if (points.size < 300) points += (a.speedKmh ?: 0) to rpm
+                    points += (a.speedKmh ?: 0) to rpm
                 }
                 val sa = a.speedKmh; val sb = b.speedKmh
                 if (sa != null && sb != null && sb < sa) {

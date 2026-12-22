@@ -144,12 +144,12 @@ internal fun ValuePill(text: String, name: String, tag: String, off: Boolean = f
 
 /** Title, a line under it and a [ValuePill], for a setting without a switch. */
 @Composable
-internal fun ValueRow(title: String, subtitle: String, text: String, tag: String, off: Boolean = false, first: Boolean = false, onTap: () -> Unit) {
+internal fun ValueRow(title: String, subtitle: String?, text: String, tag: String, off: Boolean = false, first: Boolean = false, onTap: () -> Unit) {
     if (!first) RowDivider()
     Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             BasicText(title, style = rowTitle())
-            BasicText(subtitle, style = rowSub())
+            if (subtitle != null) BasicText(subtitle, style = rowSub())
         }
         Spacer(Modifier.width(12.dp))
         ValuePill(text, title, tag, off, onTap)
@@ -187,7 +187,7 @@ internal fun StatusDot(status: Status, modifier: Modifier = Modifier) {
 internal fun NavRow(
     title: String, subtitle: String?, icon: ImageVector?, tag: String, onClick: () -> Unit,
     first: Boolean = false, titleColor: Color = Pitwall.colors.text1, trailing: String? = null, chevron: Boolean = true,
-    trailingColor: Color = Pitwall.colors.text3, status: Status? = null,
+    trailingColor: Color = Pitwall.colors.text3, status: Status? = null, iconTint: Color = Pitwall.colors.text2,
 ) {
     val c = Pitwall.colors
     if (!first) RowDivider()
@@ -197,7 +197,7 @@ internal fun NavRow(
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) { IconTile(icon, status = status); Spacer(Modifier.width(14.dp)) }
+        if (icon != null) { IconTile(icon, tint = iconTint, status = status); Spacer(Modifier.width(14.dp)) }
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             BasicText(title, style = rowTitle().copy(color = titleColor))
             if (subtitle != null) BasicText(subtitle, style = rowSub())

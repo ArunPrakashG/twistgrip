@@ -73,6 +73,7 @@ class MainActivity : ComponentActivity() {
         com.arunprakashg.pitwall.data.Trips.init(this)
         com.arunprakashg.pitwall.data.BatteryLog.init(this)
         com.arunprakashg.pitwall.data.EngineHours.init(this)
+        com.arunprakashg.pitwall.documents.DocumentReminders.check(this)   // a force stop drops the alarm
         com.arunprakashg.pitwall.analytics.FuelFlow.scale = com.arunprakashg.pitwall.data.Settings(this).fuelScale.toDouble()
         // Fresh process while already paired: the service is not running yet, so we are waiting, not unpaired.
         if (BikeRepository.link.value == LinkState.NOT_PAIRED && Settings(this).bikeAddress != null) {

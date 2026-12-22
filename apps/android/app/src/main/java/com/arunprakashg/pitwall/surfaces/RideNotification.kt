@@ -129,6 +129,7 @@ object DeepLink {
     fun ride(id: Long) = "RideDetail:$id"
     fun share(id: Long) = "Share:$id"
     fun record(rideId: Long) = "NewRecord:$rideId"
+    fun document(id: String) = "Document:$id"
 
     fun intent(context: Context, route: String): Intent = Intent(context, MainActivity::class.java)
         .setAction(Intent.ACTION_VIEW)

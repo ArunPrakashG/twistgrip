@@ -93,7 +93,9 @@ class RegularRoutesFlowTest {
     @Test fun ridesBetweenTheSamePlacesAreComparedAndNamed() {
         ActivityScenario.launch<MainActivity>(DeepLink.intent(freshApp.context, "Logbook")).use {
             toRoutes()
+            // Rides get their place names one by one, so a route can be listed before it has its own.
             waitFor("Thrissur → Palakkad")
+            waitFor("Palakkad → Thrissur")
             // Each direction is its own route, the most ridden first; two rides to Chalakudy are not one yet.
             assertEquals(2, rule.onAllNodesWithTag("regular-route").fetchSemanticsNodes().size)
             route("Thrissur → Palakkad").assertTextContains("6 rides · usually 35 min")

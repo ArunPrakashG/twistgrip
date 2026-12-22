@@ -105,22 +105,24 @@ object RecordBook {
 
     private fun days(rs: List<Ride>) = rs.map { day(it.startMs) }.distinct().size
 
+    /** Every entry each record is kept over, oldest first. */
+    private fun entries(rides: List<Ride>, scores: Map<Long, Int>): Map<Kind, List<Entry>> = mapOf(
+        Kind.TopSpeed to rides.filter { it.maxSpeedKmh > 0 }.map { ride(it, it.maxSpeedKmh.toDouble()) },
+        Kind.Longest to rides.filter { it.distanceKm > 0 }.map { ride(it, it.distanceKm) },
+        Kind.Day to rides.groupBy { day(it.startMs) }.values.map { rs -> group(rs.sumOf { it.distanceKm }, rs) },
+        Kind.Smoothest to rides.filter { it.distanceKm >= SMOOTH_MIN_KM }.mapNotNull { r -> scores[r.id]?.let { ride(r, it.toDouble()) } },
+        Kind.Month to rides.groupBy { month(it.startMs) }.values.map { rs -> group(rs.sumOf { it.distanceKm }, rs) },
+        Kind.Streak to runs(rides).map { rs -> group(days(rs).toDouble(), rs) },
+    )
+
     /** The book for [all] rides; [scores] holds each ride's rider score where known. */
     fun build(all: List<Ride>, scores: Map<Long, Int>, launchMs: Long, now: Long = System.currentTimeMillis()): Book {
         val rides = counted(all)
         val out = LinkedHashMap<Kind, Record>()
-        fun put(r: Record?) { if (r != null) out[r.kind] = r }
-        put(record(Kind.TopSpeed, rides.filter { it.maxSpeedKmh > 0 }.map { ride(it, it.maxSpeedKmh.toDouble()) }))
-        put(record(Kind.Longest, rides.filter { it.distanceKm > 0 }.map { ride(it, it.distanceKm) }))
-        val byDay = rides.groupBy { day(it.startMs) }
-        put(record(Kind.Day, byDay.values.map { rs -> group(rs.sumOf { it.distanceKm }, rs) }))
-        put(record(Kind.Smoothest, rides.filter { it.distanceKm >= SMOOTH_MIN_KM }.mapNotNull { r -> scores[r.id]?.let { ride(r, it.toDouble()) } }))
-        put(record(Kind.Month, rides.groupBy { month(it.startMs) }.values.map { rs -> group(rs.sumOf { it.distanceKm }, rs) }))
-        val runs = runs(rides)
-        put(record(Kind.Streak, runs.map { rs -> group(days(rs).toDouble(), rs) }))
+        for ((k, es) in entries(rides, scores)) record(k, es)?.let { out[k] = it }
         val today = day(now)
-        val streakNow = runs.lastOrNull()?.takeIf { day(it.last().startMs) >= today.minusDays(1) }?.let(::days) ?: 0
-        val dayKm = byDay.values.map { rs -> rs.sumOf { it.distanceKm } }.sorted()
+        val streakNow = runs(rides).lastOrNull()?.takeIf { day(it.last().startMs) >= today.minusDays(1) }?.let(::days) ?: 0
+        val dayKm = rides.groupBy { day(it.startMs) }.values.map { rs -> rs.sumOf { it.distanceKm } }.sorted()
         val usual = if (dayKm.isEmpty()) null else if (dayKm.size % 2 == 1) dayKm[dayKm.size / 2] else (dayKm[dayKm.size / 2 - 1] + dayKm[dayKm.size / 2]) / 2
         val thisMonth = month(now)
         // A record only reads as one once it has beaten an earlier best: a first ride holds them all by default.
@@ -135,25 +137,23 @@ object RecordBook {
     /**
      * The record [rideId] set, if it set one: the best of the rides before it, which it took past.
      * A first ride sets nothing (there was no record to beat), nor does a demo ride.
-     * Day, month and streak records count only for the ride that crossed the old best, not every ride after.
+     * A day, month or streak is measured against the best other one, and only the ride that takes it
+     * past that sets the record, not every ride after.
      */
-    fun setBy(all: List<Ride>, rideId: Long, scores: Map<Long, Int>, now: Long = System.currentTimeMillis()): NewRecord? {
+    fun setBy(all: List<Ride>, rideId: Long, scores: Map<Long, Int>): NewRecord? {
         val ride = all.firstOrNull { it.id == rideId }?.takeIf { it.origin != RideOrigin.DEMO && it.endMs != null } ?: return null
-        val earlier = all.filter { it.id != rideId && it.startMs < ride.startMs }
-        val before = build(earlier, scores, 0, now)
-        val after = build(earlier + ride, scores, 0, now)
-        val day = day(ride.startMs)
+        val earlier = counted(all.filter { it.id != rideId && it.startMs < ride.startMs })
+        val before = entries(earlier, scores)
+        val after = entries(earlier + ride, scores)
         for (k in CEREMONY) {
-            val old = before.records[k]?.best ?: continue
-            val rec = after.records[k] ?: continue
-            if (rec.best.value <= old.value) continue
-            val mine = when (k) {
-                Kind.TopSpeed, Kind.Longest, Kind.Smoothest -> rec.best.rideId == rideId
-                Kind.Day -> day(rec.best.fromMs) == day
-                Kind.Month -> month(rec.best.fromMs) == month(ride.startMs)
-                Kind.Streak -> day in day(rec.best.fromMs)..day(rec.best.toMs)
-            }
-            if (mine) return NewRecord(k, rec.best.value, old, rec.climb.size)
+            val es = after.getValue(k)
+            val mine = es.lastOrNull { ride.startMs in it.fromMs..it.toMs } ?: continue
+            val old = es.filter { it !== mine }.maxByOrNull { it.value } ?: continue
+            if (mine.value <= old.value) continue
+            // The same day, month or streak without this ride. Already past the old best: an earlier ride set it.
+            val without = before.getValue(k).firstOrNull { it.fromMs == mine.fromMs }
+            if (without != null && without.value > old.value) continue
+            return NewRecord(k, mine.value, old, climb(es).size)
         }
         return null
     }

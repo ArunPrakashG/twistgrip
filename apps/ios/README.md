@@ -1,6 +1,6 @@
 # Twistgrip for iPhone
 
-A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth LE as the Android app and follows the same rules (see `AGENTS.md`). Version 1.0 is on the [App Store](https://apps.apple.com/app/twistgrip/id6847713673), with beta builds on TestFlight. Nothing here has been run against a real bike from an iPhone yet.
+A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth LE as the Android app and follows the same rules (see `AGENTS.md`). Version 1.0 is on the [App Store](https://apps.apple.com/app/twistgrip/id6847713673), with beta builds on TestFlight. One rider has connected it to a bike (#168); nobody has checked a whole ride on a real bike from an iPhone yet.
 
 ## Layout
 
@@ -35,6 +35,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | Argument | What it does |
 |---|---|
 | `-uiPreview` | In-memory store with demo rides logged on earlier days, and the demo bike running |
+| `-previewLink searching`, `connecting`, `failed`, `notfound` | Shows the pairing screen, or with `-tab settings` the bike's row, in that state. The simulator has no Bluetooth |
 | `-tab logbook`, `-tab fuel`, `-tab settings` | Opens on that tab |
 | `-openCockpit` | Opens the cockpit |
 | `-openFirstRide` | Opens the newest ride (with `-tab logbook`) |
@@ -64,6 +65,6 @@ The build number must be higher than every build already uploaded for this versi
 - **Cockpit colours** are Night or Sunlight, from the sun button or Settings. Android's Auto reads the light sensor, which iOS doesn't give apps, so the iPhone has no Auto. As on Android, every other screen is Night.
 - **Alerts** run Android's rules with its thresholds. Service due and chain lube wait for service tracking on iOS, and there is no speed chime yet. Notifications are asked for the first time the bike streams; the demo bike's alerts are logged and never notify.
 - **Insights and records** cover this month's revs, shifting, slowing, gearing and riding hours, and five records. The rider score, braking levels, economy bands, the smoothest-ride record and the new-record moment are not ported yet.
-- **Pairing** is an in-app scan for the cluster's service. iOS has no companion-device picker.
+- **Pairing** is an in-app scan for the cluster's service. iOS has no companion-device picker. A try that doesn't finish is dropped and made again, and after three the screen says what to do. The link's steps and error codes are kept on the phone (`LinkLog`), and Settings → Connection report shares them.
 - **Ride storage** is one sample a second in SwiftData. The Android frame file, GPX and CSV export, insights, records, groups, alerts, the Live Activity and Shortcuts are not here yet.
 - **Not possible on iOS**: answering calls from the handlebar, navigation and now playing on the cluster for other apps.

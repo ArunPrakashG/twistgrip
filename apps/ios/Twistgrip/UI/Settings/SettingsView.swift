@@ -24,13 +24,20 @@ struct SettingsView: View {
 
                 section("Bike") {
                     ListRow(title: bike.hasPairedBike ? "Your bike" : "No bike paired",
-                            detail: bike.hasPairedBike ? bike.link.text : "Switch the ignition on, then pair",
+                            detail: linkDetail,
                             systemImage: "bicycle") {
                         if bike.hasPairedBike {
                             Button("Forget") { confirmForget = true }.foregroundStyle(Pal.red)
                         } else {
-                            Button("Pair") { bike.pair() }.foregroundStyle(Pal.volt)
+                            Button("Pair") { bike.pair() }.foregroundStyle(bike.link.busy ? Pal.tx4 : Pal.volt)
+                                .disabled(bike.link.busy)
                         }
+                    }
+                    divider
+                    ListRow(title: "Connection report",
+                            detail: "What Bluetooth did when your bike connected or didn't. It stays on this phone unless you share it.",
+                            systemImage: "doc.text") {
+                        ShareLink(item: LinkLog.report(bike: bike.profile.name)) { Text("Share").foregroundStyle(Pal.volt) }
                     }
                     divider
                     Picker(selection: $bike.profile) {
@@ -162,6 +169,14 @@ struct SettingsView: View {
                 try? context.save()
             }
         } message: { Text("They go from this phone for good.") }
+    }
+
+    private var linkDetail: String {
+        switch bike.link {
+        case .noBike: return "Switch the ignition on, then pair"
+        case .failed(let trouble): return "\(trouble.title). \(trouble.advice)"
+        default: return bike.link.text
+        }
     }
 
     private var permissionText: String {

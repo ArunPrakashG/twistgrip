@@ -73,7 +73,7 @@ data class Ride(
     val bikeId: Long? = null,
 )
 
-/** One second of a ride. Unknown values are null; position is null without a GPS fix. */
+/** One reading of a ride, taken a little over a second after the last. Unknown values are null; position is null without a GPS fix. */
 @Entity(
     tableName = "sample",
     primaryKeys = ["rideId", "tMs"],
@@ -208,6 +208,15 @@ object RideMath {
 
     /** Samples are a second apart while recording, so a hole this long is a stop: the ride was joined across it. */
     const val STOP_GAP_MS = 60_000L
+
+    /** The longest one reading is taken to hold. A longer silence is a gap, and nobody knows what the bike did in it. */
+    const val READING_HOLDS_MS = 3_000L
+
+    /**
+     * How long the reading at [a] held: until the next one, [b], or nothing across a gap. Times are added up from
+     * this and not by counting samples, which arrive 1.2 s apart or so, not one a second.
+     */
+    fun heldMs(a: Sample, b: Sample): Long = (b.tMs - a.tMs).let { if (it in 1..READING_HOLDS_MS) it else 0L }
 
     /** The bike stood still from [fromMs] to [toMs], at [lat]/[lon] when the route has a fix there. */
     class Stop(val fromMs: Long, val toMs: Long, val lat: Double?, val lon: Double?) {

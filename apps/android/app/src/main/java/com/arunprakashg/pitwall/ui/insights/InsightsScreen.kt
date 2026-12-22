@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -287,7 +288,8 @@ private fun EconomyRides(list: List<Economy>) {
         val fast = list.filter { it.ride.avgSpeedKmh >= 45 }
         val slow = list.filter { it.ride.avgSpeedKmh < 45 }
         if (fast.isNotEmpty() && slow.isNotEmpty()) {
-            val f = fast.map { it.kmpl }.average(); val s = slow.map { it.kmpl }.average()
+            // Distance over fuel for each group, so a long ride counts for more than a short one.
+            val f = EconomyText.ofRides(fast.map { it.ride })!!; val s = EconomyText.ofRides(slow.map { it.ride })!!
             BasicText(
                 if (f >= s) "Open roads return the most. Slower rides average ${EconomyText.text(s)}, faster ones ${EconomyText.value(f)}."
                 else "Town riding returns the most: ${EconomyText.text(s)}, against ${EconomyText.value(f)} on faster rides.",
@@ -592,7 +594,7 @@ private fun Braking(d: Insights) {
                 DataLabel("ENGINE BRAKING")
                 Big("$pct", "%", "$pct percent of your slowing was engine braking")
                 // Only the split: how early the throttle shuts is Anticipation's to judge, in the rider score.
-                Line("of your slowing came from the engine. The brakes did the rest.")
+                Line("of your slowing was on the engine: throttle shut, in gear, no brake.")
             } else {
                 DataLabel("PRESSES")
                 Big(num.format(d.presses), "", "${num.format(d.presses)} brake presses")
@@ -600,16 +602,24 @@ private fun Braking(d: Insights) {
             }
         }) {
             if (pct != null) {
+                val brakes = d.brakePct ?: 0
+                val rest = (100 - pct - brakes).coerceAtLeast(0)
                 Canvas(Modifier.fillMaxWidth().height(8.dp)) {
                     val r = CornerRadius(size.height / 2)
                     val gap = 3.dp.toPx()
-                    val split = size.width * pct / 100f
-                    drawRoundRect(c.accent, size = Size((split - gap / 2).coerceAtLeast(0f), size.height), cornerRadius = r)
-                    drawRoundRect(c.coolant, topLeft = Offset(split + gap / 2, 0f), size = Size((size.width - split - gap / 2).coerceAtLeast(0f), size.height), cornerRadius = r)
+                    var x = 0f
+                    listOf(pct to c.accent, brakes to c.coolant, rest to c.text3).filter { it.first > 0 }.forEach { (share, tone) ->
+                        val w = size.width * share / 100f
+                        drawRoundRect(tone, topLeft = Offset(x, 0f), size = Size((w - gap).coerceAtLeast(1f), size.height), cornerRadius = r)
+                        x += w
+                    }
                 }
-                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Dot(c.accent); BasicText(" Engine braking $pct%", Modifier.weight(1f), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
-                    Dot(c.coolant); BasicText(" Brakes ${100 - pct}%", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
+                FlowRow(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("slowing-split"), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf("Engine $pct%" to c.accent, "Brakes $brakes%" to c.coolant, "Wind, hills, coasting $rest%" to c.text3).forEach { (label, tone) ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Dot(tone); BasicText(" $label", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
+                        }
+                    }
                 }
                 Spacer(Modifier.height(14.dp))
             }
@@ -703,7 +713,7 @@ private fun When(d: Insights, rides: List<Ride>) {
         Fold("insight-when-open", "riding by hour", summary = {
             DataLabel("BEFORE ${hourLabel(10).uppercase()}")
             Big("$before%", "", "$before% of your riding before ${hourLabel(10)}")
-            Line("of your riding started before ${hourLabel(10)}.")
+            Line("of your riding was before ${hourLabel(10)}.")
         }) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Dial(d.hourS, Modifier.weight(1f).aspectRatio(1f))

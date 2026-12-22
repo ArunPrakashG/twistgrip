@@ -22,7 +22,9 @@ class Insights(
     val upshifts: Map<Int, Int>,
     val upshiftRpm: Int?,
     val upshiftCount: Int,
+    /** Of the speed lost, the share the engine took: throttle shut, in gear, off idle, no brake. [brakePct] is with the brake on; drag, hills and coasting are the rest. */
     val enginePct: Int?,
+    val brakePct: Int?,
     val presses: Int,
     val pressesPer10Km: Double?,
     val revBands: List<RevBand>,
@@ -44,7 +46,7 @@ class Insights(
     val stopsToZero: List<Stop> = emptyList(),
     /** How the month was ridden, from the samples; null when there were none. */
     val rider: RiderMetrics? = null,
-    /** Riding seconds by the hour the ride started. */
+    /** Riding seconds by hour of day. */
     val hourS: LongArray = LongArray(24),
     /** Every upshift the recorder counted, and the ones made with the throttle held open (no clutch). */
     val upshiftsTotal: Int = 0,
@@ -90,9 +92,10 @@ object InsightMath {
 
         // Upshifts: the rpm just before the gear goes up by one.
         val shiftRpms = HashMap<Int, MutableList<Int>>()
-        // Slowing: speed lost with the brake on versus rolled off.
+        // Slowing: speed lost with the brake on, on the engine, and to anything else.
         var brakeLoss = 0L
         var engineLoss = 0L
+        var otherLoss = 0L
         val bandMs = LongArray(BANDS.size)
         val perGear = HashMap<Int, MutableList<Double>>()
         val points = ArrayList<Pair<Int, Int>>()
@@ -147,7 +150,12 @@ object InsightMath {
                 }
                 val sa = a.speedKmh; val sb = b.speedKmh
                 if (sa != null && sb != null && sb < sa) {
-                    if (b.brake == true || a.brake == true) brakeLoss += sa - sb else engineLoss += sa - sb
+                    when {
+                        b.brake == true || a.brake == true -> brakeLoss += sa - sb
+                        // As the efficiency score counts it: with the clutch in or in neutral the engine holds nothing back.
+                        (b.throttlePct ?: 100) <= THROTTLE_CLOSED_PCT && (b.gear ?: 0) >= 1 && (b.rpm ?: 0) >= ENGINE_BRAKING_RPM -> engineLoss += sa - sb
+                        else -> otherLoss += sa - sb
+                    }
                 }
             }
             for (i in 1 until list.size) {
@@ -162,21 +170,22 @@ object InsightMath {
         val sweet = bands.filter { it.km >= SWEET_MIN_KM && it.stretches >= SWEET_MIN_STRETCHES }.maxByOrNull { it.kmpl }
         val ratios = perGear.filterValues { it.size >= 5 }.toSortedMap().mapValues { (_, xs) -> xs.sorted()[xs.size / 2] }
 
-        // When: riding seconds by hour of day the ride started.
-        val hourS = LongArray(24)
-        var before10 = 0L
+        // When: riding seconds by hour of day, each stretch cut at the hours it crosses.
+        val hourMs = LongArray(24)
         var earliest: Long? = null
         var earliestMin = Int.MAX_VALUE
         val cal = Calendar.getInstance()
         for (r in rides) {
             cal.timeInMillis = r.startMs
             val h = cal.get(Calendar.HOUR_OF_DAY)
-            hourS[h] += r.durationS
-            if (h < 10) before10 += r.durationS
+            val ridden = byRide[r.id]?.let { RideMath.segments(it) }?.map { it.first().tMs to it.last().tMs } ?: listOf(r.startMs to r.startMs + r.durationS * 1000)
+            ridden.forEach { (a, b) -> addByHour(a, b, hourMs) }
             val m = h * 60 + cal.get(Calendar.MINUTE)
             if (m < earliestMin) { earliestMin = m; earliest = r.startMs }
         }
         val riding = rides.sumOf { it.durationS }
+        val byHour = hourMs.sum()
+        val slowed = brakeLoss + engineLoss + otherLoss
         val km = rides.sumOf { it.distanceKm }
         val presses = rides.sumOf { it.brakeCount }
 
@@ -187,11 +196,12 @@ object InsightMath {
             upshifts = shiftRpms.toSortedMap().mapValues { median(it.value) },
             upshiftRpm = if (all.isEmpty()) null else median(all),
             upshiftCount = all.size,
-            enginePct = (brakeLoss + engineLoss).takeIf { it > 0 }?.let { Math.round(engineLoss * 100.0 / it).toInt() },
+            enginePct = if (slowed > 0) Math.round(engineLoss * 100.0 / slowed).toInt() else null,
+            brakePct = if (slowed > 0) Math.round(brakeLoss * 100.0 / slowed).toInt() else null,
             presses = presses,
             pressesPer10Km = if (km >= 1) presses * 10 / km else null,
             revBands = if (totalBand == 0L) emptyList() else BANDS.mapIndexed { i, b -> RevBand(b.first, bandMs[i] / 1000, Math.round(bandMs[i] * 100.0 / totalBand).toInt()) },
-            before10Pct = if (riding > 0) Math.round(before10 * 100.0 / riding).toInt() else null,
+            before10Pct = if (byHour > 0) Math.round(hourMs.take(10).sum() * 100.0 / byHour).toInt() else null,
             earliestStartMs = earliest,
             ratios = ratios,
             shiftPoints = points,
@@ -202,7 +212,7 @@ object InsightMath {
             hardestStop = stops.maxByOrNull { it.peakG },
             stopsToZero = standstills,
             rider = if (perRide.isEmpty()) null else RiderMetrics.combine(perRide),
-            hourS = hourS,
+            hourS = LongArray(24) { hourMs[it] / 1000 },
             upshiftsTotal = rides.sumOf { it.upshifts },
             clutchlessUpshifts = rides.sumOf { it.clutchlessUpshifts },
             econBands = bands,
@@ -232,6 +242,24 @@ object InsightMath {
                 Triple(rideId, seg, km)
             }
         }
+
+    /** Adds the time from [fromMs] to [toMs] to the hours of the day it covers. */
+    private fun addByHour(fromMs: Long, toMs: Long, into: LongArray) {
+        val cal = Calendar.getInstance()
+        var at = fromMs
+        while (at < toMs) {
+            cal.timeInMillis = at
+            val h = cal.get(Calendar.HOUR_OF_DAY)
+            cal.set(Calendar.MINUTE, 0); cal.set(Calendar.SECOND, 0); cal.set(Calendar.MILLISECOND, 0)
+            cal.add(Calendar.HOUR_OF_DAY, 1)
+            val next = minOf(toMs, cal.timeInMillis)
+            into[h] += next - at
+            at = next
+        }
+    }
+
+    /** Under this the engine is near idle and holds little back. The efficiency score draws the line in the same place. */
+    private const val ENGINE_BRAKING_RPM = 1_800
 
     /** Samples (about a second each) looked back over for where the throttle shut before a press. */
     private const val ROLL_OFF_LOOK_BACK = 10

@@ -142,15 +142,9 @@ interface RideDao {
     @Query("SELECT * FROM ride WHERE endMs IS NOT NULL AND startMs >= :fromMs ORDER BY startMs")
     fun finishedSince(fromMs: Long): Flow<List<Ride>>
 
-    @Query("SELECT s.* FROM sample s JOIN ride r ON r.id = s.rideId WHERE r.endMs IS NOT NULL AND r.startMs >= :fromMs ORDER BY s.rideId, s.tMs")
-    suspend fun samplesSince(fromMs: Long): List<Sample>
-
     /** Finished rides that started in [fromMs, toMs): a past month, for comparing against. */
     @Query("SELECT * FROM ride WHERE endMs IS NOT NULL AND startMs >= :fromMs AND startMs < :toMs ORDER BY startMs")
     suspend fun finishedBetween(fromMs: Long, toMs: Long): List<Ride>
-
-    @Query("SELECT s.* FROM sample s JOIN ride r ON r.id = s.rideId WHERE r.endMs IS NOT NULL AND r.startMs >= :fromMs AND r.startMs < :toMs ORDER BY s.rideId, s.tMs")
-    suspend fun samplesBetween(fromMs: Long, toMs: Long): List<Sample>
 
     @Query("SELECT * FROM sample WHERE rideId = :id ORDER BY tMs")
     suspend fun samples(id: Long): List<Sample>

@@ -5,6 +5,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -17,6 +18,7 @@ import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.ui.MainActivity
+import com.arunprakashg.pitwall.ui.common.forgetLastReads
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -72,7 +74,41 @@ class InsightsSumsFlowTest {
 
         // Slowing with the clutch in is neither the engine's nor the brakes'.
         rule.onNodeWithTag("insight-braking-open").scrollTap()
-        for (share in listOf("Engine 40%", "Brakes 40%", "Wind, hills, coasting 20%"))
-            rule.onNode(hasText(share, substring = true) and hasAnyAncestor(hasTestTag("slowing-split"))).performScrollTo().assertExists()
+        for (share in listOf("Engine 40%", "Brakes 40%", "Wind, hills, coasting 20%")) slowing(share)
+    }
+
+    private fun slowing(share: String) =
+        rule.onNode(hasText(share, substring = true) and hasAnyAncestor(hasTestTag("slowing-split"))).performScrollTo().assertExists()
+
+    private fun openAfterARestart() {
+        rule.tab("Garage").performClick()
+        rule.waitForIdle()
+        forgetLastReads()
+        rule.tab("Insights").performClick()
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-braking-open").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun aRideIsReadOnceAndAgainWhenItChanges() {
+        rule.tab("Insights").performClick()
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-braking-open").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithContentDescription("8% of your riding before 10 AM").performScrollTo().assertExists()
+
+        // With its samples out of the way, the morning ride's figures can only come from what was kept.
+        val db = PitwallDb.get(freshApp.context)
+        val ride = runBlocking { db.rides().allFinished() }.first { it.startMs == today(9, 30) }
+        db.openHelper.writableDatabase.execSQL("DELETE FROM sample")
+        openAfterARestart()
+        rule.onNodeWithContentDescription("8% of your riding before 10 AM").performScrollTo().assertExists()
+        rule.onNodeWithTag("insight-braking-open").scrollTap()
+        for (share in listOf("Engine 40%", "Brakes 40%")) slowing(share)
+
+        // Cut to what was ridden from ten, it is a different ride, and is read again.
+        val later = morning().filter { it.tMs >= today(10, 0) }.map { it.copy(rideId = ride.id) }
+        runBlocking {
+            db.rides().insertSamples(later)
+            db.rides().update(RideMath.summarise(ride.copy(startMs = later.first().tMs), later))
+        }
+        openAfterARestart()
+        rule.waitUntil(15_000) { rule.onAllNodesWithContentDescription("0% of your riding before 10 AM").fetchSemanticsNodes().isNotEmpty() }
     }
 }

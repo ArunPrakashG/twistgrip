@@ -18,6 +18,8 @@ import kotlin.math.exp
  */
 object Eco {
     const val DEFAULT_SWEET_KMH = 60
+    /** Every sweet spot the app can set: the middle of a 10 km/h band inside the 35 to 90 km/h that [instant] allows, and the default. */
+    val SWEETS = listOf(35, 45, 55, DEFAULT_SWEET_KMH, 65, 75, 85, 90)
     /** The score at which a moment counts as economical in the ride summaries. */
     const val GOOD = 0.6f
 

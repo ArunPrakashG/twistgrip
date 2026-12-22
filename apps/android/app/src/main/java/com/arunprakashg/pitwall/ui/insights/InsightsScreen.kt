@@ -108,8 +108,7 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
         val r = rides ?: return@LaunchedEffect
         val settings = Settings(context)
         val sweetNow = settings.sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
-        val ids = r.mapTo(HashSet()) { it.id }
-        data = withContext(Dispatchers.Default) { InsightMath.of(r, dao.samplesSince(from).filter { it.rideId in ids }, sweetNow) }
+        data = withContext(Dispatchers.Default) { InsightMath.of(r, RideSumsStore.of(context, r), sweetNow) }
         lastInsights = r.map { it.id to it.endMs } to data!!
         // The live economy bar aims at the band this month's riding says is best. The demo's riding says nothing about it.
         if (r.none { it.origin == RideOrigin.DEMO }) data?.sweet?.let { settings.sweetKmh = it.fromKmh + 5 }
@@ -119,10 +118,9 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
         val bikeScope = bikes ?: return@LaunchedEffect
         val sweetNow = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
         previous = withContext(Dispatchers.Default) {
-            dao.finishedBetween(lastFrom, from).filter(bikeScope::counts).takeIf { it.isNotEmpty() }?.let { last ->
-                val lastIds = last.mapTo(HashSet()) { it.id }
-                InsightMath.rider(last, dao.samplesBetween(lastFrom, from).filter { it.rideId in lastIds }, sweetNow)
-            }
+            val both = dao.finishedBetween(lastFrom, Long.MAX_VALUE)
+            RideSumsStore.keepOnly(context, both.mapTo(HashSet()) { it.id })
+            InsightMath.rider(RideSumsStore.of(context, both.filter { it.startMs < from && bikeScope.counts(it) }).values, sweetNow)
         }
         lastPrevious = bikeScope.active to previous
     }

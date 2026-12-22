@@ -12,6 +12,8 @@ import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.protocol.Models
 import java.util.Calendar
+import java.util.SortedMap
+import java.util.TreeMap
 
 /** What a month of rides says about how you ride. Times come from the clock on each sample, which are a little over a second apart. */
 class Insights(
@@ -87,55 +89,46 @@ object InsightMath {
         set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
-    fun of(rides: List<Ride>, samples: List<Sample>, sweetNow: Int = Eco.DEFAULT_SWEET_KMH): Insights {
-        val byRide = samples.groupBy { it.rideId }
-
+    /** Everything a month needs from one ride's samples. */
+    internal fun sums(ride: Ride, samples: List<Sample>): RideSums {
         // Upshifts: the rpm just before the gear goes up by one.
-        val shiftRpms = HashMap<Int, MutableList<Int>>()
+        val upshifts = ArrayList<RideSums.Upshift>()
         // Slowing: speed lost with the brake on, on the engine, and to anything else.
         var brakeLoss = 0L
         var engineLoss = 0L
         var otherLoss = 0L
         val bandMs = LongArray(BANDS.size)
-        val perGear = HashMap<Int, MutableList<Double>>()
-        val points = ArrayList<Pair<Int, Int>>()
-        val rollOffs = ArrayList<Long>()
+        val ratios = HashMap<Int, HashMap<Int, Int>>()
+        var rollOffs = 0
+        var rollOffMs = 0L
         val stops = ArrayList<HardBrake>()
         val standstills = ArrayList<Stop>()
-        val perRide = ArrayList<RiderMetrics>()
-        val kmOf = rides.associate { it.id to it.distanceKm }
-        val tankOf = rides.associate { it.id to Models.byId(it.modelId).tankLitres }
-
-        var movingS = 0L
-        var fastS = 0L
-        val econKm = HashMap<Int, Double>()
-        val econL = HashMap<Int, Double>()
-        val econN = HashMap<Int, Int>()
-        // Cut each ride at its stops: speed before a break against speed after is not slowing down.
-        var breaks = 0; var breakS = 0L; var longestBreakS = 0L; var ridesWithBreaks = 0
-        for ((_, whole) in byRide) {
-            val cuts = RideMath.stops(whole)
-            if (cuts.isNotEmpty()) { ridesWithBreaks++; breaks += cuts.size; breakS += cuts.sumOf { it.seconds }; longestBreakS = maxOf(longestBreakS, cuts.maxOf { it.seconds }) }
-        }
-        for ((rideId, list, segKm) in parts(byRide, kmOf)) {
+        val rider = ArrayList<RideSums.Scored>()
+        var moving = 0
+        var fast = 0
+        val econ = HashMap<Int, RideSums.Econ>()
+        val tankLitres = Models.byId(ride.modelId).tankLitres
+        // Cut the ride at its stops: speed before a break against speed after is not slowing down.
+        val parts = parts(ride, samples)
+        for ((list, segKm) in parts) {
             stops += Braking.detect(list)
             standstills += Braking.stops(list)
-            perRide += RiderMetrics.of(list, segKm, sweetNow)
-            econStretches(list, tankOf[rideId] ?: Models.DEFAULT.tankLitres) { band, km, litres ->
-                econKm[band] = (econKm[band] ?: 0.0) + km
-                econL[band] = (econL[band] ?: 0.0) + litres
-                econN[band] = (econN[band] ?: 0) + 1
+            rider += RideSums.Scored(RiderMetrics.of(list, segKm), Eco.SWEETS.map { RiderMetrics.eco(list, it) })
+            econStretches(list, tankLitres) { band, km, litres ->
+                val e = econ[band]
+                econ[band] = RideSums.Econ((e?.km ?: 0.0) + km, (e?.litres ?: 0.0) + litres, (e?.stretches ?: 0) + 1)
             }
-            for (s in list) s.speedKmh?.let { if (it > 0) { movingS++; if (it >= 90) fastS++ } }
+            for (s in list) s.speedKmh?.let { if (it > 0) { moving++; if (it >= 90) fast++ } }
             for (i in list.indices) {
                 val s = list[i]
                 val g = s.gear; val v = s.speedKmh; val r = s.rpm
-                if (g != null && g in 1..8 && v != null && v > 5 && r != null && r > 1_500) perGear.getOrPut(g) { ArrayList() } += v * 1000.0 / r
+                if (g != null && g in 1..8 && v != null && v > 5 && r != null && r > 1_500) ratios.getOrPut(g) { HashMap() }.merge(Math.round(v * 100_000.0 / r).toInt(), 1, Int::plus)
                 // A press while moving: look back for the moment the throttle shut. Straight from throttle to
                 // brake counts as no roll-off at all; shut for the whole look-back counts as the look-back.
                 if (i > 0 && s.brake == true && list[i - 1].brake != true && (v ?: 0) > 15) {
                     val open = (i - 1 downTo maxOf(0, i - ROLL_OFF_LOOK_BACK)).firstOrNull { (list[it].throttlePct ?: 0) > THROTTLE_CLOSED_PCT }
-                    rollOffs += when (open) {
+                    rollOffs++
+                    rollOffMs += when (open) {
                         i - 1 -> 0L
                         null -> list[i].tMs - list[maxOf(0, i - ROLL_OFF_LOOK_BACK)].tMs
                         else -> list[i].tMs - list[open + 1].tMs
@@ -145,10 +138,7 @@ object InsightMath {
             for (i in 1 until list.size) {
                 val a = list[i - 1]; val b = list[i]
                 val ga = a.gear; val gb = b.gear; val rpm = a.rpm
-                if (ga != null && gb != null && ga in 1..8 && gb == ga + 1 && rpm != null && rpm > 0) {
-                    shiftRpms.getOrPut(ga) { ArrayList() } += rpm
-                    points += (a.speedKmh ?: 0) to rpm
-                }
+                if (ga != null && gb != null && ga in 1..8 && gb == ga + 1 && rpm != null && rpm > 0) upshifts += RideSums.Upshift(ga, a.speedKmh ?: 0, rpm)
                 val sa = a.speedKmh; val sb = b.speedKmh
                 if (sa != null && sb != null && sb < sa) {
                     when {
@@ -158,18 +148,39 @@ object InsightMath {
                         else -> otherLoss += sa - sb
                     }
                 }
-            }
-            for (i in 1 until list.size) {
-                val rpm = list[i - 1].rpm ?: continue
+                if (rpm == null) continue
                 val idx = BANDS.indexOfFirst { rpm in it.second }
-                if (idx >= 0) bandMs[idx] += RideMath.heldMs(list[i - 1], list[i])
+                if (idx >= 0) bandMs[idx] += RideMath.heldMs(a, b)
             }
         }
-        val all = shiftRpms.values.flatten()
+        return RideSums(
+            ridden = parts.map { (list, _) -> list.first().tMs to list.last().tMs },
+            breakS = RideMath.stops(samples).map { it.seconds },
+            upshifts, brakeLoss, engineLoss, otherLoss, bandMs, ratios, rollOffs, rollOffMs, stops, standstills, moving, fast, econ, rider,
+        )
+    }
+
+    /** The month, added up from each ride and what its samples came to; a ride without samples has no [sums]. */
+    internal fun of(rides: List<Ride>, sums: Map<Long, RideSums>, sweetNow: Int = Eco.DEFAULT_SWEET_KMH): Insights {
+        // In the order the rides were recorded, whatever order they are listed in.
+        val all = sums.toSortedMap().values
+        val shifts = all.flatMap { it.upshifts }
+        val stops = all.flatMap { it.hardStops }
+        val breaks = all.flatMap { it.breakS }
+        val bandMs = LongArray(BANDS.size) { b -> all.sumOf { it.bandMs[b] } }
         val totalBand = bandMs.sum()
-        val bands = econKm.keys.sorted().map { EconBand(it, econKm.getValue(it), econKm.getValue(it) / econL.getValue(it), econN.getValue(it)) }
+        val moving = all.sumOf { it.moving }
+        val rollOffs = all.sumOf { it.rollOffs }
+
+        val bands = all.flatMap { it.econ.entries }.groupBy({ it.key }, { it.value }).toSortedMap().map { (band, xs) ->
+            val km = xs.sumOf { it.km }
+            EconBand(band, km, km / xs.sumOf { it.litres }, xs.sumOf { it.stretches })
+        }
         val sweet = bands.filter { it.km >= SWEET_MIN_KM && it.stretches >= SWEET_MIN_STRETCHES }.maxByOrNull { it.kmpl }
-        val ratios = perGear.filterValues { it.size >= 5 }.toSortedMap().mapValues { (_, xs) -> xs.sorted()[xs.size / 2] }
+
+        val perGear = TreeMap<Int, TreeMap<Int, Int>>()
+        for (s in all) for ((gear, counts) in s.ratios) perGear.getOrPut(gear) { TreeMap() }.let { into -> counts.forEach { (r, n) -> into.merge(r, n, Int::plus) } }
+        val ratios = perGear.filterValues { it.values.sum() >= 5 }.mapValues { (_, counts) -> middle(counts) / 100.0 }
 
         // When: riding seconds by hour of day, each stretch cut at the hours it crosses.
         val hourMs = LongArray(24)
@@ -179,14 +190,16 @@ object InsightMath {
         for (r in rides) {
             cal.timeInMillis = r.startMs
             val h = cal.get(Calendar.HOUR_OF_DAY)
-            val ridden = byRide[r.id]?.let { RideMath.segments(it) }?.map { it.first().tMs to it.last().tMs } ?: listOf(r.startMs to r.startMs + r.durationS * 1000)
+            val ridden = sums[r.id]?.ridden ?: listOf(r.startMs to r.startMs + r.durationS * 1000)
             ridden.forEach { (a, b) -> addByHour(a, b, hourMs) }
             val m = h * 60 + cal.get(Calendar.MINUTE)
             if (m < earliestMin) { earliestMin = m; earliest = r.startMs }
         }
         val riding = rides.sumOf { it.durationS }
         val byHour = hourMs.sum()
-        val slowed = brakeLoss + engineLoss + otherLoss
+        val brakeLoss = all.sumOf { it.brakeLoss }
+        val engineLoss = all.sumOf { it.engineLoss }
+        val slowed = brakeLoss + engineLoss + all.sumOf { it.otherLoss }
         val km = rides.sumOf { it.distanceKm }
         val presses = rides.sumOf { it.brakeCount }
 
@@ -194,9 +207,9 @@ object InsightMath {
             rides = rides.size,
             km = km,
             ridingS = riding,
-            upshifts = shiftRpms.toSortedMap().mapValues { median(it.value) },
-            upshiftRpm = if (all.isEmpty()) null else median(all),
-            upshiftCount = all.size,
+            upshifts = shifts.groupBy({ it.gear }, { it.rpm }).toSortedMap().mapValues { median(it.value) },
+            upshiftRpm = if (shifts.isEmpty()) null else median(shifts.map { it.rpm }),
+            upshiftCount = shifts.size,
             enginePct = if (slowed > 0) Math.round(engineLoss * 100.0 / slowed).toInt() else null,
             brakePct = if (slowed > 0) Math.round(brakeLoss * 100.0 / slowed).toInt() else null,
             presses = presses,
@@ -205,43 +218,41 @@ object InsightMath {
             before10Pct = if (byHour > 0) Math.round(hourMs.take(10).sum() * 100.0 / byHour).toInt() else null,
             earliestStartMs = earliest,
             ratios = ratios,
-            shiftPoints = points,
-            rollOffS = if (rollOffs.isEmpty()) null else rollOffs.average() / 1000,
+            shiftPoints = shifts.map { it.speedKmh to it.rpm },
+            rollOffS = if (rollOffs == 0) null else all.sumOf { it.rollOffMs }.toDouble() / rollOffs / 1000,
             hardStops = stops.count { it.level >= BrakeLevel.HARD },
             firmStops = stops.size,
             panicStops = stops.count { it.level == BrakeLevel.PANIC },
             hardestStop = stops.maxByOrNull { it.peakG },
-            stopsToZero = standstills,
-            rider = if (perRide.isEmpty()) null else RiderMetrics.combine(perRide),
+            stopsToZero = all.flatMap { it.standstills },
+            rider = rider(all, sweetNow),
             hourS = LongArray(24) { hourMs[it] / 1000 },
             upshiftsTotal = rides.sumOf { it.upshifts },
             clutchlessUpshifts = rides.sumOf { it.clutchlessUpshifts },
             econBands = bands,
             sweet = sweet,
             sweetFromGearKmh = ratios.entries.maxByOrNull { it.key }?.takeIf { it.key >= 5 }?.let { (Math.round(it.value * 4 / 5) * 5).toInt() },
-            fastPct = if (movingS >= 300) Math.round(fastS * 100.0 / movingS).toInt() else null,
+            fastPct = if (moving >= 300) Math.round(all.sumOf { it.fast } * 100.0 / moving).toInt() else null,
             idlePct = if (totalBand > 0) Math.round(bandMs[0] * 100.0 / totalBand).toInt() else null,
-            breaks = breaks,
-            breakS = breakS,
-            longestBreakS = longestBreakS,
-            ridesWithBreaks = ridesWithBreaks,
+            breaks = breaks.size,
+            breakS = breaks.sum(),
+            longestBreakS = breaks.maxOrNull() ?: 0,
+            ridesWithBreaks = all.count { it.breakS.isNotEmpty() },
         )
     }
 
-    /** Only the rider scores, for a month being compared against; null with nothing to score. */
-    fun rider(rides: List<Ride>, samples: List<Sample>, sweetNow: Int = Eco.DEFAULT_SWEET_KMH): RiderMetrics? {
-        val per = parts(samples.groupBy { it.rideId }, rides.associate { it.id to it.distanceKm }).map { (_, seg, km) -> RiderMetrics.of(seg, km, sweetNow) }
+    /** The rider scores over several rides, with eco judged against [sweetNow]; null with nothing to score. */
+    internal fun rider(sums: Collection<RideSums>, sweetNow: Int = Eco.DEFAULT_SWEET_KMH): RiderMetrics? {
+        val sweet = Eco.SWEETS.indices.minBy { Math.abs(Eco.SWEETS[it] - sweetNow) }
+        val per = sums.flatMap { it.rider }.map { it.metrics.withEco(it.eco[sweet]) }
         return if (per.isEmpty()) null else RiderMetrics.combine(per)
     }
 
-    /** Each ride cut at its stops, with each piece's distance: speed before a break against speed after is not slowing down. */
-    private fun parts(byRide: Map<Long, List<Sample>>, kmOf: Map<Long, Double>): List<Triple<Long, List<Sample>, Double>> =
-        byRide.flatMap { (rideId, whole) ->
-            RideMath.segments(whole).map { seg ->
-                val a = seg.firstNotNullOfOrNull { it.odoKm }; val b = seg.lastOrNull { it.odoKm != null }?.odoKm
-                val km = if (a != null && b != null) (b - a).coerceAtLeast(0.0) else (kmOf[rideId] ?: 0.0) * seg.size / whole.size
-                Triple(rideId, seg, km)
-            }
+    /** The ride cut at its stops, with each piece's distance. */
+    private fun parts(ride: Ride, whole: List<Sample>): List<Pair<List<Sample>, Double>> =
+        RideMath.segments(whole).map { seg ->
+            val a = seg.firstNotNullOfOrNull { it.odoKm }; val b = seg.lastOrNull { it.odoKm != null }?.odoKm
+            seg to if (a != null && b != null) (b - a).coerceAtLeast(0.0) else ride.distanceKm * seg.size / whole.size
         }
 
     /** Adds the time from [fromMs] to [toMs] to the hours of the day it covers. */
@@ -295,6 +306,13 @@ object InsightMath {
             if (km >= STRETCH_MIN_KM && moving.size >= 60) each((moving.average().toInt() / 10) * 10, km, steps / 100.0 * tankLitres)
             a = i
         }
+    }
+
+    /** The middle of a list given as how many times each value came up. */
+    private fun middle(counts: SortedMap<Int, Int>): Int {
+        var left = counts.values.sum() / 2
+        for ((v, n) in counts) { if (left < n) return v; left -= n }
+        return counts.lastKey()
     }
 
     /** Median, rounded to the nearest 100 rpm. */

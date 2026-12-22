@@ -22,6 +22,16 @@ fun main(args: Array<String>) {
     }
     dump("demo-ride-1min.decoded.txt", DemoRide.frames(1))
     dump("guided.decoded.txt", CaptureReader.parse(File(args[1]).readLines().asSequence()))
+    File(out, "handlebar.txt").printWriter().use { w ->
+        w.println("# 5A 10 byte 11 on each model, from the Kotlin core: model id, raw byte, decoded handlebar value, then the plain bytes")
+        val f = ByteArray(Frame.SIZE)
+        for (m in Models.all) for (raw in listOf(0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x0D, 0x80, 0x85)) {
+            FrameBuilder.live(f, 0, 123_456, 60, 100, 0, -1, 30, 1_400, handlebar = raw)
+            val t = Telemetry()
+            FrameDecoder.decode(f, t, 0, m)
+            w.println("${m.id} $raw ${t[Field.HANDLEBAR]} ${hex(f)}")
+        }
+    }
     val ka = ByteArray(Frame.SIZE)
     File(out, "keep-alive.txt").printWriter().use { w ->
         w.println("# 5B 4A keep-alives from the Kotlin core: hour24 minute second day month year call missed layout, then the plain bytes")

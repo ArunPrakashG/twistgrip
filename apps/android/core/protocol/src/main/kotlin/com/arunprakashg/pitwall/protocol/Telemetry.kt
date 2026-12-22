@@ -133,7 +133,7 @@ object Field {
     const val TPMS_FRONT_PAIRED = 35   // 0 = cluster reports no sensor
     const val TPMS_REAR_PAIRED = 36
 
-    // 5A 11 status, byte 11: the last handlebar press (see [Handlebar])
+    // 5A 10 live, byte 11: the handlebar button held right now (see [Handlebar])
     const val HANDLEBAR = 37
 
     const val COUNT = 38

@@ -7,6 +7,7 @@ Written by the Android app's Kotlin core (`apps/android/core/protocol`) and repl
 | `demo-ride-1min.txt` | The demo bike's first minute, frame by frame: offset in ms and the 20 plain bytes |
 | `demo-ride-1min.decoded.txt` | The decoded telemetry after every 100th frame of that ride |
 | `guided.decoded.txt` | The same for `research/captures/guided.out`, a ride captured from a real bike |
+| `handlebar.txt` | The handlebar byte in 5A 10 on each model, raw and decoded |
 | `keep-alive.txt` | 5B 4A keep-alive frames for a few clock times and each call-state layout |
 
 Every identifier in them is invented, like the demo bike's VIN and cluster address.

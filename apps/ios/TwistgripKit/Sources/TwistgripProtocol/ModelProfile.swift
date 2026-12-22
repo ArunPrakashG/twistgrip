@@ -32,11 +32,13 @@ public struct ModelProfile: Hashable, Sendable, Identifiable {
     public var premiumRideModes = true
     public var gears = 6
     public var statusLayout: StatusLayout = .callStateAt15
+    /// The bits of 5A 10 byte 11 that are all set when the voice button is pressed.
+    public var voiceMask = 0x04
 }
 
 public enum Models {
-    public static let rtr310 = ModelProfile(id: "rtr310", name: "Apache RTR 310", shortName: "RTR 310", key: 0xEA, support: .verified)
-    public static let rr310 = ModelProfile(id: "rr310", name: "Apache RR 310", shortName: "RR 310", key: 0xEA, support: .untested)
+    public static let rtr310 = ModelProfile(id: "rtr310", name: "Apache RTR 310", shortName: "RTR 310", key: 0xEA, support: .verified, voiceMask: 0x05)
+    public static let rr310 = ModelProfile(id: "rr310", name: "Apache RR 310", shortName: "RR 310", key: 0xEA, support: .untested, voiceMask: 0x05)
     public static let rtr160180 = ModelProfile(id: "rtr160-180", name: "Apache RTR 160 and RTR 180", shortName: "RTR 160/180",
                                                key: 0xEB, support: .untested, tpmsKPa: true, premiumRideModes: false,
                                                statusLayout: .noCallState)

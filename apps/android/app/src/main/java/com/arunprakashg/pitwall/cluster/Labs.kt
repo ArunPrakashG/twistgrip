@@ -8,6 +8,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.SystemClock
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.arunprakashg.pitwall.data.BikeLog
@@ -154,6 +155,13 @@ object Labs {
         }
         val lengthS = (controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L) / 1000
         Cluster.send(ClusterFrames.musicState(state, (s.position / 1000).toInt(), lengthS.toInt(), volume(ctx)))
+    }
+
+    /** How far into the track the phone is; null without notification access or with nothing playing. */
+    fun positionMs(): Long? {
+        val s = controller?.playbackState ?: return null
+        val since = if (s.state == PlaybackState.STATE_PLAYING) SystemClock.elapsedRealtime() - s.lastPositionUpdateTime else 0L
+        return s.position + (since * s.playbackSpeed).toLong()
     }
 
     /** Music volume on the cluster's 0-15 scale. */

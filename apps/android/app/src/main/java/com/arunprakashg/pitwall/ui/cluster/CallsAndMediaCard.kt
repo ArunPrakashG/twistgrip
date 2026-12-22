@@ -150,7 +150,7 @@ internal fun CallsAndMediaCard(settings: Settings) {
     SectionHeader("CALLS")
     GroupCard {
         SwitchRow("Call alert", null, who, "calls-toggle", first = true, icon = Icons.Outlined.Call) { toggleCall(CallSwitch.Who, it) }
-        SwitchRow("Answer from the handlebar", null, handlebar, "handlebar-toggle", icon = Icons.Outlined.TouchApp) { toggleCall(CallSwitch.Handlebar, it) }
+        SwitchRow("Answer from the handlebar", "Shows the call on the bike too", handlebar, "handlebar-toggle", icon = Icons.Outlined.TouchApp) { toggleCall(CallSwitch.Handlebar, it) }
         SwitchRow(
             "Missed calls",
             if (Cluster.missedCalls > 0) "${Cluster.missedCalls} right now" else null,

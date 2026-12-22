@@ -124,13 +124,64 @@ object CallStatus {
     fun name(v: Int) = when (v) { IN_CALL -> "in call"; REJECTED -> "rejected"; ENDED -> "ended"; else -> "idle" }
 }
 
-/** 5A 11 byte 11: what the rider pressed on the handlebar while the phone rang. */
+/**
+ * 5A 10 byte 11: the button the rider pressed on the handlebar, for calls and the voice assistant.
+ * Read from the official app (`TelephonyUtils`, `ApacheClusterDataReceiver`); not yet seen in a capture.
+ */
 object Handlebar {
     const val NONE = 0
     const val ANSWER = 1
     const val REJECT = 2
     const val REJECT_WITH_SMS = 3
     const val VOICE_ASSIST = 4
+
+    /** The press in a raw byte 11. 0x80, the location tag and key-off event, is not a press. */
+    fun of(raw: Int, model: ModelProfile): Int = when {
+        raw in ANSWER..VOICE_ASSIST -> raw
+        raw and model.voiceMask == model.voiceMask -> VOICE_ASSIST
+        else -> NONE
+    }
+}
+
+/**
+ * 5A 6B byte 2: a music button on the bike. Read from the official app (`BluetoothUtil.processMusicControls`); not yet
+ * seen in a capture.
+ *
+ * This frame is not scrambled like the others. The official app undoes the XOR on every frame and then a second time on
+ * this one, which leaves the byte as the bike sent it. Its N597 path undoes it only once, so [plain] takes either form:
+ * the two sets of values never overlap.
+ */
+object MusicButton {
+    const val PLAY = 0
+    const val PAUSE = 1
+    const val PLAY_PAUSE = 2
+    const val NEXT = 3
+    const val PREVIOUS = 4
+    const val VOLUME_UP = 5
+    const val VOLUME_DOWN = 6
+
+    /** True when [wire], as it arrived, is a music button frame. The official app doesn't check its length or checksum. */
+    fun isFrame(wire: ByteArray): Boolean =
+        wire.size > 2 && Frame.u8(wire, 0) == Frame.START_BIKE && Frame.u8(wire, 1) == Frame.ID_MUSIC_BUTTON
+
+    /** Writes [wire] into [out] as a plain, full-length frame. */
+    fun plain(wire: ByteArray, key: Int, out: ByteArray) {
+        out.fill(0)
+        wire.copyInto(out, 0, 0, minOf(wire.size, out.size))
+        if (Frame.u8(out, 2) !in PLAY..VOLUME_DOWN) Frame.xorInPlace(out, key)
+    }
+
+    /** What a value of byte 2 means, or null when it is none of the buttons. */
+    fun name(button: Int): String? = when (button) {
+        PLAY -> "play"
+        PAUSE -> "pause"
+        PLAY_PAUSE -> "play or pause"
+        NEXT -> "next"
+        PREVIOUS -> "previous"
+        VOLUME_UP -> "volume up"
+        VOLUME_DOWN -> "volume down"
+        else -> null
+    }
 }
 
 /** 5A 4E byte 14 and the arrival pictogram. */

@@ -315,7 +315,7 @@ Phase 5 is not all covered by flows. The Live Update, its buttons and the deep l
 Phase 6 is built but not yet tried on the bike. All outbound frames go through one queue that the link drains between keep-alives, one write in flight. The frames are calls, nav and music; the call state and missed-call count ride on the keep-alive. These things remain unverified:
 - the nav checksum;
 - the arrow codes (Diagnostics has a "Next arrow" button for mapping them on the bike);
-- the handlebar byte;
+- the handlebar buttons: answer, reject and voice in `5A 10` byte 11, and the music buttons in `5A 6B`. Both follow TVS's code and neither has shown up in a capture;
 - whether the voice button may open the assistant while Pitwall is in the background (the companion-device association should allow it);
 - whether the cluster shows the 5B 4C custom message at all.
 

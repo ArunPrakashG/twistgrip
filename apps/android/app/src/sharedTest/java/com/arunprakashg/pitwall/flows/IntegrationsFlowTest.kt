@@ -43,12 +43,13 @@ class IntegrationsFlowTest {
 
     @Test fun every_integration_is_in_one_place_with_where_it_stands() {
         openIntegrations()
-        for (tag in listOf("open-cluster", "open-groups", "integration-calls-music", "integration-watch", "open-automations")) {
+        for (tag in listOf("open-cluster", "open-groups", "integration-calls-music", "integration-experimental", "integration-watch", "open-automations")) {
             rule.onNodeWithTag(tag).performScrollTo().assertExists()
         }
         // Nothing switched on yet: grey, and the words say so too.
         rule.onNodeWithTag("open-automations").assert(state("Off")).assert(hasText("OFF"))
         rule.onNodeWithTag("integration-calls-music").assert(state("Off")).assert(hasText("OFF"))
+        rule.onNodeWithTag("integration-experimental").assert(state("Off")).assert(hasText("OFF"))
         rule.onNodeWithTag("open-groups").assert(hasText("SET UP"))
         // No Play services here, so no watch: said plainly once the one look comes back.
         rule.waitUntil(5_000) {
@@ -67,9 +68,10 @@ class IntegrationsFlowTest {
         // Now playing on, but notification access never given.
         Settings(context).labsMusic = true
         openIntegrations()
-        // Calls, now playing, the arrows and the helmet volume share one row, as they share one page.
-        rule.onNodeWithTag("integration-calls-music").assert(state("Needs you")).assert(hasText("ALLOW"))
-        rule.onNodeWithTag("integration-calls-music").assert(hasText("Needs notification access"))
+        // Now playing and directions share one row, as they share one page. Calls and music isn't blamed for them.
+        rule.onNodeWithTag("integration-experimental").assert(state("Needs you")).assert(hasText("ALLOW"))
+        rule.onNodeWithTag("integration-experimental").assert(hasText("Needs notification access"))
+        rule.onNodeWithTag("integration-calls-music").assert(state("Off"))
         for (gone in listOf("open-headset", "open-now-playing", "open-nav-arrows")) rule.onNodeWithTag(gone).assertDoesNotExist()
 
         back()
@@ -77,8 +79,8 @@ class IntegrationsFlowTest {
 
         // The row opens the page where access is given.
         rule.onNodeWithTag("open-integrations").scrollTap()
-        rule.onNodeWithTag("integration-calls-music").scrollTap()
-        rule.onNodeWithTag("calls-music").assertExists()
+        rule.onNodeWithTag("integration-experimental").scrollTap()
+        rule.onNodeWithTag("experimental").assertExists()
         rule.onNodeWithTag("labs-music").performScrollTo().assertExists()
     }
 }

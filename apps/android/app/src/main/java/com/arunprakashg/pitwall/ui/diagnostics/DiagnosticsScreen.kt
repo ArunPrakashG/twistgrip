@@ -63,6 +63,7 @@ import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.cluster.Calls
 import com.arunprakashg.pitwall.cluster.Cluster
 import com.arunprakashg.pitwall.cluster.FrameTap
+import com.arunprakashg.pitwall.cluster.Guidance
 import com.arunprakashg.pitwall.cluster.Labs
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.Settings
@@ -76,7 +77,7 @@ import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.ClusterFrames
 import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.FrameFields
-import com.arunprakashg.pitwall.protocol.Nav
+import com.arunprakashg.pitwall.protocol.Maneuver
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.Panel
@@ -85,8 +86,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Highest arrow code the step-through button goes to before wrapping. */
-private const val ARROW_MAX = 0x40
+/** One of each arrow code directions can send, for the step-through button. */
+private val ARROWS = Maneuver.entries.distinctBy { it.code }
+private fun Maneuver.named() = "${label.lowercase()} ($code)"
 private const val ROWS = 6
 private const val BARS = 30
 private val Out = Color(0xFFFF8127)
@@ -114,6 +116,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenL
     val sent by Cluster.sent.collectAsState()
     val log by BikeLog.entries.collectAsState()
     var arrow by rememberSaveable { mutableIntStateOf(0) }
+    var sentArrow by rememberSaveable { mutableIntStateOf(-1) }
     val toBike = Live.source == Source.Bike
     val exits = remember { exitReasons(context) }
     val clock = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
@@ -240,10 +243,11 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenL
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PillButton("Test call", onClick = { Calls.testCall(context) }, Modifier.fillMaxWidth().testTag("diag-test-call"), style = PillStyle.Secondary)
                 PillButton(
-                    "Next arrow (code $arrow)",
+                    "Next arrow: ${ARROWS[arrow].named()}",
                     onClick = {
-                        Cluster.send(ClusterFrames.nav(150, 300, 2_000, arrow, Nav.PREFIX_TURN))
-                        arrow = if (arrow >= ARROW_MAX) 0 else arrow + 1
+                        Guidance.test(ARROWS[arrow].code)
+                        sentArrow = arrow
+                        arrow = (arrow + 1) % ARROWS.size
                     },
                     Modifier.fillMaxWidth().testTag("diag-arrow"),
                     style = PillStyle.Secondary,
@@ -259,7 +263,11 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenL
                     style = PillStyle.Secondary,
                 )
             }
-            Note("Note which arrow the cluster draws for each code. The mapping is not known yet.")
+            // The button has moved on to the next arrow by now, so say which one the cluster was given.
+            Note(
+                if (sentArrow < 0) "Each arrow stays up for 5 seconds, to check against the cluster."
+                else "Sent: ${ARROWS[sentArrow].named()}. It stays up for 5 seconds. Check that the cluster draws the same.",
+            )
         }
         Spacer(Modifier.height(16.dp))
 

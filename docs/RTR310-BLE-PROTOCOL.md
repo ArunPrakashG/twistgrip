@@ -114,7 +114,7 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 | `5B 4C` | Custom text line (`5B 4C 00 <feedbackId> <text>`) | Low | [code] |
 | `5B 62/63/61` | Music title / artist / album | Low | [code] |
 | `5B 60` | Music state: [3] 0 play / 1 pause / 254 stop, [5..6] current m:s, [7] volume, [12..13] total m:s | Low | [code] |
-| `5A 4E` | Turn-by-turn navigation: [2..3] distance to turn (m), [4..5] remaining time (min), [6..8] remaining distance (m), [9] pictogram, [11] status (FF = rerouting), [13] alert, [14] prefix; checksum at [18] | Low | [code] |
+| `5A 4E` | Turn-by-turn navigation: [2..3] distance to turn (m), [4..5] remaining time (min), [6..8] remaining distance (m), [9] pictogram, [11] FF while navigating and 0 once within 20 m of the destination, [13] alert, [14] prefix; checksum at [18]. The app repeats it every 400 ms and has no stop frame: it stops repeating | Low | [code] |
 | `5B 7E` | Rider birth date (`02 day month 00 00 01`) | Low | [code] |
 
 The official app can also send frames that change stored settings on the bike: vehicle settings, trip reset, calibration and, on other TVS models, lock and unlock. They are left out of this document on purpose. Twistgrip never sends them, and you shouldn't experiment with them on a bike you rely on.

@@ -112,6 +112,7 @@ object Recorder {
             runCatching { recoverUnfinished() }.onFailure { BikeLog.w(TAG, "recovery failed: $it") }
             runCatching { RideJoin.sweep(app, dao) }.onFailure { BikeLog.w(TAG, "stop sweep failed: $it") }
             runCatching { RideJoin.recountFuel(app, dao) }.onFailure { BikeLog.w(TAG, "fuel recount failed: $it") }
+            runCatching { RideJoin.returnBikes(app, dao) }.onFailure { BikeLog.w(TAG, "bike repair failed: $it") }
             events.trySend(ImportEvent)
             for (e in events) runCatching { handle(e) }.onFailure { BikeLog.w(TAG, "event failed: $it") }
         }

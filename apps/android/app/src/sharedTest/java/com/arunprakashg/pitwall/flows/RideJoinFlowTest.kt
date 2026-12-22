@@ -129,4 +129,31 @@ class RideJoinFlowTest {
         assertTrue("riding time ${joined.durationS}", joined.durationS in 170..190)
         assertTrue(Settings(context).stopsMerged)
     }
+
+    /** With two bikes, both halves of a split ride stay with the bike that was ridden. */
+    @Test fun aSplitRideKeepsItsBike() = runBlocking {
+        val t = 1_700_000_000_000L
+        val samples = (0 until 180).map { i ->
+            Sample(rideId = 0, tMs = t + i * 1_000L + if (i < 90) 0 else 12 * 60_000, speedKmh = 60, rpm = 5_000, throttlePct = null, gear = 3, brake = false, fuelPct = 80, odoKm = 100 + i * 0.02)
+        }
+        val id = dao.insertWithSamples(RideMath.summarise(Ride(origin = RideOrigin.BIKE, startMs = t, modelId = "rtr310", bikeId = 7), samples), samples)
+        // Another bike's ride just before, which must not lend its bike.
+        val other = samples.take(90).map { it.copy(tMs = it.tMs - 3_600_000, odoKm = it.odoKm!! + 900) }
+        dao.insertWithSamples(RideMath.summarise(Ride(origin = RideOrigin.BIKE, startMs = other.first().tMs, modelId = "rtr310", bikeId = 8), other), other)
+
+        val second = RideJoin.split(context, dao.get(id)!!, samples[90].tMs)!!
+        assertEquals(7L, dao.get(id)!!.bikeId)
+        assertEquals(7L, second.bikeId)
+        assertEquals("rtr310", second.modelId)
+        assertEquals(90, dao.samples(second.id).size)
+
+        // A ride split before this was fixed has no bike. It gets the one it was cut from.
+        dao.update(second.copy(bikeId = null))
+        RideJoin.returnBikes(context, dao)
+        assertEquals(7L, dao.get(second.id)!!.bikeId)
+        // A ride whose odometer doesn't carry on from the one before stays as it is.
+        dao.update(dao.get(id)!!.copy(bikeId = null))
+        RideJoin.returnBikes(context, dao)
+        assertEquals(null, dao.get(id)!!.bikeId)
+    }
 }

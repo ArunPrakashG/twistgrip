@@ -7,12 +7,15 @@ import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideDao
 import com.arunprakashg.pitwall.data.rides.RideMath
+import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.protocol.FrameFile
 import java.io.File
 
 /** Joins rides that a stop split in two: the same journey with a break for fuel or tea in the middle. */
 object RideJoin {
     private const val TAG = "RideJoin"
+    /** The longest stop a ride could have been joined across, and so split at. */
+    private const val SPLIT_GAP_MS = 3 * 3_600_000L
 
     /**
      * Frames of [first] followed by frames of [second], written to [first]'s file. The second file's
@@ -78,11 +81,11 @@ object RideJoin {
         garage.moveAlertsFrom(ride.id, id, atMs)
         val dir = Recorder.ridesDir(app)
         val secondFrames = ride.framesFile?.let { splitFrames(dir, it, "$id.pwf", atMs) }
-        val second = RideMath.summarise(Ride(id = id, origin = ride.origin, startMs = after.first().tMs, modelId = ride.modelId), after)
+        val created = dao.get(id) ?: return null
+        val second = RideMath.summarise(created.copy(endMs = null), after)
             .copy(endMs = ride.endMs ?: after.last().tMs, framesFile = secondFrames, upshifts = ride.upshifts - firstUps,
                 clutchlessUpshifts = (ride.clutchlessUpshifts - firstQs).coerceAtMost(ride.upshifts - firstUps))
-        val created = dao.get(id) ?: return null
-        dao.update(second.copy(uuid = created.uuid, rev = created.rev, syncedRev = created.syncedRev))
+        dao.update(second)
         dao.update(RideMath.summarise(ride.copy(endMs = null), before).copy(endMs = before.last().tMs, upshifts = firstUps, clutchlessUpshifts = firstQs))
         BikeLog.i(TAG, "ride ${ride.id} split at $atMs into ${ride.id} and $id")
         return dao.get(id)
@@ -133,6 +136,24 @@ object RideJoin {
         }
         settings.stopsMerged = true
         BikeLog.i(TAG, "logbook swept: $joined rides joined across stops")
+    }
+
+    /**
+     * Splitting a ride used to leave the second half with no bike. Gives such a ride the bike of the ride it was
+     * cut from: the one just before it, with the odometer carrying straight on. Safe to repeat, and has nothing
+     * to do once every ride has a bike.
+     */
+    suspend fun returnBikes(app: Context, dao: RideDao = PitwallDb.get(app).rides()) {
+        val all = dao.allFinished()
+        if (all.none { it.bikeId == null && it.origin != RideOrigin.DEMO }) return
+        var prev: Ride? = null
+        for (r in all) {
+            val p = prev
+            val pEnd = p?.endMs
+            val cut = r.bikeId == null && r.origin != RideOrigin.DEMO && p?.bikeId != null && pEnd != null && p.origin == r.origin && p.modelId == r.modelId &&
+                RideMath.continues(pEnd, r.startMs, SPLIT_GAP_MS, dao.lastSample(p.id), dao.firstSample(r.id))
+            prev = if (cut) r.copy(bikeId = p!!.bikeId).also { dao.update(it) } else r
+        }
     }
 
     /** Once, after the update that brings this: rides saved before fuel came from moving readings only. A ride without samples keeps its figure. */

@@ -138,4 +138,6 @@ enum Fmt {
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }
     static func money(_ v: Double) -> String { "₹ " + v.formatted(.number.precision(.fractionLength(0))) }
+    /// Worked out from the gauge, not known to be right: "≈ ₹ 45", "≈ 0.44".
+    static func about(_ v: String) -> String { "≈\u{00A0}" + v }
 }

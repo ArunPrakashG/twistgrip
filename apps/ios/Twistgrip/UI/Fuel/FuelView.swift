@@ -5,11 +5,15 @@ import TwistgripProtocol
 /// The tank as the bike reports it, and what riding costs from the rider's own fill-ups.
 struct FuelView: View {
     @Environment(BikeModel.self) private var bike
+    @Environment(Recorder.self) private var recorder
+    @Environment(\.modelContext) private var context
     @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
     @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
     @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
     @State private var adding = false
     @State private var editingPrice = false
+    /// What the gauge says this month's rides burned, and the distance of the rides that read it.
+    @State private var burned: (litres: Double, km: Double)?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -77,10 +81,8 @@ struct FuelView: View {
     private var costCard: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)!
         let paid = fills.filter { month.contains($0.date) }.reduce(0) { $0 + $1.cost }
-        let real = rides.filter { month.contains($0.start) && !$0.demo }
-        let litres = real.compactMap(\.fuelUsedLitres).reduce(0, +)
-        let km = real.reduce(0) { $0 + $1.distanceKm }
-        let burned = fuelPrice > 0 ? litres * fuelPrice : nil
+        let real = rides.filter { month.contains($0.start) && !$0.demo && $0 !== recorder.current }
+        let cost = burned.flatMap { fuelPrice > 0 && $0.litres > 0 ? $0.litres * fuelPrice : nil }
         return VStack(alignment: .leading, spacing: Space.s12) {
             HStack {
                 Text("Fuel cost").font(TGFont.button).foregroundStyle(Pal.tx1)
@@ -88,19 +90,37 @@ struct FuelView: View {
                 Text(month.start.formatted(.dateTime.month(.wide))).labelStyle()
             }
             HStack(alignment: .top) {
-                cost("Paid at the pump", Fmt.money(paid))
-                cost("Burned riding", burned.map(Fmt.money))
-                cost("Per km", burned.flatMap { km > 0 ? String(format: "₹ %.1f", $0 / km) : nil })
+                figure("Paid at the pump", Fmt.money(paid))
+                figure("Burned riding", cost.map { Fmt.about(Fmt.money($0)) })
+                figure("Per km", cost.flatMap { c in burned.flatMap { $0.km > 0 ? Fmt.about(String(format: "₹ %.1f", c / $0.km)) : nil } })
             }
             Text(fuelPrice > 0
-                 ? "Riding cost is the litres the gauge says you burned on your own rides, at your fuel price. Demo rides don't count."
+                 ? "≈\u{00A0}is an estimate: the litres the gauge says you burned on your own rides, at your fuel price. Demo rides don't count."
                  : "Set your fuel price to see what riding costs.")
                 .font(TGFont.caption).foregroundStyle(Pal.tx3)
         }
         .card()
+        .task(id: real.map(\.persistentModelID)) {
+            let store = context.container, recording = recorder.current?.persistentModelID
+            let sum = await Task.detached { FuelView.burnedFuel(in: month, except: recording, store: store) }.value
+            if !Task.isCancelled { burned = sum }
+        }
     }
 
-    private func cost(_ label: String, _ v: String?) -> some View {
+    /// Reads every sample of the month's rides, so away from the main thread and only when the rides change.
+    nonisolated static func burnedFuel(in month: DateInterval, except recording: PersistentIdentifier?, store: ModelContainer) -> (litres: Double, km: Double) {
+        let from = month.start, to = month.end
+        let rides = (try? ModelContext(store).fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.start >= from && $0.start < to && !$0.demo }))) ?? []
+        var pct = 0, km = 0.0
+        for r in rides where r.persistentModelID != recording {
+            guard let used = r.fuelUsedPct(r.sortedSamples) else { continue }
+            pct += used
+            km += r.distanceKm
+        }
+        return (Double(pct) / 100 * Tank.litres, km)
+    }
+
+    private func figure(_ label: String, _ v: String?) -> some View {
         VStack(alignment: .leading, spacing: Space.s4) {
             Text(label).labelStyle().lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Reading(value: v, font: TGFont.numS)

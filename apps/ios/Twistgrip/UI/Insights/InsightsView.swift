@@ -60,7 +60,8 @@ struct InsightsView: View {
             (RideFacts(id: r.persistentModelID, start: r.start, km: r.distanceKm, seconds: r.duration, topSpeedKmh: r.topSpeedKmh),
              r.sortedSamples.map { s in
                  // The recorder keeps 0 for a reading the bike didn't send; a running engine never reads 0 rpm.
-                 InsightSample(speedKmh: s.speedKmh, rpm: s.rpm > 0 ? s.rpm : nil, gear: s.gear > 0 ? s.gear : nil, brake: s.brake)
+                 InsightSample(t: s.t, speedKmh: s.speedKmh, rpm: s.rpm > 0 ? s.rpm : nil, gear: s.gear > 0 ? s.gear : nil,
+                               throttlePct: s.throttlePct, brake: s.brake)
              })
         })
     }
@@ -117,20 +118,22 @@ struct InsightsView: View {
     }
 
     private func slowing(_ d: Insights) -> some View {
-        section("Slowing down", note: "Speed shed with the throttle closed against speed shed with the brake on. The bike sends one brake signal for both brakes.") {
-            if let e = d.enginePct {
+        section("Slowing down", note: "Speed shed on the engine is with the throttle shut, in gear and no brake. The bike sends one brake signal for both brakes.") {
+            if let e = d.enginePct, let b = d.brakePct {
+                let parts = [(e, Pal.volt, "Engine \(e)%"), (b, Pal.coolant, "Brakes \(b)%"),
+                             (max(0, 100 - e - b), Pal.tx3, "Wind, hills, coasting \(max(0, 100 - e - b))%")]
+                let shown = parts.filter { $0.0 > 0 }
                 GeometryReader { geo in
+                    let width = geo.size.width - 2 * Double(shown.count - 1)
                     HStack(spacing: 2) {
-                        Rectangle().fill(Pal.volt).frame(width: max(0, geo.size.width * Double(e) / 100 - 1))
-                        Rectangle().fill(Pal.coolant)
+                        ForEach(shown, id: \.2) { p in Rectangle().fill(p.1).frame(width: max(0, width * Double(p.0) / 100)) }
                     }
                 }
                 .frame(height: 10)
                 .clipShape(Capsule())
-                HStack {
-                    legend(Pal.volt, "Engine braking \(e)%")
-                    Spacer()
-                    legend(Pal.coolant, "Brakes \(100 - e)%")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: Space.s12) { ForEach(parts, id: \.2) { legend($0.1, $0.2).fixedSize() } }
+                    VStack(alignment: .leading, spacing: Space.s4) { ForEach(parts, id: \.2) { legend($0.1, $0.2) } }
                 }
             } else {
                 missing("No slowing down recorded yet.")
@@ -149,7 +152,7 @@ struct InsightsView: View {
 
     private func when(_ d: Insights) -> some View {
         let peak = max(d.hourS.max() ?? 0, 1)
-        return section("When you ride", note: "Riding time by the hour a ride started.") {
+        return section("When you ride", note: "Riding time by hour of the day.") {
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(0..<24, id: \.self) { h in
                     RoundedRectangle(cornerRadius: 2)

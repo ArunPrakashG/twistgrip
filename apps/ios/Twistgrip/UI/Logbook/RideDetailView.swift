@@ -14,6 +14,8 @@ struct RideDetailView: View {
     @State private var rate: Double = 60
     @State private var confirmDelete = false
     @State private var samples: [RideSample] = []
+    /// Burned on this ride by the gauge, once it has dropped by at least a point.
+    @State private var litres: Double?
 
     var body: some View {
         ScrollView {
@@ -56,6 +58,7 @@ struct RideDetailView: View {
         }
         .onAppear {
             samples = ride.sortedSamples
+            litres = ride.fuelUsedPct(samples).flatMap { $0 > 0 ? Tank.litres * Double($0) / 100 : nil }
             // Debug check of the export without the share sheet: both files go to the app's Documents.
             if LaunchArgs.has("-exportRide"), let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 let gpx = RideGPX(ride: ride, samples: samples), csv = RideCSV(ride: ride, samples: samples)
@@ -92,8 +95,8 @@ struct RideDetailView: View {
             MetricTile(label: "Time", value: Fmt.clock(ride.duration))
             MetricTile(label: "Average", value: String(format: "%.0f", ride.avgKmh), unit: "km/h")
             MetricTile(label: "Top", value: "\(ride.topSpeedKmh)", unit: "km/h")
-            MetricTile(label: "Fuel", value: ride.fuelUsedLitres.map { String(format: "%.2f", $0) }, unit: "L")
-            MetricTile(label: "Cost", value: (fuelPrice > 0 ? ride.fuelUsedLitres : nil).map { Fmt.money($0 * fuelPrice) })
+            MetricTile(label: "Fuel", value: litres.map { Fmt.about(String(format: "%.2f", $0)) }, unit: "L")
+            MetricTile(label: "Cost", value: (fuelPrice > 0 ? litres : nil).map { Fmt.about(Fmt.money($0 * fuelPrice)) })
         }
     }
 

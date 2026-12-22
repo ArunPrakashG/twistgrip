@@ -76,6 +76,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         context.getSharedPreferences("ride_scores", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("record_moments", Context.MODE_PRIVATE).edit().clear().commit()
         com.arunprakashg.pitwall.rides.RidePlaces.clear(context)
+        com.arunprakashg.pitwall.rides.RegularRoutes.clear(context)
         com.arunprakashg.pitwall.ui.insights.EfficiencyStore.clear(context)
         com.arunprakashg.pitwall.ui.insights.RideSumsStore.clear(context)
         com.arunprakashg.pitwall.documents.Documents.clear(context)

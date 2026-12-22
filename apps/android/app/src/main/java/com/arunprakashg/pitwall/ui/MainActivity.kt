@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
         com.arunprakashg.pitwall.data.Units.load(this)
         com.arunprakashg.pitwall.data.Clock.load(this)
         com.arunprakashg.pitwall.rides.RidePlaces.load(this)
+        com.arunprakashg.pitwall.rides.RegularRoutes.load(this)
         com.arunprakashg.pitwall.ble.Pairing.refreshObserving(this)   // the system can lose the presence watch
         BikeRepository.modelFlow.value = Settings(this).model
         com.arunprakashg.pitwall.live.LastKnown.init(this)

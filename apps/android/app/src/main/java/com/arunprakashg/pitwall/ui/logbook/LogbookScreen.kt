@@ -100,6 +100,7 @@ fun LogbookScreen(
     modifier: Modifier = Modifier,
     onOpenRecord: (Kind) -> Unit = {},
     onOpenLaunch: () -> Unit = {},
+    onOpenRoute: (Long) -> Unit = {},
 ) {
     val c = Pitwall.colors
     val context = LocalContext.current
@@ -110,6 +111,7 @@ fun LogbookScreen(
     // Names new, imported and joined rides by where they went; nothing to do once each has its name.
     LaunchedEffect(rides) { rides?.let { com.arunprakashg.pitwall.rides.RidePlaces.fill(context, it) } }
     val book = rememberBook(own)
+    val routes = rememberRegularRoutes(every, bikes?.active)
     var shown by rememberSaveable { mutableIntStateOf(PAGE) }
     val everyFill = rememberLast(Reads.FILLS) { PitwallDb.get(context).garage().fillUps() }
     val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.orEmpty().filter { b.own(it.bikeId) } }.orEmpty() }
@@ -164,6 +166,7 @@ fun LogbookScreen(
         }
         val newest = list.first()
         if (book != null && book.anyRides) item(key = "records") { RecordsGrid(book, onOpenRecord, onOpenLaunch, Modifier.animateItem().padding(top = 20.dp)) }
+        if (!routes.isNullOrEmpty()) item(key = "routes") { RegularRoutesList(routes, { onOpenRoute(it.latest.id) }, Modifier.animateItem().padding(top = 20.dp)) }
 
         // A fill-up made at one of a ride's stops is drawn on that ride; one made while parked has a row of its own.
         // Each goes with one ride: the one it was made in, else the one it was made just after.

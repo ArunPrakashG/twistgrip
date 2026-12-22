@@ -1,6 +1,6 @@
 # Regular routes mockups, December 2026
 
-Waiting for approval. Drawn on 22 Dec 2026.
+Approved on 22 Dec 2026, and built to (#144).
 
 For #144: compare rides between the same two places. One board (`RegularRoutes.html`, with `RegularRoutes.png` beside it) in four panels:
 

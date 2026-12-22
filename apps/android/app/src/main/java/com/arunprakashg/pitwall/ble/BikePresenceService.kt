@@ -82,8 +82,8 @@ class BikePresenceService : CompanionDeviceService() {
             BikeLog.i(TAG, "bike disappeared but link is streaming, keeping it")
             return
         }
-        if (Watch.keyReminderPending(System.currentTimeMillis())) {   // BikeService stops itself once that is settled
-            BikeLog.i(TAG, "bike disappeared, waiting for the key reminder")
+        if (BikeService.waitsAfterRide(this)) {   // BikeService stops itself once that is settled
+            BikeLog.i(TAG, "bike disappeared, waiting for the key reminder or the camera")
             return
         }
         BikeLog.i(TAG, "bike disappeared, stopping")

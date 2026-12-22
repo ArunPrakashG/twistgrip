@@ -1,6 +1,6 @@
 # Action camera controls mockups, December 2026
 
-Waiting for approval. Drawn on 22 Dec 2026.
+Approved on 22 Dec 2026. Build to this.
 
 For #127: more say over when the action camera records. Builds on `2026-12-action-camera`. One board (`CameraControls.html`, with `CameraControls.png` beside it) in five panels:
 

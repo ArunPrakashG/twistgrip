@@ -123,6 +123,11 @@
             android:name=".surfaces.RideActions"
             android:exported="false" />
 
+        <!-- The camera notification's Stop now and Keep recording buttons, and its alarm before Android 14. -->
+        <receiver
+            android:name=".cameras.CameraActions"
+            android:exported="false" />
+
         <!-- Home-screen widgets. -->
         <receiver
             android:name=".widgets.BikeWidgetReceiver"

@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -91,18 +92,19 @@ internal fun TextEntry(value: String, onChange: (String) -> Unit, placeholder: S
 @Composable
 internal fun SwitchRow(
     title: String, subtitle: String?, checked: Boolean, tag: String,
-    first: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null, badge: String? = null, onChange: (Boolean) -> Unit,
+    first: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null, badge: String? = null,
+    value: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit,
 ) {
     if (!first) RowDivider()
-    Switchable(title, subtitle, checked, tag, enabled = enabled, icon = icon, badge = badge, modifier = Modifier.heightIn(min = 64.dp), onChange = onChange)
+    Switchable(title, subtitle, checked, tag, enabled = enabled, icon = icon, badge = badge, modifier = Modifier.heightIn(min = 64.dp), value = value, onChange = onChange)
 }
 
-/** Title, optional line under it, and a switch; the whole row toggles. */
+/** Title, optional line under it, and a switch; the whole row toggles, but for a [value] with a tap of its own. */
 @Composable
 internal fun Switchable(
     title: String, subtitle: String?, checked: Boolean, tag: String,
     modifier: Modifier = Modifier, enabled: Boolean = true, track: Color = Pitwall.colors.accentFill,
-    icon: ImageVector? = null, badge: String? = null, onChange: (Boolean) -> Unit,
+    icon: ImageVector? = null, badge: String? = null, value: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit,
 ) {
     val c = Pitwall.colors
     val x by animateFloatAsState(if (checked) 20f else 0f, tween(160), label = "knob")
@@ -118,10 +120,39 @@ internal fun Switchable(
             if (badge != null) BasicText(badge, style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.warn), maxLines = 1, softWrap = false)
             if (subtitle != null) BasicText(subtitle, style = rowSub())
         }
+        if (value != null) { Spacer(Modifier.width(8.dp)); value() }
         Spacer(Modifier.width(12.dp))
         Box(Modifier.size(52.dp, 32.dp).clip(Shapes.pill).background(if (checked) track else c.bg4).padding(3.dp)) {
             Box(Modifier.offset(x = x.dp).size(26.dp).clip(CircleShape).background(if (checked) c.onAccent else c.text2))
         }
+    }
+}
+
+/** A setting's value. Tapping steps it to the next one; [name] says what it belongs to when it's read out. */
+@Composable
+internal fun ValuePill(text: String, name: String, tag: String, off: Boolean = false, onTap: () -> Unit) {
+    val c = Pitwall.colors
+    Box(
+        Modifier.clip(Shapes.pill).background(c.bg3).clickable(role = Role.Button, onClickLabel = "Change", onClick = onTap)
+            .semantics { contentDescription = "$name: $text" }.testTag(tag)
+            .heightIn(min = 36.dp).padding(horizontal = 12.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(text, style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = if (off) c.text3 else c.text1, fontFeatureSettings = "tnum"), maxLines = 1)
+    }
+}
+
+/** Title, a line under it and a [ValuePill], for a setting without a switch. */
+@Composable
+internal fun ValueRow(title: String, subtitle: String, text: String, tag: String, off: Boolean = false, first: Boolean = false, onTap: () -> Unit) {
+    if (!first) RowDivider()
+    Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            BasicText(title, style = rowTitle())
+            BasicText(subtitle, style = rowSub())
+        }
+        Spacer(Modifier.width(12.dp))
+        ValuePill(text, title, tag, off, onTap)
     }
 }
 

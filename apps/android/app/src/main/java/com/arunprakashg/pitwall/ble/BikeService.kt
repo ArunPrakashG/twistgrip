@@ -24,6 +24,7 @@ import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.cameras.CameraRide
 import com.arunprakashg.pitwall.rides.Recorder
 import com.arunprakashg.pitwall.surfaces.Surfaces
 import kotlinx.coroutines.CoroutineScope
@@ -48,11 +49,13 @@ class BikeService : Service(), LocationFgs {
     private var lastNotifiedRecording = false
 
     /** Presence left the service up for "Got your key?"; that wait is over. */
-    private val keyWatchOver = Runnable {
-        if (bikeGone && BikeRepository.link.value != LinkState.STREAMING) {
-            BikeLog.i(TAG, "bike gone, stopping")
-            stopSelf()
-        }
+    private val keyWatchOver = Runnable { stopIfDone("key wait over") }
+
+    /** Stops once the bike has gone, unless something is still to come after the ride: "Got your key?", or the camera's stop. */
+    private fun stopIfDone(why: String) {
+        if (!bikeGone || BikeRepository.link.value == LinkState.STREAMING || waitsAfterRide(this)) return
+        BikeLog.i(TAG, "$why and bike gone, stopping")
+        stopSelf()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -77,11 +80,12 @@ class BikeService : Service(), LocationFgs {
         Recorder.start(this)
         Surfaces.start(this)
         gps = RideGps(this, this)
+        CameraRide.onSettled = { stopIfDone("camera done") }
         // GPS runs only while a bike ride records.
         scope.launch {
             Recorder.recording.collect {
                 if (it == Source.Bike) gps.start() else gps.stop()
-                com.arunprakashg.pitwall.cameras.CameraRide.onRecording(this@BikeService, it)
+                CameraRide.onRecording(this@BikeService, it)
                 refreshNotification()
             }
         }
@@ -89,11 +93,7 @@ class BikeService : Service(), LocationFgs {
             com.arunprakashg.pitwall.live.LastKnown.flush()
             Recorder.onSourceEnded(Source.Bike)   // stale telemetry must not keep a ride open
             refreshNotification()
-            // Presence said the bike left while we were still linked: nothing left to wait for, but "Got your key?".
-            if (bikeGone && !Watch.keyReminderPending(System.currentTimeMillis())) {
-                BikeLog.i(TAG, "link down and bike gone, stopping")
-                stopSelf()
-            }
+            stopIfDone("link down")   // presence said the bike left while we were still linked
         }, onKeyOff = { atMs ->
             BikeLog.i(TAG, "key off")
             gps.parkFix(atMs)
@@ -148,7 +148,8 @@ class BikeService : Service(), LocationFgs {
         main.removeCallbacksAndMessages(null)
         link.close()
         Recorder.onSourceEnded(Source.Bike)
-        com.arunprakashg.pitwall.cameras.CameraRide.ended(this)
+        CameraRide.onSettled = null
+        CameraRide.onServiceGone(this)
         gps.stop()
         scope.cancel()
         BikeRepository.linkFlow.value = if (Settings(this).bikeAddress == null) LinkState.NOT_PAIRED else LinkState.WAITING_FOR_BIKE
@@ -216,6 +217,9 @@ class BikeService : Service(), LocationFgs {
         @Volatile private var running = false
         /** Set by [BikePresenceService]: the system says the bike is out of range / off. */
         @Volatile var bikeGone = false
+
+        /** Something is still to come after the ride that needs this service: "Got your key?", or the camera's stop. */
+        fun waitsAfterRide(context: Context): Boolean = Watch.keyReminderPending(System.currentTimeMillis()) || CameraRide.holds(context)
 
         /** A call switch or the Phone permission changed: the call listener needs both, so a running service picks it up now. */
         fun watchCalls(context: Context) {

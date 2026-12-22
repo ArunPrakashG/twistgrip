@@ -324,6 +324,11 @@ class Settings(context: Context) {
     /** How many of the Experimental page's switches are on. */
     val experimentsOn: Int get() = listOf(labsNav, labsMusic, labsMessage).count { it }
 
+    /** Last month's cards that have been opened, "2026-11/3" for bike 3, so Insights stops offering them. */
+    var monthCardsOpened: Set<String>
+        get() = p.getStringSet("month_cards_opened", null)?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("month_cards_opened", v).apply()
+
     /** Cockpit layout name: Full or Focus. */
     var cockpitLayout: String
         get() = p.getString("cockpit_layout", "Full") ?: "Full"

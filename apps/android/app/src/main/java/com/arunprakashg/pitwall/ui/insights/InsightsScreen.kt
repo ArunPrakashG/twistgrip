@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.WbTwilight
@@ -66,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
 import com.arunprakashg.pitwall.ui.common.rememberLast
@@ -76,13 +78,16 @@ import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.Touch
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.InfoButton
+import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.logbook.rideTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.NumberFormat
 import java.text.SimpleDateFormat
+import java.time.YearMonth
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
@@ -91,7 +96,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun InsightsScreen(modifier: Modifier = Modifier) {
+fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (YearMonth) -> Unit = {}) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val dao = remember { PitwallDb.get(context).rides() }
@@ -124,6 +129,9 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
         }
         lastPrevious = bikeScope.active to previous
     }
+    // Last month's card, offered in the first week of a new one until it is opened.
+    var ready by remember { mutableStateOf<MonthCard.Ready?>(null) }
+    LaunchedEffect(bikes) { ready = bikes?.let { withContext(Dispatchers.IO) { MonthCard.ready(context, it) } } }
     // The efficiency score looks back 90 days, so it shows even in a month with no riding yet.
     var efficiency by remember { mutableStateOf(lastEfficiency) }
     LaunchedEffect(rides) { if (rides != null) efficiency = withContext(Dispatchers.IO) { EfficiencyStore.load(context) }.also { lastEfficiency = it } }
@@ -138,12 +146,29 @@ fun InsightsScreen(modifier: Modifier = Modifier) {
     }
     var info by rememberSaveable { mutableStateOf(false) }
     DetailScaffold("Insights", "insights", onBack = null, modifier = modifier, subtitle = sub, leading = { DataLabel(SimpleDateFormat("EEE d MMM", Locale.UK).format(Date())) }, trailing = {
+        // This month's card so far. The demo's rides never go on one, so it needs a real ride.
+        if (bikes != null && rides.orEmpty().any { MonthCard.counts(bikes, it) }) {
+            Box(
+                Modifier.size(Touch.standard).clip(CircleShape).background(c.bg2).clickable(onClickLabel = "Share $month") { onShareMonth(MonthCard.thisMonth()) }.testTag("share-month-button"),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.IosShare, contentDescription = "Share $month", tint = c.accent, modifier = Modifier.size(20.dp)) }
+            Spacer(Modifier.width(8.dp))
+        }
         Box(
             Modifier.size(Touch.standard).clip(CircleShape).background(c.bg2).clickable(onClickLabel = "How insights work") { info = !info },
             contentAlignment = Alignment.Center,
         ) { Icon(Icons.Outlined.Info, contentDescription = "How insights work", tint = c.text1, modifier = Modifier.size(20.dp)) }
     }) {
         if (info) Note("Everything here is worked out on your phone from the bike's own speed, rpm, gear, throttle and brake data, plus the fuel gauge. Nothing leaves the phone.")
+        ready?.let { r ->
+            GroupCard {
+                NavRow(
+                    "${MonthCard.name(r.month)} is ready to share", "${MonthCard.distance(r.km)} ${Units.distUnit} over ${r.rides} ${if (r.rides == 1) "ride" else "rides"}",
+                    Icons.Outlined.IosShare, "month-ready", onClick = { onShareMonth(r.month) }, first = true,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         // Until the month is worked out, the first two cards hold their places rather than the page filling in from the top.
         if (d == null) { LoadingBlock(220.dp); Spacer(Modifier.height(12.dp)); LoadingBlock(160.dp); return@DetailScaffold }
         if (d.rides == 0) { EfficiencyScoreCard(efficiency); return@DetailScaffold }

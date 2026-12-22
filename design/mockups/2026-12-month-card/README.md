@@ -1,6 +1,6 @@
 # Month card mockups, December 2026
 
-Waiting for approval. Drawn on 22 Dec 2026.
+Approved on 22 Dec 2026, and built to (#145).
 
 For #145: share a month of riding as one picture. One board (`MonthCard.html`, with `MonthCard.png` beside it) in four panels:
 

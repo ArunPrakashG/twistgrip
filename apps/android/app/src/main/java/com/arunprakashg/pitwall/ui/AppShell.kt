@@ -143,6 +143,8 @@ sealed interface Route {
     data class TripDetail(val key: String) : Route
     /** A record in the record book, by its key. */
     data class RecordDetail(val kind: String) : Route
+    /** The card for a month of riding, "2026-12". */
+    data class ShareMonth(val month: String) : Route
     /** The record a ride just set, opened as it is saved or from the notification. */
     data class NewRecord(val rideId: Long) : Route
     data object Groups : Route
@@ -155,6 +157,7 @@ sealed interface Route {
             is RideDetail -> "RideDetail:${r.id}"
             is RecordDetail -> "Record:${r.kind}"
             is TripDetail -> "Trip:${r.key}"
+            is ShareMonth -> "ShareMonth:${r.month}"
             is NewRecord -> "NewRecord:${r.rideId}"
             is Join -> "Join:${r.token}"
             is Group -> "Group:${r.id}"
@@ -172,6 +175,7 @@ sealed interface Route {
             s.startsWith("Share:") -> RideDetail(s.substringAfter(':').toLong(), share = true)
             s.startsWith("Record:") -> RecordDetail(s.substringAfter(':'))
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
+            s.startsWith("ShareMonth:") -> ShareMonth(s.substringAfter(':'))
             s.startsWith("NewRecord:") -> NewRecord(s.substringAfter(':').toLong())
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
@@ -296,7 +300,10 @@ fun AppShell(
                             onOpenLearn = { go(Route.Learn) },
                             onOpenCamera = { go(Route.ActionCamera) },
                         )
-                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding())
+                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding(), onShareMonth = { go(Route.ShareMonth(it.toString())) })
+                        is Route.ShareMonth -> com.arunprakashg.pitwall.ui.insights.ShareMonthScreen(
+                            java.time.YearMonth.parse(route.month), onBack = { back() }, modifier = pushed,
+                        )
                         Route.Records -> com.arunprakashg.pitwall.ui.records.RecordsScreen(
                             onBack = { back() }, modifier = pushed,
                             onOpenRecord = { go(Route.RecordDetail(it.key)) }, onOpenLaunch = { go(Route.LaunchTimer) },

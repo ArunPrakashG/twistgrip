@@ -1,0 +1,4 @@
+<en-US>
+What's new in 0.22
+• The last ride's cost now shows ≈, because it is an estimate.
+</en-US>

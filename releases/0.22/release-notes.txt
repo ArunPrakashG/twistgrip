@@ -1,0 +1,9 @@
+<en-US>
+What's new in 0.22
+• Your month: rides, distance and cost on one card to share.
+• Bike documents: keep RC, insurance and PUC on the phone, with expiry reminders.
+• Regular routes: compare rides you repeat.
+• The fuel gauge learns your tank as you fill up.
+• Crash check (experimental, off by default): asks if you're OK after a hard knock and notes the answer in the app.
+• Mileage, fuel cost and ride scores are worked out more accurately. Insights opens faster.
+</en-US>

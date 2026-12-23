@@ -15,6 +15,7 @@ import com.arunprakashg.pitwall.R
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.FuelCost
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.rides.Recorder
 import com.arunprakashg.pitwall.ui.MainActivity
@@ -87,7 +88,7 @@ object RideNotification {
             .setSmallIcon(R.drawable.ic_stat_pitwall)
             .setContentTitle(record?.let { "New record: ${it.kind.label.lowercase(Locale.UK)}, ${RecordText.value(it.kind, it.value)} ${RecordText.unit(it.kind, it.value)}" } ?: "Ride saved · $title")
             .setContentText(Units.also { it.load(context) }
-            .let { "%.1f %s in %d min · average %d %s".format(Units.dist(r.distanceKm), Units.distUnit, minutes, Units.speed(r.avgSpeedKmh), Units.speedUnit) } + (cost?.let { " · ${CostText.about(it)}" } ?: ""))
+            .let { "%.1f %s in %d min · average %d %s".format(Units.dist(r.distanceKm), Units.distUnit, minutes, Units.speed(RideMath.averageKmh(r)), Units.speedUnit) } + (cost?.let { " · ${CostText.about(it)}" } ?: ""))
             .setAutoCancel(true)
             .setContentIntent(DeepLink.pending(context, if (record != null) DeepLink.record(rideId) else DeepLink.ride(rideId)))
             .addAction(0, "View ride", DeepLink.pending(context, DeepLink.ride(rideId)))

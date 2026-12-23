@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.designsystem.Pitwall
@@ -197,7 +198,7 @@ private fun how(k: Kind, e: Entry, ride: Ride?, samples: List<Sample>?, counted:
         Kind.Longest -> ride?.let {
             val s = it.durationS
             val t = if (s >= 3600) "${s / 3600} h ${(s % 3600) / 60} min" else "${(s + 30) / 60} min"
-            "$t on $name, at ${Units.speed(it.avgSpeedKmh)} ${Units.speedUnit} on average."
+            "$t on $name, at ${Units.speed(RideMath.averageKmh(it))} ${Units.speedUnit} on average."
         } ?: ""
         Kind.Smoothest -> "The rider score of $name, over ${RecordText.km(ride?.distanceKm ?: 0.0)} ${Units.distUnit}. It weighs how smoothly you rode, shifted, braked and used fuel."
         Kind.Day -> {

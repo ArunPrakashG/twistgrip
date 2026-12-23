@@ -48,7 +48,7 @@ data class Ride(
     val durationS: Long = 0,
     val distanceKm: Double = 0.0,
     val maxSpeedKmh: Int = 0,
-    val avgSpeedKmh: Int = 0,      // moving average
+    val avgSpeedKmh: Int = 0,      // while moving, from the speedometer; beside a time show RideMath.averageKmh
     val maxRpm: Int = 0,
     val brakeCount: Int = 0,
     val fuelUsedPct: Int? = null,
@@ -389,6 +389,14 @@ object RideMath {
             hasRoute = fixes >= 2,
         )
     }
+
+    /** The ride's distance over its time, km/h: the average that agrees with the two shown beside it. */
+    fun averageKmh(r: Ride): Int = if (r.durationS > 0) Math.round(r.distanceKm * 3600 / r.durationS).toInt() else 0
+
+    /** How long the wheels were turning, which leaves out red lights as well as the stops. */
+    fun movingSeconds(samples: List<Sample>): Long = samples.zipWithNext { a, b ->
+        (b.tMs - a.tMs).takeIf { (a.speedKmh ?: 0) > 0 && it <= STOP_GAP_MS } ?: 0
+    }.sum() / 1000
 
     fun worthKeeping(r: Ride) = r.durationS >= MIN_DURATION_S && r.distanceKm >= MIN_DISTANCE_KM
 }

@@ -5,6 +5,7 @@ import android.content.Intent
 import com.arunprakashg.pitwall.data.FuelCost
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import kotlin.math.roundToInt
 
@@ -18,7 +19,7 @@ import kotlin.math.roundToInt
  * - [BIKE_CONNECTED], [BIKE_DISCONNECTED]: no more.
  * - [RIDE_STARTED]: [EXTRA_FUEL_PCT], [EXTRA_RANGE_KM] when known.
  * - [RIDE_ENDED]: [EXTRA_RIDE_ID], [EXTRA_DISTANCE_KM], [EXTRA_DURATION_MIN], [EXTRA_TOP_SPEED_KMH],
- *   [EXTRA_AVG_SPEED_KMH], [EXTRA_FUEL_LITRES] and [EXTRA_FUEL_COST_RS] when they can be worked out.
+ *   [EXTRA_AVG_SPEED_KMH] (the distance over the duration), [EXTRA_FUEL_LITRES] and [EXTRA_FUEL_COST_RS] when they can be worked out.
  * - [PARKED]: [EXTRA_ODO_KM] when known.
  * - [ALERT]: [EXTRA_KIND] (fuel_low, indicator, stand, …), [EXTRA_TITLE], [EXTRA_DETAIL].
  */
@@ -72,7 +73,7 @@ object Automations {
             putExtra(EXTRA_DISTANCE_KM, (r.distanceKm * 10).roundToInt() / 10.0)
             putExtra(EXTRA_DURATION_MIN, (r.durationS / 60).toInt())
             putExtra(EXTRA_TOP_SPEED_KMH, r.maxSpeedKmh)
-            putExtra(EXTRA_AVG_SPEED_KMH, r.avgSpeedKmh)
+            putExtra(EXTRA_AVG_SPEED_KMH, RideMath.averageKmh(r))
             fuel.litres?.let { putExtra(EXTRA_FUEL_LITRES, (it * 100).roundToInt() / 100.0) }
             fuel.costRs?.let { putExtra(EXTRA_FUEL_COST_RS, it.roundToInt()) }
         }

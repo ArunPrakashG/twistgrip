@@ -433,7 +433,7 @@ private fun writeLogbookCsv(rides: List<Ride>, out: java.io.OutputStream) {
         rides.forEach { r ->
             w.write(listOf(
                 f.format(Date(r.startMs)), "\"${rideTitle(r)}\"", kmMetric(r.distanceKm), (r.durationS / 60).toString(),
-                r.maxSpeedKmh.toString(), r.avgSpeedKmh.toString(), r.brakeCount.toString(), r.fuelUsedPct?.toString() ?: "", r.origin,
+                r.maxSpeedKmh.toString(), RideMath.averageKmh(r).toString(), r.brakeCount.toString(), r.fuelUsedPct?.toString() ?: "", r.origin,
             ).joinToString(",") + "\n")
         }
     }

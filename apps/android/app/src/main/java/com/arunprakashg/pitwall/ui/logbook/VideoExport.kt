@@ -220,7 +220,8 @@ internal object VideoExport {
         w.name("end_utc").value(utc.format(Date(end)))
         w.name("start_local").value(local.format(Date(start)))
         w.name("distance_km").value(round(r.distanceKm, 1))
-        w.name("moving_s").value(r.durationS)
+        w.name("riding_s").value(r.durationS)
+        w.name("moving_s").value(RideMath.movingSeconds(input.samples))
         w.name("elapsed_s").value((end - start) / 1000)
         w.name("avg_moving_speed_kmh").value(r.avgSpeedKmh.toLong())
         w.name("top_speed_kmh").value(r.maxSpeedKmh.toLong())
@@ -349,7 +350,8 @@ internal object VideoExport {
         val hm = Clock.formatter(Clock.hm, input.zone)
         val parts = ArrayList<String>()
         parts += "${rideTitle(r)} on ${Models.byId(r.modelId).name}, $day, ${hm.format(Date(r.startMs))} to ${hm.format(Date(end))} local time (UTC${local.format(Date(r.startMs)).takeLast(6)})."
-        parts += "%.1f km in %s of riding, %d km/h on average while moving, top speed %d km/h.".format(Locale.US, r.distanceKm, duration(r.durationS), r.avgSpeedKmh, r.maxSpeedKmh)
+        parts += "%.1f km in %s of riding, %s of it moving at %d km/h on average, top speed %d km/h."
+            .format(Locale.US, r.distanceKm, duration(r.durationS), duration(RideMath.movingSeconds(input.samples)), r.avgSpeedKmh, r.maxSpeedKmh)
         if (legs >= 2) parts += "$legs legs with $stops ${if (stops == 1) "stop" else "stops"} off the bike" + (if (fuelStops > 0) ", $fuelStops of them for fuel." else ".")
         else parts += "Ridden in one go, without getting off."
         val brakes = events.count { it.type == "hard_brake" }

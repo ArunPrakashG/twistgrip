@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.PillButton
@@ -96,7 +97,7 @@ fun NewRecordScreen(rideId: Long, onClose: () -> Unit, onShare: () -> Unit, onOp
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             val s = r.durationS
             Stat("TIME", if (s >= 3600) "${s / 3600} h ${(s % 3600) / 60}" else "${(s + 30) / 60} min", null, Modifier.weight(1f))
-            Stat("AVG", "${Units.speed(r.avgSpeedKmh)}", Units.speedUnit, Modifier.weight(1f))
+            Stat("AVG", "${Units.speed(RideMath.averageKmh(r))}", Units.speedUnit, Modifier.weight(1f))
             Stat("TOP", "${Units.speed(r.maxSpeedKmh)}", null, Modifier.weight(1f))
         }
         Spacer(Modifier.height(20.dp))

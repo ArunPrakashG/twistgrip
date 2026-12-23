@@ -9,8 +9,9 @@ import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.live.Source
-import com.arunprakashg.pitwall.protocol.Field
 import com.arunprakashg.pitwall.protocol.Frame
+import com.arunprakashg.pitwall.protocol.FrameBuilder
+import com.arunprakashg.pitwall.protocol.FrameDecoder
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.rides.Recorder
 import com.arunprakashg.pitwall.rides.RideJoin
@@ -33,17 +34,17 @@ class RideJoinFlowTest {
     private val context: Context get() = freshApp.context
     private val dao get() = PitwallDb.get(context).rides()
     private var now = 1_800_000_000_000L
+    private val telemetry = Telemetry()
+    private val frame = ByteArray(Frame.SIZE)
 
     @After fun restoreClock() { Recorder.clock = System::currentTimeMillis }
 
     /** 90 s at 60 km/h, 1.8 km, from the odometer reading [odoDeci]; the clock ends up at the last frame. */
     private fun ride(odoDeci: Int, kmh: Int = 60) {
         for (i in 0 until 90) {
-            val t = Telemetry()
-            t.values[Field.SPEED_KMH] = kmh
-            t.values[Field.ODO_DECI_KM] = odoDeci + i / 5
-            t.values[Field.RPM] = 5_000
-            Recorder.onFrame(Source.Bike, ByteArray(Frame.SIZE), t, now)
+            FrameBuilder.live(frame, kmh, odoDeci + i / 5, fuelPct = 80, topSpeedKmh = 120, throttlePct = 15, zeroTo60DeciS = -1, avgKmpl = 34, rpm = 5_000)
+            FrameDecoder.decode(frame, telemetry, now)
+            Recorder.onFrame(Source.Bike, frame, telemetry, now)
             now += 1_000
         }
     }

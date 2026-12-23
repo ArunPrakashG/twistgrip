@@ -99,7 +99,7 @@ class LiveRideFlowTest {
         status(gear = 3)
         live(60, 100_000)
         recording()
-        live(95, 100_100)
+        live(95, 100_100); live(95, 100_100)   // one reading alone could be a bad frame
         live(50, 100_184)
         shows("18.4")
         rule.waitUntil(10_000) { ThisRide.topKmh() == 95 }
@@ -129,7 +129,7 @@ class LiveRideFlowTest {
         assertEquals(0L, ThisRide.seconds())
         live(40, 100_184)
         recording()
-        live(42, 100_214)
+        live(42, 100_214); live(42, 100_214)
         shows("3.0")
         rule.waitUntil(10_000) { ThisRide.topKmh() == 42 }
         assertTrue("the clock is this ride's", ThisRide.seconds() < 60)

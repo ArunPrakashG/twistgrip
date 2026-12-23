@@ -7,6 +7,8 @@ import com.arunprakashg.pitwall.analytics.RiderMetrics
 import com.arunprakashg.pitwall.analytics.Stop
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.rides.Recorder
+import com.arunprakashg.pitwall.rides.RideCounts
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
@@ -103,7 +105,7 @@ internal class RideSums(
  */
 internal object RideSumsStore {
     /** Bump when [InsightMath.sums] or what it calls changes, so kept sums are worked out again. The rider's scores have [EfficiencyScore.FORMULA]. */
-    private const val VERSION = 2
+    private const val VERSION = 3
     private const val PART = ".part"
 
     private fun dir(context: Context) = File(context.noBackupFilesDir, "insights")
@@ -119,7 +121,10 @@ internal object RideSumsStore {
         for (r in rides) {
             val file = File(dir, "${r.id}")
             val kept = read(file, stamp(r))
-            out[r.id] = kept ?: InsightMath.sums(r, dao.samples(r.id).ifEmpty { null } ?: continue).also { write(file, stamp(r), it) }
+            out[r.id] = kept ?: InsightMath.sums(
+                r, dao.samples(r.id).ifEmpty { null } ?: continue,
+                r.framesFile?.let { RideCounts.of(File(Recorder.ridesDir(context), it), r.modelId) }?.shifts,
+            ).also { write(file, stamp(r), it) }
         }
         return out
     }

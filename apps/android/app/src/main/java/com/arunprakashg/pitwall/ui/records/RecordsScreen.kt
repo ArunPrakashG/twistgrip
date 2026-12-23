@@ -95,7 +95,7 @@ fun RecordsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenRecor
                 val eco = rides.filter { it.distanceKm >= 5 }.mapNotNull { r -> EconomyText.ofRide(r)?.let { r to it } }.maxByOrNull { it.second }
                 FactRow("Best economy", eco?.let { "${EconomyText.text(it.second)} · ${df.format(Date(it.first.startMs))}" } ?: "--")
                 val ms = settings.launchBestMs("0-100")
-                FactRow("Best 0-100 km/h", if (ms > 0) String.format(Locale.US, "%.2f s", ms / 1000.0) else "--")
+                FactRow("Best 0-100 km/h", if (ms > 0) String.format(Locale.US, "%.1f s", ms / 1000.0) else "--")
             }
         }
         Spacer(Modifier.height(16.dp))

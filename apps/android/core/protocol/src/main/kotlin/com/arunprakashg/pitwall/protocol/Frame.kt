@@ -30,6 +30,9 @@ object Frame {
 
     const val DEFAULT_KEY = 0xEA
 
+    /** Whether [f] is the frame with the speed, revs and throttle, about ten a second; the others leave those as they were. */
+    fun isLive(f: ByteArray): Boolean = f[0].toInt() == START_BIKE && f[1].toInt() == ID_LIVE
+
     /** XOR bytes 2..18 with [key]. The same call encodes and decodes. */
     fun xorInPlace(f: ByteArray, key: Int = DEFAULT_KEY) {
         for (i in 2 until SIZE - 1) f[i] = (f[i].toInt() xor key).toByte()

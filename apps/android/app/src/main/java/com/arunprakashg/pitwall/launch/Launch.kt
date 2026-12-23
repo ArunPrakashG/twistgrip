@@ -4,6 +4,7 @@ import android.content.Context
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Field
+import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.Telemetry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,7 +37,7 @@ sealed interface LaunchState {
 
 /**
  * Times a launch from the bike's own speed frames, about ten a second, interpolating the
- * moment the target speed was crossed. Braking or a run over [MAX_RUN_MS] cancels it.
+ * moment the target speed was crossed, which is good to about a tenth of a second. Braking or a run over [MAX_RUN_MS] cancels it.
  * Only the rider's own bike sets a best: the demo's run is invented.
  */
 object Launch {
@@ -69,10 +70,13 @@ object Launch {
     }
 
     @Synchronized
-    fun onFrame(from: Source, t: Telemetry, now: Long) {
+    fun onFrame(from: Source, frame: ByteArray, t: Telemetry, now: Long) {
         val st = _state.value
         if (st is LaunchState.Idle || st is LaunchState.Done || st is LaunchState.Cancelled) return
-        // Every frame counts, not just speed changes: at rest the speed never changes, but the
+        if (st is LaunchState.Running && t[Field.BRAKE] == 1) { _state.value = LaunchState.Cancelled(st.target, "Braking cancelled the run"); return }
+        // The other frames say nothing new about the speed, and would put an old one at a later time.
+        if (!Frame.isLive(frame)) return
+        // Every speed frame counts, not just changes: at rest the speed never changes, but the
         // last frame at rest is when a standing start begins.
         val kmh = t[Field.SPEED_KMH]
         if (kmh == Telemetry.UNKNOWN) return
@@ -96,13 +100,10 @@ object Launch {
             }
             is LaunchState.Running -> {
                 val target = st.target
-                if (t[Field.BRAKE] == 1) { _state.value = LaunchState.Cancelled(target, "Braking cancelled the run"); return }
                 if (now - st.startMs > MAX_RUN_MS) { _state.value = LaunchState.Cancelled(target, "Took longer than 30 s"); return }
                 if (kmh < lastKmh - 5) { _state.value = LaunchState.Cancelled(target, "Speed dropped, so the run was cancelled"); return }
-                if (kmh != lastKmh) {
-                    trace.add(TracePoint(now - st.startMs, kmh))
-                    _live.value = trace.toList()
-                }
+                trace.add(TracePoint(now - st.startMs, kmh))
+                _live.value = trace.toList()
                 if (kmh >= target.to) finish(target, st.startMs, cross(lastMs, lastKmh, now, kmh, target.to), t, from)
             }
             else -> Unit

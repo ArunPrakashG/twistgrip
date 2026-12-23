@@ -43,8 +43,8 @@ import java.io.File
  *
  * Frame threads only copy and enqueue; one coroutine does the rest in order. A ride starts when
  * the bike moves and ends after [IDLE_END_MS] standing still, [SILENT_END_MS] without frames, a
- * change of source or a disconnect. Every frame goes to the ride's frame file; one sample a second
- * goes to the database. Rides too short to matter are dropped.
+ * change of source or a disconnect. Every frame goes to the ride's frame file and its [RideCounts]; one
+ * sample a second goes to the database. Rides too short to matter are dropped.
  */
 object Recorder {
     private const val TAG = "Recorder"
@@ -54,10 +54,6 @@ object Recorder {
     private const val FLUSH_EVERY = 10
     private const val GPS_FRESH_MS = 5_000L
     private const val PARK_FIX_MS = 120_000L
-    /** An upshift counts as clutchless when the throttle stayed this open for [QS_WINDOW_MS] before the gear changed. */
-    internal const val QS_THROTTLE_PCT = 20
-    private const val QS_WINDOW_MS = 700L
-    private const val MIN_SHIFT_KMH = 10
 
     private sealed interface Event
     private class FrameEvent(val source: Source, val atMs: Long, val frame: ByteArray, val v: IntArray) : Event
@@ -164,7 +160,8 @@ object Recorder {
 
     // ---- recorder thread ----
 
-    private class Session(val rideId: Long, val source: Source, val writer: FrameFile.Writer, val startMs: Long, burnedL: Double = 0.0) {
+    private class Session(val rideId: Long, val source: Source, val writer: FrameFile.Writer, val startMs: Long, burnedL: Double = 0.0, from: Ride? = null) {
+        val counts = RideCounts(from)
         val fuel = FuelFlow.Meter(startLitres = burnedL)
         val pending = ArrayList<Sample>()
         var lastSampleMs = 0L
@@ -173,12 +170,6 @@ object Recorder {
         var parkFix: LocationEvent? = null
         var idleSinceMs = 0L
         var sampleCount = 0
-        /** The geared position last seen, 1..6, or -1 in neutral and before the first status frame. */
-        var gear = -1
-        /** Throttle readings (time, %) from the last [QS_WINDOW_MS], to see whether it closed before a shift. */
-        val throttle = ArrayDeque<Pair<Long, Int>>()
-        var upshifts = 0
-        var clutchless = 0
     }
 
     private var session: Session? = null
@@ -242,9 +233,9 @@ object Recorder {
         s.lastFrameMs = e.atMs
         s.parkFix = fix
 
-        trackShifts(s, e.atMs, speed)
+        s.counts.push(e.atMs, Frame.isLive(e.frame), speed, latest[1], latest[2], latest[3], latest[4])
         if (currentRideStartOdo == Telemetry.UNKNOWN) currentRideStartOdo = latest[6]
-        if (speed > currentRideTopKmh) currentRideTopKmh = speed
+        currentRideTopKmh = s.counts.topKmh
         s.fuel.push(e.atMs, latest[1], latest[2].coerceAtLeast(0), latest[3].coerceAtLeast(0), speed.coerceAtLeast(0))
         currentRideUsedMl = (s.fuel.litres * 1000).toInt()
 
@@ -255,31 +246,9 @@ object Recorder {
 
         if (e.atMs - s.lastSampleMs >= SAMPLE_MS) {
             s.lastSampleMs = e.atMs
-            s.pending += sampleAt(s.rideId, e.atMs)
+            s.pending += sampleAt(s, e.atMs)
             if (++s.sampleCount % FLUSH_EVERY == 0) flush(s)
         }
-    }
-
-    /**
-     * Counts upshifts and, of those, the ones with the throttle held open. The cluster never says
-     * whether the clutch was pulled, so this is the quickshifter's signature rather than a reading:
-     * with the clutch the throttle is rolled off before the lever moves, without it the gear changes
-     * under load.
-     */
-    private fun trackShifts(s: Session, atMs: Long, speed: Int) {
-        val throttle = latest[2]
-        if (throttle != Telemetry.UNKNOWN) {
-            s.throttle.addLast(atMs to throttle)
-            while (s.throttle.isNotEmpty() && atMs - s.throttle.first().first > QS_WINDOW_MS) s.throttle.removeFirst()
-        }
-        val gear = latest[3].takeIf { it in 1..6 } ?: -1
-        if (gear == s.gear) return
-        if (s.gear in 1..5 && gear == s.gear + 1 && speed >= MIN_SHIFT_KMH) {
-            s.upshifts++
-            val held = s.throttle.size >= 2 && s.throttle.all { it.second >= QS_THROTTLE_PCT }
-            if (held) s.clutchless++
-        }
-        s.gear = gear
     }
 
     private suspend fun begin(source: Source, atMs: Long): Session {
@@ -328,9 +297,7 @@ object Recorder {
         val garage = PitwallDb.get(app).garage()
         garage.deleteSpotsOfRide(prev.id)   // the bike did not stay at the stop
         dao.update(prev.copy(endMs = null, framesFile = name))
-        val s = Session(prev.id, source, writer, prev.startMs, burnedL = FuelFlow.rawLitres(dao.samples(prev.id)) * FuelFlow.scale)
-        s.upshifts = prev.upshifts
-        s.clutchless = prev.clutchlessUpshifts
+        val s = Session(prev.id, source, writer, prev.startMs, burnedL = FuelFlow.rawLitres(dao.samples(prev.id)) * FuelFlow.scale, from = prev)
         session = s
         currentRideStartMs = prev.startMs
         currentRideStartOdo = dao.firstSample(prev.id)?.odoKm?.let { (it * 10).roundToInt() } ?: latest[6]
@@ -343,14 +310,16 @@ object Recorder {
         return s
     }
 
-    private fun sampleAt(rideId: Long, atMs: Long): Sample {
+    private fun sampleAt(s: Session, atMs: Long): Sample {
         val v = latest
         fun known(i: Int) = v[i].takeIf { it != Telemetry.UNKNOWN }
+        fun steady(now: Int, i: Int) = if (now != Telemetry.UNKNOWN) now else known(i)
+        val braked = s.counts.braked()
         val loc = fix?.takeIf { atMs - it.atMs in -GPS_FRESH_MS..GPS_FRESH_MS }
         return Sample(
-            rideId = rideId, tMs = atMs,
-            speedKmh = known(0), rpm = known(1), throttlePct = known(2), gear = known(3),
-            brake = known(4)?.let { it != 0 }, fuelPct = known(5), odoKm = known(6)?.let { it / 10.0 },
+            rideId = s.rideId, tMs = atMs,
+            speedKmh = steady(s.counts.kmh, 0), rpm = steady(s.counts.rpm, 1), throttlePct = known(2), gear = known(3),
+            brake = known(4)?.let { braked }, fuelPct = known(5), odoKm = known(6)?.let { it / 10.0 },
             lat = loc?.lat, lon = loc?.lon, altM = loc?.altM,
             batteryV = known(7), engineTempRaw = known(8),
         )
@@ -394,7 +363,9 @@ object Recorder {
     private suspend fun finish(rideId: Long, why: String, s: Session? = null): Boolean {
         val ride = dao.get(rideId) ?: return false
         val summary = RideMath.summarise(ride, dao.samples(rideId))
-        val done = if (s == null) summary else summary.copy(upshifts = s.upshifts, clutchlessUpshifts = s.clutchless)
+        // A ride cut off by a crash has its frames up to then.
+        val counts = s?.counts ?: ride.framesFile?.let { RideCounts.of(File(ridesDir(app), it), ride.modelId) }
+        val done = counts?.on(summary) ?: summary
         if (RideMath.worthKeeping(done) || com.arunprakashg.pitwall.alerts.CrashChecks.keepsRide(app, rideId)) {
             dao.update(done)
             BikeLog.i(TAG, "ride $rideId kept ($why): ${done.distanceKm} km, ${done.durationS} s")

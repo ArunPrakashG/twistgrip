@@ -120,7 +120,7 @@ fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val big = when (val s = state) {
             is LaunchState.Done -> secs(s.ms)
             is LaunchState.Running -> secs(elapsed)
-            else -> "0.00"
+            else -> secs(0)
         }
         val tone = when (state) { is LaunchState.Done -> c.accent; is LaunchState.Running -> c.text1; else -> c.text3 }
         Row(
@@ -160,7 +160,7 @@ fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         val trace = (state as? LaunchState.Done)?.trace ?: live
         Chart(trace, bestTrace, shown)
         Spacer(Modifier.height(10.dp))
-        Splits(trace, shown)
+        Splits(trace, shown, (state as? LaunchState.Done)?.ms)
         Spacer(Modifier.height(14.dp))
         (state as? LaunchState.Done)?.clusterZeroTo60Ms?.let { Note("The cluster's own 0–60 timer says ${secs(it)} s.") }
         if (Live.source == Source.None) Note("Connect the bike or start the demo bike; the timer runs on the bike's own speed.")
@@ -179,7 +179,8 @@ fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-private fun secs(ms: Long) = "%.2f".format(Locale.US, ms / 1000.0)
+/** Ten speed readings a second don't tell a hundredth apart. */
+private fun secs(ms: Long) = "%.1f".format(Locale.US, ms / 1000.0)
 
 private fun parseTrace(s: String): List<TracePoint> =
     s.split(',').mapNotNull { p -> p.split(':').takeIf { it.size == 2 }?.let { (a, b) -> a.toLongOrNull()?.let { ms -> b.toIntOrNull()?.let { TracePoint(ms, it) } } } }
@@ -247,23 +248,31 @@ private fun Chart(trace: List<TracePoint>, best: List<TracePoint>, target: Launc
     }
 }
 
-/** When the run passed each step on the way to the target. */
+/** When [trace] passed [kmh], between the two readings either side of it as the run itself is timed; null before it has. */
+private fun reached(trace: List<TracePoint>, kmh: Int): Long? {
+    val i = trace.indexOfFirst { it.kmh >= kmh }
+    if (i <= 0) return trace.getOrNull(i)?.ms
+    val a = trace[i - 1]; val b = trace[i]
+    return a.ms + (b.ms - a.ms) * (kmh - a.kmh) / (b.kmh - a.kmh)
+}
+
+/** When the run passed each step on the way to the target, and [doneMs] for the target itself. */
 @Composable
-private fun Splits(trace: List<TracePoint>, target: LaunchTarget) {
+private fun Splits(trace: List<TracePoint>, target: LaunchTarget, doneMs: Long?) {
     val c = Pitwall.colors
     val span = target.to - target.from
     val marks = listOf(target.from + span / 3, target.from + span * 2 / 3, target.to)
         .map { (it + 5) / 10 * 10 }.distinct().let { if (it.last() != target.to) it.dropLast(1) + target.to else it }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         marks.forEach { m ->
-            val hit = trace.firstOrNull { it.kmh >= m }
+            val hit = if (m == target.to && doneMs != null) doneMs else reached(trace, m)
             Column(
                 Modifier.weight(1f).clip(RoundedCornerShape(14.dp)).background(c.bg1).padding(horizontal = 12.dp, vertical = 10.dp)
                     .semantics(mergeDescendants = true) {}.testTag("launch-split"),
             ) {
                 DataLabel("${target.from}–$m")
                 Spacer(Modifier.height(4.dp))
-                BasicText(hit?.let { "${secs(it.ms)} s" } ?: "—", style = Pitwall.type.numM.copy(fontSize = 18.sp, color = if (hit != null) c.text1 else c.text3))
+                BasicText(hit?.let { "${secs(it)} s" } ?: "—", style = Pitwall.type.numM.copy(fontSize = 18.sp, color = if (hit != null) c.text1 else c.text3))
             }
         }
     }

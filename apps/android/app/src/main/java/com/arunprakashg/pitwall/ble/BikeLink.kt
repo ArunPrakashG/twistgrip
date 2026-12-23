@@ -415,7 +415,7 @@ class BikeLink(
             Recorder.onFrame(Source.Bike, rxBuf, telemetry, now)
             Watch.onFrame(Source.Bike, telemetry, now)
             com.arunprakashg.pitwall.alerts.CrashCheck.onFrame(Source.Bike, telemetry, now)
-            Launch.onFrame(Source.Bike, telemetry, now)
+            Launch.onFrame(Source.Bike, rxBuf, telemetry, now)
             Calls.onHandlebar(context, telemetry[Field.HANDLEBAR])
             if (music) MusicButtons.onPress(context, rxBuf[2].toInt())
             val s = BikeRepository.stateFlow.value

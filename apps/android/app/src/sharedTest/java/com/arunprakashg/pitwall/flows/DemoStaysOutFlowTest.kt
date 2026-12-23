@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.flows
 
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -30,13 +31,17 @@ import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
+import com.arunprakashg.pitwall.protocol.DemoRide
+import com.arunprakashg.pitwall.protocol.Field
 import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.FrameBuilder
 import com.arunprakashg.pitwall.protocol.FrameDecoder
 import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.rides.Recorder
 import com.arunprakashg.pitwall.surfaces.DeepLink
 import com.arunprakashg.pitwall.ui.MainActivity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -129,6 +134,8 @@ class DemoStaysOutFlowTest {
             // The demo's rides are the newest, so the first row is one of them.
             rule.waitUntil(15_000) { runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row")) }.isSuccess }
             assertTrue(rule.onAllNodesWithTag("demo-mark", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+            rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("week-total"))
+            rule.onNodeWithTag("week-total").assertTextEquals("%.1f km".format(own.distanceKm))
         }
         ActivityScenario.launch<MainActivity>(DeepLink.intent(ctx, DeepLink.FUEL)).use {
             rule.waitUntil(15_000) { rule.onAllNodesWithTag("fuel-spend").fetchSemanticsNodes().isNotEmpty() }
@@ -140,6 +147,36 @@ class DemoStaysOutFlowTest {
             rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-economy").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("From 1 ride with a fuel reading.").performScrollTo().assertIsDisplayed()
         }
+    }
+
+    @Test fun aDemoLeftRunningKeepsTheDistanceItCovered() {
+        var now = System.currentTimeMillis() - 3_600_000L
+        Recorder.clock = { now }
+        ActivityScenario.launch(MainActivity::class.java).use {
+            val t = Telemetry()
+            var lap = 0; var live = 0; var covered = 0.0
+            // The demo's own frames as fast as they go, with the clock moved on by hand, into its third lap.
+            runCatching {
+                runBlocking {
+                    DemoRide.source(speed = 0.0).run { f ->
+                        if (Frame.isLive(f)) {
+                            now += 100; live++
+                            if (live == 3_601) { live = 0; lap++ }
+                            if (live % 600 == 0) Thread.sleep(300)   // the recorder's queue is not endless
+                        }
+                        FrameDecoder.decode(f, t, now)
+                        if (Frame.isLive(f)) covered += t[Field.SPEED_KMH] / 36_000.0
+                        Recorder.onFrame(Source.Demo, f, t, now)
+                        if (lap == 2 && live == 600) throw CancellationException("enough")
+                    }
+                }
+            }
+            Recorder.onSourceEnded(Source.Demo)
+            rule.waitUntil(15_000) { runBlocking { db.rides().allFinished() }.isNotEmpty() }
+            // The odometer reads in 0.1 km, so each lap can drop up to that much.
+            assertEquals(covered, runBlocking { db.rides().allFinished() }.single().distanceKm, 0.3)
+        }
+        Recorder.clock = System::currentTimeMillis
     }
 
     @Test fun theEconomySpeedIsLearnedFromTheRidersOwnRiding() {

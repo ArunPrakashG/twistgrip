@@ -185,19 +185,23 @@ fun LogbookScreen(
         var month = thisMonth
         val thisWeek = weekStart(System.currentTimeMillis())
         weeks.forEach { (start, inWeek) ->
-            // The week's total counts all its rides, even ones the next page has yet to show.
-            val rides = list.filter { weekStart(it.startMs) == start }
+            // The week's total counts all its rides, even ones the next page has yet to show. Like the month's, it leaves out
+            // the demo's, and says nothing when there are only those.
+            val rides = counted.filter { weekStart(it.startMs) == start }
             val m = monthKey(inWeek.first().atMs)
             if (m != month) {
                 month = m
-                val total = list.filter { monthKey(it.startMs) == m }.sumOf { it.distanceKm }
-                item(key = "month-$m") { MonthDivider(Modifier.animateItem(), "${SimpleDateFormat("MMMM", Locale.UK).format(Date(inWeek.first().atMs))} · ${km(total)} ${Units.distUnit}") }
+                val name = SimpleDateFormat("MMMM", Locale.UK).format(Date(inWeek.first().atMs))
+                val total = counted.filter { monthKey(it.startMs) == m }.takeIf { it.isNotEmpty() }?.let { r -> " · ${km(r.sumOf { it.distanceKm })} ${Units.distUnit}" }
+                item(key = "month-$m") { MonthDivider(Modifier.animateItem(), name + total.orEmpty()) }
             }
             item(key = "week-$start-$m") {
                 Row(Modifier.animateItem().fillMaxWidth().padding(top = 14.dp, bottom = 2.dp)) {
                     DataLabel(if (start == thisWeek) "THIS WEEK" else weekLabel(start))
                     Spacer(Modifier.weight(1f))
-                    BasicText("${km(rides.sumOf { it.distanceKm })} ${Units.distUnit}", style = Pitwall.type.label.copy(fontSize = 12.sp, color = c.text2))
+                    if (rides.isNotEmpty()) {
+                        BasicText("${km(rides.sumOf { it.distanceKm })} ${Units.distUnit}", Modifier.testTag("week-total"), style = Pitwall.type.label.copy(fontSize = 12.sp, color = c.text2))
+                    }
                 }
             }
             items(inWeek, key = { it.key }) { e ->

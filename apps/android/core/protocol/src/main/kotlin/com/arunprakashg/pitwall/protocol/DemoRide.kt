@@ -80,5 +80,21 @@ object DemoRide {
         return out
     }
 
-    fun source(speed: Double = 1.0, loop: Boolean = true): FrameSource = ReplaySource(frames(), speed, loop)
+    /** The ride, over and over with [loop]. The odometer carries on from one lap to the next: a bike's never goes back. */
+    fun source(speed: Double = 1.0, loop: Boolean = true): FrameSource {
+        val laps = ReplaySource(frames(), speed, loop)
+        return FrameSource { sink ->
+            var before = 0   // what the laps before this one added
+            var last = 0
+            laps.run { f ->
+                if (Frame.isLive(f)) {
+                    val odo = (f[3].toInt() and 0xFF shl 16) or (f[4].toInt() and 0xFF shl 8) or (f[5].toInt() and 0xFF)
+                    if (odo + before < last) before = last - odo
+                    last = odo + before
+                    if (before > 0) FrameBuilder.odometer(f, last)
+                }
+                sink(f)
+            }
+        }
+    }
 }

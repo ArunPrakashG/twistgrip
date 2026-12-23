@@ -7,7 +7,9 @@ import com.arunprakashg.pitwall.analytics.RiderMetrics
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.data.rides.Sample
 import kotlinx.coroutines.flow.MutableSharedFlow
 import java.time.Instant
 import java.time.LocalDate
@@ -185,6 +187,9 @@ object RideScores {
         }.toMap()
     }
 
+    /** As the ride's own page works it out: hard stops over the kilometres they could be seen in. */
+    private fun scoreOf(samples: List<Sample>, km: Double, sweet: Int) = RiderMetrics.of(samples, km - RideMath.unheard(samples).sumOf { it.km }, sweet).overall
+
     /** Scores every ride long enough to judge, reading samples only for rides not scored before. */
     suspend fun all(context: Context, rides: List<Ride>): Map<Long, Int> {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -197,7 +202,7 @@ object RideScores {
             val v = p.getString(r.id.toString(), null)
             val sweet = sweetOf(r)
             val score = if (v != null && v.substringBeforeLast('=') == stamp(r, sweet)) v.substringAfterLast('=').toIntOrNull() ?: -1
-            else (RiderMetrics.of(dao.samples(r.id), r.distanceKm, sweet).overall ?: -1).also { edit.putString(r.id.toString(), "${stamp(r, sweet)}=$it") }
+            else (scoreOf(dao.samples(r.id), r.distanceKm, sweet) ?: -1).also { edit.putString(r.id.toString(), "${stamp(r, sweet)}=$it") }
             if (score >= 0) out[r.id] = score
         }
         edit.apply()

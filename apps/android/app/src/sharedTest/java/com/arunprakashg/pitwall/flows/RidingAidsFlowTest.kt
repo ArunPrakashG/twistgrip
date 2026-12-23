@@ -15,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.core.view.WindowCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.alerts.SpeedAlert
 import com.arunprakashg.pitwall.alerts.Watch
@@ -179,11 +180,17 @@ class RidingAidsFlowTest {
         rule.tab("Cockpit").performClick()
         rule.onNodeWithTag("cockpit").assertExists()
         rule.onNodeWithContentDescription("Sunlight colours").assertExists()   // Night until it's bright
+        // The system's own icons go with the background: white on Night, ink on Sunlight.
+        fun inkIcons() = rule.runOnUiThread {
+            WindowCompat.getInsetsController(rule.activity.window, rule.activity.window.decorView).let { listOf(it.isAppearanceLightStatusBars, it.isAppearanceLightNavigationBars) }
+        }
+        assertEquals(listOf(false, false), inkIcons())
 
         // Bright sun on the phone, held: Sunlight.
         val t0 = SystemClock.elapsedRealtime()
         rule.runOnUiThread { AutoTheme.onLux(20_000f, t0); AutoTheme.onLux(20_000f, t0 + AutoTheme.HOLD_MS) }
         rule.onNodeWithContentDescription("Night colours").assertExists()
+        assertEquals(listOf(true, true), inkIcons())
 
         // Shade and a brief dark patch don't flip it back; staying dark does.
         rule.runOnUiThread { AutoTheme.onLux(4_000f, t0 + 4_000); AutoTheme.onLux(500f, t0 + 5_000); AutoTheme.onLux(20_000f, t0 + 6_000) }
@@ -197,6 +204,7 @@ class RidingAidsFlowTest {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.onNodeWithTag("cockpit").assertDoesNotExist()
         assertEquals(false, AutoTheme.sunlight)
+        assertEquals(listOf(false, false), inkIcons())
         assertEquals("Auto", settings.cockpitTheme)
 
         // The cockpit's own button picks a theme outright.

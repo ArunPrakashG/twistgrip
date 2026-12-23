@@ -11,14 +11,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.arunprakashg.pitwall.BuildConfig
 import com.arunprakashg.pitwall.account.Account
-import com.arunprakashg.pitwall.account.Accounts
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.designsystem.PitwallTheme
 import com.arunprakashg.pitwall.ui.cluster.ClusterScreen
 import com.arunprakashg.pitwall.ui.groups.GroupsScreen
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -31,10 +28,8 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class NamesFlowTest {
-    @get:Rule(order = 0) val freshApp = FreshApp { Accounts.base = "http://127.0.0.1:9" }
+    @get:Rule(order = 0) val freshApp = FreshApp()
     @get:Rule(order = 1) val rule = createAndroidComposeRule<ComponentActivity>()
-
-    @After fun tidy() { Accounts.base = BuildConfig.API_BASE }
 
     private val settings get() = Settings(freshApp.context)
 
@@ -86,13 +81,10 @@ class NamesFlowTest {
 class NamesMergeFlowTest {
     @get:Rule(order = 0) val permissions = grantAppPermissions()
     @get:Rule(order = 1) val freshApp = FreshApp { context ->
-        Accounts.base = "http://127.0.0.1:9"
         Account(context).apply { secret = "unused"; userId = "u1"; displayName = "Asha"; token = "unused" }
         Settings(context).riderName = "Arun"
     }
     @get:Rule(order = 2) val rule = createAndroidComposeRule<com.arunprakashg.pitwall.ui.MainActivity>()
-
-    @After fun tidy() { Accounts.base = BuildConfig.API_BASE }
 
     // The Garage has no greeting since #54, so the name is checked where it is kept.
     @Test fun the_rider_name_becomes_their_group_name() {

@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.flows
 
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import com.arunprakashg.pitwall.account.Accounts
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.protocol.EngineTemp
 import com.arunprakashg.pitwall.designsystem.ReduceMotion
@@ -49,10 +50,13 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
 
     override fun before() {
         reset()
+        // Nothing listens there, so no flow talks to the live server. The group flows set the local one themselves.
+        Accounts.base = "http://127.0.0.1:9"
         if (onboarded) Settings(context).onboarded = true
         seed(context)
+        BackgroundWork.watch()
     }
-    override fun after() = reset()
+    override fun after() { BackgroundWork.forget(); reset() }
 
     private fun reset() {
         context.getSharedPreferences("account", Context.MODE_PRIVATE).edit().clear().commit()

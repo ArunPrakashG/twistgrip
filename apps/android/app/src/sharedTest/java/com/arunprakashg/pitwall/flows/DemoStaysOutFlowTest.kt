@@ -23,6 +23,7 @@ import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Trips
 import com.arunprakashg.pitwall.data.bikes.Bike
+import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
@@ -40,6 +41,7 @@ import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.rides.Recorder
 import com.arunprakashg.pitwall.surfaces.DeepLink
+import com.arunprakashg.pitwall.surfaces.Snapshots
 import com.arunprakashg.pitwall.ui.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
@@ -177,6 +179,31 @@ class DemoStaysOutFlowTest {
             assertEquals(covered, runBlocking { db.rides().allFinished() }.single().distanceKm, 0.3)
         }
         Recorder.clock = System::currentTimeMillis
+    }
+
+    @Test fun theDemoDoesNotReplaceTheBikesFuelOrWhereItIsParked() {
+        LastKnown.flush()
+        val parked = System.currentTimeMillis() - 86_400_000L
+        runBlocking { db.garage().insert(ParkingSpot(atMs = parked, lat = 12.9716, lon = 77.5946, origin = RideOrigin.BIKE, bikeId = bike)) }
+        // What a version up to 0.22 left behind after a demo.
+        ctx.getSharedPreferences("surfaces", Context.MODE_PRIVATE).edit().putInt("fuel:$bike", 64).putInt("range:$bike", 210).putBoolean("demo:$bike", true).commit()
+        fun shown() = runBlocking { Snapshots.read(ctx) }.let { listOf(it.fuelPct, it.rangeKm, it.fuelFromDemo, it.spot?.atMs) }
+        val own = listOf(50, 150, false, parked)
+        assertEquals(own, shown())
+
+        ActivityScenario.launch(MainActivity::class.java).use {
+            rule.onNodeWithTag("demo-toggle").scrollTap()
+            rule.waitUntil(15_000) { Live.uprightFuelPct.intValue == 64 && Live.uprightSure }
+            assertEquals("while it plays, marked as the demo's", listOf(64, true), shown().let { listOf(it[0], it[2]) })
+            rule.awaitNode(hasTestTag("demo-banner-stop")).tap()
+            rule.waitUntil(15_000) { Live.source == Source.None }
+            // More demo rides than there are spots read, each ending somewhere the bike never was.
+            repeat(12) { i -> runBlocking { db.garage().insert(ParkingSpot(atMs = parked + i * 60_000L + 1, lat = 13.0, lon = 77.6, origin = RideOrigin.DEMO)) } }
+            assertEquals(own, shown())
+
+            rule.onNodeWithTag("tool-find-bike").scrollTap()
+            rule.awaitNode(hasTestTag("spot-headline")).assertTextEquals("Parked yesterday")
+        }
     }
 
     @Test fun theEconomySpeedIsLearnedFromTheRidersOwnRiding() {

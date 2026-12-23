@@ -217,7 +217,10 @@ data class BikeScope(val active: Long?, val forgotten: Set<Long>) {
     fun counts(r: Ride) = own(r.bikeId) && (r.origin != RideOrigin.DEMO || active == null)
 
     fun keeps(a: AlertEvent, rideBikes: Map<Long, Long?>) = keeps(a.origin, a.bikeId, a.rideId, rideBikes)
-    fun keeps(p: ParkingSpot, rideBikes: Map<Long, Long?>) = keeps(p.origin, p.bikeId, p.rideId, rideBikes)
+
+    /** The demo's only while there is no bike: it must never stand in for where the rider's own is. */
+    fun keeps(p: ParkingSpot, rideBikes: Map<Long, Long?>) =
+        (p.origin != RideOrigin.DEMO || active == null) && keeps(p.origin, p.bikeId, p.rideId, rideBikes)
 
     /**
      * An alert or a parking spot of the active bike. One from before they carried their bike goes by the ride it

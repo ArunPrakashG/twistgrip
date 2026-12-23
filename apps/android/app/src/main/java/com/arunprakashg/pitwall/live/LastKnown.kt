@@ -83,6 +83,13 @@ object LastKnown {
             .putInt(own("battery"), batteryV.intValue).putInt(own("service"), serviceDue.intValue).putLong(own("at"), atMs.longValue).apply()
     }
 
+    /** The fuel in percent and the range in km [bikeId] last gave, as kept; for what draws without the app's screen. */
+    fun savedFuel(context: Context, bikeId: Long): Pair<Int?, Int?> {
+        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        fun read(name: String) = p.getInt(PerBike.key(name, bikeId), Telemetry.UNKNOWN).takeIf { it != Telemetry.UNKNOWN }
+        return read("fuel") to read("range")
+    }
+
     /** The active bike is unpaired: what it last said goes. The other bikes' readings stay. */
     @Synchronized
     fun forget(context: Context) {

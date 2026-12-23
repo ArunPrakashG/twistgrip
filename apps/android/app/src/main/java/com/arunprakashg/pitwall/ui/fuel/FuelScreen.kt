@@ -160,6 +160,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
             rides.filter { it.fuelUsedPct != null && it.origin != RideOrigin.DEMO }.take(40).map { it.gaugeLitres!! to FuelFlow.rawLitres(db.rides().samples(it.id)) }
                 .filter { it.second > 0 }
         }
+        if (bikes?.active.let { it != null && it != settings.bikeId }) return@LaunchedEffect   // another bike became the active one meanwhile
         val fit = FuelFlow.fit(pairs, GaugePoint.litres(settings))
         settings.fuelScale = (fit ?: 1.0).toFloat()
         settings.fuelScaleRides = if (fit == null) 0 else pairs.size

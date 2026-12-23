@@ -78,7 +78,7 @@ class RiderToolsFlowTest {
     @Test fun alertsListHistoryAndRulesCanBeSwitchedOff() {
         rule.onNodeWithTag("garage-alerts").performClick()
         rule.onNodeWithTag("alerts").assertExists()
-        rule.onNodeWithText("Over 110 km/h for 2 min 10 s").assertExists()
+        rule.awaitNode(hasText("Over 110 km/h for 2 min 10 s"))
         // A demo alert carries the small demo mark, not a word.
         rule.onNodeWithTag("demo-mark", useUnmergedTree = true).assertContentDescriptionEquals("Demo")
         rule.onNodeWithText("1 new since your last look").assertExists()
@@ -154,11 +154,11 @@ class RiderToolsFlowTest {
         val time = twelveHour("h:mm a", parkedAt)
         // Garage's Find bike tool shows when the bike was parked, and opens Find my bike.
         rule.onNodeWithTag("tool-find-bike").performScrollTo()
-        rule.onNode(hasText(time).and(hasAnyAncestor(hasTestTag("tool-find-bike"))), useUnmergedTree = true).assertExists()
+        rule.awaitNode(hasText(time).and(hasAnyAncestor(hasTestTag("tool-find-bike"))), unmerged = true)
         rule.onNodeWithTag("tool-find-bike").tap()
         rule.onNodeWithTag("find-bike").assertExists()
+        rule.awaitNode(hasTestTag("spot-headline"))
         rule.onNodeWithContentDescription("Map with the bike parked at $time").assertExists()
-        rule.onNodeWithTag("spot-headline").assertExists()
         rule.onNodeWithText("Saved at $time at key-off", substring = true).assertExists()
         rule.onNodeWithText("Walk there").assertExists()
     }

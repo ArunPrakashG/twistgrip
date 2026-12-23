@@ -84,7 +84,7 @@ class TankEconomyFlowTest {
     }
 
     @Test fun aFillUpLoggedWithTheBikeOffTakesTheLastOdometer() {
-        LastKnown.init(freshApp.context)
+        LastKnown.follow(freshApp.context)
         LastKnown.offer(odo = 123_450, fuel = 20, range = 60, battery = 12, service = 0, now = System.currentTimeMillis() - 2 * 3_600_000L)
         onFuel {
             rule.onNodeWithTag("fill-log").scrollTap()

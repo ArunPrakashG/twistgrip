@@ -3,9 +3,11 @@ package com.arunprakashg.pitwall.surfaces
 import android.content.Context
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.BikeRepository
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.FuelCost
 import com.arunprakashg.pitwall.data.LinkState
+import com.arunprakashg.pitwall.data.PerBike
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
@@ -36,7 +38,7 @@ data class Snapshot(
     val rideDeciKm: Int,
     val muted: Boolean,
     val spot: ParkingSpot?,
-    /** Whole rupees the last finished ride burned, at the rider's fuel price. */
+    /** Whole rupees the active bike's last finished ride burned, at the rider's fuel price. */
     val lastRideRs: Int? = null,
     /** The rider shows times as 16:29, not 4:29 PM. In here so a change redraws the widgets. */
     val clock24: Boolean = false,
@@ -63,30 +65,44 @@ object Snapshots {
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         Clock.load(app)   // a widget can update in a process the app's screen never started
         Units.load(app)
+        // All of it is the active bike's, kept for each so a switch shows that bike's own.
+        val bike = Settings(app).bikeId
+        PerBike.give(p, bike) { true }
+        val fuelKey = PerBike.key("fuel", bike)
+        val rangeKey = PerBike.key("range", bike)
+        val demoKey = PerBike.key("demo", bike)
         val source = Live.source
         val liveFuel = Live.uprightFuelPct.intValue.known()
         val liveRange = Live.uprightRangeKm.intValue.known()
         // Remember the last upright reading, so a widget still has it when the bike is off.
         if (source != Source.None && liveFuel != null && Live.uprightSure &&
-            (p.getInt("fuel", -1) != liveFuel || p.getInt("range", -1) != (liveRange ?: -1) || p.getBoolean("demo", false) != (source == Source.Demo))
+            (p.getInt(fuelKey, -1) != liveFuel || p.getInt(rangeKey, -1) != (liveRange ?: -1) || p.getBoolean(demoKey, false) != (source == Source.Demo))
         ) {
-            p.edit().putInt("fuel", liveFuel).putInt("range", liveRange ?: -1).putBoolean("demo", source == Source.Demo).apply()
+            p.edit().putInt(fuelKey, liveFuel).putInt(rangeKey, liveRange ?: -1).putBoolean(demoKey, source == Source.Demo).apply()
         }
         val riding = Recorder.recording.value != null
         val odo = Live.odoDeciKm.intValue
         val startOdo = Recorder.currentRideStartOdo
-        val spot = withContext(Dispatchers.IO) { runCatching { PitwallDb.get(app).garage().latestSpot() }.getOrNull() }
+        val db = PitwallDb.get(app)
+        val scope = runCatching { Bikes.scope(app).first() }.getOrNull()
+        val rides = withContext(Dispatchers.IO) { runCatching { db.rides().finished().first() }.getOrDefault(emptyList()) }
+        val spot = withContext(Dispatchers.IO) {
+            runCatching {
+                val rideBikes = rides.associate { it.id to it.bikeId }
+                scope?.let { s -> db.garage().spots(s.active).first().firstOrNull { s.keeps(it, rideBikes) } }
+            }.getOrNull()
+        }
         val lastRideRs = runCatching {
-            val ride = withContext(Dispatchers.IO) { PitwallDb.get(app).rides().finished().first().firstOrNull { it.origin != RideOrigin.DEMO } }
+            val ride = rides.firstOrNull { it.origin != RideOrigin.DEMO && scope?.own(it.bikeId) == true }
             ride?.let { FuelCost.of(app, it).costRs?.roundToInt() }
         }.getOrNull()
         return Snapshot(
             paired = Settings(app).bikeAddress != null,
             link = BikeRepository.link.value,
             source = source,
-            fuelPct = liveFuel ?: p.getInt("fuel", -1).takeIf { it >= 0 },
-            rangeKm = liveRange ?: p.getInt("range", -1).takeIf { it >= 0 },
-            fuelFromDemo = if (liveFuel != null) source == Source.Demo else p.getBoolean("demo", false),
+            fuelPct = liveFuel ?: p.getInt(fuelKey, -1).takeIf { it >= 0 },
+            rangeKm = liveRange ?: p.getInt(rangeKey, -1).takeIf { it >= 0 },
+            fuelFromDemo = if (liveFuel != null) source == Source.Demo else p.getBoolean(demoKey, false),
             riding = riding,
             rideStartMs = if (riding) Recorder.currentRideStartMs else 0L,
             rideDeciKm = if (riding && odo != Telemetry.UNKNOWN && startOdo != Telemetry.UNKNOWN) (odo - startOdo).coerceAtLeast(0) else 0,

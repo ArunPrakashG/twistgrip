@@ -191,7 +191,7 @@ object Recorder {
             MarkSpotEvent -> fix?.let { f ->
                 val s = session
                 val origin = if ((s?.source ?: lastSource) == Source.Demo) RideOrigin.DEMO else RideOrigin.BIKE
-                PitwallDb.get(app).garage().insert(ParkingSpot(atMs = System.currentTimeMillis(), lat = f.lat, lon = f.lon, origin = origin, odoKm = odoKm(), rideId = s?.rideId, accuracyM = f.accuracyM))
+                PitwallDb.get(app).garage().insert(ParkingSpot(atMs = System.currentTimeMillis(), lat = f.lat, lon = f.lon, origin = origin, odoKm = odoKm(), rideId = s?.rideId, accuracyM = f.accuracyM, bikeId = bikeNow(origin)))
             }
             Tick -> session?.let { s ->
                 if (clock() - s.lastFrameMs > SILENT_END_MS) end("no frames")
@@ -209,7 +209,7 @@ object Recorder {
         }
         if (f == null) return
         PitwallDb.get(app).garage().insert(
-            ParkingSpot(atMs = e.atMs, lat = f.lat, lon = f.lon, origin = RideOrigin.BIKE, odoKm = odoKm(), rideId = null, accuracyM = f.accuracyM),
+            ParkingSpot(atMs = e.atMs, lat = f.lat, lon = f.lon, origin = RideOrigin.BIKE, odoKm = odoKm(), rideId = null, accuracyM = f.accuracyM, bikeId = bikeNow(RideOrigin.BIKE)),
         )
         BikeLog.i(TAG, "parking spot saved at key-off")
     }
@@ -255,8 +255,7 @@ object Recorder {
         val origin = if (source == Source.Demo) RideOrigin.DEMO else RideOrigin.BIKE
         resumable(origin, atMs)?.let { return resume(it, source) }
         val model = Settings(app).modelId
-        val bike = if (origin == RideOrigin.DEMO) null else com.arunprakashg.pitwall.data.Bikes.current(app)
-        val id = dao.insert(Ride(origin = origin, startMs = atMs, modelId = model, bikeId = bike))
+        val id = dao.insert(Ride(origin = origin, startMs = atMs, modelId = model, bikeId = bikeNow(origin)))
         val name = "$id.pwf"
         dao.get(id)?.let { dao.update(it.copy(framesFile = name)) }
         val s = Session(id, source, FrameFile.Writer(File(ridesDir(app), name), atMs), atMs)
@@ -345,11 +344,12 @@ object Recorder {
         // cluster goes quiet) or the bike standing idle. Later fixes may be the rider walking away
         // while the link times out.
         val spot = s.parkFix?.takeIf { s.lastFrameMs - it.atMs < PARK_FIX_MS }
+        val bike = dao.get(s.rideId)?.bikeId   // read first: a ride too short to keep is deleted
         val kept = finish(s.rideId, why, s)
         if (spot != null) {
             val origin = if (s.source == Source.Demo) RideOrigin.DEMO else RideOrigin.BIKE
             PitwallDb.get(app).garage().insert(
-                ParkingSpot(atMs = s.lastFrameMs, lat = spot.lat, lon = spot.lon, origin = origin, odoKm = odoKm(), rideId = s.rideId.takeIf { kept }, accuracyM = spot.accuracyM),
+                ParkingSpot(atMs = s.lastFrameMs, lat = spot.lat, lon = spot.lon, origin = origin, odoKm = odoKm(), rideId = s.rideId.takeIf { kept }, accuracyM = spot.accuracyM, bikeId = bike),
             )
         }
         if (kept) {
@@ -357,6 +357,9 @@ object Recorder {
             GroupSync.kick(app)
         }
     }
+
+    /** The bike a new ride or parking spot belongs to: the active one, or none for the demo's. */
+    private fun bikeNow(origin: String): Long? = if (origin == RideOrigin.DEMO) null else com.arunprakashg.pitwall.data.Bikes.current(app)
 
     private fun odoKm(): Double? = latest[6].takeIf { it != Telemetry.UNKNOWN }?.let { it / 10.0 }
 

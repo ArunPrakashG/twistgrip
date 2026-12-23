@@ -110,6 +110,8 @@ object Surfaces {
                 refresh(app)
             }
         }
+        // Another bike became the active one: its fuel, parking spot and last ride.
+        scope.launch { com.arunprakashg.pitwall.data.Bikes.scope(app).drop(1).collect { refresh(app) } }
         scope.launch { while (true) { delay(TICK_MS); refresh(app) } }
         // The watch's ride screen gets one update a second, and only while a ride records.
         scope.launch {

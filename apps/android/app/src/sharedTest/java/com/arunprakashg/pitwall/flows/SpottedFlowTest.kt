@@ -256,7 +256,7 @@ class SpottedFlowTest {
 
         rule.onNodeWithTag("garage-alerts").performClick()
         rule.onNodeWithTag("alerts").assertExists()
-        assertTrue(texts("Walked away, ignition on").isNotEmpty())
+        rule.waitUntil(10_000) { texts("Walked away, ignition on").isNotEmpty() }
         rule.waitUntil(5_000) { texts("You were back in 4 min", substring = true).isNotEmpty() }
         // Its rule sits behind the gear.
         rule.onNodeWithTag("alerts-settings").performClick()

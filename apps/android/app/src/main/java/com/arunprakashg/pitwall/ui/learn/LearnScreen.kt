@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.cluster.FrameTap
 import com.arunprakashg.pitwall.data.BikeRepository
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
@@ -85,7 +86,7 @@ fun LearnScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     val model by BikeRepository.model.collectAsState()
-    var results by remember(model.id) { mutableStateOf(settings.learn(model.id)) }
+    var results by remember(model.id, Bikes.active.longValue) { mutableStateOf(settings.learn(model.id)) }
     var page by rememberSaveable { mutableStateOf(if (settings.learn().done == 0) Page.INTRO else Page.LIST) }
     var stepId by rememberSaveable { mutableStateOf(Learn.steps.first().id) }
 

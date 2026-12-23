@@ -1,6 +1,5 @@
 package com.arunprakashg.pitwall.ble
 
-import com.arunprakashg.pitwall.health.EngineTempCheck
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -73,11 +72,8 @@ class BikeService : Service(), LocationFgs {
         }
         Watch.start(this)
         com.arunprakashg.pitwall.alerts.CrashCheck.start(this)
-        EngineTempCheck.load(this)
-        com.arunprakashg.pitwall.live.LastKnown.init(this)
+        com.arunprakashg.pitwall.data.Bikes.follow(this)
         com.arunprakashg.pitwall.data.Trips.init(this)
-        com.arunprakashg.pitwall.data.BatteryLog.init(this)
-        com.arunprakashg.pitwall.data.EngineHours.init(this)
         Recorder.start(this)
         Surfaces.start(this)
         gps = RideGps(this, this)

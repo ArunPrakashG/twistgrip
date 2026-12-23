@@ -1,10 +1,15 @@
 package com.arunprakashg.pitwall.data
 
 import android.content.Context
+import androidx.compose.runtime.mutableLongStateOf
+import com.arunprakashg.pitwall.analytics.FuelFlow
 import com.arunprakashg.pitwall.data.bikes.Bike
+import com.arunprakashg.pitwall.data.garage.AlertEvent
+import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.health.EngineTempCheck
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.protocol.Models
 import kotlinx.coroutines.channels.awaitClose
@@ -33,7 +38,7 @@ object Bikes {
 
     /**
      * On every start, safe to repeat. A rider who paired before bikes were kept gets their bike made from the
-     * pairing, and with a single bike, every ride and fill-up that has none yet is given it.
+     * pairing, and with a single bike, every ride, fill-up, alert and parking spot that has none yet is given it.
      */
     suspend fun ensure(context: Context) = lock.withLock {
         val app = context.applicationContext
@@ -49,26 +54,44 @@ object Bikes {
             dao.insert(Bike(name = defaultName(s.modelId), modelId = s.modelId, address = address, paired = address != null, pairedAs = s.bikeName, addedMs = since))
             all = dao.list()
         }
-        if (all.size == 1) {
-            dao.claimRides(all[0].id)
-            dao.claimFillUps(all[0].id)
-        }
+        claimIfOnly(app)
+        dao.alertsFollowRides()
+        dao.spotsFollowRides()
+        s.handOverLearned(all)
         if (all.none { it.id == s.bikeId }) {
             val pick = all.firstOrNull { it.paired && it.address.equals(s.bikeAddress, ignoreCase = true) }
                 ?: all.lastOrNull { it.paired } ?: all.last()
             s.bikeId = pick.id
         }
+        follow(app)
         syncAddresses(app)
+    }
+
+    /** The active bike's row, 0 before there is one, for screens that show what is kept for it. */
+    val active = mutableLongStateOf(0L)
+
+    /**
+     * Everything the app holds in memory about one bike, read for the active one: its last readings, engine hours,
+     * battery days, temperature offset and fuel tuning. At start-up, and each time another bike becomes active.
+     */
+    fun follow(context: Context) {
+        LastKnown.follow(context)
+        EngineHours.follow(context)
+        BatteryLog.follow(context)
+        EngineTempCheck.load(context)
+        val s = Settings(context)
+        FuelFlow.scale = s.fuelScale.toDouble()
+        active.longValue = s.bikeId
     }
 
     /** Makes [bike] the one the app links to and shows. */
     fun activate(context: Context, bike: Bike) {
         val s = Settings(context)
-        if (s.bikeId != bike.id) LastKnown.clear(context)   // the last odometer and fuel read were the other bike's
         s.bikeId = bike.id
         s.bikeAddress = bike.address.takeIf { bike.paired }
         s.bikeName = bike.pairedAs
         if (s.modelId != bike.modelId) s.modelId = bike.modelId
+        follow(context)
     }
 
     /**
@@ -82,6 +105,7 @@ object Bikes {
             ?: Bike(name = defaultName(s.modelId), modelId = s.modelId, address = address, paired = true, pairedAs = pairedAs, addedMs = System.currentTimeMillis())
                 .let { it.copy(id = dao.insert(it)) }
         claimIfOnly(context)
+        s.handOverLearned(listOf(bike))
         activate(context, bike)
         syncAddresses(context)
         bike
@@ -89,11 +113,13 @@ object Bikes {
 
     /** Add a bike: the one with this address, paired again with the model and name picked now, or a new one. */
     suspend fun add(context: Context, address: String, pairedAs: String?, name: String, modelId: String): Bike = lock.withLock {
+        val s = Settings(context)
         val dao = dao(context)
         val bike = dao.byAddress(address)?.copy(paired = true, pairedAs = pairedAs, name = name, modelId = modelId)?.also { dao.update(it) }
             ?: Bike(name = name, modelId = modelId, address = address, paired = true, pairedAs = pairedAs, addedMs = System.currentTimeMillis())
                 .let { it.copy(id = dao.insert(it)) }
         claimIfOnly(context)
+        s.handOverLearned(listOf(bike))
         activate(context, bike)
         syncAddresses(context)
         bike
@@ -162,7 +188,7 @@ object Bikes {
         }.distinctUntilChanged()
     }
 
-    /** The bike to put on a ride or a fill-up being written now. */
+    /** The bike to put on a ride, a fill-up, an alert or a parking spot being written now. */
     fun current(context: Context): Long? = Settings(context).bikeId.takeIf { it > 0 }
 
     private suspend fun syncAddresses(context: Context) {
@@ -176,6 +202,8 @@ object Bikes {
         if (all.size == 1) {
             dao.claimRides(all[0].id)
             dao.claimFillUps(all[0].id)
+            dao.claimAlerts(all[0].id)
+            dao.claimSpots(all[0].id)
         }
     }
 }
@@ -188,12 +216,16 @@ data class BikeScope(val active: Long?, val forgotten: Set<Long>) {
     /** A ride for sums and averages. The demo's count only while there is no bike, to show what the screens do. */
     fun counts(r: Ride) = own(r.bikeId) && (r.origin != RideOrigin.DEMO || active == null)
 
+    fun keeps(a: AlertEvent, rideBikes: Map<Long, Long?>) = keeps(a.origin, a.bikeId, a.rideId, rideBikes)
+    fun keeps(p: ParkingSpot, rideBikes: Map<Long, Long?>) = keeps(p.origin, p.bikeId, p.rideId, rideBikes)
+
     /**
-     * An alert or a parking spot. Those carry no bike of their own, so they go by the ride they came from;
-     * one from no ride (a key-off with nothing recorded) shows unless the bike is forgotten and none is active.
+     * An alert or a parking spot of the active bike. One from before they carried their bike goes by the ride it
+     * came from; with no ride either, it shows unless the bike is forgotten and none is active.
      */
-    fun keeps(origin: String, rideId: Long?, rideBikes: Map<Long, Long?>) = when {
+    private fun keeps(origin: String, bikeId: Long?, rideId: Long?, rideBikes: Map<Long, Long?>) = when {
         origin == RideOrigin.DEMO -> true
+        bikeId != null -> own(bikeId)
         rideId != null && rideId in rideBikes -> own(rideBikes[rideId])
         else -> active != null || forgotten.isEmpty()
     }

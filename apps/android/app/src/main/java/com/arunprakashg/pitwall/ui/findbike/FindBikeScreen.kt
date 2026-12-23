@@ -72,6 +72,7 @@ import com.arunprakashg.pitwall.ui.common.AccessRow
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.Panel
+import com.arunprakashg.pitwall.ui.common.rememberSpots
 import com.arunprakashg.pitwall.ui.map.SpotMap
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -82,14 +83,14 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
-    val allSpots = rememberLast(Reads.SPOTS) { db.garage().spots() }
     val rides = rememberLast(Reads.RIDES) { db.rides().finished() }
-    // A forgotten bike's spots stay stored but aren't shown.
+    // Another bike's spots, or a forgotten one's, stay stored but aren't shown.
     val bikes = rememberBikeScope()
+    val allSpots = rememberSpots(bikes)
     val spots = remember(allSpots, rides, bikes) {
         val r = rides ?: return@remember null
         val rideBikes = r.associate { it.id to it.bikeId }
-        bikes?.let { b -> allSpots?.filter { b.keeps(it.origin, it.rideId, rideBikes) } }
+        bikes?.let { b -> allSpots?.filter { b.keeps(it, rideBikes) } }
     }
     val list = spots ?: run {
         DetailScaffold("Find my bike", "find-bike", onBack, modifier) { LoadingBlock(280.dp) }

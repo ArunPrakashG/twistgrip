@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
 import java.util.UUID
 
 /**
- * A bike the rider added. Rides and fill-ups carry its [id], so each bike keeps its own logbook and fuel log.
+ * A bike the rider added. Rides, fill-ups, alerts and parking spots carry its [id], so each bike keeps its own.
  * Forgetting a bike clears [paired] and keeps the row and its [address], so its rides still have somewhere to
  * belong, and pairing the same bike again (or after a restore onto a new phone) finds it.
  */
@@ -59,4 +59,17 @@ interface BikeDao {
 
     @Query("UPDATE fill_up SET bikeId = :id WHERE bikeId IS NULL")
     suspend fun claimFillUps(id: Long): Int
+
+    @Query("UPDATE alert_event SET bikeId = :id WHERE bikeId IS NULL AND origin != 'demo'")
+    suspend fun claimAlerts(id: Long): Int
+
+    @Query("UPDATE parking_spot SET bikeId = :id WHERE bikeId IS NULL AND origin != 'demo'")
+    suspend fun claimSpots(id: Long): Int
+
+    /** Alerts from before they carried a bike take the one their ride was on. */
+    @Query("UPDATE alert_event SET bikeId = (SELECT ride.bikeId FROM ride WHERE ride.id = alert_event.rideId) WHERE bikeId IS NULL AND rideId IS NOT NULL AND origin != 'demo'")
+    suspend fun alertsFollowRides(): Int
+
+    @Query("UPDATE parking_spot SET bikeId = (SELECT ride.bikeId FROM ride WHERE ride.id = parking_spot.rideId) WHERE bikeId IS NULL AND rideId IS NOT NULL AND origin != 'demo'")
+    suspend fun spotsFollowRides(): Int
 }

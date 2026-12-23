@@ -56,7 +56,7 @@ class DemoStaysOutFlowTest {
         bike = runBlocking { PitwallDb.get(ctx).bikes().insert(Bike(name = "Mine", modelId = Models.DEFAULT.id, addedMs = 1)) }
         Settings(ctx).bikeId = bike
         // The rider's bike was last seen at 26,900 km. The demo's odometer starts at 12,345.
-        LastKnown.init(ctx)
+        LastKnown.follow(ctx)
         LastKnown.offer(269_000, 50, 150, 12, Telemetry.UNKNOWN)
     }
     @get:Rule(order = 2) val rule = createEmptyComposeRule()

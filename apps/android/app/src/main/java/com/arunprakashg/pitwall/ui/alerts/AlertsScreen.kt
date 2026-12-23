@@ -88,6 +88,7 @@ import com.arunprakashg.pitwall.ui.common.AccessCard
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.IconTile
 import com.arunprakashg.pitwall.ui.common.rememberAccess
+import com.arunprakashg.pitwall.ui.common.rememberAlerts
 import com.arunprakashg.pitwall.ui.logbook.DemoMark
 import com.arunprakashg.pitwall.ui.logbook.rideTitle
 import kotlinx.coroutines.Dispatchers
@@ -104,17 +105,17 @@ fun AlertsScreen(onBack: () -> Unit, onOpenRide: (Long) -> Unit, onOpenSettings:
     val c = Pitwall.colors
     val context = LocalContext.current
     val settings = remember { Settings(context) }
-    val allAlerts = rememberLast(Reads.ALERTS) { PitwallDb.get(context).garage().alerts() }
     // Only link rides that finished and were kept; a short or still-recording ride has nothing to open.
     val every = rememberLast(Reads.RIDES) { PitwallDb.get(context).rides().finished() }
     val rides = every.orEmpty()
-    // A forgotten bike's alerts stay stored but aren't listed.
+    // Another bike's alerts, or a forgotten one's, stay stored but aren't listed.
     val bikes = rememberBikeScope()
+    val allAlerts = rememberAlerts(bikes)
     // Until all three are read the list holds its place, rather than saying "no alerts" for a moment.
     val loaded = allAlerts != null && every != null && bikes != null
     val alerts = remember(allAlerts, rides, bikes) {
         val rideBikes = rides.associate { it.id to it.bikeId }
-        bikes?.let { b -> allAlerts?.filter { b.keeps(it.origin, it.rideId, rideBikes) } }.orEmpty()
+        bikes?.let { b -> allAlerts?.filter { b.keeps(it, rideBikes) } }.orEmpty()
     }
     val byId = remember(rides) { rides.associateBy { it.id } }
     // Read once, so what was new when the screen opened stays marked until "Mark all read".

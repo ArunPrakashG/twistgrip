@@ -119,7 +119,7 @@ fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (YearMonth) -> U
         data = withContext(Dispatchers.Default) { InsightMath.of(r, RideSumsStore.of(context, r), sweetNow) }
         lastInsights = (r.map { it.id to it.endMs } to gauges) to data!!
         // The live economy bar aims at the band this month's riding says is best. The demo's riding says nothing about it.
-        if (r.none { it.origin == RideOrigin.DEMO }) data?.sweet?.let { settings.sweetKmh = it.fromKmh + 5 }
+        if (r.none { it.origin == RideOrigin.DEMO }) data?.sweet?.let { settings.setSweetKmh(bikes?.active, it.fromKmh + 5) }
     }
     // Last month only for comparing the rider score; it never sets the economy band. Worked out again only when the bike changes.
     LaunchedEffect(bikes) {

@@ -23,9 +23,26 @@ object BikeRepository {
     val model: StateFlow<ModelProfile> = modelFlow.asStateFlow()
 }
 
-/** Small SharedPreferences wrapper for user settings. */
+/**
+ * Small SharedPreferences wrapper for user settings. The rider's choices hold for every bike; what was logged,
+ * measured or sent for one bike ([PER_BIKE]) is that bike's, and reads as the active one's.
+ */
 class Settings(context: Context) {
     private val p = context.applicationContext.getSharedPreferences("rtr310", Context.MODE_PRIVATE)
+
+    init {
+        // Updated from a version that kept one of each for every bike: they go to the bike in use.
+        if (bikeId > 0 && !p.getBoolean(SPLIT_BY_BIKE, false)) handOver(bikeId)
+    }
+
+    private fun handOver(to: Long) = synchronized(PER_BIKE) {
+        if (p.getBoolean(SPLIT_BY_BIKE, false)) return@synchronized
+        PerBike.give(p, to) { it in PER_BIKE || it.startsWith("launch_best_") || it.startsWith("launch_trace_") }
+        p.edit().putBoolean(SPLIT_BY_BIKE, true).apply()
+    }
+
+    /** The active bike's own [key]. */
+    private fun own(key: String) = PerBike.key(key, bikeId)
 
     /** Bluetooth address of the associated bike, null if not paired. */
     var bikeAddress: String?
@@ -39,7 +56,10 @@ class Settings(context: Context) {
     /** The active bike's row in the bike table ([Bikes]); 0 before there is one. */
     var bikeId: Long
         get() = p.getLong("bike_id", 0)
-        set(v) = p.edit().putLong("bike_id", v).apply()
+        set(v) {
+            if (v > 0) handOver(v)
+            p.edit().putLong("bike_id", v).apply()
+        }
 
     /** Every bike paired on this phone, kept by [Bikes] so presence and the fast scan can watch them all. */
     var pairedAddresses: Set<String>
@@ -56,11 +76,26 @@ class Settings(context: Context) {
 
     val model: ModelProfile get() = Models.byId(modelId)
 
-    /** What the rider has checked on [modelId] in "Teach Twistgrip your bike", kept per model. */
-    fun learn(modelId: String = this.modelId): Learn.Results = Learn.Results.parse(p.getString("learn_$modelId", null))
+    /**
+     * What the rider has checked on the active bike, a [modelId], in "Teach Twistgrip your bike". It was once kept
+     * for the model alone, and is read from there until [handOverLearned] has run.
+     */
+    fun learn(modelId: String = this.modelId): Learn.Results =
+        Learn.Results.parse(p.getString(own("learn_$modelId"), null) ?: p.getString("learn_$modelId", null))
 
     fun setLearn(r: Learn.Results, modelId: String = this.modelId) {
-        p.edit().putString("learn_$modelId", r.serialise()).apply()
+        p.edit().putString(own("learn_$modelId"), r.serialise()).apply()
+    }
+
+    /** What was checked for a model alone goes to each of [bikes] of that model, so a bike added later starts afresh. */
+    internal fun handOverLearned(bikes: List<com.arunprakashg.pitwall.data.bikes.Bike>) {
+        val edit = p.edit()
+        for ((model, same) in bikes.groupBy { it.modelId }) {
+            val shared = p.getString("learn_$model", null) ?: continue
+            same.map { PerBike.key("learn_$model", it.id) }.filterNot { p.contains(it) }.forEach { edit.putString(it, shared) }
+            edit.remove("learn_$model")
+        }
+        edit.apply()
     }
 
     /** Record rides to CSV/GPX. */
@@ -104,32 +139,32 @@ class Settings(context: Context) {
 
     /** Odometer km when the chain was last lubed; null = never logged. */
     var chainLubeKm: Float?
-        get() = p.getFloat("chain_lube_km", -1f).takeIf { it >= 0 }
-        set(v) = p.edit().putFloat("chain_lube_km", v ?: -1f).apply()
+        get() = p.getFloat(own("chain_lube_km"), -1f).takeIf { it >= 0 }
+        set(v) = p.edit().putFloat(own("chain_lube_km"), v ?: -1f).apply()
 
     var chainLubeIntervalKm: Int
-        get() = p.getInt("chain_lube_interval", 500)
-        set(v) = p.edit().putInt("chain_lube_interval", v).apply()
+        get() = p.getInt(own("chain_lube_interval"), 500)
+        set(v) = p.edit().putInt(own("chain_lube_interval"), v).apply()
 
     /** The lube the chain alert last fired for, so it fires once per interval. */
     var chainAlertedFor: Float
-        get() = p.getFloat("chain_alerted_for", -1f)
-        set(v) = p.edit().putFloat("chain_alerted_for", v).apply()
+        get() = p.getFloat(own("chain_alerted_for"), -1f)
+        set(v) = p.edit().putFloat(own("chain_alerted_for"), v).apply()
 
     /** Engine hours at the last service; the Health card shows hours since. */
     var serviceEngineMs: Long
-        get() = p.getLong("service_engine_ms", 0L)
-        set(v) = p.edit().putLong("service_engine_ms", v).apply()
+        get() = p.getLong(own("service_engine_ms"), 0L)
+        set(v) = p.edit().putLong(own("service_engine_ms"), v).apply()
 
     /** Remind after this many engine hours since the last service; 0 = off. */
     var serviceIntervalHours: Int
-        get() = p.getInt("service_interval_hours", 0)
-        set(v) = p.edit().putInt("service_interval_hours", v).apply()
+        get() = p.getInt(own("service_interval_hours"), 0)
+        set(v) = p.edit().putInt(own("service_interval_hours"), v).apply()
 
     /** The service ([serviceEngineMs]) the hours reminder last fired for. */
     var serviceHoursAlertedFor: Long
-        get() = p.getLong("service_hours_alerted_for", -1L)
-        set(v) = p.edit().putLong("service_hours_alerted_for", v).apply()
+        get() = p.getLong(own("service_hours_alerted_for"), -1L)
+        set(v) = p.edit().putLong(own("service_hours_alerted_for"), v).apply()
 
     var alertService: Boolean
         get() = p.getBoolean("alert_service", true)
@@ -137,8 +172,8 @@ class Settings(context: Context) {
 
     /** The logged service the service-due alert last fired for, so it fires once per interval. */
     var serviceAlertedFor: Float
-        get() = p.getFloat("service_alerted_for", -1f)
-        set(v) = p.edit().putFloat("service_alerted_for", v).apply()
+        get() = p.getFloat(own("service_alerted_for"), -1f)
+        set(v) = p.edit().putFloat(own("service_alerted_for"), v).apply()
 
     /** A break up to this many minutes long (fuel, tea) keeps the ride going instead of starting a new one. 0 is off. */
     var joinStopMin: Int
@@ -185,18 +220,18 @@ class Settings(context: Context) {
 
     /** Odometer at the last service, in km; null until the rider logs one. */
     var serviceLastKm: Float?
-        get() = p.getFloat("service_last_km", -1f).takeIf { it >= 0f }
-        set(v) = p.edit().putFloat("service_last_km", v ?: -1f).apply()
+        get() = p.getFloat(own("service_last_km"), -1f).takeIf { it >= 0f }
+        set(v) = p.edit().putFloat(own("service_last_km"), v ?: -1f).apply()
 
     /** When the last service was logged. */
     var serviceLastMs: Long
-        get() = p.getLong("service_last_ms", 0L)
-        set(v) = p.edit().putLong("service_last_ms", v).apply()
+        get() = p.getLong(own("service_last_ms"), 0L)
+        set(v) = p.edit().putLong(own("service_last_ms"), v).apply()
 
     /** Kilometres between services. The cluster sends only a due flag, so the distance is counted here. */
     var serviceIntervalKm: Int
-        get() = p.getInt("service_interval_km", 5_000)
-        set(v) = p.edit().putInt("service_interval_km", v).apply()
+        get() = p.getInt(own("service_interval_km"), 5_000)
+        set(v) = p.edit().putInt(own("service_interval_km"), v).apply()
 
     /** Run the bundled demo ride instead of (or before) pairing a bike. */
     var demoBike: Boolean
@@ -271,8 +306,8 @@ class Settings(context: Context) {
 
     /** The rider name the bike was last sent; null before the first switch-on. */
     var sentRiderName: String?
-        get() = p.getString("sent_rider_name", null)
-        set(v) = p.edit().putString("sent_rider_name", v).apply()
+        get() = p.getString(own("sent_rider_name"), null)
+        set(v) = p.edit().putString(own("sent_rider_name"), v).apply()
 
     /** The Labs switch older versions had over these three. Only read, so an update sends nothing the rider had held back with it. */
     private val oldLabsOn: Boolean get() = p.getBoolean("labs_on", false)
@@ -287,17 +322,17 @@ class Settings(context: Context) {
         set(v) = p.edit().putString("custom_message", v).apply()
 
     var sentMessage: String?
-        get() = p.getString("sent_message", null)
-        set(v) = p.edit().putString("sent_message", v).apply()
+        get() = p.getString(own("sent_message"), null)
+        set(v) = p.edit().putString(own("sent_message"), v).apply()
 
     /** When the bike last started and stopped talking (wall time, ms; 0 = never). */
     var linkStartMs: Long
-        get() = p.getLong("link_start_ms", 0L)
-        set(v) = p.edit().putLong("link_start_ms", v).apply()
+        get() = p.getLong(own("link_start_ms"), 0L)
+        set(v) = p.edit().putLong(own("link_start_ms"), v).apply()
 
     var linkEndMs: Long
-        get() = p.getLong("link_end_ms", 0L)
-        set(v) = p.edit().putLong("link_end_ms", v).apply()
+        get() = p.getLong(own("link_end_ms"), 0L)
+        set(v) = p.edit().putLong(own("link_end_ms"), v).apply()
 
     /** Frames written to the bike on [sentDay] (ISO date). */
     var sentDay: String?
@@ -416,8 +451,8 @@ class Settings(context: Context) {
 
     /** The cluster's own over-speed limit, as the bike last sent it; null until it has. Only the bike can change it. */
     var clusterSpeedLimit: Int?
-        get() = p.getInt("cluster_speed_limit", -1).takeIf { it > 0 }
-        set(v) = p.edit().putInt("cluster_speed_limit", v ?: -1).apply()
+        get() = p.getInt(own("cluster_speed_limit"), -1).takeIf { it > 0 }
+        set(v) = p.edit().putInt(own("cluster_speed_limit"), v ?: -1).apply()
 
     /** The first-run screens are done (or were skipped for the demo). */
     var onboarded: Boolean
@@ -434,10 +469,14 @@ class Settings(context: Context) {
         get() = p.getInt("shift_rpm", DEFAULT_SHIFT_RPM)
         set(v) = p.edit().putInt("shift_rpm", v).apply()
 
+    /** The cruising speed (km/h) on [bike] where [sweetKmh] was found, whichever bike is active; 0 until it was. */
+    fun sweetKmh(bike: Long?): Int = p.getInt(PerBike.key("sweet_kmh", bike ?: bikeId), 0)
+    fun setSweetKmh(bike: Long?, v: Int) = p.edit().putInt(PerBike.key("sweet_kmh", bike ?: bikeId), v).apply()
+
     /** The cruising speed (km/h) where the rider's own gauge data says economy peaks; 0 until Insights has found one. */
     var sweetKmh: Int
-        get() = p.getInt("sweet_kmh", 0)
-        set(v) = p.edit().putInt("sweet_kmh", v).apply()
+        get() = sweetKmh(null)
+        set(v) = setSweetKmh(null, v)
 
     /** Keep the phone awake while the cockpit is open. */
     var keepScreenOn: Boolean
@@ -459,44 +498,54 @@ class Settings(context: Context) {
 
     /** The engine-temperature offset the rider confirmed with a cold-start check; null until then. */
     var engineTempOffset: Int?
-        get() = p.getInt("engine_temp_offset", -1).takeIf { it > 0 }
-        set(v) = p.edit().putInt("engine_temp_offset", v ?: -1).apply()
+        get() = p.getInt(own("engine_temp_offset"), -1).takeIf { it > 0 }
+        set(v) = p.edit().putInt(own("engine_temp_offset"), v ?: -1).apply()
 
     /** That check, as "atMs:raw:airC", so Health can say what it was based on; empty until one ran. */
     var engineTempCheck: String
-        get() = p.getString("engine_temp_check", "") ?: ""
-        set(v) = p.edit().putString("engine_temp_check", v).apply()
+        get() = p.getString(own("engine_temp_check"), "") ?: ""
+        set(v) = p.edit().putString(own("engine_temp_check"), v).apply()
 
     /** The last fuel reading upright and on the side stand, so a jump between them can be compared like with like. -1 = none. */
     /** Multiplier that makes the fuel-burn estimate agree with the gauge; see FuelFlow.fit. */
     var fuelScale: Float
-        get() = p.getFloat("fuel_scale", 1f)
-        set(v) = p.edit().putFloat("fuel_scale", v).apply()
+        get() = p.getFloat(own("fuel_scale"), 1f)
+        set(v) = p.edit().putFloat(own("fuel_scale"), v).apply()
 
     /** How many rides the current [fuelScale] was fitted from; 0 = not calibrated. */
     var fuelScaleRides: Int
-        get() = p.getInt("fuel_scale_rides", 0)
-        set(v) = p.edit().putInt("fuel_scale_rides", v).apply()
+        get() = p.getInt(own("fuel_scale_rides"), 0)
+        set(v) = p.edit().putInt(own("fuel_scale_rides"), v).apply()
 
     var fuelBaselineUpright: Int
-        get() = p.getInt("fuel_base_upright", -1)
-        set(v) = p.edit().putInt("fuel_base_upright", v).apply()
+        get() = p.getInt(own("fuel_base_upright"), -1)
+        set(v) = p.edit().putInt(own("fuel_base_upright"), v).apply()
     var fuelBaselineStand: Int
-        get() = p.getInt("fuel_base_stand", -1)
-        set(v) = p.edit().putInt("fuel_base_stand", v).apply()
+        get() = p.getInt(own("fuel_base_stand"), -1)
+        set(v) = p.edit().putInt(own("fuel_base_stand"), v).apply()
 
     /** A switch by its key, for screens that list rules generically; [default] until the rider sets it. */
     fun flag(key: String, default: Boolean = true): Boolean = p.getBoolean(key, default)
     fun setFlag(key: String, v: Boolean) = p.edit().putBoolean(key, v).apply()
 
     /** Best launch-timer run for a target like "0-60", in ms; 0 = none yet. */
-    fun launchBestMs(target: String): Long = p.getLong("launch_best_$target", 0L)
-    fun setLaunchBestMs(target: String, ms: Long) = p.edit().putLong("launch_best_$target", ms).apply()
+    fun launchBestMs(target: String): Long = p.getLong(own("launch_best_$target"), 0L)
+    fun setLaunchBestMs(target: String, ms: Long) = p.edit().putLong(own("launch_best_$target"), ms).apply()
     /** The best run's speed trace as "ms:kmh,…", to draw under the next run. */
-    fun launchBestTrace(target: String): String = p.getString("launch_trace_$target", "") ?: ""
-    fun setLaunchBestTrace(target: String, trace: String) = p.edit().putString("launch_trace_$target", trace).apply()
+    fun launchBestTrace(target: String): String = p.getString(own("launch_trace_$target"), "") ?: ""
+    fun setLaunchBestTrace(target: String, trace: String) = p.edit().putString(own("launch_trace_$target"), trace).apply()
 
     companion object {
+        private const val SPLIT_BY_BIKE = "split_by_bike"
+        /** Kept once for each bike, along with the launch timer's bests. */
+        private val PER_BIKE = setOf(
+            "chain_lube_km", "chain_lube_interval", "chain_alerted_for", "service_engine_ms",
+            "service_interval_hours", "service_hours_alerted_for", "service_alerted_for", "service_last_km",
+            "service_last_ms", "service_interval_km", "cluster_speed_limit", "engine_temp_offset",
+            "engine_temp_check", "fuel_scale", "fuel_scale_rides", "fuel_base_upright",
+            "fuel_base_stand", "sweet_kmh", "sent_rider_name", "sent_message",
+            "link_start_ms", "link_end_ms",
+        )
         val JOIN_STOP_STEPS = listOf(0, 10, 20, 30, 45, 60, 90)
         const val KEY_ALERT_INDICATOR = "alert_indicator"
         const val KEY_ALERT_BATTERY = "alert_battery"

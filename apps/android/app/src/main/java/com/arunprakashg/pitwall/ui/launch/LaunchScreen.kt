@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
@@ -78,8 +79,8 @@ fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         is LaunchState.Done -> s.target; is LaunchState.Cancelled -> s.target; LaunchState.Idle -> target
     }
     val settings = remember { Settings(context) }
-    val best = remember(state, shown) { settings.launchBestMs(shown.key) }
-    val bestTrace = remember(state, shown) { parseTrace(settings.launchBestTrace(shown.key)) }
+    val best = remember(state, shown, Bikes.active.longValue) { settings.launchBestMs(shown.key) }
+    val bestTrace = remember(state, shown, Bikes.active.longValue) { parseTrace(settings.launchBestTrace(shown.key)) }
 
     Column(modifier.fillMaxSize().background(c.bg0).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).testTag("launch")) {
         Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {

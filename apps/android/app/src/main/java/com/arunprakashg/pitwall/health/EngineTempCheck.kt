@@ -19,11 +19,10 @@ object EngineTempCheck {
     const val AIR_MIN_C = -10
     const val AIR_MAX_C = 50
 
-    /** The rider's confirmed offset, read at start-up so every screen uses it. */
+    /** The offset the rider confirmed on the active bike, read at start-up and on a switch so every screen uses it. */
     fun load(context: Context) {
         val confirmed = Settings(context).engineTempOffset
-        EngineTemp.offset = confirmed ?: EngineTemp.OFFSET_A
-        EngineTemp.confirmed = confirmed != null
+        apply(confirmed ?: EngineTemp.OFFSET_A, confirmed != null)
     }
 
     /** The offset that fits [raw] at [airC], or null when neither does. */

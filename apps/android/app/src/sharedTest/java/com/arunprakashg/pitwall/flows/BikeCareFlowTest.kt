@@ -33,7 +33,7 @@ class BikeCareFlowTest {
     @get:Rule(order = 0) val permissions = grantAppPermissions()
     // A full tank logged 300 km before the rider's bike was last seen, so the next fill-up has a leg to measure.
     @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context ->
-        LastKnown.init(ctx)
+        LastKnown.follow(ctx)
         LastKnown.offer(123_450, 50, 150, 12, 0)
         runBlocking { PitwallDb.get(ctx).garage().insert(FillUp(atMs = System.currentTimeMillis() - 86_400_000L * 9, odoKm = 12_045.0, litres = 10.5, full = true)) }
     }

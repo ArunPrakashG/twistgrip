@@ -54,7 +54,7 @@ class MilesFlowTest {
 
     /** The bike was last seen at 12,345 km with 150 km of range; a fill-up at 12,045 km; a 16.1 km ride that held 80 km/h. */
     private fun seed(ctx: Context) = runBlocking {
-        LastKnown.init(ctx)
+        LastKnown.follow(ctx)
         LastKnown.offer(123_450, 50, 150, 12, 0)
         val db = PitwallDb.get(ctx)
         db.garage().insert(FillUp(atMs = System.currentTimeMillis() - 86_400_000L * 9, odoKm = 12_045.0, litres = 10.5, full = true))

@@ -137,14 +137,14 @@ object RecordBook {
     private val CEREMONY = listOf(Kind.Longest, Kind.TopSpeed, Kind.Day, Kind.Month, Kind.Streak, Kind.Smoothest)
 
     /**
-     * The record [rideId] set, if it set one: the best of the rides before it, which it took past.
+     * The record [rideId] set, if it set one: the best of the same bike's rides before it, which it took past.
      * A first ride sets nothing (there was no record to beat), nor does a demo ride.
      * A day, month or streak is measured against the best other one, and only the ride that takes it
      * past that sets the record, not every ride after.
      */
     fun setBy(all: List<Ride>, rideId: Long, scores: Map<Long, Int>): NewRecord? {
         val ride = all.firstOrNull { it.id == rideId }?.takeIf { it.origin != RideOrigin.DEMO && it.endMs != null } ?: return null
-        val earlier = counted(all.filter { it.id != rideId && it.startMs < ride.startMs })
+        val earlier = counted(all.filter { it.id != rideId && it.startMs < ride.startMs && (it.bikeId == null || it.bikeId == ride.bikeId) })
         val before = entries(earlier, scores)
         val after = entries(earlier + ride, scores)
         for (k in CEREMONY) {
@@ -165,18 +165,22 @@ object RecordBook {
 object RideScores {
     private const val PREFS = "ride_scores"
 
-    /** The economy speed the ride's own page and Insights judge by. */
-    private fun sweet(context: Context) = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
+    /** The economy speed the ride's own page and Insights judge by: the one found on the bike it was ridden on. */
+    private fun sweetOf(context: Context): (Ride) -> Int {
+        val settings = Settings(context)
+        val byBike = HashMap<Long?, Int>()
+        return { r -> byBike.getOrPut(r.bikeId) { settings.sweetKmh(r.bikeId).takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH } }
+    }
 
     /** Changes when the ride does (merged, trimmed or its samples arrive), and when the sums or the economy speed do. */
     private fun stamp(r: Ride, sweet: Int) = "${EfficiencyScore.FORMULA}:${RiderMetrics.VERSION}:$sweet:${r.endMs}:${r.samplesRev}:${r.distanceKm}"
 
     fun cached(context: Context, rides: List<Ride>): Map<Long, Int> {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val sweet = sweet(context)
+        val sweetOf = sweetOf(context)
         return rides.mapNotNull { r ->
             val v = p.getString(r.id.toString(), null) ?: return@mapNotNull null
-            if (v.substringBeforeLast('=') != stamp(r, sweet)) return@mapNotNull null
+            if (v.substringBeforeLast('=') != stamp(r, sweetOf(r))) return@mapNotNull null
             v.substringAfterLast('=').toIntOrNull()?.takeIf { it >= 0 }?.let { r.id to it }
         }.toMap()
     }
@@ -185,12 +189,13 @@ object RideScores {
     suspend fun all(context: Context, rides: List<Ride>): Map<Long, Int> {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dao = PitwallDb.get(context).rides()
-        val sweet = sweet(context)
+        val sweetOf = sweetOf(context)
         val out = HashMap<Long, Int>()
         val edit = p.edit()
         for (r in RecordBook.counted(rides)) {
             if (r.distanceKm < RecordBook.SMOOTH_MIN_KM) continue
             val v = p.getString(r.id.toString(), null)
+            val sweet = sweetOf(r)
             val score = if (v != null && v.substringBeforeLast('=') == stamp(r, sweet)) v.substringAfterLast('=').toIntOrNull() ?: -1
             else (RiderMetrics.of(dao.samples(r.id), r.distanceKm, sweet).overall ?: -1).also { edit.putString(r.id.toString(), "${stamp(r, sweet)}=$it") }
             if (score >= 0) out[r.id] = score

@@ -217,7 +217,7 @@ object Pairing {
         }.onFailure { BikeLog.w(TAG, "forget: $it") }
         FastScan.disarm(context)
         s.bikeAddress = null
-        com.arunprakashg.pitwall.live.LastKnown.clear(context)   // a different bike next time
+        com.arunprakashg.pitwall.live.LastKnown.forget(context)   // another bike's readings stay
         s.bikeName = null
         BikeRepository.linkFlow.value = LinkState.NOT_PAIRED
         val app = context.applicationContext

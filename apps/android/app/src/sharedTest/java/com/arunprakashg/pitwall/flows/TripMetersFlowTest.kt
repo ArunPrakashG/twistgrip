@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.flows
 
 import android.content.Context
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -31,7 +32,7 @@ class TripMetersFlowTest {
     @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context ->
         // The bike was last heard at 10,000 km.
         ctx.getSharedPreferences("last_known", Context.MODE_PRIVATE).edit().putInt("odo", 100_000).putLong("at", System.currentTimeMillis() - 3_600_000L).commit()
-        LastKnown.init(ctx)
+        LastKnown.follow(ctx)
     }
     @get:Rule(order = 2) val rule = createAndroidComposeRule<MainActivity>()
 
@@ -57,7 +58,7 @@ class TripMetersFlowTest {
 
     @Test fun theOdometerCountsWithThePhoneAwayToo() {
         rule.onNodeWithTag("tool-trips").scrollTap()
-        rule.onNodeWithTag("trip-meters").scrollTap()
+        rule.awaitNode(hasTestTag("trip-meters")).scrollTap()
         rule.onNodeWithTag("trip-name").performTextInput("Goa")
         rule.onNodeWithTag("trip-start").tap()
         val id = trip().id

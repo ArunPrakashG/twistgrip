@@ -93,7 +93,7 @@ object Live {
     var clusterMac by mutableStateOf<String?>(null)
         private set
 
-    /** Session figures, reset whenever the source changes. */
+    /** Since the bike connected. A ride has figures of its own: [com.arunprakashg.pitwall.rides.ThisRide]. */
     val sessionStartMs = mutableLongStateOf(0L)
     val sessionStartOdoDeciKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val topSpeed = mutableIntStateOf(0)
@@ -114,7 +114,16 @@ object Live {
         return ((now - seen) / 1000).toInt()
     }
 
+    /** True while frames keep coming, so [speed] and the rest say what the bike is doing now. */
+    fun isFresh(now: Long = System.currentTimeMillis()): Boolean = source != Source.None && seenMs != 0L && now - seenMs < STALE_MS
+
+    @Volatile private var droppedMoving = false
+
+    /** The bike went quiet while it moved. That is a lost link and not a key turned off, so nobody knows what it does now. */
+    fun lostWhileMoving(): Boolean = if (source == Source.None) droppedMoving else !isFresh() && speed.intValue > 0
+
     /** Called by a source for every frame it receives, changed or not. */
+    @Synchronized
     fun countFrame(from: Source) {
         if (from != source) return
         frames++
@@ -124,6 +133,7 @@ object Live {
     }
 
     /** Called by a source after decoding a frame that changed something. */
+    @Synchronized
     fun publish(t: Telemetry, from: Source) {
         if (from != source) return
         val v = t.values
@@ -222,9 +232,17 @@ object Live {
     fun fuelFromBeforeStand(): Boolean =
         sideStand.intValue == 1 && uprightFuelPct.intValue == Telemetry.UNKNOWN && LastKnown.fuelPct.intValue != Telemetry.UNKNOWN
 
-    /** Switch sources and clear everything the old one showed. */
+    /** The bike's link went down: nothing it said is live any more. */
+    fun bikeGone() {
+        if (source == Source.Bike) switchTo(Source.None)
+    }
+
+    /** Switch sources and clear everything the old one showed. Never halfway through a frame, which arrives on another thread. */
+    @Synchronized
     fun switchTo(s: Source) {
         if (source == s) return
+        droppedMoving = source == Source.Bike && s == Source.None && speed.intValue > 0
+        if (source == Source.Bike) LastKnown.leave(seenMs)
         source = s
         for (st in listOf(speed, rpm, throttle, brake, indicator, topSpeed)) st.intValue = 0
         vin = null

@@ -224,6 +224,8 @@ object GroupRide {
 
     private suspend fun sendState(ws: WebSocket) {
         val s = session ?: return
+        // Not knowing is not standing still: say nothing, and the others see "No signal", as when the phone drops out.
+        if (Live.lostWhileMoving()) { pump(s); return }
         // A fix only once the queue is empty: the line needs positions in order.
         val queueEmpty = lock.withLock { !inFlight && acked >= lastSeq }
         val fresh = fix?.takeIf { queueEmpty && System.currentTimeMillis() - fixAtMs < FIX_FRESH_MS }

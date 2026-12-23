@@ -52,6 +52,12 @@ object LastKnown {
         if (now - wroteMs >= WRITE_EVERY_MS) flush(now)
     }
 
+    /** The bike is gone: what it said still held at its last frame, at [seenMs], even if nothing had changed for an hour. */
+    fun leave(seenMs: Long) {
+        if (seenMs > atMs.longValue && odoDeciKm.intValue != Telemetry.UNKNOWN) atMs.longValue = seenMs
+        flush()
+    }
+
     /** Write what we have now; called when the link drops so the last seconds are not lost. */
     fun flush(now: Long = System.currentTimeMillis()) {
         val p = prefs ?: return

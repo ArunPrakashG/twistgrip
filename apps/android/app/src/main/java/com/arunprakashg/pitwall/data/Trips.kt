@@ -103,8 +103,8 @@ object Trips {
         if (nowMs - wroteMs >= WRITE_EVERY_MS) { wroteMs = nowMs; save() }
     }
 
-    /** The source changed or ended: forget the previous frame so no jump is counted. */
-    fun onSourceChanged() { lastOdoDeci = -1; lastLitres = 0.0; lastMs = 0L; save() }
+    /** The bike came or went: the fuel count starts again from nothing. The odometer carries on, so the distance ridden without the phone still counts. */
+    fun onSourceChanged() { lastLitres = 0.0; lastMs = 0L; save() }
 
     private fun save() {
         val arr = JSONArray()

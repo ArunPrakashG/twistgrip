@@ -8,7 +8,6 @@ import kotlinx.coroutines.withContext
 import com.arunprakashg.pitwall.designsystem.ReduceMotion
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.runtime.produceState
 import androidx.compose.animation.core.animateFloatAsState
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedVisibility
@@ -97,6 +96,8 @@ import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Indicator
 import com.arunprakashg.pitwall.protocol.SensorFaults
 import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.rides.ThisRide
+import com.arunprakashg.pitwall.ui.common.rememberStaleSeconds
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -175,8 +176,9 @@ fun CockpitScreen(
             selfTest.animateTo(0f, tween(SWEEP_BACK_MS, easing = Motion.Standard))
             testing = false
         }
-        val rpm = { if (testing) maxOf(selfTest.value, rpmAnim.value) else rpmAnim.value }
-        val stale = staleSeconds()
+        // Only at a standstill: when a lost link comes back mid-ride, the revs have to be the revs.
+        val rpm = { if (testing && Live.speed.intValue == 0) maxOf(selfTest.value, rpmAnim.value) else rpmAnim.value }
+        val stale = rememberStaleSeconds()
         val dim by animateFloatAsState(if (stale != null) STALE_ALPHA else 1f, tween(Motion.LONG, easing = Motion.Standard), label = "stale")
         val trace = remember { Trace() }
         LaunchedEffect(Unit) {
@@ -330,13 +332,14 @@ private fun CameraMark(mark: CamMark) {
 @Composable
 private fun SessionPill(showRate: Boolean = true, showClock: Boolean = true) {
     val c = Pitwall.colors
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var sec by remember { mutableLongStateOf(ThisRide.seconds()) }
     var rate by remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         // A two-second window, so the rate settles instead of flickering between whole numbers.
         val seen = ArrayDeque<Pair<Long, Long>>()
         while (true) {
-            now = SystemClock.elapsedRealtime()
+            val now = SystemClock.elapsedRealtime()
+            sec = ThisRide.seconds()
             seen.addLast(now to Live.frames)
             while (seen.size > 3) seen.removeFirst()
             val (t0, f0) = seen.first()
@@ -344,8 +347,6 @@ private fun SessionPill(showRate: Boolean = true, showClock: Boolean = true) {
             delay(1_000)
         }
     }
-    val start = Live.sessionStartMs.longValue
-    val sec = if (start == 0L) 0L else (now - start) / 1000
     val recording = Recorder.currentRideId != null
     val label = when (Live.source) { Source.Demo -> "DEMO"; Source.Bike -> if (recording) "REC" else "LIVE"; Source.None -> "NO BIKE" }
     val dot = when (Live.source) { Source.Demo -> c.gaugeFill; Source.Bike -> c.danger; Source.None -> c.text4 }
@@ -468,7 +469,7 @@ private fun StatGrid() {
             add { FuelCard(it) }
             w.engine?.let { e -> add { EngineCard(e, it) } }
             w.battery?.let { b -> add { BatteryCard(b, it) } }
-            add { StatCard("TOP SPEED", Units.speed(Live.topSpeed.intValue).toString(), it, unit = Units.speedUnit) }
+            add { StatCard("TOP SPEED", ThisRide.topKmh()?.let { t -> Units.speed(t).toString() } ?: "--", it, unit = Units.speedUnit) }
         }
         val perRow = if (w.any) 3 else 2
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -521,7 +522,10 @@ private fun WarningCard(label: String, value: String, unit: String?, tone: Color
     ) { drawRoundRect(tone, cornerRadius = androidx.compose.ui.geometry.CornerRadius(2.dp.toPx())) }
 }
 
-private fun rideKm(): String = String.format(Locale.US, "%.1f", Units.dist(Live.sessionDeciKm / 10.0))
+private fun rideKm(): String = ThisRide.deciKm()?.let { String.format(Locale.US, "%.1f", Units.dist(it / 10.0)) } ?: "--"
+
+/** The revs in figures, or -- with no bike to read them from. */
+private fun rpmText(): String = if (Live.source == Source.None) "--" else String.format(Locale.US, "%,d", Live.rpm.intValue)
 
 @Composable
 private fun FocusBody(rpm: () -> Float) {
@@ -533,7 +537,7 @@ private fun FocusBody(rpm: () -> Float) {
         }
         Column {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
-                BasicText(String.format(Locale.US, "%,d", Live.rpm.intValue), style = Pitwall.type.numM.copy(color = c.text1))
+                BasicText(rpmText(), style = Pitwall.type.numM.copy(color = c.text1))
                 Spacer(Modifier.width(8.dp))
                 MonoText("RPM", c.text3)
                 Spacer(Modifier.weight(1f))
@@ -598,7 +602,7 @@ private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Uni
                 Row(verticalAlignment = Alignment.Bottom) {
                     MonoText("× 1000 RPM", c.text3)
                     Spacer(Modifier.weight(1f))
-                    BasicText(String.format(Locale.US, "%,d", Live.rpm.intValue), style = Pitwall.type.numM.copy(fontSize = 18.sp, lineHeight = 18.sp, color = c.text1))
+                    BasicText(rpmText(), style = Pitwall.type.numM.copy(fontSize = 18.sp, lineHeight = 18.sp, color = c.text1))
                     Spacer(Modifier.width(6.dp))
                     MonoText("RPM", c.text3)
                 }
@@ -615,16 +619,15 @@ private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Uni
 @Composable
 private fun androidx.compose.foundation.layout.ColumnScope.RecRow() {
     val c = Pitwall.colors
-    var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
-    LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); delay(1_000) } }
-    val start = Live.sessionStartMs.longValue
+    var sec by remember { mutableLongStateOf(ThisRide.seconds()) }
+    LaunchedEffect(Unit) { while (true) { sec = ThisRide.seconds(); delay(1_000) } }
     val label = when (Live.source) { Source.Demo -> "DEMO"; Source.Bike -> if (Recorder.currentRideId != null) "REC" else "LIVE"; Source.None -> "NO BIKE" }
     Row(Modifier.weight(1f).fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(7.dp).clip(CircleShape).background(when (Live.source) { Source.Bike -> c.danger; Source.Demo -> c.gaugeFill; Source.None -> c.text4 }))
         Spacer(Modifier.width(8.dp))
         MonoText(label, c.text3)
         Spacer(Modifier.weight(1f))
-        BasicText(clock(if (start == 0L) 0L else (now - start) / 1000), style = Pitwall.type.numM.copy(fontSize = 22.sp, lineHeight = 22.sp, color = c.text1))
+        BasicText(clock(sec), style = Pitwall.type.numM.copy(fontSize = 22.sp, lineHeight = 22.sp, color = c.text1))
     }
     Box(Modifier.fillMaxWidth().height(1.dp).background(c.bg2))
 }
@@ -655,18 +658,6 @@ private fun StaleNote(seconds: Int, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(8.dp))
         MonoText("LAST FRAME $seconds S AGO", c.text2, size = 11.sp)
     }
-}
-
-/** [Live.staleSeconds], checked a few times a second. */
-@Composable
-private fun staleSeconds(): Int? {
-    val stale by produceState<Int?>(null) {
-        while (true) {
-            value = Live.staleSeconds()
-            delay(250)
-        }
-    }
-    return stale
 }
 
 /** Runs animations at full length even when the system has removed animations. */

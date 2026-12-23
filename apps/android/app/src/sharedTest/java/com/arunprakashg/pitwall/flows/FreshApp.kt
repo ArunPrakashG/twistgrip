@@ -58,6 +58,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         context.getSharedPreferences("account", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("group_account", Context.MODE_PRIVATE).edit().clear().commit()
         DemoBike.stop()
+        Recorder.onSourceEnded(Source.Bike)   // a ride still recording would run on into the next flow
         runBlocking { com.arunprakashg.pitwall.groups.GroupRide.finish() }
         FrameTap.clear()
         Watch.forgetLink()

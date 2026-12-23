@@ -1,7 +1,13 @@
 package com.arunprakashg.pitwall.rides
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import com.arunprakashg.pitwall.account.GroupSync
+import com.arunprakashg.pitwall.analytics.FuelFlow
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.Settings
@@ -72,15 +78,23 @@ object Recorder {
     /** The source of the ride being recorded, or null. */
     val recording: StateFlow<Source?> = _recording.asStateFlow()
 
-    /** Id of the ride being recorded, for alerts to point at. */
-    @Volatile var currentRideId: Long? = null
+    // The ride being recorded. State, so the cockpit follows it; [ThisRide] turns it into the figures on show.
+    /** Its id, for alerts to point at. */
+    var currentRideId: Long? by mutableStateOf(null)
+        private set
+    /** Its wall-clock start and odometer (0.1 km). */
+    var currentRideStartMs: Long by mutableLongStateOf(0L)
+        private set
+    var currentRideStartOdo: Int by mutableIntStateOf(Telemetry.UNKNOWN)
+        private set
+    var currentRideTopKmh: Int by mutableIntStateOf(0)
+        private set
+    /** Estimated fuel burned so far, in millilitres (see FuelFlow). */
+    var currentRideUsedMl: Int by mutableIntStateOf(0)
         private set
 
-    /** Wall-clock start and odometer (0.1 km) of the ride being recorded, for the surfaces outside the app. */
-    @Volatile var currentRideStartMs: Long = 0L
-        private set
-    @Volatile var currentRideStartOdo: Int = Telemetry.UNKNOWN
-        private set
+    /** Ride logging is on, so a ride starts by itself when the bike moves. */
+    val logging: Boolean get() = started && Settings(app).rideLogging
 
     private val _saved = MutableSharedFlow<Long>(extraBufferCapacity = 4)
 
@@ -150,7 +164,8 @@ object Recorder {
 
     // ---- recorder thread ----
 
-    private class Session(val rideId: Long, val source: Source, val writer: FrameFile.Writer, val startMs: Long) {
+    private class Session(val rideId: Long, val source: Source, val writer: FrameFile.Writer, val startMs: Long, burnedL: Double = 0.0) {
+        val fuel = FuelFlow.Meter(startLitres = burnedL)
         val pending = ArrayList<Sample>()
         var lastSampleMs = 0L
         var lastFrameMs = 0L
@@ -175,7 +190,11 @@ object Recorder {
         when (e) {
             is FrameEvent -> onFrameEvent(e)
             is LocationEvent -> fix = e
-            is EndEvent -> if (session?.source == e.source) end("source ended")
+            is EndEvent -> {
+                if (session?.source == e.source) end("source ended")
+                // Speed, revs, throttle, gear and brake were true then, not when it comes back. The odometer still holds.
+                if (lastSource == e.source) latest.fill(Telemetry.UNKNOWN, 0, 5)
+            }
             is ParkEvent -> onParkEvent(e)
             ImportEvent -> LegacyImport.run(app, dao)
             MarkSpotEvent -> fix?.let { f ->
@@ -224,6 +243,10 @@ object Recorder {
         s.parkFix = fix
 
         trackShifts(s, e.atMs, speed)
+        if (currentRideStartOdo == Telemetry.UNKNOWN) currentRideStartOdo = latest[6]
+        if (speed > currentRideTopKmh) currentRideTopKmh = speed
+        s.fuel.push(e.atMs, latest[1], latest[2].coerceAtLeast(0), latest[3].coerceAtLeast(0), speed.coerceAtLeast(0))
+        currentRideUsedMl = (s.fuel.litres * 1000).toInt()
 
         val idle = speed <= 0 && latest[1] <= 0
         if (!idle) s.idleSinceMs = 0L
@@ -269,9 +292,11 @@ object Recorder {
         dao.get(id)?.let { dao.update(it.copy(framesFile = name)) }
         val s = Session(id, source, FrameFile.Writer(File(ridesDir(app), name), atMs), atMs)
         session = s
-        currentRideId = id
         currentRideStartMs = atMs
         currentRideStartOdo = latest[6]
+        currentRideTopKmh = 0
+        currentRideUsedMl = 0
+        currentRideId = id
         _recording.value = source
         BikeRepository.recordingFlow.value = true
         BikeLog.i(TAG, "ride $id started ($origin)")
@@ -303,13 +328,15 @@ object Recorder {
         val garage = PitwallDb.get(app).garage()
         garage.deleteSpotsOfRide(prev.id)   // the bike did not stay at the stop
         dao.update(prev.copy(endMs = null, framesFile = name))
-        val s = Session(prev.id, source, writer, prev.startMs)
+        val s = Session(prev.id, source, writer, prev.startMs, burnedL = FuelFlow.rawLitres(dao.samples(prev.id)) * FuelFlow.scale)
         s.upshifts = prev.upshifts
         s.clutchless = prev.clutchlessUpshifts
         session = s
-        currentRideId = prev.id
         currentRideStartMs = prev.startMs
         currentRideStartOdo = dao.firstSample(prev.id)?.odoKm?.let { (it * 10).roundToInt() } ?: latest[6]
+        currentRideTopKmh = prev.maxSpeedKmh
+        currentRideUsedMl = (s.fuel.litres * 1000).toInt()
+        currentRideId = prev.id
         _recording.value = source
         BikeRepository.recordingFlow.value = true
         BikeLog.i(TAG, "ride ${prev.id} carries on after a stop")

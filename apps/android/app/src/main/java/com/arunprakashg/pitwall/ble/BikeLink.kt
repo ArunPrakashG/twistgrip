@@ -65,7 +65,7 @@ class BikeLink(
     private val telemetry = Telemetry()
     private val closer = Handler(Looper.getMainLooper())   // deferred g.close() calls must survive main.removeCallbacksAndMessages
     private var device: BluetoothDevice? = null
-    private var gatt: BluetoothGatt? = null
+    @Volatile private var gatt: BluetoothGatt? = null   // read on the binder thread too, to turn away a dropped link's last frames
     private var tx: BluetoothGattCharacteristic? = null
     private var rx: BluetoothGattCharacteristic? = null
     private var closed = false
@@ -127,6 +127,7 @@ class BikeLink(
         }
         tx = null
         rx = null
+        forget()
     }
 
     /** Stop using the current GATT object and close it once the stack has had time to terminate the link. */
@@ -144,6 +145,12 @@ class BikeLink(
         }
     }
 
+    /** With the link gone, nothing the bike said is live any more. */
+    private fun forget() {
+        Live.bikeGone()
+        BikeRepository.stateFlow.value = BikeState()
+    }
+
     private fun resetConnectionState() {
         tx = null
         rx = null
@@ -157,6 +164,7 @@ class BikeLink(
         lastAckMs = 0L
         cccdFailures = 0
         resubscribed = false
+        forget()
     }
 
     private fun scheduleDial(delayMs: Long) {
@@ -373,7 +381,7 @@ class BikeLink(
         }
 
         override fun onCharacteristicChanged(g: BluetoothGatt, c: BluetoothGattCharacteristic, value: ByteArray) {
-            if (c.uuid != Frames.RX) return
+            if (c.uuid != Frames.RX || g != gatt) return
             val music = MusicButton.isFrame(value)
             if (value.size != Frame.SIZE && !music) {
                 if (value.size != oddSize) BikeLog.w(TAG, "skipping frames of ${value.size} bytes")
@@ -395,10 +403,13 @@ class BikeLink(
             // after it (the BLE module stays powered, about a minute on 2026-10-20), so frames alone can't tell.
             val keyOffEvent = rxBuf[0] == 0x5A.toByte() && rxBuf[1] == 0x10.toByte() && rxBuf[11] == 0x80.toByte()
             FrameTap.add(false, rxBuf, Source.Bike)
+            // Live starts from nothing, after a dropped link or the demo, so every value has to count as new again.
+            val fresh = Live.source == Source.None
+            if (first || fresh) telemetry.reset()
+            if (fresh) Live.switchTo(Source.Bike)
             Live.countFrame(Source.Bike)
             if (FrameDecoder.decode(rxBuf, telemetry, now, model) && telemetry.changed != 0L) {
                 BikeRepository.stateFlow.value = telemetry.toBikeState()
-                if (Live.source == Source.None) Live.switchTo(Source.Bike)
                 Live.publish(telemetry, Source.Bike)
             }
             Recorder.onFrame(Source.Bike, rxBuf, telemetry, now)

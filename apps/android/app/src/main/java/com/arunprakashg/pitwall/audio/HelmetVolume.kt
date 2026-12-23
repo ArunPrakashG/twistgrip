@@ -77,6 +77,7 @@ object HelmetVolume {
             lastSet = current
         }
         if (nowMs < holdUntilMs) return
+        if (!Live.isFresh()) return   // the last speed may be long gone: leave the volume where it is
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val target = percentAt(Live.speed.intValue, Settings(context)) / 100f * max
         if (abs(target - current) < DEADBAND_STEPS) return

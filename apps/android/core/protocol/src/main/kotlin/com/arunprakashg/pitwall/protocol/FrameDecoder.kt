@@ -58,7 +58,7 @@ object FrameDecoder {
         t.set(Field.SIDE_STAND_DOWN, if (sw and 0x40 != 0) 1 else 0)
         t.set(Field.KILL_SWITCH_OFF, if (sw and 0x80 != 0) 1 else 0)
         t.set(Field.SERVICE_DUE, u8(f, 4))
-        t.set(Field.GEAR, u8(f, 5).let { if (it == 8) 0 else it })
+        t.set(Field.GEAR, gear(u8(f, 5), model))
         t.set(Field.BATTERY_V, u8(f, 6))
         t.set(Field.CLUSTER_SW, u8(f, 7))
         t.set(Field.MIL, if (u8(f, 10) == 32) 1 else 0)
@@ -67,6 +67,13 @@ object FrameDecoder {
         t.set(Field.RIDE_MODE, rideMode(lights and 0x0F, model))
         t.set(Field.BACKLIGHT_PCT, (lights shr 4) * 10)
         return true
+    }
+
+    /** 5A 11 byte 5: 0 or 8 is neutral. A number above the bike's top gear is no reading at all. */
+    internal fun gear(raw: Int, model: ModelProfile): Int = when (raw) {
+        0, 8 -> 0
+        in 1..model.gears -> raw
+        else -> UNKNOWN
     }
 
     /** The official app's two maps: premium keeps 0-4 and folds 10 into 4; standard keeps 0-3 and folds 9-12 into 3; anything else is 0. */

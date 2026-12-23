@@ -17,4 +17,6 @@ internal class Shown(private val miles: Boolean) {
 }
 
 internal val WearLink.Ride.shown get() = Shown(miles)
+internal val WearLink.Ride.gearText get() = when (gear) { null -> "--"; 0 -> "N"; else -> gear.toString() }
+internal val WearLink.Ride.gearSpoken get() = when (gear) { null -> "Gear unknown"; 0 -> "Neutral"; else -> "Gear $gear" }
 internal val WearLink.Parked?.shown get() = Shown(this?.miles == true)

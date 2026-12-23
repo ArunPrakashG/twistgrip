@@ -95,6 +95,7 @@ import com.arunprakashg.pitwall.alerts.SpeedAlert
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Indicator
+import com.arunprakashg.pitwall.protocol.SensorFaults
 import com.arunprakashg.pitwall.protocol.Telemetry
 import java.util.Locale
 import kotlinx.coroutines.delay
@@ -159,7 +160,7 @@ fun CockpitScreen(
             // A steady tick, not a change flow: a steady cruise sends the same numbers and must keep the average settling.
             while (true) {
                 delay(300)
-                EcoLive.level.floatValue = meter.push(android.os.SystemClock.elapsedRealtime(), Live.speed.intValue, Live.rpm.intValue, Live.gear.intValue, Live.throttle.intValue, Live.brake.intValue != 0, sweet)
+                EcoLive.level.floatValue = meter.push(android.os.SystemClock.elapsedRealtime(), Live.speed.intValue, Live.rpm.intValue, Live.gear.intValue.coerceAtLeast(0), Live.throttle.intValue, Live.brake.intValue != 0, sweet)
                     ?: -1f.also { meter.reset() }
             }
         }
@@ -492,7 +493,7 @@ private fun FuelCard(modifier: Modifier) {
 private fun EngineCard(why: EngineWarning, modifier: Modifier) {
     val (value, says) = when (why) {
         EngineWarning.Light -> "Check" to "Engine light on"
-        EngineWarning.Fault -> "Fault" to "Sensor fault, code ${Live.sensorFaults.intValue}"
+        EngineWarning.Fault -> "Fault" to "Sensor fault, ${SensorFaults.words(Live.sensorFaults.intValue)}"
         EngineWarning.Hot -> "Hot" to "Engine hot"
     }
     WarningCard("ENGINE", value, null, Pitwall.colors.warn, says, "cockpit-engine", modifier)

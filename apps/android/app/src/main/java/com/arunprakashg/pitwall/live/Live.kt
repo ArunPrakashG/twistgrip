@@ -38,7 +38,8 @@ object Live {
 
     val speed = mutableIntStateOf(0)
     val rpm = mutableIntStateOf(0)
-    val gear = mutableIntStateOf(0)
+    /** 0 is neutral. */
+    val gear = mutableIntStateOf(Telemetry.UNKNOWN)
     val throttle = mutableIntStateOf(0)
     val brake = mutableIntStateOf(0)
     val indicator = mutableIntStateOf(0)
@@ -47,10 +48,19 @@ object Live {
     val rangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val odoDeciKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val batteryV = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** What the battery reading says, judged on every frame. */
+    var charge by mutableStateOf(Charge.Unknown)
+        private set
+    private val chargeRule = ChargeRule()
+    /** True once the brake has been pressed since the bike connected: the only proof its switch works. */
+    var brakeSeen by mutableStateOf(false)
+        private set
+    /** Milliseconds since boot. Tests set it, to pass half a minute without waiting for it. */
+    @Volatile internal var clock: () -> Long = SystemClock::elapsedRealtime
     val engineTempC = mutableIntStateOf(Telemetry.UNKNOWN)
     /** The byte the cluster sent, before the offset; the cold-start check in Health reads it. */
     val engineTempRaw = mutableIntStateOf(Telemetry.UNKNOWN)
-    val mil = mutableIntStateOf(0)
+    val mil = mutableIntStateOf(Telemetry.UNKNOWN)
     val serviceDueKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val sideStand = mutableIntStateOf(Telemetry.UNKNOWN)
     val sensorFaults = mutableIntStateOf(Telemetry.UNKNOWN)
@@ -109,6 +119,8 @@ object Live {
         if (from != source) return
         frames++
         seenMs = System.currentTimeMillis()
+        // On every frame, because with the engine off the readings can stand still for minutes.
+        charge = chargeRule.push(batteryV.intValue, rpm.intValue, clock())
     }
 
     /** Called by a source after decoding a frame that changed something. */
@@ -127,27 +139,29 @@ object Live {
             odoDeciKm.intValue = v[Field.ODO_DECI_KM]
             if (sessionStartOdoDeciKm.intValue == Telemetry.UNKNOWN) sessionStartOdoDeciKm.intValue = v[Field.ODO_DECI_KM]
             if (speed.intValue > topSpeed.intValue) topSpeed.intValue = speed.intValue
-            flowMeter.push(now, rpm.intValue, throttle.intValue, gear.intValue, speed.intValue)
+            flowMeter.push(now, rpm.intValue, throttle.intValue, gear.intValue.coerceAtLeast(0), speed.intValue)
             fuelFlowMlH.intValue = ((flowMeter.lph ?: 0.0) * 1000).toInt()
             fuelUsedMl.intValue = (flowMeter.litres * 1000).toInt()
             fuelUsedKmX10.intValue = (flowMeter.km * 10).toInt()
             if (from == Source.Bike) com.arunprakashg.pitwall.data.Trips.onFrame(System.currentTimeMillis(), v[Field.ODO_DECI_KM], speed.intValue, flowMeter.litres)
         }
         if (t.changed and STATUS_MASK != 0L) {
-            gear.intValue = v[Field.GEAR].coerceAtLeast(0)
+            gear.intValue = v[Field.GEAR]
             brake.intValue = v[Field.BRAKE].coerceAtLeast(0)
+            if (brake.intValue != 0) brakeSeen = true
             indicator.intValue = v[Field.INDICATOR].coerceAtLeast(0)
             rideMode.intValue = v[Field.RIDE_MODE]
             batteryV.intValue = v[Field.BATTERY_V]
             engineTempC.intValue = t.engineTempC
             engineTempRaw.intValue = v[Field.ENGINE_TEMP_RAW]
-            mil.intValue = v[Field.MIL].coerceAtLeast(0)
+            mil.intValue = v[Field.MIL]
             serviceDueKm.intValue = v[Field.SERVICE_DUE]
             sideStand.intValue = v[Field.SIDE_STAND_DOWN]
             sensorFaults.intValue = v[Field.SENSOR_FAULTS]
             clusterSw.intValue = v[Field.CLUSTER_SW]
             backlight.intValue = v[Field.BACKLIGHT_PCT].let { if (it <= 0) Telemetry.UNKNOWN else it / 10 }
         }
+        charge = chargeRule.push(batteryV.intValue, rpm.intValue, clock())
         if (t.changed and TRIP_MASK != 0L) {
             rangeKm.intValue = v[Field.RANGE_KM]
             tripKmpl.intValue = v[Field.TRIP_KMPL]
@@ -212,11 +226,11 @@ object Live {
     fun switchTo(s: Source) {
         if (source == s) return
         source = s
-        for (st in listOf(speed, rpm, gear, throttle, brake, indicator, mil, topSpeed)) st.intValue = 0
+        for (st in listOf(speed, rpm, throttle, brake, indicator, topSpeed)) st.intValue = 0
         vin = null
         clusterMac = null
         for (st in listOf(
-            rideMode, fuelPct, rangeKm, odoDeciKm, batteryV, engineTempC, engineTempRaw, serviceDueKm, sessionStartOdoDeciKm,
+            gear, mil, rideMode, fuelPct, rangeKm, odoDeciKm, batteryV, engineTempC, engineTempRaw, serviceDueKm, sessionStartOdoDeciKm,
             sideStand, sensorFaults, clusterSw, backlight, avgKmpl, tripKmpl, tpmsFrontPsi, tpmsRearPsi, tpmsFrontTempC, tpmsRearTempC,
             uprightFuelPct, uprightRangeKm, standFuelPct, standRangeKm,
         )) {
@@ -232,6 +246,9 @@ object Live {
         lastFrameMs.longValue = 0L
         seenMs = 0L
         uprightSure = false
+        charge = Charge.Unknown
+        chargeRule.reset()
+        brakeSeen = false
     }
 
     /** Distance since the session started, in 0.1 km. */

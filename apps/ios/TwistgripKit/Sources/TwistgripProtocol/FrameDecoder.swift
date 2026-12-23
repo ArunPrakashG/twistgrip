@@ -54,8 +54,7 @@ public enum FrameDecoder {
         t.set(Field.sideStandDown, sw & 0x40 != 0 ? 1 : 0)
         t.set(Field.killSwitchOff, sw & 0x80 != 0 ? 1 : 0)
         t.set(Field.serviceDue, Frame.u8(f, 4))
-        let g = Frame.u8(f, 5)
-        t.set(Field.gear, g == 8 ? 0 : g)
+        t.set(Field.gear, gear(Frame.u8(f, 5), model))
         t.set(Field.batteryV, Frame.u8(f, 6))
         t.set(Field.clusterSW, Frame.u8(f, 7))
         t.set(Field.mil, Frame.u8(f, 10) == 32 ? 1 : 0)
@@ -65,6 +64,12 @@ public enum FrameDecoder {
         t.set(Field.rideMode, rideMode(lights & 0x0F, model))
         t.set(Field.backlightPct, (lights >> 4) * 10)
         return true
+    }
+
+    /// 5A 11 byte 5: 0 or 8 is neutral. A number above the bike's top gear is no reading at all.
+    static func gear(_ raw: Int, _ model: ModelProfile) -> Int {
+        if raw == 0 || raw == 8 { return 0 }
+        return (1...model.gears).contains(raw) ? raw : Telemetry.unknown
     }
 
     /// 5A 10 byte 11: 1 answer, 2 reject, 3 reject with SMS, 4 voice, 0 none. The voice bits differ per bike.

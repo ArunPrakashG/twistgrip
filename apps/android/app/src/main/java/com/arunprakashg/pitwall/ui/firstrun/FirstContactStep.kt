@@ -113,7 +113,7 @@ internal fun FirstContactStep(onBack: () -> Unit, onNext: () -> Unit, onDiagnost
             val range = Live.uprightRangeKm.intValue
             val volts = Live.batteryV.intValue
             val faults = Live.sensorFaults.intValue
-            val mil = Live.mil.intValue != 0
+            val mil = Live.mil.intValue
             val kmpl = Live.avgKmpl.intValue.takeIf { it != Telemetry.UNKNOWN } ?: bike.avgKmpl
             Column(Modifier.padding(horizontal = 24.dp).testTag("firstcontact-facts"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -126,12 +126,13 @@ internal fun FirstContactStep(onBack: () -> Unit, onNext: () -> Unit, onDiagnost
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Fact("ECONOMY", "AVERAGE", kmpl?.let { EconomyText.value(it) } ?: "—", EconomyText.unit, Modifier.weight(1f))
-                    val noFaults = !mil && (faults == 0 || faults == Telemetry.UNKNOWN)
+                    val known = mil != Telemetry.UNKNOWN && faults != Telemetry.UNKNOWN
+                    val noFaults = mil == 0 && faults == 0
                     Fact(
-                        "FAULTS", if (mil) "MIL ON" else "MIL OFF",
-                        when { !reading -> "—"; noFaults -> "None"; faults > 0 -> "$faults"; else -> "Check" }, "",
+                        "FAULTS", if (!known) "" else if (mil == 1) "MIL ON" else "MIL OFF",
+                        when { !known -> "—"; noFaults -> "None"; faults > 0 -> "$faults"; else -> "Check" }, "",
                         Modifier.weight(1f),
-                        asideColor = if (!reading) c.text3 else if (noFaults) c.accent else c.danger,
+                        asideColor = if (!known) c.text3 else if (noFaults) c.accent else c.danger,
                     )
                 }
             }

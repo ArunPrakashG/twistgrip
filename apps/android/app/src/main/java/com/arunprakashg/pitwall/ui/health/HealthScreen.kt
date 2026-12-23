@@ -79,12 +79,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
+import com.arunprakashg.pitwall.live.Charge
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
+import com.arunprakashg.pitwall.protocol.SensorFaults
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.Chip
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
@@ -104,7 +107,7 @@ private fun systems(): List<Part> {
     val context = LocalContext.current
     val plan = remember(ServicePlan.changes.intValue) { ServicePlan.of(Settings(context)) }
     val v = Live.batteryV.intValue
-    val running = Live.rpm.intValue > 0
+    val charge = Live.charge
     val t = Live.engineTempC.intValue
     val faults = Live.sensorFaults.intValue
     val flag = Live.serviceDueKm.intValue
@@ -113,12 +116,19 @@ private fun systems(): List<Part> {
     return listOf(
         Part("SERVICE", when { flag != UNKNOWN && flag != 0 -> State.Warn; toGo != null && toGo <= 0 -> State.Warn; toGo != null || flag == 0 -> State.Ok; else -> State.Unknown },
             when { toGo != null && toGo > 0 -> "${shown(toGo)} ${Units.distUnit} to go"; toGo != null || (flag != UNKNOWN && flag != 0) -> "due"; flag == 0 -> "not due"; else -> "unknown" }),
-        Part("BATTERY", when { v == UNKNOWN -> State.Unknown; running && v < 13 -> State.Warn; !running && v < 12 -> State.Warn; else -> State.Ok },
-            if (v == UNKNOWN) "unknown" else "$v V${if (running) ", running" else ", at key-off"}"),
+        Part("BATTERY", when (charge) { Charge.Unknown, Charge.Running -> State.Unknown; Charge.Low, Charge.NotCharging -> State.Warn; else -> State.Ok },
+            when (charge) {
+                Charge.Unknown -> "unknown"
+                Charge.Resting -> "$v V, at key-off"
+                Charge.Low -> "$v V, low at key-off"
+                Charge.Running -> "$v V, engine running"
+                Charge.Charging -> "$v V, charging"
+                Charge.NotCharging -> "$v V, not charging"
+            }),
         Part("TEMPERATURE", when { t == UNKNOWN -> State.Unknown; t > 105 -> State.Warn; else -> State.Ok },
-            when { t == UNKNOWN -> "unknown"; t < 60 -> "cold"; t <= 105 -> "normal"; else -> "hot" }),
+            when { t == UNKNOWN -> "unknown"; t < WARM_C -> "cold"; t <= 105 -> "normal"; else -> "hot" }),
         Part("SENSORS", when { faults == UNKNOWN -> State.Unknown; faults > 0 -> State.Warn; else -> State.Ok },
-            when { faults == UNKNOWN -> "unknown"; faults == 0 -> "no faults"; else -> "fault code $faults" }),
+            when { faults == UNKNOWN -> "unknown"; faults == 0 -> "no faults"; else -> "fault, ${SensorFaults.words(faults)}" }),
         Part("ENGINE LIGHT", when (Live.mil.intValue) { UNKNOWN -> State.Unknown; 0 -> State.Ok; else -> State.Warn },
             when (Live.mil.intValue) { UNKNOWN -> "unknown"; 0 -> "off"; else -> "on" }),
     )
@@ -251,12 +261,14 @@ private fun Battery() {
     val c = Pitwall.colors
     val v = Live.batteryV.intValue
     val running = Live.rpm.intValue > 0
-    val (state, tone) = when {
-        v == UNKNOWN -> "WAITING" to c.text3
-        running && v >= 13 -> "CHARGING" to c.ok
-        running -> "NOT CHARGING" to c.danger
-        v >= 12 -> "HEALTHY" to c.ok
-        else -> "LOW" to c.warn
+    val charge = Live.charge
+    val (state, tone) = when (charge) {
+        Charge.Unknown -> "WAITING" to c.text3
+        Charge.Charging -> "CHARGING" to c.ok
+        Charge.NotCharging -> "NOT CHARGING" to c.danger
+        Charge.Resting -> "HEALTHY" to c.ok
+        Charge.Low -> "LOW" to c.warn
+        Charge.Running -> "RUNNING" to c.text2
     }
     val last = lastRide()
     Panel("Battery", trailing = { Chip(state, tone) }, bold = true) {
@@ -266,6 +278,8 @@ private fun Battery() {
             BasicText(if (v == UNKNOWN) "--" else "$v V", style = Pitwall.type.numL.copy(fontSize = 44.sp, lineHeight = 44.sp, color = c.text1))
             BasicText(if (running) "  engine running · whole volts only" else "  at key-off · whole volts only", Modifier.padding(bottom = 6.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
         }
+        if (charge == Charge.Running) Note("Under ${Watch.CHARGED_V} V at idle or while starting says little. Above ${String.format(Locale.US, "%,d", Watch.CHARGING_RPM)} rpm for half a minute shows whether it charges.")
+        if (charge == Charge.NotCharging && !running) Note("It wasn't charging when the engine last ran.")
         val pts = last?.second?.filter { it.batteryV != null }.orEmpty()
         if (pts.size >= 2) {
             Spacer(Modifier.height(14.dp))
@@ -312,6 +326,9 @@ private fun VoltChart(pts: List<Sample>) {
     }
 }
 
+/** Where the cold band ends. */
+private const val WARM_C = 60
+
 private enum class Band(val label: String) { Cold("COLD"), Normal("NORMAL"), Hot("HOT") }
 
 @Composable
@@ -320,7 +337,7 @@ private fun EngineTemp() {
     val t = Live.engineTempC.intValue
     val band = when {
         t == UNKNOWN -> null
-        t < 60 -> Band.Cold
+        t < WARM_C -> Band.Cold
         t <= 105 -> Band.Normal
         else -> Band.Hot
     }
@@ -350,9 +367,10 @@ private fun EngineTemp() {
                 DataLabel(b.label, Modifier.weight(1f), color = if (b == band) c.text1 else c.text3)
             }
         }
-        val samples = last?.second.orEmpty()
-        val warm = samples.firstOrNull { EngineTemp.celsius(it.engineTempRaw ?: UNKNOWN) >= 60 }
-        if (warm != null && samples.isNotEmpty()) {
+        // Only a cold start has a warm-up to time: a ride that began warm says nothing about it.
+        val samples = last?.second.orEmpty().filter { it.engineTempRaw != null }
+        val warm = samples.firstOrNull { EngineTemp.celsius(it.engineTempRaw!!) >= WARM_C }
+        if (warm != null && warm !== samples.first()) {
             Spacer(Modifier.height(8.dp))
             BasicText("Warmed up in ${((warm.tMs - samples.first().tMs) / 60_000).coerceAtLeast(1)} min on the last ride", style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
         }
@@ -458,18 +476,29 @@ private class SensorRow(val label: String, val value: String, val ok: Boolean?)
 @Composable
 private fun Sensors() {
     val c = Pitwall.colors
-    val mil = Live.mil.intValue == 1
+    val mil = Live.mil.intValue
     val faults = Live.sensorFaults.intValue
     val stand = Live.sideStand.intValue
     val last = lastRide()
     val front = Live.tpmsFrontPsi.intValue
     val rear = Live.tpmsRearPsi.intValue
-    val fault = mil || (faults != UNKNOWN && faults > 0)
+    val fault = mil == 1 || faults > 0
+    val presses = last?.first?.brakeCount ?: 0
+    val code = SensorFaults.code(faults)
     val rows = buildList {
-        add(SensorRow("Engine light", if (mil) "On" else "Off", !mil))
-        add(SensorRow("Diagnostic codes", when { faults == UNKNOWN -> "--"; faults == 0 -> "None"; else -> "Code $faults" }, if (faults == UNKNOWN) null else faults == 0))
-        add(SensorRow("Side-stand sensor", if (stand == UNKNOWN) "--" else "OK", if (stand == UNKNOWN) null else true))
-        add(SensorRow("Brake switch", last?.first?.let { "OK · ${it.brakeCount} presses" } ?: "OK", true))
+        add(SensorRow("Engine light", when (mil) { UNKNOWN -> "--"; 1 -> "On"; else -> "Off" }, if (mil == UNKNOWN) null else mil != 1))
+        add(SensorRow("Diagnostic codes", when { faults == UNKNOWN -> "--"; code == 0 -> "None"; else -> "Code $code" }, if (faults == UNKNOWN) null else code == 0))
+        add(when {
+            stand == UNKNOWN || faults == UNKNOWN -> SensorRow("Side-stand sensor", "--", null)
+            SensorFaults.sideStand(faults) -> SensorRow("Side-stand sensor", "Fault", false)
+            else -> SensorRow("Side-stand sensor", "OK", true)
+        })
+        // The bike never says the brake switch is fine; only a press proves it.
+        add(when {
+            presses > 0 -> SensorRow("Brake switch", "OK · $presses ${if (presses == 1) "press" else "presses"}", true)
+            Live.brakeSeen -> SensorRow("Brake switch", "OK", true)
+            else -> SensorRow("Brake switch", "Not pressed yet", null)
+        })
         if (front == UNKNOWN && rear == UNKNOWN) add(SensorRow("Tyre pressure", "No sensors fitted", null))
         else {
             add(SensorRow("Front tyre", tyre(front, Live.tpmsFrontTempC.intValue), if (front == UNKNOWN) null else true))

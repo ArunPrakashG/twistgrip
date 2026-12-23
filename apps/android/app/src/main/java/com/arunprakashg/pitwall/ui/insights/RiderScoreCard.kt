@@ -77,7 +77,7 @@ internal fun RiderScore(d: Insights, previous: RiderMetrics?, previousMonth: Str
             }
         }
         BasicText(
-            "The overall weighs these together and takes a little off for hard stops. Worked out from speed, throttle, gear, rpm and the brake. Each score is a guide, not a measurement of the bike.",
+            "The overall weighs these together and takes up to 15 points off for hard stops, 0.5\u00A0g and over. Worked out from speed, throttle, gear, rpm and the brake. Each score is a guide, not a measurement of the bike.",
             Modifier.padding(top = 8.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
         )
     }) {

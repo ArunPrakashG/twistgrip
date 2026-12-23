@@ -30,23 +30,30 @@ class RiderMetrics(
     val stopSmooth: Int?,
     /** In emergency stops (over 0.5 g), the share of a [Braking.REFERENCE_G] stop's grip that was used. */
     val grip: Int?,
+    /** Stops of [BrakeLevel.HARD] or more. Firmer than usual is ordinary riding and costs nothing. */
     val hardBrakes: Int,
     val km: Double,
 ) {
-    /** The headline: a weighted mean of whatever could be scored, with hard stops taken off. */
+    /**
+     * The headline: a weighted mean of the scores the card lists, with up to 15 points taken off for hard stops. [grip]
+     * stays out of it, or braking harder in an emergency would raise the score.
+     */
     val overall: Int? get() {
-        val parts = listOf(smooth to 25, throttle to 10, anticipation to 15, steady to 15, gearFit to 15, eco to 20, stopSmooth to 10, grip to 5)
+        val parts = listOf(smooth to 25, throttle to 10, anticipation to 15, steady to 15, gearFit to 15, eco to 20, stopSmooth to 10)
             .mapNotNull { (v, w) -> v?.let { it to w } }
         if (parts.sumOf { it.second } < 50) return null
         val mean = parts.sumOf { it.first * it.second } / parts.sumOf { it.second }.toDouble()
         val stops = if (km >= 1) hardBrakes * 100 / km else 0.0
-        return (mean - minOf(15.0, stops * 1.5)).coerceIn(0.0, 100.0).toInt()
+        return Math.round((mean - minOf(15.0, stops * 1.5)).coerceIn(0.0, 100.0)).toInt()
     }
 
     /** The same ride with [eco] judged against another sweet spot. */
     fun withEco(eco: Int?) = RiderMetrics(movingS, smooth, throttle, anticipation, steady, gearFit, eco, stopSmooth, grip, hardBrakes, km)
 
     companion object {
+        /** Bump when [overall] or [hardBrakes] is worked out another way, so kept scores are too. The parts have [EfficiencyScore.FORMULA]. */
+        const val VERSION = 2
+
         /** Distance-and-time weighted blend of several rides' metrics. */
         fun combine(rides: List<RiderMetrics>): RiderMetrics {
             fun mean(pick: (RiderMetrics) -> Int?): Int? {
@@ -70,7 +77,7 @@ class RiderMetrics(
 
         fun of(list: List<Sample>, km: Double = 0.0, sweetKmh: Int = Eco.DEFAULT_SWEET_KMH): RiderMetrics {
             val moving = list.count { (it.speedKmh ?: 0) > 5 }
-            val hard = Braking.detect(list).size
+            val hard = Braking.detect(list).count { it.level >= BrakeLevel.HARD }
             if (moving < MIN_MOVING_S) return RiderMetrics(moving, null, null, null, null, null, null, null, null, hard, km)
 
             // Jerk and throttle twitch over consecutive moving seconds.

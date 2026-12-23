@@ -19,6 +19,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.alerts.SpeedAlert
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.garage.AlertKind
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
@@ -260,6 +261,47 @@ class RidingAidsFlowTest {
             val titles = runBlocking { dao.alerts().first() }.map { it.title }
             "Left indicator on for 15 s" in titles && "Fuel at 18%" in titles && "Side stand down" in titles
         }
+    }
+
+    /** The cluster sends its limit and whether its alert is on, both settings. Only riding past the limit is over speed. */
+    @Test fun overSpeedIsLoggedFromTheSpeedNotFromTheClustersSetting() {
+        val dao = PitwallDb.get(freshApp.context).garage()
+        fun logged() = runBlocking { dao.alerts().first() }.filter { it.kind == AlertKind.OVERSPEED }
+        fun limit(on: Boolean, at: Long) = rule.runOnUiThread {
+            FrameBuilder.trip(frame, rangeKm = 200, tripDeciKm = 0, tripHours = 0, tripMinutes = 0, tripKmpl = 34, overspeedLimit = 110, overspeedOn = on)
+            FrameDecoder.decode(frame, telemetry, at)
+            Watch.onFrame(Source.Bike, telemetry, at)
+        }
+        fun ride(kmh: Int, fromS: Int, toS: Int, t0: Long) = rule.runOnUiThread {
+            for (s in fromS until toS) {
+                FrameBuilder.live(frame, kmh, 120_000, fuelPct = 60, topSpeedKmh = 142, throttlePct = 40, zeroTo60DeciS = 48, avgKmpl = 34, rpm = 6_000)
+                FrameDecoder.decode(frame, telemetry, t0 + s * 1_000L)
+                Watch.onFrame(Source.Bike, telemetry, t0 + s * 1_000L)
+            }
+        }
+        val t0 = System.currentTimeMillis() - 600_000
+        // The setting is on at a standstill and in town, and then off again: nothing to log.
+        limit(on = true, at = t0)
+        ride(0, 0, 60, t0)
+        ride(70, 60, 120, t0)
+        limit(on = false, at = t0 + 120_000)
+        ride(130, 121, 140, t0)
+        ride(60, 140, 150, t0)
+        // On, and past it: 20 s with a dip to right at the limit, 142 at most. A second blip of 3 s is too short.
+        limit(on = true, at = t0 + 150_000)
+        ride(125, 151, 160, t0)
+        ride(110, 160, 162, t0)
+        ride(142, 162, 172, t0)
+        ride(90, 172, 180, t0)
+        ride(115, 180, 183, t0)
+        ride(90, 183, 190, t0)
+        rule.waitUntil(5_000) { logged().isNotEmpty() }
+        Thread.sleep(500)
+        assertEquals(listOf("Over 110 km/h for 20 s"), logged().map { it.title })
+        assertEquals("Peak 142 km/h. The limit is the one set on the cluster.", logged().single().detail)
+        // It is history, not news: the cluster already warned, so no notification follows it.
+        val shade = freshApp.context.getSystemService(android.app.NotificationManager::class.java)
+        assertEquals(false, shade.activeNotifications.any { it.notification.extras.getString("android.title").orEmpty().startsWith("Over 110") })
     }
 
     /** The MIL is lit at key-on as a bulb check. Only a light that stays on with the engine running is an alert. */

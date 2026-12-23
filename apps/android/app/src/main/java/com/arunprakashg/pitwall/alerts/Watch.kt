@@ -75,7 +75,7 @@ object Watch {
         Rule(AlertKind.STAND, "Side stand down", "Still down once the bike is moving", AlertSource.PITWALL, Settings.KEY_ALERT_STAND),
         Rule(AlertKind.BATTERY_LOW, "Weak battery", "Not charging, or 11 V or less for 15 s, engine off", AlertSource.PITWALL, Settings.KEY_ALERT_BATTERY),
         Rule(AlertKind.SERVICE, "Service due", "%,d km before it's due".format(SERVICE_WARN_KM), AlertSource.PITWALL, Settings.KEY_ALERT_SERVICE),
-        Rule(AlertKind.OVERSPEED, "Over speed", "The limit set on the cluster", AlertSource.CLUSTER, null),
+        Rule(AlertKind.OVERSPEED, "Over speed", "Logged when you pass the cluster's own limit", AlertSource.CLUSTER, null),
         Rule(AlertKind.MIL, "Engine light", "When it stays on with the engine running", AlertSource.CLUSTER, Settings.KEY_ALERT_MIL),
         Rule(AlertKind.SENSOR, "Sensor faults", "The cluster flags a sensor", AlertSource.CLUSTER, null),
     )
@@ -95,6 +95,12 @@ object Watch {
     private const val ENGINE_HOT_C = 105
     private const val ENGINE_HOT_MS = 20_000L
     private const val TYRE_LOW_MS = 8_000L
+    /** Over the cluster's limit for this long is worth a line in the history. */
+    private const val OVER_MS = 5_000L
+    /** It ends this far under the limit, so riding right at it is one stretch and not many. */
+    private const val OVER_CLEAR_KMH = 3
+    /** Frames missing for this long end it at the last one: nobody knows the speed in between. */
+    private const val OVER_GAP_MS = 10_000L
     /** Above cranking, below any idle: the RTR 310 idles near 1,400 rpm. */
     internal const val ENGINE_RUNNING_RPM = 500
     /** How long the engine runs before a lit MIL counts. The bulb check ends within a few seconds of starting. */
@@ -117,8 +123,10 @@ object Watch {
     private var faultsFired = false
     private var standFired = false
     private var overSince = 0L
+    private var overLast = 0L
+    private var overSeen = 0L
+    private var overLimit = 0
     private var overPeak = 0
-    private var knownLimit = 0
 
     // The real bike's last frame and its signal since it was parked, for telling a walk-away from
     // key-off. Kept across [reset]: the link coming back is what answers a walk-away.
@@ -309,24 +317,27 @@ object Watch {
 
         // Keep the cluster's own limit for Settings, which shows it beside the speed alert.
         val clusterLimit = v[Field.OVERSPEED_LIMIT]
-        if (from == Source.Bike && clusterLimit > 0 && clusterLimit != knownLimit) {
-            knownLimit = clusterLimit
-            if (s.clusterSpeedLimit != clusterLimit) s.clusterSpeedLimit = clusterLimit
-        }
+        if (from == Source.Bike && clusterLimit > 0 && s.clusterSpeedLimit != clusterLimit) s.clusterSpeedLimit = clusterLimit
 
-        // Overspeed: logged when the cluster's warning clears, with how long and how fast.
-        if (v[Field.OVERSPEED_ON] == 1) {
-            if (overSince == 0L) overSince = now
+        // Over speed: logged once it is over, with how long and how fast. The cluster sends its limit and whether its
+        // alert is switched on, both stored settings (docs/RTR310-BLE-PROTOCOL.md), so the speed decides, not the flag.
+        if (overSince != 0L && now - overSeen > OVER_GAP_MS) endOver(from, now)
+        overSeen = now
+        val limitOn = v[Field.OVERSPEED_ON] == 1 && clusterLimit > 0
+        if (limitOn && speed > clusterLimit) {
+            if (overSince == 0L) { overSince = now; overLimit = clusterLimit }
+            overLast = now
             if (speed > overPeak) overPeak = speed
-        } else if (overSince != 0L) {
-            val secs = (now - overSince) / 1000
-            val limit = v[Field.OVERSPEED_LIMIT]
-            if (secs >= 5) {
-                fire(from, now, AlertKind.OVERSPEED, AlertSource.CLUSTER,
-                    "Over ${if (limit > 0) limit else "the limit"} km/h for ${duration(secs)}", "Peak $overPeak km/h. The cluster warned you.")
-            }
-            overSince = 0; overPeak = 0
+        } else if (overSince != 0L && (!limitOn || speed <= clusterLimit - OVER_CLEAR_KMH)) endOver(from, now)
+    }
+
+    private fun endOver(from: Source, now: Long) {
+        val ms = overLast - overSince
+        if (ms >= OVER_MS) {
+            fire(from, now, AlertKind.OVERSPEED, AlertSource.CLUSTER, "Over $overLimit km/h for ${duration(ms / 1000)}",
+                "Peak $overPeak km/h. The limit is the one set on the cluster.", quiet = true)
         }
+        overSince = 0; overPeak = 0
     }
 
     /** The ignition went off: the cluster said so, or it went quiet while the link kept answering. */
@@ -469,7 +480,8 @@ object Watch {
 
     private fun duration(secs: Long) = if (secs < 60) "$secs s" else "${secs / 60} min ${secs % 60} s"
 
-    private fun fire(from: Source, now: Long, kind: String, src: String, title: String, detail: String, onSaved: ((Long) -> Unit)? = null) {
+    /** Keep an alert in the history and tell automations. Unless it is [quiet], also notify and buzz the watch. */
+    private fun fire(from: Source, now: Long, kind: String, src: String, title: String, detail: String, quiet: Boolean = false, onSaved: ((Long) -> Unit)? = null) {
         val a = app ?: return
         val origin = if (from == Source.Demo) RideOrigin.DEMO else RideOrigin.BIKE
         val rideId = Recorder.currentRideId
@@ -479,7 +491,7 @@ object Watch {
                 .onSuccess { onSaved?.invoke(it) }
         }
         Automations.alert(a, from == Source.Demo, kind, title, detail)
-        if (muted) return
+        if (muted || quiet) return
         if (from == Source.Bike) notify(a, kind.hashCode(), title, detail)
         WearBridge.alert(a, kind)
     }

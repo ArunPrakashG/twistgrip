@@ -74,8 +74,8 @@ internal object VideoExport {
             ride, db.rides().samples(ride.id), frames, start,
             db.garage().fillUps().first().filter { RideMath.duringRide(ride, it) },
             // What the rider said about a hard knock stays on the phone.
-            db.garage().alerts().first().filter { it.rideId == ride.id && it.kind != com.arunprakashg.pitwall.data.garage.AlertKind.CRASH },
-            db.garage().spots().first().filter { it.rideId == ride.id },
+            db.garage().alertsOfRide(ride.id).first().filter { it.kind != com.arunprakashg.pitwall.data.garage.AlertKind.CRASH },
+            db.garage().spotsOfRide(ride.id).first(),
             Settings(context).shiftRpm,
             db.rides().allFinished(),
         )

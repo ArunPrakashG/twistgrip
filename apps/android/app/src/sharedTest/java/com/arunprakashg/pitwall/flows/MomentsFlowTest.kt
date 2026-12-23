@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.flows
 
 import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -13,6 +14,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.data.Clock
+import com.arunprakashg.pitwall.data.garage.AlertEvent
+import com.arunprakashg.pitwall.data.garage.AlertKind
+import com.arunprakashg.pitwall.data.garage.AlertSource
+import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
@@ -20,11 +25,13 @@ import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.surfaces.DeepLink
 import com.arunprakashg.pitwall.ui.MainActivity
+import com.arunprakashg.pitwall.ui.logbook.VideoExport
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 
 /** Same-kind moments share one row with a count that opens to each of them, and each still jumps the replay (#65). */
 @RunWith(AndroidJUnit4::class)
@@ -93,5 +100,30 @@ class MomentsFlowTest {
             rule.waitForIdle()
             rule.onAllNodesWithTag("moment").assertCountEquals(1)
         }
+    }
+
+    /** The lists the app keeps on hand stop at the newest 10 spots and 200 alerts. An older ride still has its own. */
+    @Test fun anOldRideKeepsItsTagAndAlerts() {
+        val ctx = freshApp.context
+        val tagged = t + 40_000L
+        runBlocking {
+            val garage = PitwallDb.get(ctx).garage()
+            garage.insert(ParkingSpot(atMs = tagged, lat = 12.9716, lon = 77.5946, origin = RideOrigin.BIKE, rideId = rideId))
+            garage.insert(AlertEvent(atMs = t + 70_000L, kind = AlertKind.OVERSPEED, source = AlertSource.PITWALL, origin = RideOrigin.BIKE, title = "62 km/h, over your 60 limit", detail = "", rideId = rideId))
+            repeat(12) { garage.insert(ParkingSpot(atMs = t + (it + 1) * 86_400_000L, lat = 13.0, lon = 77.6, origin = RideOrigin.BIKE)) }
+            repeat(210) { garage.insert(AlertEvent(atMs = t + (it + 1) * 3_600_000L, kind = AlertKind.STAND, source = AlertSource.PITWALL, origin = RideOrigin.BIKE, title = "Side stand", detail = "")) }
+        }
+        ActivityScenario.launch<MainActivity>(DeepLink.intent(ctx, DeepLink.ride(rideId))).use {
+            rule.awaitNode(hasText("Location tag", substring = true))
+            rule.awaitNode(hasText("62 km/h, over your 60 limit", substring = true))
+            // Its own and nobody else's.
+            rule.onAllNodesWithText("Location tag", substring = true).assertCountEquals(1)
+            rule.onAllNodesWithText("Side stand", substring = true).assertCountEquals(0)
+        }
+        // And in the file for a video editor.
+        val out = ByteArrayOutputStream()
+        runBlocking { VideoExport.write(VideoExport.load(ctx, PitwallDb.get(ctx).rides().get(rideId)!!), out) }
+        assertTrue("location_tag" in out.toString(Charsets.UTF_8.name()))
+        assertTrue("62 km/h, over your 60 limit" in out.toString(Charsets.UTF_8.name()))
     }
 }

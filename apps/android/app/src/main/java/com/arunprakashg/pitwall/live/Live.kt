@@ -71,6 +71,9 @@ object Live {
     /** Fuel and range last read with the bike upright; the sender reads high on the side stand. */
     val uprightFuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
     val uprightRangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** False while the upright reading came before the bike had said whether its stand is down; nothing keeps it until then. */
+    @Volatile var uprightSure = false
+        private set
     /** The last reading taken on the side stand, and when, to show how far it drifts from upright. */
     val standFuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
     val standRangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
@@ -156,18 +159,33 @@ object Live {
             tpmsRearTempC.intValue = v[Field.TPMS_REAR_TEMP_C]
         }
         if (t.changed and LIVE_MASK != 0L) avgKmpl.intValue = v[Field.AVG_KMPL]
-        // Only trust fuel and range with the stand up (or before the stand has been reported).
-        if (v[Field.SIDE_STAND_DOWN] != 1) {
+        // Only trust fuel and range with the stand up. Before the stand has been reported they show, but nothing keeps them.
+        val stand = v[Field.SIDE_STAND_DOWN]
+        if (stand != 1) {
+            uprightSure = stand != Telemetry.UNKNOWN
             if (v[Field.FUEL_PCT] != Telemetry.UNKNOWN) uprightFuelPct.intValue = v[Field.FUEL_PCT]
             if (v[Field.RANGE_KM] != Telemetry.UNKNOWN) uprightRangeKm.intValue = v[Field.RANGE_KM]
-        } else if (v[Field.FUEL_PCT] != Telemetry.UNKNOWN) {
-            standFuelPct.intValue = v[Field.FUEL_PCT]
-            standRangeKm.intValue = v[Field.RANGE_KM]
-            standAtMs.longValue = System.currentTimeMillis()
+        } else {
+            // The bike was on its stand all along: what came before it said so was a stand reading.
+            if (!uprightSure) {
+                uprightFuelPct.intValue = Telemetry.UNKNOWN
+                uprightRangeKm.intValue = Telemetry.UNKNOWN
+                uprightSure = true
+            }
+            if (v[Field.FUEL_PCT] != Telemetry.UNKNOWN) {
+                standFuelPct.intValue = v[Field.FUEL_PCT]
+                standRangeKm.intValue = v[Field.RANGE_KM]
+                standAtMs.longValue = System.currentTimeMillis()
+            }
         }
         if (t.vin != vin) vin = t.vin
         if (t.clusterMac != clusterMac) clusterMac = t.clusterMac
-        if (from == Source.Bike) LastKnown.offer(odoDeciKm.intValue, uprightFuelPct.intValue, uprightRangeKm.intValue, batteryV.intValue, serviceDueKm.intValue)
+        if (from == Source.Bike) {
+            LastKnown.offer(
+                odoDeciKm.intValue, if (uprightSure) uprightFuelPct.intValue else Telemetry.UNKNOWN,
+                if (uprightSure) uprightRangeKm.intValue else Telemetry.UNKNOWN, batteryV.intValue, serviceDueKm.intValue,
+            )
+        }
     }
 
     /** The live reading, or the last one the bike gave when it is not connected. */
@@ -179,11 +197,16 @@ object Live {
     fun ownOdoDeciKm(): Int = if (source == Source.Bike) odoOrLast() else LastKnown.odoDeciKm.intValue
     fun batteryOrLast(): Int = batteryV.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.batteryV.intValue
     fun serviceOrLast(): Int = serviceDueKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.serviceDue.intValue
-    fun fuelOrLast(): Int = fuelPct.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.fuelPct.intValue
-    fun rangeOrLast(): Int = rangeKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.rangeKm.intValue
+    /** Fuel and range as read upright, here and everywhere they are shown or acted on. */
+    fun fuelOrLast(): Int = uprightFuelPct.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.fuelPct.intValue
+    fun rangeOrLast(): Int = uprightRangeKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.rangeKm.intValue
 
     /** True when the odometer on show is the remembered one, not the bike's. */
     fun showingLast(): Boolean = odoDeciKm.intValue == Telemetry.UNKNOWN && LastKnown.odoDeciKm.intValue != Telemetry.UNKNOWN
+
+    /** Connected, but on the stand since: the fuel on show is from the last time the bike stood upright. */
+    fun fuelFromBeforeStand(): Boolean =
+        sideStand.intValue == 1 && uprightFuelPct.intValue == Telemetry.UNKNOWN && LastKnown.fuelPct.intValue != Telemetry.UNKNOWN
 
     /** Switch sources and clear everything the old one showed. */
     fun switchTo(s: Source) {
@@ -208,6 +231,7 @@ object Live {
         standAtMs.longValue = 0L
         lastFrameMs.longValue = 0L
         seenMs = 0L
+        uprightSure = false
     }
 
     /** Distance since the session started, in 0.1 km. */

@@ -233,7 +233,7 @@ object GroupRide {
             Live.speed.intValue >= 3 -> Frames.STATUS_MOVING
             else -> Frames.STATUS_STOPPED
         }
-        val fuel = Live.fuelPct.intValue
+        val fuel = Live.uprightFuelPct.intValue
         val frame = Frames.state(Live.speed.intValue, status, fuel != Telemetry.UNKNOWN && fuel <= FUEL_LOW_PCT, fresh)
         if (ws.send(frame.toByteString())) bytesSent += frame.size + WS_OVERHEAD
         pump(s)

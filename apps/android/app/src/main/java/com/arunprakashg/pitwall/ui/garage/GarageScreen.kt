@@ -299,6 +299,10 @@ private fun StatusDot(paired: Boolean, link: LinkState, unreachable: Boolean) {
 @Composable
 private fun rememberShowingLast() = remember { derivedStateOf { Live.showingLast() } }
 
+/** The fuel is older than this connection: the bike is on its stand, and the gauge reads high there. */
+@Composable
+private fun rememberBeforeStand() = remember { derivedStateOf { Live.fuelFromBeforeStand() } }
+
 /**
  * The bike in line art with a glass tank: the fuel shows as a level inside it. With no reading the tank is
  * dashed and empty; parked, the drawing dims and the level is the one read at key-off. Opens Fuel.
@@ -308,7 +312,9 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
     val c = Pitwall.colors
     val fuel = Live.fuelOrLast()
     val range = Live.rangeOrLast()
-    val stale by rememberShowingLast()
+    val keyOff by rememberShowingLast()
+    val beforeStand by rememberBeforeStand()
+    val stale = keyOff || beforeStand
     val known = fuel != Telemetry.UNKNOWN
     val low = fuel in 0..15
     val tone = if (low) c.warn else c.accent
@@ -320,7 +326,7 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
     val fairing = model.id == Models.RR_310.id
     val words = when {
         !known -> "Fuel tank, no reading yet"
-        else -> "Fuel $fuel percent${if (low) ", low" else ""}, ${if (range == Telemetry.UNKNOWN) "range unknown" else "$range km range"}${if (stale) ", last read at key-off" else ""}"
+        else -> "Fuel $fuel percent${if (low) ", low" else ""}, ${if (range == Telemetry.UNKNOWN) "range unknown" else "$range km range"}${if (keyOff) ", last read at key-off" else if (beforeStand) ", last read upright" else ""}"
     }
     BoxWithConstraints(
         Modifier
@@ -420,7 +426,9 @@ private fun Range() {
     val c = Pitwall.colors
     val fuel = Live.fuelOrLast()
     val range = Live.rangeOrLast()
-    val stale by rememberShowingLast()
+    val keyOff by rememberShowingLast()
+    val beforeStand by rememberBeforeStand()
+    val stale = keyOff || beforeStand
     val known = fuel != Telemetry.UNKNOWN
     Row(Modifier.fillMaxWidth().padding(top = 6.dp, start = Space.xxs, end = Space.xxs).testTag("garage-range"), verticalAlignment = Alignment.CenterVertically) {
         Icon(Icons.Outlined.LocalGasStation, contentDescription = null, tint = if (known && !stale) c.accent else c.text3, modifier = Modifier.size(22.dp))
@@ -437,11 +445,17 @@ private fun Range() {
             style = Pitwall.type.body.copy(fontSize = 17.sp, lineHeight = 22.sp, color = c.text2),
         )
     }
-    if (stale) {
+    if (keyOff) {
         val at = LastKnown.atMs.longValue
         val words = if (at > 0 && System.currentTimeMillis() - at < 24 * 3_600_000L) Clock.time(at) else LastKnown.ago()
         BasicText(
             "Last read at key-off" + (words?.let { ", $it" } ?: ""),
+            Modifier.padding(horizontal = Space.xxs).testTag("garage-last-read"),
+            style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text3),
+        )
+    } else if (beforeStand) {
+        BasicText(
+            "On the side stand. Last upright reading",
             Modifier.padding(horizontal = Space.xxs).testTag("garage-last-read"),
             style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text3),
         )

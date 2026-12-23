@@ -161,10 +161,10 @@ private fun RideScreen(r: WearLink.Ride) {
             Spacer(Modifier.height(5.dp))
             Box(
                 Modifier.size(30.dp).border(1.5.dp, Volt, RoundedCornerShape(8.dp))
-                    .semantics { contentDescription = if (r.gear == 0) "Neutral" else "Gear ${r.gear}" },
+                    .semantics { contentDescription = r.gearSpoken },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(if (r.gear == 0) "N" else r.gear.toString(), color = Volt, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(r.gearText, color = Volt, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
             Spacer(Modifier.height(5.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -120,7 +120,7 @@ object Surfaces {
                 WearBridge.ride(
                     app,
                     WearLink.Ride(
-                        speedKmh = Live.speed.intValue, gear = Live.gear.intValue, fuelPct = s.fuelPct, rangeKm = s.rangeKm,
+                        speedKmh = Live.speed.intValue, gear = Live.gear.intValue.takeIf { it != Telemetry.UNKNOWN }, fuelPct = s.fuelPct, rangeKm = s.rangeKm,
                         deciKm = s.rideDeciKm, startMs = s.rideStartMs, demo = s.demo,
                         rpm = Live.rpm.intValue, indicator = Live.indicator.intValue,
                         flowMlH = Live.fuelFlowMlH.intValue.takeIf { it >= 0 } ?: -1, usedMl = Live.fuelUsedMl.intValue, miles = s.miles,

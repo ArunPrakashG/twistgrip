@@ -66,6 +66,7 @@ import com.arunprakashg.pitwall.designsystem.component.RollingDigits
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.protocol.Indicator
 import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.ui.common.gearText
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -276,14 +277,14 @@ internal fun SpeedReadout(size: TextUnit, modifier: Modifier = Modifier) {
     }
 }
 
-/** N, 1..6 rolling vertically like the board's gear drum. */
+/** N, 1..6, or -- before the bike has said, rolling vertically like the board's gear drum. */
 @Composable
 internal fun GearReadout(size: TextUnit, modifier: Modifier = Modifier) {
     val gear = Live.gear.intValue
     val c = Pitwall.colors
     AnimatedContent(
         targetState = gear,
-        modifier = modifier.clipToBounds().semantics { contentDescription = if (gear == 0) "Neutral" else "Gear $gear" },
+        modifier = modifier.clipToBounds().semantics { contentDescription = when (gear) { Telemetry.UNKNOWN -> "Gear unknown"; 0 -> "Neutral"; else -> "Gear $gear" } },
         transitionSpec = {
             val up = targetState > initialState
             val spec = tween<IntOffset>(220, easing = Motion.Roll)
@@ -292,8 +293,8 @@ internal fun GearReadout(size: TextUnit, modifier: Modifier = Modifier) {
         label = "gear",
     ) { g ->
         BasicText(
-            if (g == 0) "N" else g.toString(),
-            style = Pitwall.type.numL.copy(fontSize = size, lineHeight = size, color = if (g == 0) c.gaugeFill else c.text1),
+            gearText(g),
+            style = Pitwall.type.numL.copy(fontSize = size, lineHeight = size, color = when (g) { Telemetry.UNKNOWN -> c.text3; 0 -> c.gaugeFill; else -> c.text1 }),
         )
     }
 }

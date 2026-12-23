@@ -70,6 +70,16 @@ final class ContractTests: XCTestCase {
         }
     }
 
+    /// A gear the bike doesn't have is no reading, and the top gear differs per bike.
+    func testGearMatchesKotlin() throws {
+        for line in try lines("shared/protocol-fixtures/gear.txt") {
+            let p = line.split(separator: " ", maxSplits: 3)
+            var t = Telemetry()
+            XCTAssertTrue(FrameDecoder.decode(hex(p[3]), into: &t, at: Date(), model: Models.byID(String(p[0]))))
+            XCTAssertEqual(t[Field.gear], Int(p[2])!, String(line))
+        }
+    }
+
     /// The keep-alive is the frame Twistgrip writes most; it must match Android byte for byte.
     func testKeepAliveMatchesKotlin() throws {
         for line in try lines("shared/protocol-fixtures/keep-alive.txt") {

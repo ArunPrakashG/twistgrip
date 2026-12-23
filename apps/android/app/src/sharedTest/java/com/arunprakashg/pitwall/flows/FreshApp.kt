@@ -65,6 +65,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         EngineTemp.offset = EngineTemp.OFFSET_A; EngineTemp.confirmed = false
         ReduceMotion.forced = null
         Live.switchTo(Source.None)
+        Live.clock = android.os.SystemClock::elapsedRealtime
         com.arunprakashg.pitwall.live.LastKnown.clear(context)
         runBlocking(Dispatchers.IO) {
             // Let a ride the last flow left recording finish before clearing it away.

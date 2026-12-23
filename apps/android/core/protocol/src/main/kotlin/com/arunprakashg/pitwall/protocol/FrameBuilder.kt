@@ -26,9 +26,10 @@ object FrameBuilder {
     fun status(
         out: ByteArray, gear: Int, engineTempC: Int, batteryV: Int, brake: Boolean = false,
         sideStandDown: Boolean = false, indicator: Int = Indicator.OFF, rideMode: Int = 1,
-        backlightPct: Int = 80, mil: Boolean = false,
+        backlightPct: Int = 80, mil: Boolean = false, sensorFaults: Int = 0,
     ) {
         begin(out, Frame.START_BIKE, Frame.ID_STATUS)
+        out[2] = sensorFaults.toByte()
         var sw = 0
         if (brake) sw = sw or 0x02
         if (sideStandDown) sw = sw or 0x40

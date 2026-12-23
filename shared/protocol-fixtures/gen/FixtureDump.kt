@@ -32,6 +32,16 @@ fun main(args: Array<String>) {
             w.println("${m.id} $raw ${t[Field.HANDLEBAR]} ${hex(f)}")
         }
     }
+    File(out, "gear.txt").printWriter().use { w ->
+        w.println("# 5A 11 byte 5 on each model, from the Kotlin core: model id, gear sent (0 goes out as 8), decoded gear (0 neutral, -1 no reading), then the plain bytes")
+        val f = ByteArray(Frame.SIZE)
+        for (m in Models.all) for (raw in listOf(0, 1, 5, 6, 7, 9, 15, 255)) {
+            FrameBuilder.status(f, gear = raw, engineTempC = 60, batteryV = 14)
+            val t = Telemetry()
+            FrameDecoder.decode(f, t, 0, m)
+            w.println("${m.id} $raw ${t[Field.GEAR]} ${hex(f)}")
+        }
+    }
     val ka = ByteArray(Frame.SIZE)
     File(out, "keep-alive.txt").printWriter().use { w ->
         w.println("# 5B 4A keep-alives from the Kotlin core: hour24 minute second day month year call missed layout, then the plain bytes")

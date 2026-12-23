@@ -16,7 +16,8 @@ object WearLink {
 
     data class Ride(
         val speedKmh: Int,
-        val gear: Int,
+        /** 0 is neutral, null when the bike hasn't said. An older watch app shows a missing gear as neutral. */
+        val gear: Int?,
         val fuelPct: Int?,
         val rangeKm: Int?,
         val deciKm: Int,
@@ -55,7 +56,7 @@ object WearLink {
         val m = parse(b)
         return Ride(
             speedKmh = m["speed"]?.toIntOrNull() ?: return null,
-            gear = m["gear"]?.toIntOrNull() ?: 0,
+            gear = m["gear"]?.toIntOrNull(),
             fuelPct = m["fuel"]?.toIntOrNull(),
             rangeKm = m["range"]?.toIntOrNull(),
             deciKm = m["dkm"]?.toIntOrNull() ?: 0,

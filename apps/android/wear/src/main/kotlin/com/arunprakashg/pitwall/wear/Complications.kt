@@ -40,10 +40,10 @@ class RideComplication : SuspendingComplicationDataSourceService() {
         const val MAX_RPM = 12_000f
 
         fun ride(context: Context, r: WearLink.Ride): ComplicationData {
-            val gear = if (r.gear == 0) "N" else r.gear.toString()
+            val gear = r.gearText
             return RangedValueComplicationData.Builder(
                 value = r.rpm.toFloat().coerceIn(0f, MAX_RPM), min = 0f, max = MAX_RPM,
-                contentDescription = text("${r.speedKmh} km/h, ${if (r.gear == 0) "neutral" else "gear $gear"}, ${r.rpm} rpm"),
+                contentDescription = text("${r.speedKmh} km/h, ${r.gearSpoken.lowercase()}, ${r.rpm} rpm"),
             )
                 .setText(text(gear))
                 // In km/h whatever the rider's units: the watch face prints "km/h" under it, and it is a separate
@@ -118,7 +118,7 @@ internal object FaceUpdates {
     private var lastFuel: Triple<Int?, Int?, Boolean>? = null
 
     fun ride(context: Context, r: WearLink.Ride?) {
-        val key = r?.let { (it.rpm / 100) * 100 + it.gear to it.speedKmh }
+        val key = r?.let { (it.rpm / 100) * 100 + (it.gear ?: 99) to it.speedKmh }
         if (key != lastRide) { lastRide = key; request(context, RideComplication::class.java) }
         val s = SignalsComplication.value(r)
         if (s != lastSignals) { lastSignals = s; request(context, SignalsComplication::class.java) }

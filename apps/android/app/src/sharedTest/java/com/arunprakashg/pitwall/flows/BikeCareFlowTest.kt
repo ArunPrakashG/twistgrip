@@ -42,11 +42,12 @@ class BikeCareFlowTest {
     @Test fun riderChecksHealthThenLogsAFillUp() {
         rule.onNodeWithTag("demo-toggle").scrollTap()
 
-        // Health: battery charging with the engine running, and every sensor fine, so one line that opens to the rows.
+        // Health: battery charging with the engine running, and the sensors fine, so one line that opens to the rows.
+        // The brake switch waits for a press.
         rule.onNodeWithTag("chip-battery").scrollTap()
         rule.onNodeWithTag("health").assertExists()
         rule.waitUntil(15_000) { rule.onAllNodes(hasContentDescription("Battery 14 volts, charging")).fetchSemanticsNodes().isNotEmpty() }
-        rule.waitUntil(15_000) { rule.onAllNodesWithTextCompat("6 sensors OK").isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithTextCompat("5 sensors OK").isNotEmpty() }
         rule.onNodeWithText("30 psi · 29 °C").assertDoesNotExist()
         rule.onNodeWithTag("sensors-ok").scrollTap()
         rule.onNodeWithText("30 psi · 29 °C").performScrollTo().assertExists()

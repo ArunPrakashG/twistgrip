@@ -16,9 +16,11 @@ import com.arunprakashg.pitwall.data.garage.AlertSource
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.live.Charge
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Field
 import com.arunprakashg.pitwall.protocol.Indicator
+import com.arunprakashg.pitwall.protocol.SensorFaults
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.rides.Recorder
 import kotlinx.coroutines.CoroutineScope
@@ -211,8 +213,9 @@ object Watch {
         } else if (stand == 0) standFired = false
 
         val volts = v[Field.BATTERY_V]
-        if (s.alertBattery && volts != Telemetry.UNKNOWN) {
-            if (rpm > CHARGING_RPM && volts < CHARGED_V) {
+        val charge = Charge.of(volts, rpm)
+        if (s.alertBattery && charge != Charge.Unknown) {
+            if (charge == Charge.NotCharging) {
                 if (notChargingSince == 0L) notChargingSince = now
                 if (!notChargingFired && now - notChargingSince >= NOT_CHARGING_MS) {
                     notChargingFired = true
@@ -220,7 +223,7 @@ object Watch {
                 }
             } else notChargingSince = 0
             // The self-start dips the voltage with the engine not yet turning, so wait out the dip.
-            if (rpm == 0 && volts in 1..WEAK_V) {
+            if (charge == Charge.Low) {
                 if (lowBatterySince == 0L) lowBatterySince = now
                 if (!lowBatteryFired && now - lowBatterySince >= WEAK_BATTERY_MS) {
                     lowBatteryFired = true
@@ -314,7 +317,7 @@ object Watch {
         val faults = v[Field.SENSOR_FAULTS]
         if (faults > 0 && !faultsFired) {
             faultsFired = true
-            fire(from, now, AlertKind.SENSOR, AlertSource.CLUSTER, "Sensor fault", "The cluster reports fault code $faults")
+            fire(from, now, AlertKind.SENSOR, AlertSource.CLUSTER, "Sensor fault", "The cluster reports a fault: ${SensorFaults.words(faults)}")
         } else if (faults == 0) faultsFired = false
 
         // Pitwall's own speed alert. It chimes only for the real bike, like the notifications.

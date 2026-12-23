@@ -105,6 +105,7 @@ import com.arunprakashg.pitwall.designsystem.ReduceMotion
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.Space
 import com.arunprakashg.pitwall.designsystem.Touch
+import com.arunprakashg.pitwall.live.Charge
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
@@ -469,22 +470,30 @@ private fun Chips(onOpenHealth: () -> Unit, onOpenYourBike: () -> Unit) {
     val c = Pitwall.colors
     val battery = Live.batteryOrLast()
     val stale by rememberShowingLast()
-    val running by remember { derivedStateOf { Live.rpm.intValue > 0 } }
     val odoKm by remember { derivedStateOf { Live.odoOrLast().takeIf { it != Telemetry.UNKNOWN }?.let { it / 10 } } }
     val value = if (stale) c.text2 else c.text1
     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
         val batteryKnown = battery != Telemetry.UNKNOWN
-        val batteryLow = batteryKnown && battery < 12
+        // With no bike connected the reading is from key-off, so it is judged at rest.
+        val charge = if (Live.charge != Charge.Unknown) Live.charge else Charge.of(battery, 0)
+        val (says, tone) = when (charge) {
+            Charge.Low -> "low" to c.warn
+            Charge.NotCharging -> "not charging" to c.danger
+            Charge.Charging -> "charging" to c.accent
+            Charge.Running -> "engine running" to c.accent
+            else -> "at key-off" to c.accent
+        }
+        val bad = charge == Charge.Low || charge == Charge.NotCharging
         GarageChip(
-            Icons.Outlined.BatteryStd, if (!batteryKnown) c.text3 else if (batteryLow) c.warn else c.accent,
+            Icons.Outlined.BatteryStd, if (!batteryKnown) c.text3 else tone,
             when {
                 !batteryKnown -> "Battery, no reading yet. Open bike health"
-                else -> "Battery $battery volts, ${if (batteryLow) "low" else if (running) "charging" else "at key-off"}. Open bike health"
+                else -> "Battery $battery volts, $says. Open bike health"
             },
             onOpenHealth, Modifier.testTag("chip-battery"),
         ) {
             ChipNumber(if (batteryKnown) "$battery" else "—", value)
-            ChipUnit(if (batteryLow) "V · low" else "V", if (batteryLow) c.warn else c.text3)
+            ChipUnit(if (bad) "V · $says" else "V", if (bad) tone else c.text3)
         }
         val engine = engineState()
         GarageChip(
@@ -544,7 +553,7 @@ private fun engineState(): Engine? {
         derivedStateOf {
             val t = Live.engineTempC.intValue
             when {
-                Live.mil.intValue != 0 -> Engine(false, "Check engine", "warning light on")
+                Live.mil.intValue == 1 -> Engine(false, "Check engine", "warning light on")
                 t == Telemetry.UNKNOWN -> null
                 t > 110 -> Engine(false, "Hot", "hot, let it cool")
                 Live.sensorFaults.intValue > 0 -> Engine(false, "Sensor fault", "normal, with a sensor fault")

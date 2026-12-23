@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.live.Charge
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.protocol.Telemetry
 import kotlinx.coroutines.delay
@@ -35,8 +36,8 @@ internal fun cockpitWarnings(): CockpitWarnings {
     // The bulb check lights the engine light at every start; only a light that stays on with the engine running counts.
     val light = latched(
         onAfterMs = Watch.MIL_GRACE_MS,
-        on = { Live.mil.intValue != 0 && rpm() >= Watch.ENGINE_RUNNING_RPM },
-        off = { Live.mil.intValue == 0 },
+        on = { Live.mil.intValue == 1 && rpm() >= Watch.ENGINE_RUNNING_RPM },
+        off = { Live.mil.intValue != 1 },
     )
     val fault = latched(onAfterMs = 0, on = { Live.sensorFaults.intValue > 0 }, off = { Live.sensorFaults.intValue <= 0 })
     val hot = latched(
@@ -47,13 +48,13 @@ internal fun cockpitWarnings(): CockpitWarnings {
     // Off only once it charges again: dropping under the charging revs at a junction isn't a recovery.
     val notCharging = latched(
         onAfterMs = Watch.NOT_CHARGING_MS,
-        on = { volts() != Telemetry.UNKNOWN && rpm() > Watch.CHARGING_RPM && volts() < Watch.CHARGED_V },
-        off = { volts() == Telemetry.UNKNOWN || (volts() >= Watch.CHARGED_V && rpm() >= Watch.ENGINE_RUNNING_RPM) },
+        on = { Charge.of(volts(), rpm()) == Charge.NotCharging },
+        off = { Charge.of(volts(), rpm()).let { it == Charge.Unknown || it == Charge.Charging } },
     )
     // The self-start dips the voltage for a second or two; only a dip that lasts is a weak battery.
     val weak = latched(
         onAfterMs = Watch.WEAK_BATTERY_MS,
-        on = { rpm() == 0 && volts() in 1..Watch.WEAK_V },
+        on = { Charge.of(volts(), rpm()) == Charge.Low },
         off = { volts() == Telemetry.UNKNOWN || volts() > Watch.WEAK_V },
     )
     return CockpitWarnings(

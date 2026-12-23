@@ -45,6 +45,7 @@ import com.arunprakashg.pitwall.designsystem.component.Link
 import com.arunprakashg.pitwall.designsystem.component.LinkStatus
 import com.arunprakashg.pitwall.designsystem.component.MetricTile
 import com.arunprakashg.pitwall.designsystem.component.Tone
+import com.arunprakashg.pitwall.live.Charge
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Telemetry
@@ -57,6 +58,7 @@ import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.SectionHeader
+import com.arunprakashg.pitwall.ui.common.gearText
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -97,9 +99,11 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
 
         SectionHeader("RIDER INPUTS")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Lamp("Brake", Live.brake.intValue == 1, c.danger, Modifier.weight(1f))
-            Lamp("Side stand", Live.sideStand.intValue == 1, c.warn, Modifier.weight(1f))
-            Lamp("Kill switch", bike && state.killSwitchOff == true, c.danger, Modifier.weight(1f))
+            // Off is a reading too: nothing lights or reads off until the bike has sent its switches.
+            val said = Live.sideStand.intValue != Telemetry.UNKNOWN
+            Lamp("Brake", if (said) Live.brake.intValue == 1 else null, c.danger, Modifier.weight(1f))
+            Lamp("Side stand", if (said) Live.sideStand.intValue == 1 else null, c.warn, Modifier.weight(1f))
+            Lamp("Kill switch", if (bike) state.killSwitchOff else if (said) false else null, c.danger, Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -112,12 +116,12 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
         val volts = Live.batteryV.intValue.known()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile("Engine", temp?.let { "$it" } ?: "--", Modifier.weight(1f), unit = "°C", tone = if (temp != null && temp > 110) Tone.Warn else Tone.Coolant)
-            MetricTile("Battery", volts?.let { "$it" } ?: "--", Modifier.weight(1f), unit = "V", tone = if (volts != null && volts < 12) Tone.Warn else Tone.Normal)
+            MetricTile("Battery", volts?.let { "$it" } ?: "--", Modifier.weight(1f), unit = "V", tone = if (Live.charge == Charge.Low || Live.charge == Charge.NotCharging) Tone.Warn else Tone.Normal)
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Lamp("Engine light", Live.mil.intValue == 1, c.warn, Modifier.weight(1f))
-            Lamp("Sensor fault", (Live.sensorFaults.intValue.known() ?: 0) != 0, c.warn, Modifier.weight(1f))
+            Lamp("Engine light", Live.mil.intValue.known()?.let { it == 1 }, c.warn, Modifier.weight(1f))
+            Lamp("Sensor fault", Live.sensorFaults.intValue.known()?.let { it != 0 }, c.warn, Modifier.weight(1f))
         }
 
         SectionHeader("FUEL AND TRIP")
@@ -179,7 +183,7 @@ private fun Hero(stale: Int?) {
             }
             Column(horizontalAlignment = Alignment.End) {
                 DataLabel("GEAR")
-                BasicText(if (!live) "--" else if (gear == 0) "N" else "$gear", style = Pitwall.type.numL.copy(fontSize = 48.sp, lineHeight = 52.sp, color = c.accent))
+                BasicText(if (live) gearText(gear) else "--", style = Pitwall.type.numL.copy(fontSize = 48.sp, lineHeight = 52.sp, color = c.accent))
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -229,18 +233,20 @@ private fun Indicator(left: Boolean, on: Boolean) {
     }
 }
 
-/** A switch or warning light: dim when off, lit in its colour when on. */
+/** A switch or warning light: dim when off, lit in its colour when on, a dash when the bike hasn't said. */
 @Composable
-private fun Lamp(label: String, on: Boolean, color: Color, modifier: Modifier = Modifier) {
+private fun Lamp(label: String, state: Boolean?, color: Color, modifier: Modifier = Modifier) {
     val c = Pitwall.colors
+    val on = state == true
     Row(
         modifier.clip(Shapes.card).background(if (on) color.copy(alpha = 0.14f) else c.bg2)
             .border(1.dp, if (on) color.copy(alpha = 0.5f) else Color.Transparent, Shapes.card)
             .padding(horizontal = 12.dp, vertical = 14.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "$label ${if (on) "on" else "off"}" },
+            .semantics(mergeDescendants = true) { contentDescription = "$label ${when (state) { null -> "unknown"; true -> "on"; false -> "off" }}" },
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) color else c.text4))
+        if (state == null) Box(Modifier.size(8.dp), contentAlignment = Alignment.Center) { Box(Modifier.size(8.dp, 1.5.dp).background(c.text4)) }
+        else Box(Modifier.size(8.dp).clip(CircleShape).background(if (on) color else c.text4))
         Spacer(Modifier.width(8.dp))
         BasicText(label, style = Pitwall.type.callout.copy(fontSize = 13.sp, color = if (on) c.text1 else c.text3), maxLines = 1)
     }

@@ -42,6 +42,10 @@ class WatchFlowTest {
         rule.onNodeWithContentDescription("Fuel 35%").assertExists()
         rule.onNodeWithText(" 12.4 km").assertExists()
 
+        // The bike hasn't said its gear yet: a dash, not neutral.
+        rule.runOnUiThread { WearState.onMessage(context, WearLink.PATH_RIDE, WearLink.encode(ride.copy(gear = null))) }
+        rule.onNodeWithContentDescription("Gear unknown").assertExists()
+
         // The right indicator: its arrow lights and that side of the screen glows; the left stays dark.
         rule.runOnUiThread { WearState.onMessage(context, WearLink.PATH_RIDE, WearLink.encode(ride.copy(indicator = Indicator.RIGHT))) }
         rule.onNodeWithContentDescription("Right indicator on").assertExists()

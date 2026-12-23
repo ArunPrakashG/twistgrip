@@ -67,7 +67,7 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 | 2 | sensor faults | bit 5 = side-stand sensor | 0 |
 | 3 | state bits | 0x02 brake (front **or** rear; one shared bit, and in `guided.out` / `guided2.out` no other byte differs between the two, so they cannot be told apart) [live], 0x40 side stand down [live], 0x80 kill switch OFF [live]. 0x01 clutch / 0x10 e-start per code, but clutch never showed in neutral | 0x40 |
 | 4 | service reminder | | 0 |
-| 5 | gear | 8 or 0 = neutral | 0 |
+| 5 | gear | 8 or 0 = neutral. Twistgrip reads a number above the bike's top gear as no reading | 0 |
 | 6 | battery | whole volts [live] | 14 running, 12 engine off, 10 while cranking |
 | 7 | cluster SW version | | 4 |
 | 8 | MIL blink | | 0 |

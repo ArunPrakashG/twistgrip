@@ -130,9 +130,9 @@ interface GarageDao {
     @Query("UPDATE alert_event SET detail = :detail WHERE id = :id")
     suspend fun setAlertDetail(id: Long, detail: String)
 
-    /** Every alert of one kind, however old: [alerts] stops at the newest 200. */
-    @Query("SELECT * FROM alert_event WHERE kind = :kind ORDER BY atMs DESC")
-    fun alertsOf(kind: String): Flow<List<AlertEvent>>
+    /** Every alert on one ride, however old: [alerts] stops at the newest 200. */
+    @Query("SELECT * FROM alert_event WHERE rideId = :rideId ORDER BY atMs DESC")
+    fun alertsOfRide(rideId: Long): Flow<List<AlertEvent>>
 
     @Query("SELECT uuid FROM alert_event WHERE kind = :kind")
     suspend fun alertUuids(kind: String): List<String>
@@ -155,6 +155,10 @@ interface GarageDao {
     /** The newest spots [bike] was left at, with those no bike is known for, and the demo's when there is no bike. */
     @Query("SELECT * FROM parking_spot WHERE (bikeId IS NULL OR bikeId = :bike) AND (origin != 'demo' OR :bike IS NULL) ORDER BY atMs DESC LIMIT 10")
     fun spots(bike: Long?): Flow<List<ParkingSpot>>
+
+    /** Every spot saved on one ride, however old: [spots] stops at the newest 10. */
+    @Query("SELECT * FROM parking_spot WHERE rideId = :rideId ORDER BY atMs DESC")
+    fun spotsOfRide(rideId: Long): Flow<List<ParkingSpot>>
 
     @Query("SELECT * FROM parking_spot ORDER BY atMs DESC LIMIT 1")
     suspend fun latestSpot(): ParkingSpot?

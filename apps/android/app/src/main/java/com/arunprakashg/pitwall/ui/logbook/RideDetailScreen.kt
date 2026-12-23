@@ -151,10 +151,8 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
     // Opened from a list, the ride is already known: it draws at once, and the row from the database follows.
     val ride by remember(rideId) { dao.observe(rideId) }
         .collectAsState(initial = peekLast<List<Ride>>(Reads.RIDES)?.firstOrNull { it.id == rideId })
-    val alerts = rememberLast(Reads.ALERTS) { db.garage().alerts() }.orEmpty()
-    // However old: the alerts above stop at the newest 200.
-    val knocks by remember { db.garage().alertsOf(AlertKind.CRASH) }.collectAsState(initial = alerts.filter { it.kind == AlertKind.CRASH })
-    val spots = rememberLast(Reads.SPOTS) { db.garage().spots() }.orEmpty()
+    val alerts by remember(rideId) { db.garage().alertsOfRide(rideId) }.collectAsState(initial = emptyList())
+    val spots by remember(rideId) { db.garage().spotsOfRide(rideId) }.collectAsState(initial = emptyList())
     val every = rememberLast(Reads.RIDES) { dao.finished() }
     val allRides = every.orEmpty()
     val bikes = rememberBikeScope()
@@ -260,7 +258,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
         var legTaps by remember { mutableIntStateOf(0) }   // restarts a replay already running from the tapped leg
         val replayView = remember { BringIntoViewRequester() }
         val rp = replay
-        knocks.filter { it.rideId == r.id }.mapNotNull { CrashChecks.of(it.uuid) }.sortedBy { it.atMs }.forEach { k ->
+        alerts.filter { it.kind == AlertKind.CRASH }.mapNotNull { CrashChecks.of(it.uuid) }.sortedBy { it.atMs }.forEach { k ->
             key(k.uuid) {
                 Spacer(Modifier.height(12.dp))
                 CrashCard(
@@ -557,7 +555,7 @@ private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<P
     val startOdo = rp.startOdo
     fun kmAt(t: Long) = samples[indexAt(samples, t)].odoKm?.let { o -> startOdo?.let { Units.mark(o - it) } }
     val out = ArrayList<Moment>()
-    alerts.filter { it.rideId == r.id }.forEach { a ->
+    alerts.forEach { a ->
         val name = com.arunprakashg.pitwall.alerts.Watch.groupName(a.kind, a.title)
         if (a.kind == AlertKind.CRASH) {
             // Amber only once the rider has said they came off.
@@ -567,7 +565,7 @@ private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<P
         out += Moment(a.atMs, Icons.Outlined.WarningAmber, c.warn, a.title, listOfNotNull(a.detail.takeIf { it.isNotBlank() }, kmAt(a.atMs)).joinToString(SEP), "alert-${a.kind}", name)
     }
     val end = r.endMs ?: samples.last().tMs
-    spots.filter { it.rideId == r.id && it.atMs < end - 5_000 }.forEach { s ->
+    spots.filter { it.atMs < end - 5_000 }.forEach { s ->
         out += Moment(s.atMs, Icons.Outlined.Place, c.accent, "Location tag", listOfNotNull("Marked from the notification", kmAt(s.atMs)).joinToString(SEP), "tag", "Location tags")
     }
     rp.brakes.forEach { b ->

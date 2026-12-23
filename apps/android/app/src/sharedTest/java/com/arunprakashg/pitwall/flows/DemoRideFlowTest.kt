@@ -90,7 +90,7 @@ class DemoRideFlowTest {
         rule.tab("Cockpit").performClick()
         rule.onNodeWithTag("cockpit").assertExists()
         rule.onNodeWithText("NO BIKE").assertExists()
-        rule.onNodeWithContentDescription("0 kilometres per hour").assertExists()
+        rule.onNodeWithContentDescription("Speed unknown").assertExists()
     }
 
     @Test fun tabsMoveBetweenGarageLogbookAndSettings() {

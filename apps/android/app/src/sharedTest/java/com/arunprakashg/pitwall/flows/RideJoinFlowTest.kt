@@ -37,10 +37,10 @@ class RideJoinFlowTest {
     @After fun restoreClock() { Recorder.clock = System::currentTimeMillis }
 
     /** 90 s at 60 km/h, 1.8 km, from the odometer reading [odoDeci]; the clock ends up at the last frame. */
-    private fun ride(odoDeci: Int) {
+    private fun ride(odoDeci: Int, kmh: Int = 60) {
         for (i in 0 until 90) {
             val t = Telemetry()
-            t.values[Field.SPEED_KMH] = 60
+            t.values[Field.SPEED_KMH] = kmh
             t.values[Field.ODO_DECI_KM] = odoDeci + i / 5
             t.values[Field.RPM] = 5_000
             Recorder.onFrame(Source.Bike, ByteArray(Frame.SIZE), t, now)
@@ -65,8 +65,14 @@ class RideJoinFlowTest {
     @Test fun aStopKeepsOneRideAndLeavesTheBreakOutOfTheTime() {
         startRecorder()
         ride(1_000); waitForSaved(1)
+        val burned = Recorder.currentRideUsedMl
+        assertTrue("burned $burned ml", burned > 0)
         now += 8 * 60_000           // eight minutes at the pump; the odometer has not moved
-        ride(1_018); waitForSaved(1)
+        ride(1_018, kmh = 40); waitForSaved(1)
+        // The figures on show while it carried on were the whole ride's.
+        assertEquals(60, Recorder.currentRideTopKmh)
+        assertEquals(1_000, Recorder.currentRideStartOdo)
+        assertTrue("$burned ml, then ${Recorder.currentRideUsedMl}", Recorder.currentRideUsedMl > burned * 1.5)
 
         val rides = runBlocking { dao.allFinished() }
         assertEquals("one ride, not two", 1, rides.size)

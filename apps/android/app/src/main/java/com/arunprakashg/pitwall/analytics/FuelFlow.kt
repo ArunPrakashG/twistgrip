@@ -33,13 +33,13 @@ object FuelFlow {
 
     /**
      * Smooths [litresPerHour] over about a second of frames and adds up what was burnt since
-     * [reset]. Frames more than [MAX_GAP_MS] apart (a dropout) are not integrated across.
+     * [reset], on top of the litres it started with. Frames more than [MAX_GAP_MS] apart (a dropout) are not integrated across.
      */
-    class Meter(private val alpha: Double = 0.3) {
+    class Meter(private val alpha: Double = 0.3, startLitres: Double = 0.0) {
         /** Smoothed litres an hour; null before the first frame. */
         var lph: Double? = null
             private set
-        var litres = 0.0
+        var litres = startLitres
             private set
         var km = 0.0
             private set

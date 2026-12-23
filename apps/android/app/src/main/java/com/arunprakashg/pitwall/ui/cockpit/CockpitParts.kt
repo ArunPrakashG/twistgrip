@@ -64,6 +64,7 @@ import com.arunprakashg.pitwall.designsystem.PitwallColors
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.RollingDigits
 import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Indicator
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.gearText
@@ -271,6 +272,11 @@ internal fun EcoBar(modifier: Modifier = Modifier, height: Dp = 10.dp) {
 /** Speed with rolling digits; isolated so only this recomposes on speed changes. */
 @Composable
 internal fun SpeedReadout(size: TextUnit, modifier: Modifier = Modifier) {
+    if (Live.source == Source.None) {   // no bike, so no speed: 0 would say it stands still
+        val style = Pitwall.type.numL.copy(fontSize = size, lineHeight = size, color = Pitwall.colors.text3)
+        BasicText("--", modifier.semantics { contentDescription = "Speed unknown" }, style = style)
+        return
+    }
     val speed = Units.speed(Live.speed.intValue)
     Box(modifier.semantics(mergeDescendants = true) { contentDescription = "$speed ${if (Units.miles) "miles" else "kilometres"} per hour" }) {
         RollingDigits(speed, Pitwall.type.numL.copy(fontSize = size, lineHeight = size, color = Pitwall.colors.text1))

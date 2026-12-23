@@ -81,6 +81,7 @@ import com.arunprakashg.pitwall.protocol.Maneuver
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.Panel
+import com.arunprakashg.pitwall.ui.common.rememberStaleSeconds
 import com.arunprakashg.pitwall.ui.health.engineTempNote
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -143,8 +144,9 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenL
     }
 
     DetailScaffold("Diagnostics", "diagnostics", onBack, modifier) {
+        val quiet = rememberStaleSeconds()
         val (dot, words) = when (Live.source) {
-            Source.Bike -> c.ok to "Live from the bike"
+            Source.Bike -> if (quiet == null) c.ok to "Live from the bike" else c.warn to "The bike has gone quiet: last frame $quiet s ago"
             Source.Demo -> c.coolant to "Demo bike: replaying the demo ride"
             Source.None -> c.warn to if (frames.isEmpty()) "No frames yet: link the bike or start the demo" else "Bike asleep: showing the last frames"
         }
@@ -166,7 +168,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenL
             }
         }
 
-        Section("STREAM · ${when (Live.source) { Source.Bike -> "LIVE"; Source.Demo -> "REPLAY"; Source.None -> "IDLE" }}")
+        Section("STREAM · ${when (Live.source) { Source.Bike -> if (quiet == null) "LIVE" else "QUIET"; Source.Demo -> "REPLAY"; Source.None -> "IDLE" }}")
         Card {
             StreamHeader(frames, playing) { playing = !playing }
             Spacer(Modifier.height(12.dp))

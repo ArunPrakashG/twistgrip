@@ -55,6 +55,7 @@ class HelmetVolumeFlowTest {
 
     /** Enough ticks to settle, from the rider's own clock so a hold can be stepped past. */
     private fun settle(kmh: Int, nowMs: Long = System.currentTimeMillis()) {
+        Live.countFrame(Live.source)
         Live.speed.intValue = kmh
         repeat(max + 2) { HelmetVolume.tick(context, nowMs) }
     }
@@ -76,6 +77,7 @@ class HelmetVolumeFlowTest {
 
     @Test fun itMovesOneStepAtATime() {
         volume = 0
+        Live.countFrame(Source.Bike)
         Live.speed.intValue = 120
         HelmetVolume.tick(context)
         assertEquals(1, volume)
@@ -105,6 +107,17 @@ class HelmetVolumeFlowTest {
         Live.switchTo(Source.None)
         HelmetVolume.tick(context)
         assertEquals(before, volume)
+    }
+
+    @Test fun itHoldsStillWhileTheBikeIsQuiet() {
+        settle(120)
+        val loud = volume
+        Live.speed.intValue = 0      // whatever is left over from the last frame
+        Thread.sleep(Live.STALE_MS + 100)
+        repeat(max + 2) { HelmetVolume.tick(context) }
+        assertEquals("no frames, no change", loud, volume)
+        settle(0)
+        assertTrue("and it follows again", volume < loud)
     }
 
     @Test fun nothingMovesWithoutAHelmetOrWithTheDemo() {

@@ -79,6 +79,7 @@ import com.arunprakashg.pitwall.ui.common.IconTile
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.SectionHeader
+import com.arunprakashg.pitwall.ui.common.rememberStaleSeconds
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 import com.arunprakashg.pitwall.ui.documents.DocumentsSection
@@ -194,7 +195,8 @@ fun YourBikeScreen(
             val odo = Live.odoOrLast()
             if (odo != Telemetry.UNKNOWN) {
                 RowDivider()
-                val ago = if (Live.showingLast()) LastKnown.ago() else null
+                val quiet = rememberStaleSeconds()
+                val ago = if (Live.showingLast()) LastKnown.ago() else quiet?.let { "$it s ago" }
                 Fact("Odometer", if (ago != null) "Last read $ago" else "Read from the bike just now", String.format(Locale.US, "%,d", Units.dist(odo / 10)), Units.distUnit.uppercase())
             }
             if (mine.isNotEmpty()) {

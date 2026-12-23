@@ -1,8 +1,10 @@
 package com.arunprakashg.pitwall.ui.records
 
 import android.content.Context
+import com.arunprakashg.pitwall.analytics.Eco
 import com.arunprakashg.pitwall.analytics.EfficiencyScore
 import com.arunprakashg.pitwall.analytics.RiderMetrics
+import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
@@ -163,14 +165,18 @@ object RecordBook {
 object RideScores {
     private const val PREFS = "ride_scores"
 
-    /** Changes when the ride does (merged, trimmed or its samples arrive), and when the sums do. */
-    private fun stamp(r: Ride) = "${EfficiencyScore.FORMULA}:${r.endMs}:${r.samplesRev}:${r.distanceKm}"
+    /** The economy speed the ride's own page and Insights judge by. */
+    private fun sweet(context: Context) = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
+
+    /** Changes when the ride does (merged, trimmed or its samples arrive), and when the sums or the economy speed do. */
+    private fun stamp(r: Ride, sweet: Int) = "${EfficiencyScore.FORMULA}:${RiderMetrics.VERSION}:$sweet:${r.endMs}:${r.samplesRev}:${r.distanceKm}"
 
     fun cached(context: Context, rides: List<Ride>): Map<Long, Int> {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val sweet = sweet(context)
         return rides.mapNotNull { r ->
             val v = p.getString(r.id.toString(), null) ?: return@mapNotNull null
-            if (v.substringBeforeLast('=') != stamp(r)) return@mapNotNull null
+            if (v.substringBeforeLast('=') != stamp(r, sweet)) return@mapNotNull null
             v.substringAfterLast('=').toIntOrNull()?.takeIf { it >= 0 }?.let { r.id to it }
         }.toMap()
     }
@@ -179,13 +185,14 @@ object RideScores {
     suspend fun all(context: Context, rides: List<Ride>): Map<Long, Int> {
         val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val dao = PitwallDb.get(context).rides()
+        val sweet = sweet(context)
         val out = HashMap<Long, Int>()
         val edit = p.edit()
         for (r in RecordBook.counted(rides)) {
             if (r.distanceKm < RecordBook.SMOOTH_MIN_KM) continue
             val v = p.getString(r.id.toString(), null)
-            val score = if (v != null && v.substringBeforeLast('=') == stamp(r)) v.substringAfterLast('=').toIntOrNull() ?: -1
-            else (RiderMetrics.of(dao.samples(r.id), r.distanceKm).overall ?: -1).also { edit.putString(r.id.toString(), "${stamp(r)}=$it") }
+            val score = if (v != null && v.substringBeforeLast('=') == stamp(r, sweet)) v.substringAfterLast('=').toIntOrNull() ?: -1
+            else (RiderMetrics.of(dao.samples(r.id), r.distanceKm, sweet).overall ?: -1).also { edit.putString(r.id.toString(), "${stamp(r, sweet)}=$it") }
             if (score >= 0) out[r.id] = score
         }
         edit.apply()

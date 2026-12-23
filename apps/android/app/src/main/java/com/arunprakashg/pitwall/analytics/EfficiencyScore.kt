@@ -52,14 +52,16 @@ object EfficiencyScore {
     /** The server's `metrics`: the parts [RiderMetrics] shares, plus the mean eco value, engine braking and shifts. */
     fun parts(list: List<Sample>, limits: Limits): RideParts {
         val m = RiderMetrics.of(list, 0.0, limits.sweetKmh)
-        if (m.movingS < 60) return RideParts(emptyMap(), m.movingS, m.hardBrakes)
+        // Every stop from 0.3 g, as the server counts them; the rider score only takes the hard ones.
+        val stops = Braking.detect(list).size
+        if (m.movingS < 60) return RideParts(emptyMap(), m.movingS, stops)
         return RideParts(
             mapOf(
                 "eco" to ecoMean(list, limits.sweetKmh), "smooth" to m.smooth, "throttle" to m.throttle, "steady" to m.steady,
                 "anticipation" to m.anticipation, "stop_smooth" to m.stopSmooth, "engine_braking" to engineBraking(list),
                 "gear_fit" to gearFit(list, limits), "shifts" to shifts(list, limits),
             ),
-            m.movingS, m.hardBrakes,
+            m.movingS, stops,
         )
     }
 

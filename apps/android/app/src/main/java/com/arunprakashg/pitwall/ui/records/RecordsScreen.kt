@@ -1,5 +1,6 @@
 package com.arunprakashg.pitwall.ui.records
 
+import android.content.Context
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -33,7 +34,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.arunprakashg.pitwall.analytics.RiderMetrics
+import com.arunprakashg.pitwall.analytics.Eco
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
@@ -48,6 +49,9 @@ import com.arunprakashg.pitwall.ui.common.EconomyText
 import com.arunprakashg.pitwall.ui.common.FactRow
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.Panel
+import com.arunprakashg.pitwall.ui.insights.InsightMath
+import com.arunprakashg.pitwall.ui.insights.RideSums
+import com.arunprakashg.pitwall.ui.insights.RideSumsStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
@@ -59,8 +63,8 @@ private const val WEEKS = 8
 private const val MAX_RIDES = 60
 private val RECORDS_GRID_HEIGHT = 300.dp
 
-/** One week's average rider score, null when none of its rides could be scored. */
-private class Week(val startMs: Long, val score: Int?, val rides: Int)
+/** One week's rider score over all its riding, as Insights scores a month; null when there was too little to judge. */
+private class Week(val score: Int?)
 
 private class Trends(val weeks: List<Week>, val gearS: IntArray, val limiterS: Int, val lugS: Int, val movingS: Int)
 
@@ -76,7 +80,7 @@ fun RecordsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenRecor
     val rides = remember(all) { RecordBook.counted(all.orEmpty()) }
     val book = rememberBook(all)
     var trends by remember { mutableStateOf<Trends?>(null) }
-    LaunchedEffect(rides) { trends = withContext(Dispatchers.Default) { compute(rides, db) } }
+    LaunchedEffect(rides) { trends = withContext(Dispatchers.Default) { compute(context, rides, db) } }
     val settings = remember { Settings(context) }
     val df = remember { SimpleDateFormat("d MMM yyyy", Locale.UK) }
 
@@ -102,15 +106,17 @@ fun RecordsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenRecor
         val t = trends
         Panel("RIDER SCORE BY WEEK") {
             if (t == null) { Note("Working it out..."); return@Panel }
-            val scored = t.weeks.filter { it.score != null }
+            val scored = t.weeks.withIndex().filter { it.value.score != null }
             if (scored.isEmpty()) { Note("Scores appear after a few longer rides."); return@Panel }
             Bars(t.weeks)
             val last = scored.last(); val prev = scored.getOrNull(scored.lastIndex - 1)
             if (prev != null) {
-                val d = last.score!! - prev.score!!
+                val d = last.value.score!! - prev.value.score!!
+                val gap = last.index - prev.index
+                val before = if (gap == 1) "the week before" else "$gap weeks before"
                 Spacer(Modifier.height(8.dp))
                 BasicText(
-                    when { d > 0 -> "Up $d points on the week before."; d < 0 -> "Down ${-d} points on the week before."; else -> "Level with the week before." },
+                    when { d > 0 -> "Up ${points(d)} on $before."; d < 0 -> "Down ${points(-d)} on $before."; else -> "Level with $before." },
                     Modifier.testTag("score-trend"), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = Pitwall.colors.text1),
                 )
             }
@@ -150,12 +156,14 @@ private fun Empty(demoOnly: Boolean) {
     }
 }
 
+private fun points(n: Int) = if (n == 1) "1 point" else "$n points"
+
 @Composable
 private fun Bars(weeks: List<Week>) {
     val c = Pitwall.colors
     Row(Modifier.fillMaxWidth().height(96.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.Bottom) {
         weeks.forEach { w ->
-            Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
+            Column(Modifier.weight(1f).fillMaxHeight().testTag("score-week"), verticalArrangement = Arrangement.Bottom, horizontalAlignment = Alignment.CenterHorizontally) {
                 val s = w.score
                 BasicText(s?.toString() ?: "", style = Pitwall.type.callout.copy(fontSize = 10.sp, color = c.text3))
                 Box(Modifier.fillMaxWidth().height(((s ?: 0) * 0.7f).dp.coerceAtLeast(2.dp)).clip(RoundedCornerShape(4.dp)).background(if (s != null) c.accent else c.bg3))
@@ -164,17 +172,19 @@ private fun Bars(weeks: List<Week>) {
     }
 }
 
-private suspend fun compute(rides: List<Ride>, db: PitwallDb): Trends {
+private suspend fun compute(context: Context, rides: List<Ride>, db: PitwallDb): Trends {
     val now = System.currentTimeMillis()
     val recent = rides.filter { it.startMs >= now - WEEKS * WEEK_MS }.sortedByDescending { it.startMs }.take(MAX_RIDES)
-    val byWeek = Array(WEEKS) { ArrayList<Int>() }
+    val sweet = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
+    val sums = RideSumsStore.of(context, recent)
+    val byWeek = Array(WEEKS) { ArrayList<RideSums>() }
     val gear = LongArray(8)
     var limiter = 0L; var lug = 0L; var moving = 0L
     for (r in recent) {
-        val samples = db.rides().samples(r.id)
         val wk = WEEKS - 1 - ((now - r.startMs) / WEEK_MS).toInt().coerceIn(0, WEEKS - 1)
-        RiderMetrics.of(samples, r.distanceKm).overall?.let { byWeek[wk].add(it) }
+        sums[r.id]?.let { byWeek[wk].add(it) }
         if (now - r.startMs <= 30 * 24 * 3_600_000L) {
+            val samples = db.rides().samples(r.id)
             for (i in 1 until samples.size) {
                 val s = samples[i - 1]
                 val ms = RideMath.heldMs(s, samples[i])
@@ -187,7 +197,7 @@ private suspend fun compute(rides: List<Ride>, db: PitwallDb): Trends {
             }
         }
     }
-    val weeks = byWeek.mapIndexed { i, l -> Week(now - (WEEKS - i) * WEEK_MS, if (l.isEmpty()) null else l.average().toInt(), l.size) }
+    val weeks = byWeek.map { Week(InsightMath.rider(it, sweet)?.overall) }
     fun s(ms: Long) = (ms / 1000).toInt()
     return Trends(weeks, IntArray(8) { s(gear[it]) }, s(limiter), s(lug), s(moving))
 }

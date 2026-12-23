@@ -68,6 +68,8 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         Live.switchTo(Source.None)
         Live.clock = android.os.SystemClock::elapsedRealtime
         com.arunprakashg.pitwall.live.LastKnown.clear(context)
+        com.arunprakashg.pitwall.data.Trips.close()
+        context.getSharedPreferences("trips", Context.MODE_PRIVATE).edit().clear().commit()
         runBlocking(Dispatchers.IO) {
             // Let a ride the last flow left recording finish before clearing it away.
             withTimeoutOrNull(5_000) { Recorder.recording.first { it == null } }

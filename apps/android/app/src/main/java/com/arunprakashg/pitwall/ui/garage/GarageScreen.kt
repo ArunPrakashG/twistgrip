@@ -326,7 +326,7 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
     val fairing = model.id == Models.RR_310.id
     val words = when {
         !known -> "Fuel tank, no reading yet"
-        else -> "Fuel $fuel percent${if (low) ", low" else ""}, ${if (range == Telemetry.UNKNOWN) "range unknown" else "$range km range"}${if (keyOff) ", last read at key-off" else if (beforeStand) ", last read upright" else ""}"
+        else -> "Fuel $fuel percent${if (low) ", low" else ""}, ${if (range == Telemetry.UNKNOWN) "range unknown" else "${Units.distText(range, " ")} range"}${if (keyOff) ", last read at key-off" else if (beforeStand) ", last read upright" else ""}"
     }
     BoxWithConstraints(
         Modifier
@@ -434,13 +434,13 @@ private fun Range() {
         Icon(Icons.Outlined.LocalGasStation, contentDescription = null, tint = if (known && !stale) c.accent else c.text3, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(6.dp))
         BasicText(
-            if (!known || range == Telemetry.UNKNOWN) "—" else "$range",
+            if (!known || range == Telemetry.UNKNOWN) "—" else "${Units.dist(range)}",
             style = Pitwall.type.numL.copy(color = if (stale) c.text2 else c.text1),
             maxLines = 1,
         )
         Spacer(Modifier.width(6.dp))
         BasicText(
-            if (known) "km to empty" else "No fuel reading yet",
+            if (known) "${Units.distUnit} to empty" else "No fuel reading yet",
             Modifier.weight(1f, fill = false),
             style = Pitwall.type.body.copy(fontSize = 17.sp, lineHeight = 22.sp, color = c.text2),
         )
@@ -500,11 +500,11 @@ private fun Chips(onOpenHealth: () -> Unit, onOpenYourBike: () -> Unit) {
         }
         GarageChip(
             Icons.Outlined.Speed, c.text2,
-            "Odometer ${odoKm?.let { String.format(Locale.US, "%,d", it) + " km" } ?: "no reading yet"}. Open your bike",
+            "Odometer ${odoKm?.let { Units.distText(it, " ") } ?: "no reading yet"}. Open your bike",
             onOpenYourBike, Modifier.weight(1f).testTag("chip-odometer"),
         ) {
-            ChipNumber(odoKm?.let { String.format(Locale.US, "%,d", it) } ?: "—", value)
-            ChipUnit("km", c.text3)
+            ChipNumber(odoKm?.let { String.format(Locale.US, "%,d", Units.dist(it)) } ?: "—", value)
+            ChipUnit(Units.distUnit, c.text3)
         }
     }
 }

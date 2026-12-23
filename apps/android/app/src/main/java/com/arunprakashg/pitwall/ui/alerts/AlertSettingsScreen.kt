@@ -43,8 +43,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.alerts.SpeedAlert.REARM_KMH
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.AlertKind
 import com.arunprakashg.pitwall.data.garage.AlertSource
 import com.arunprakashg.pitwall.designsystem.Pitwall
@@ -58,7 +60,17 @@ import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.speedAlertNote
 
-private val PRESETS = listOf(60, 80, 100, 120)
+/** What the speed alert's buttons step through, in the rider's units: fives from [min] to [max], and four shortcuts. */
+private enum class AlertSpeeds(val min: Int, val max: Int, val presets: List<Int>) {
+    Kmh(Settings.SPEED_ALERT_MIN, Settings.SPEED_ALERT_MAX, listOf(60, 80, 100, 120)),
+    Mph(40, 90, listOf(40, 50, 60, 70));
+
+    /** The next five down from [shown], or 0, off, past the lowest. */
+    fun lower(shown: Int) = ((shown - 1) / Settings.SPEED_ALERT_STEP * Settings.SPEED_ALERT_STEP).takeIf { it >= min } ?: 0
+
+    /** The next five up. A speed set in the other units can sit between two. */
+    fun raise(shown: Int) = ((shown / Settings.SPEED_ALERT_STEP + 1) * Settings.SPEED_ALERT_STEP).coerceIn(min, max)
+}
 
 /** What notifications being off costs, on both alert pages. */
 internal const val ALERTS_LOST = "Alerts still land in the app, but can't pop up on your phone"
@@ -94,7 +106,8 @@ fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
 /**
  * The speed alert: on or off, the speed, and what happens past it.
- * Off, or 60 to 150 km/h in fives; lowering past 60 turns it off, and switching it on returns to the last speed.
+ * Off, or 60 to 150 km/h in fives (40 to 90 mph); lowering past the lowest turns it off, and switching it on
+ * returns to the last speed. It is kept in km/h whatever the units.
  */
 @Composable
 private fun SpeedAlert() {
@@ -104,6 +117,8 @@ private fun SpeedAlert() {
     var kmh by remember { mutableIntStateOf(settings.speedAlertKmh) }
     val on = kmh > 0
     fun set(v: Int) { kmh = v; settings.speedAlertKmh = v }
+    val speeds = if (Units.miles) AlertSpeeds.Mph else AlertSpeeds.Kmh
+    val shown = Units.speed(kmh)
 
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp)
@@ -125,32 +140,32 @@ private fun SpeedAlert() {
         DataLabel("ALERT AT")
         Spacer(Modifier.height(10.dp))
         Row(
-            Modifier.fillMaxWidth().semantics { stateDescription = if (on) "$kmh km/h" else "Off" }.testTag("speed-alert"),
+            Modifier.fillMaxWidth().semantics { stateDescription = if (on) Units.speedText(kmh, " ") else "Off" }.testTag("speed-alert"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BigStep(Icons.Outlined.Remove, "Lower", enabled = on, tag = "speed-alert-lower") {
-                set(if (kmh <= Settings.SPEED_ALERT_MIN) 0 else kmh - Settings.SPEED_ALERT_STEP)
+                set(Units.toKm(speeds.lower(shown)))
             }
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.Bottom) {
                 BasicText(
-                    if (on) "$kmh" else "OFF",
+                    if (on) "$shown" else "OFF",
                     Modifier.testTag("speed-alert-value"),
                     style = Pitwall.type.numL.copy(fontSize = 56.sp, lineHeight = 56.sp, color = if (on) c.accent else c.text3),
                 )
-                if (on) { Spacer(Modifier.width(6.dp)); DataLabel("KM/H", Modifier.padding(bottom = 8.dp)) }
+                if (on) { Spacer(Modifier.width(6.dp)); DataLabel(Units.speedUnit.uppercase(), Modifier.padding(bottom = 8.dp)) }
             }
-            BigStep(Icons.Outlined.Add, "Raise", enabled = kmh < Settings.SPEED_ALERT_MAX, tag = "speed-alert-raise") {
-                set(if (on) kmh + Settings.SPEED_ALERT_STEP else Settings.SPEED_ALERT_MIN)
+            BigStep(Icons.Outlined.Add, "Raise", enabled = shown < speeds.max, tag = "speed-alert-raise") {
+                set(Units.toKm(speeds.raise(shown)))
             }
         }
         Spacer(Modifier.height(14.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PRESETS.forEach { p ->
-                val picked = on && kmh == p
+            speeds.presets.forEach { p ->
+                val picked = on && shown == p
                 BasicText(
                     "$p",
                     Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(if (picked) c.bg3 else c.bg2)
-                        .clickable(role = Role.RadioButton, onClickLabel = "Alert at $p km/h") { set(p) }
+                        .clickable(role = Role.RadioButton, onClickLabel = "Alert at $p ${Units.speedUnit}") { set(Units.toKm(p)) }
                         .semantics { selected = picked }
                         .heightIn(min = 48.dp).padding(vertical = 13.dp).testTag("speed-alert-preset-$p"),
                     style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = if (picked) c.text1 else c.text2, textAlign = TextAlign.Center),
@@ -160,13 +175,13 @@ private fun SpeedAlert() {
         }
         Spacer(Modifier.height(12.dp))
         BasicText(
-            if (on) "Chime and flash at $kmh\u00A0km/h" else "Off",
+            if (on) "Chime and flash at ${Units.speedText(kmh)}" else "Off",
             Modifier.fillMaxWidth(),
             style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = if (on) c.text1 else c.text3),
         )
         Spacer(Modifier.height(4.dp))
         BasicText(
-            "Past it, the cockpit's edge flashes red three times and the phone or helmet chimes once. It chimes again once you drop 5\u00A0km/h below.",
+            "Past it, the cockpit's edge flashes red three times and the phone or helmet chimes once. It chimes again once you drop ${Units.speedText(REARM_KMH)} below.",
             Modifier.fillMaxWidth(),
             style = rowSub().copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text2),
         )
@@ -213,7 +228,7 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lea
                 Column(Modifier.weight(1f)) {
                     BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
                     val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level, com.arunprakashg.pitwall.data.GaugePoint.litres(settings)) else null
-                    BasicText(range?.let { "${r.desc} · ≈ $it\u00A0km of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+                    BasicText(range?.let { "${r.desc} · ≈ ${Units.distText(it)} of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                 }
                 if (t != null) {
                     Spacer(Modifier.width(8.dp))

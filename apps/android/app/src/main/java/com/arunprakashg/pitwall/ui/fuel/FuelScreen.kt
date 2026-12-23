@@ -97,6 +97,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.garage.FuelMath
 import com.arunprakashg.pitwall.data.rides.PitwallDb
@@ -122,6 +123,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 private const val UNKNOWN = Telemetry.UNKNOWN
@@ -145,7 +147,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
         pct == UNKNOWN && Live.sideStand.intValue == 1 -> "Lift the bike off its stand to read the fuel"
         pct == UNKNOWN -> "Waiting for the bike"
         range < 0 -> "$pct%"
-        else -> "$pct% · about $range km left"
+        else -> "$pct% · about ${Units.distText(range, " ")} left"
     }
 
     // Refit the burn estimate against the gauge whenever the ride list, or what a point of the gauge holds, changes.
@@ -291,7 +293,7 @@ private fun Spend(fills: List<FillUp>, rides: List<Ride>, price: FuelPrice) {
             listOf(
                 "PAID AT THE PUMP" to if (paidMonth > 0) CostText.rs(paidMonth) else "--",
                 "BURNED RIDING" to (burnedMonth?.let { CostText.about(it) } ?: "--"),
-                "PER KM" to (kmpl?.let { "≈\u00A0" + CostText.perKm(price.perLitre / it) } ?: "--"),
+                "PER ${Units.distUnit.uppercase()}" to (kmpl?.let { "≈\u00A0" + CostText.perKm(price.perLitre / it) } ?: "--"),
             ),
         )
         Spacer(Modifier.height(8.dp))
@@ -409,7 +411,7 @@ private fun Gauge() {
     }
     Spacer(Modifier.height(8.dp))
     Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) {
-        contentDescription = if (pct == UNKNOWN) "Fuel unknown" else "Fuel $pct percent, ${if (range < 0) "unknown" else range} kilometres range"
+        contentDescription = if (pct == UNKNOWN) "Fuel unknown" else "Fuel $pct percent, ${if (range < 0) "unknown range" else "${Units.dist(range)} ${Units.distSpoken} range"}"
     }) {
         Column {
             Row(verticalAlignment = Alignment.Bottom) {
@@ -421,8 +423,8 @@ private fun Gauge() {
         Spacer(Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
             Row(verticalAlignment = Alignment.Bottom) {
-                BasicText(if (range < 0) "--" else "$range", style = Pitwall.type.numM.copy(fontSize = 28.sp, color = c.text1))
-                BasicText(" km", Modifier.padding(bottom = 3.dp), style = Pitwall.type.callout.copy(fontSize = 14.sp, color = c.text2))
+                BasicText(if (range < 0) "--" else "${Units.dist(range)}", style = Pitwall.type.numM.copy(fontSize = 28.sp, color = c.text1))
+                BasicText(" ${Units.distUnit}", Modifier.padding(bottom = 3.dp), style = Pitwall.type.callout.copy(fontSize = 14.sp, color = c.text2))
             }
             DataLabel("RANGE")
         }
@@ -467,9 +469,9 @@ private fun WhyStand() {
     val text = buildAnnotatedString {
         if (sp != UNKNOWN && up != UNKNOWN && at > 0 && sp > up) {
             append("At your ${Clock.time(at)} stop the cluster read ")
-            withStyle(strong) { append("$sp%" + if (sr >= 0) " and $sr km" else "") }
+            withStyle(strong) { append("$sp%" + if (sr >= 0) " and ${Units.distText(sr)}" else "") }
             append(" on the stand, then ")
-            withStyle(strong) { append("$up%" + if (ur >= 0) " and $ur km" else "") }
+            withStyle(strong) { append("$up%" + if (ur >= 0) " and ${Units.distText(ur)}" else "") }
             append(" upright. ")
         }
         append("Fuel likely pools over the sender as the bike leans, so Twistgrip keeps the upright reading.")
@@ -524,7 +526,7 @@ private fun LogFillUpSheet(fills: List<FillUp>, onDismiss: () -> Unit, onSave: (
             BasicText(
                 "Enter what you paid; the litres are worked out from the price. " + when {
                     live != null -> "The odometer comes from the bike."
-                    odo != null -> "The bike isn't connected, so this goes in at %,.0f km, read %s.".format(Locale.US, odo / 10.0, LastKnown.ago() ?: "last time")
+                    odo != null -> "The bike isn't connected, so this goes in at ${Units.distText((odo / 10.0).roundToInt(), " ")}, read ${LastKnown.ago() ?: "last time"}."
                     else -> "Twistgrip hasn't read this bike's odometer yet, so this one won't get a km per litre of its own."
                 },
                 Modifier.testTag("fill-odo"),
@@ -598,10 +600,9 @@ private fun History(fills: List<FillUp>, legs: List<FuelMath.Leg>, usual: String
                     BasicText(
                         (if (f.fuel != usual) "${Fuels.label(f.fuel)} · " else "") + when {
                             f.auto && leg == null -> "Logged from the gauge"
-                            leg != null -> (if (leg.fills > 1) "%,.0f km on ${leg.fills} fill-ups" else "%,.0f km since the last fill").format(Locale.US, leg.km) + if (f.auto) " · from the gauge" else ""
+                            leg != null -> Units.distText(leg.km.roundToInt(), " ") + (if (leg.fills > 1) " on ${leg.fills} fill-ups" else " since the last fill") + if (f.auto) " · from the gauge" else ""
                             !f.full -> "Top-up"
-                            f.odoKm != null -> "At %,.0f km".format(Locale.US, f.odoKm)
-                            else -> "Full tank"
+                            else -> f.odoKm?.let { "At ${Units.distText(it.roundToInt(), " ")}" } ?: "Full tank"
                         },
                         style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
                     )

@@ -60,7 +60,8 @@ class BikeCareFlowTest {
         // Fuel: the upright reading. Why the stand reads high sits behind the ⓘ by the stand switch.
         rule.onNodeWithTag("garage-tank").scrollTap()
         rule.onNodeWithTag("fuel").assertExists()
-        rule.onNode(hasContentDescription("Fuel 64 percent", substring = true)).assertExists()
+        // The demo bike starts on its stand, so the upright reading comes a few seconds in.
+        rule.waitUntil(15_000) { rule.onAllNodes(hasContentDescription("Fuel 64 percent", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("why-stand").assertDoesNotExist()
         rule.onNodeWithContentDescription("About the side-stand reading").scrollTap()
         rule.onNodeWithText("Why the stand reads high").performScrollTo().assertExists()

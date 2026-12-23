@@ -60,6 +60,7 @@ import com.arunprakashg.pitwall.cluster.FrameTap
 import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.protocol.Frame
@@ -479,7 +480,8 @@ private fun ColumnScope.CompareBody(step: Learn.Step, onAnswer: (Outcome) -> Uni
     val c = Pitwall.colors
     val bike by BikeRepository.state.collectAsState()
     val (big, unit) = when (step.compare!!) {
-        Learn.Compare.ODOMETER -> (bike.odoKm?.let { "%,.1f".format(it) } ?: "—") to "KM"
+        // Checked against the cluster's own odometer, so in km first whatever the setting.
+        Learn.Compare.ODOMETER -> (bike.odoKm?.let { "%,.1f".format(it) } ?: "—") to "KM" + (bike.odoKm?.takeIf { Units.miles }?.let { " · ${Units.distText(it.toDouble(), " ")}" } ?: "").uppercase()
         Learn.Compare.FUEL -> (bike.fuelPct?.toString() ?: "—") to "% FUEL"
         Learn.Compare.TEMPERATURE -> (bike.engineTempC?.toString() ?: "—") to "°C"
     }

@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.arunprakashg.pitwall.account.Account
 import com.arunprakashg.pitwall.account.ApiError
 import com.arunprakashg.pitwall.account.Accounts
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
@@ -65,6 +66,7 @@ import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 private const val AVATAR_PX = 256
 
@@ -194,8 +196,7 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("board-${r.getString("name")}"), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             BasicText(r.getString("name"), style = rowTitle())
-                            val km = String.format(Locale.US, "%.0f km", r.optDouble("km"))
-                            BasicText("$km, ${r.optInt("rides")} rides, ${r.optString("model")}${if (r.optBoolean("provisional")) " (provisional)" else ""}", style = rowSub())
+                            BasicText("${rode(r)}, ${r.optInt("rides")} rides, ${r.optString("model")}${if (r.optBoolean("provisional")) " (provisional)" else ""}", style = rowSub())
                         }
                         BasicText(score, style = Pitwall.type.bodyStrong.copy(color = Pitwall.colors.text1))
                     }
@@ -213,7 +214,7 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
                         BasicText(day.format(Date(s.getLong("started_ms"))), style = rowTitle())
                         s.list("riders").forEach { r ->
                             val mine = r.getString("user") == me
-                            val line = String.format(Locale.US, "%s, %.0f km", r.getString("name"), r.optDouble("km"))
+                            val line = "${r.getString("name")}, ${rode(r)}"
                             BasicText(line, Modifier.padding(top = 6.dp).clickable {
                                 act {
                                     val pts = api.route(id, session, r.getString("user"), r.getString("ride")).optJSONArray("route")
@@ -340,3 +341,6 @@ private fun RouteLine(points: List<Pair<Double, Double>>) {
         drawPath(path, colour, style = Stroke(3.dp.toPx()))
     }
 }
+
+/** How far a rider went, as the server counts it. */
+private fun rode(r: JSONObject) = Units.distText(r.optDouble("km").roundToInt(), " ")

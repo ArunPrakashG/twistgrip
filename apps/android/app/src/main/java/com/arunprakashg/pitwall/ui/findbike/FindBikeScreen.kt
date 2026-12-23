@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
@@ -211,7 +212,7 @@ private fun Sheet(spot: ParkingSpot, ride: Ride?, tags: List<ParkingSpot>, modif
                         Column {
                             BasicText(hhmm(t.atMs), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
                             BasicText(
-                                intoRide?.takeIf { it >= 0 }?.let { "at km %.1f".format(Locale.US, it) } ?: t.odoKm?.let { "at %,.1f km".format(Locale.US, it) } ?: "on the ride",
+                                intoRide?.takeIf { it >= 0 }?.let { "at ${Units.mark(it)}" } ?: t.odoKm?.let { "at ${Units.distText(it)}" } ?: "on the ride",
                                 style = Pitwall.type.callout.copy(fontSize = 11.sp, color = c.text3),
                             )
                         }
@@ -253,7 +254,7 @@ internal fun distance(lat1: Double, lon1: Double, lat2: Double, lon2: Double): F
     return out[0]
 }
 
-internal fun distanceText(m: Float) = if (m < 1000) "${(m / 10).toInt() * 10} m away" else "%.1f km away".format(m / 1000)
+internal fun distanceText(m: Float) = if (m < 1000) "${(m / 10).toInt() * 10} m away" else "${Units.distText(m / 1000.0, " ")} away"
 
 internal fun walkMinutes(m: Float) = (m / 80).toInt().coerceAtLeast(1)   // about 4.8 km/h
 

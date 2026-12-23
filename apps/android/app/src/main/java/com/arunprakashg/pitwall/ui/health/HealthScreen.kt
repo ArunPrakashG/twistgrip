@@ -79,6 +79,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
@@ -111,7 +112,7 @@ private fun systems(): List<Part> {
     val toGo = if (plan != null && odo != UNKNOWN) plan.toGoKm(odo / 10.0) else null
     return listOf(
         Part("SERVICE", when { flag != UNKNOWN && flag != 0 -> State.Warn; toGo != null && toGo <= 0 -> State.Warn; toGo != null || flag == 0 -> State.Ok; else -> State.Unknown },
-            when { toGo != null && toGo > 0 -> String.format(Locale.US, "%,.0f km to go", toGo); toGo != null || (flag != UNKNOWN && flag != 0) -> "due"; flag == 0 -> "not due"; else -> "unknown" }),
+            when { toGo != null && toGo > 0 -> "${shown(toGo)} ${Units.distUnit} to go"; toGo != null || (flag != UNKNOWN && flag != 0) -> "due"; flag == 0 -> "not due"; else -> "unknown" }),
         Part("BATTERY", when { v == UNKNOWN -> State.Unknown; running && v < 13 -> State.Warn; !running && v < 12 -> State.Warn; else -> State.Ok },
             if (v == UNKNOWN) "unknown" else "$v V${if (running) ", running" else ", at key-off"}"),
         Part("TEMPERATURE", when { t == UNKNOWN -> State.Unknown; t > 105 -> State.Warn; else -> State.Ok },
@@ -174,7 +175,7 @@ private fun shareReport(context: android.content.Context, sys: List<Part>) {
         appendLine()
         sys.forEach { appendLine("${it.label.lowercase().replaceFirstChar { ch -> ch.uppercase() }}: ${it.words}") }
         val odo = Live.odoDeciKm.intValue
-        if (odo != UNKNOWN) appendLine(String.format(Locale.US, "Odometer: %,.1f km", odo / 10.0))
+        if (odo != UNKNOWN) appendLine("Odometer: ${Units.distText(odo / 10.0, " ")}")
         if (Live.source == Source.Demo) appendLine("\nDemo bike: every value here is invented.")
     }
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "${BikeRepository.model.value.shortName} health report").putExtra(Intent.EXTRA_TEXT, text)
@@ -560,9 +561,9 @@ private fun Service() {
         } else {
             BasicText(
                 when {
-                    toGo == null -> "Next at ${km(p.nextKm)} km"
-                    toGo <= 0 -> "${km(-toGo)} km overdue"
-                    else -> "${km(toGo)} km to go"
+                    toGo == null -> "Next at ${shown(p.nextKm)} ${Units.distUnit}"
+                    toGo <= 0 -> "${shown(-toGo)} ${Units.distUnit} overdue"
+                    else -> "${shown(toGo)} ${Units.distUnit} to go"
                 },
                 Modifier.testTag("service-to-go"),
                 style = Pitwall.type.numL.copy(fontSize = 32.sp, lineHeight = 36.sp, color = if (due) c.warn else c.text1),
@@ -574,10 +575,10 @@ private fun Service() {
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
                 DataLabel(
-                    km(p.lastKm) + (if (p.lastMs > 0) " · " + SimpleDateFormat("d MMM", Locale.UK).format(Date(p.lastMs)).uppercase() else ""),
+                    shown(p.lastKm) + (if (p.lastMs > 0) " · " + SimpleDateFormat("d MMM", Locale.UK).format(Date(p.lastMs)).uppercase() else ""),
                     Modifier.weight(1f),
                 )
-                DataLabel("NEXT ${km(p.nextKm)} KM", color = c.text1)
+                DataLabel("NEXT ${shown(p.nextKm)} ${Units.distUnit.uppercase()}", color = c.text1)
             }
         }
         FactRow("Engine hours since service", String.format(Locale.US, "%.1f h", (com.arunprakashg.pitwall.data.EngineHours.totalMs.longValue - settings.serviceEngineMs).coerceAtLeast(0) / 3_600_000.0) + (settings.serviceIntervalHours.takeIf { it > 0 }?.let { " of $it" } ?: ""))
@@ -593,13 +594,14 @@ private fun Service() {
             PillButton(if (p == null) "Log last service" else "Log a service", onClick = { editing = true },
                 Modifier.fillMaxWidth().testTag("service-log"), style = PillStyle.Secondary)
         } else {
-            var odoText by remember { mutableStateOf(odo?.let { "%.0f".format(Locale.US, it) } ?: p?.lastKm?.let { "%.0f".format(Locale.US, it) } ?: "") }
-            var everyText by remember { mutableStateOf((p?.intervalKm ?: settings.serviceIntervalKm).toString()) }
-            val odoIn = odoText.toDoubleOrNull()
-            val everyIn = everyText.toIntOrNull()?.takeIf { it in 500..20_000 }
-            NumberField("Odometer at the service, km", odoText, { odoText = it.filter(Char::isDigit).take(6) }, "service-odo")
+            // Typed in the rider's units, kept in km.
+            var odoText by remember { mutableStateOf((odo ?: p?.lastKm)?.let { "%.0f".format(Locale.US, Units.dist(it)) } ?: "") }
+            var everyText by remember { mutableStateOf(Units.dist(p?.intervalKm ?: settings.serviceIntervalKm).toString()) }
+            val odoIn = odoText.toDoubleOrNull()?.let(Units::toKm)
+            val everyIn = everyText.toIntOrNull()?.let(Units::toKm)?.takeIf { it in 500..20_000 }
+            NumberField("Odometer at the service, ${Units.distUnit}", odoText, { odoText = it.filter(Char::isDigit).take(6) }, "service-odo")
             Spacer(Modifier.height(8.dp))
-            NumberField("Service every, km", everyText, { everyText = it.filter(Char::isDigit).take(5) }, "service-interval")
+            NumberField("Service every, ${Units.distUnit}", everyText, { everyText = it.filter(Char::isDigit).take(5) }, "service-interval")
             Spacer(Modifier.height(8.dp))
             var hoursText by remember { mutableStateOf(settings.serviceIntervalHours.takeIf { it > 0 }?.toString() ?: "") }
             hoursRef = { hoursText.toIntOrNull()?.coerceIn(0, 999) ?: 0 }
@@ -639,7 +641,8 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
     )
 }
 
-private fun km(v: Double) = String.format(Locale.US, "%,.0f", v)
+/** A distance in the rider's units, to the whole one, without its label. */
+private fun shown(km: Double) = String.format(Locale.US, "%,.0f", Units.dist(km))
 
 /** The odometer while the rider's bike is connected. Service and chain are its own, so the demo's says nothing about them. */
 private fun bikeOdo(): Int = if (Live.source == Source.Bike) Live.odoDeciKm.intValue else UNKNOWN
@@ -661,8 +664,8 @@ private fun Chain() {
         else -> "ON TRACK" to c.ok
     }
     Panel("Chain", bold = true, trailing = { Chip(chip.first, chip.second) }) {
-        FactRow("Since last lube", since?.let { String.format(Locale.US, "%,.0f km of %,d", it.coerceAtLeast(0.0), interval) } ?: "--")
-        Note("Log it when you lube the chain and Twistgrip reminds you every $interval km.")
+        FactRow("Since last lube", since?.let { "${shown(it.coerceAtLeast(0.0))} ${Units.distUnit} of ${shown(interval.toDouble())}" } ?: "--")
+        Note("Log it when you lube the chain and Twistgrip reminds you every ${Units.distText(interval, " ")}.")
         Spacer(Modifier.height(12.dp))
         PillButton("Lubed it just now", onClick = {
             val now = Live.ownOdoDeciKm().takeIf { it != UNKNOWN }?.let { it / 10.0 }

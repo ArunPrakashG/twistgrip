@@ -390,7 +390,7 @@ private fun HeatMap(rides: List<Ride>, fills: List<FillUp>) {
             DataLabel("LESS")
             shades.forEach { Spacer(Modifier.width(4.dp)); Box(Modifier.size(10.dp).clip(RoundedCornerShape(2.dp)).background(it)) }
             Spacer(Modifier.width(6.dp))
-            DataLabel("MORE KM")
+            DataLabel("MORE ${Units.distUnit.uppercase(Locale.US)}")
             Spacer(Modifier.weight(1f))
             Drop(Modifier.size(7.dp, 9.dp))
             Spacer(Modifier.width(4.dp))

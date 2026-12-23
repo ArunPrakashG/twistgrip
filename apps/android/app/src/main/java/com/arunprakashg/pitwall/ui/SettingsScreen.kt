@@ -239,7 +239,7 @@ fun SettingsScreen(
                 }
                 // One row for every alert: the speed alert's controls sit in the alert settings, behind the gear on Alerts.
                 NavRow(
-                    "Alerts", "${if (speedAlert > 0) "Speed alert at $speedAlert km/h" else "Speed alert off"} · indicator, fuel, battery and more",
+                    "Alerts", "${if (speedAlert > 0) "Speed alert at ${Units.speedText(speedAlert)}" else "Speed alert off"} · indicator, fuel, battery and more",
                     Icons.Outlined.NotificationsActive, "open-alerts", onOpenAlerts,
                 )
                 NavRow("Your data", historyCount(shown.size), Icons.Outlined.FileDownload, "open-your-data", onOpenYourData)
@@ -300,7 +300,10 @@ fun SettingsScreen(
 
             SectionHeader("UNITS AND DISPLAY")
             GroupCard {
-                SwitchRow("Miles and mph", null, Units.miles, "units-miles", first = true, icon = Icons.Outlined.Straighten) { settings.miles = it }
+                SwitchRow("Miles and mph", null, Units.miles, "units-miles", first = true, icon = Icons.Outlined.Straighten) {
+                    settings.miles = it
+                    Surfaces.refreshNow(context)
+                }
                 SwitchRow("24-hour time", null, Clock.twentyFour, "clock-24h", icon = Icons.Outlined.Schedule) {
                     settings.clock24 = it
                     Surfaces.refreshNow(context)
@@ -526,8 +529,8 @@ private fun JoinStopRow(min: Int, onChange: (Int) -> Unit) {
 
 internal fun speedAlertNote(kmh: Int, clusterLimit: Int?): String = when {
     clusterLimit == null -> "The bike keeps its own over-speed warning too. Only the bike can change that."
-    kmh > clusterLimit -> "Your bike warns first, at $clusterLimit km/h. Only the bike can change that."
-    else -> "The bike's own warning stays at $clusterLimit km/h. Only the bike can change that."
+    kmh > clusterLimit -> "Your bike warns first, at ${Units.speedText(clusterLimit, " ")}. Only the bike can change that."
+    else -> "The bike's own warning stays at ${Units.speedText(clusterLimit, " ")}. Only the bike can change that."
 }
 
 @Composable

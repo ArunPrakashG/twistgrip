@@ -227,7 +227,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
         }
         Spacer(Modifier.height(16.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            HeroStat("Distance", km(r.distanceKm), Units.distUnit, Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "${km(r.distanceKm)} kilometres ridden" })
+            HeroStat("Distance", km(r.distanceKm), Units.distUnit, Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = "${km(r.distanceKm)} ${Units.distSpoken} ridden" })
             val (ridV, ridU) = hoursOrMinutes(r.durationS.toLong())
             HeroStat("Riding", ridV, ridU, Modifier.weight(1f))
             val (stV, stU) = hoursOrMinutes(stops.sumOf { it.seconds })
@@ -541,7 +541,7 @@ private const val SEP = "\u00A0· "
 private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<ParkingSpot>, c: com.arunprakashg.pitwall.designsystem.PitwallColors): List<Moment> {
     val samples = rp.samples
     val startOdo = rp.startOdo
-    fun kmAt(t: Long) = samples[indexAt(samples, t)].odoKm?.let { o -> startOdo?.let { String.format(Locale.US, "km\u00A0%.1f", o - it) } }
+    fun kmAt(t: Long) = samples[indexAt(samples, t)].odoKm?.let { o -> startOdo?.let { Units.mark(o - it) } }
     val out = ArrayList<Moment>()
     alerts.filter { it.rideId == r.id }.forEach { a ->
         val name = com.arunprakashg.pitwall.alerts.Watch.groupName(a.kind, a.title)
@@ -558,7 +558,7 @@ private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<P
     }
     rp.brakes.forEach { b ->
         out += Moment(b.atMs, Icons.Outlined.WarningAmber, if (b.level == com.arunprakashg.pitwall.analytics.BrakeLevel.FIRM) c.warn else c.danger,
-            "${b.level.label} stop, %.2f g".format(Locale.US, b.peakG), listOfNotNull("${b.fromKmh} to ${b.toKmh} km/h in ${b.seconds} s, ${b.distanceM} m", kmAt(b.atMs)).joinToString(SEP),
+            "${b.level.label} stop, %.2f g".format(Locale.US, b.peakG), listOfNotNull("${Units.speed(b.fromKmh)} to ${Units.speedText(b.toKmh, " ")} in ${b.seconds} s, ${b.distanceM} m", kmAt(b.atMs)).joinToString(SEP),
             "brake-${b.level.name}", "${b.level.label} stops")
     }
     rp.stops.forEach { st ->
@@ -626,7 +626,8 @@ private fun FuelLine(f: FuelCost, kmpl: Double?, gauge: GaugePoint.Point?) {
 /** Colour for a speed on the map: cool when slow, red when fast. */
 @Composable
 private fun speedTones(): List<Color> = Pitwall.colors.let { listOf(it.coolant, it.accent, it.warn, it.danger) }
-private fun band(kmh: Int) = when { kmh < 30 -> 0; kmh < 60 -> 1; kmh < 90 -> 2; else -> 3 }
+private val BANDS_KMH = listOf(30, 60, 90)
+private fun band(kmh: Int) = BANDS_KMH.count { kmh >= it }
 
 @Composable
 private fun SpeedLegend() {
@@ -635,11 +636,11 @@ private fun SpeedLegend() {
         Modifier.clip(RoundedCornerShape(10.dp)).background(c.bg0.copy(alpha = 0.8f)).border(1.dp, c.text1.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            DataLabel("KM/H")
+            DataLabel(Units.speedUnit.uppercase())
             Spacer(Modifier.width(8.dp))
             speedTones().forEach { Box(Modifier.padding(end = 2.dp).size(14.dp, 3.dp).clip(Shapes.pill).background(it)) }
         }
-        BasicText("30 60 90", Modifier.align(Alignment.End), style = Pitwall.type.label.copy(fontSize = 9.sp, color = c.text3))
+        BasicText(BANDS_KMH.joinToString(" ") { Units.speed(it).toString() }, Modifier.align(Alignment.End), style = Pitwall.type.label.copy(fontSize = 9.sp, color = c.text3))
     }
 }
 
@@ -757,7 +758,7 @@ private fun ReplayClock(rp: Replay, s: Sample) {
     val c = Pitwall.colors
     Column(Modifier.clip(RoundedCornerShape(10.dp)).background(c.bg0.copy(alpha = 0.8f)).border(1.dp, c.text1.copy(alpha = 0.08f), RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) {
         BasicText(Clock.format(Clock.hms, s.tMs), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
-        if (rp.startOdo != null && s.odoKm != null) DataLabel(String.format(Locale.US, "KM %.1f", s.odoKm!! - rp.startOdo))
+        if (rp.startOdo != null && s.odoKm != null) DataLabel(Units.mark(s.odoKm!! - rp.startOdo).uppercase())
     }
 }
 
@@ -768,13 +769,13 @@ private fun Readout(s: Sample, modifier: Modifier) {
     Row(
         modifier.clip(RoundedCornerShape(14.dp)).background(c.bg0.copy(alpha = 0.85f)).border(1.dp, c.text1.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
             .padding(horizontal = 14.dp, vertical = 8.dp)
-            .semantics(mergeDescendants = true) { contentDescription = "Replay ${s.speedKmh ?: 0} kilometres per hour" }
+            .semantics(mergeDescendants = true) { contentDescription = "Replay ${Units.speed(s.speedKmh ?: 0)} ${Units.speedSpoken}" }
             .testTag("replay-readout"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column {
-            BasicText(s.speedKmh?.toString() ?: "--", style = Pitwall.type.numM.copy(fontSize = 28.sp, lineHeight = 30.sp, color = c.text1))
-            DataLabel("KM/H")
+            BasicText(s.speedKmh?.let { Units.speed(it).toString() } ?: "--", style = Pitwall.type.numM.copy(fontSize = 28.sp, lineHeight = 30.sp, color = c.text1))
+            DataLabel(Units.speedUnit.uppercase())
         }
         Box(Modifier.padding(horizontal = 14.dp).width(1.dp).height(36.dp).background(c.text1.copy(alpha = 0.1f)))
         Column {
@@ -834,7 +835,7 @@ private fun Charts(rp: Replay, cursor: () -> Float, onCursor: (Float) -> Unit) {
         .pointerInput(samples) { detectTapGestures { onCursor((it.x / size.width).coerceIn(0f, 1f)) } }
         .pointerInput(samples) { detectHorizontalDragGestures { change, _ -> onCursor((change.position.x / size.width).coerceIn(0f, 1f)) } }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).padding(14.dp).testTag("replay-charts")) {
-        ChartHead("SPEED", rp, cursor) { s -> "${s.speedKmh ?: "--"} KM/H" }
+        ChartHead("SPEED", rp, cursor) { s -> "${s.speedKmh?.let { Units.speed(it) } ?: "--"} ${Units.speedUnit.uppercase()}" }
         Spacer(Modifier.fillMaxWidth().height(80.dp).then(scrub).drawWithCache {
             val (line, area) = trace(samples, t0, total, fill = true) { (it.speedKmh ?: 0).toFloat() / topSpeed }
             val stroke = Stroke(1.5.dp.toPx(), join = StrokeJoin.Round)

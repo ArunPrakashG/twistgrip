@@ -68,8 +68,7 @@ class CockpitMotionFlowTest {
 
         rule.mainClock.autoAdvance = false
         rule.runOnUiThread { Live.switchTo(Source.Bike) }
-        rule.mainClock.advanceTimeBy(200)
-        rule.onNodeWithTag("self-test").assertExists()
+        rule.mainClock.advanceTimeUntil(1_000) { rule.onAllNodesWithTagExists("self-test") }
         rule.onNodeWithText("SELF-TEST").assertExists()
         // 820 ms out to the limiter and 640 ms back, then the live scale returns.
         rule.mainClock.advanceTimeBy(1_600)

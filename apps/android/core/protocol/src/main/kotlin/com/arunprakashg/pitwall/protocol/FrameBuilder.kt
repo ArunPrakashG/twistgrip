@@ -23,6 +23,12 @@ object FrameBuilder {
         seal(out)
     }
 
+    /** Puts another odometer reading on a [live] frame. */
+    fun odometer(out: ByteArray, odoDeciKm: Int) {
+        put24(out, 3, odoDeciKm)
+        seal(out)
+    }
+
     fun status(
         out: ByteArray, gear: Int, engineTempC: Int, batteryV: Int, brake: Boolean = false,
         sideStandDown: Boolean = false, indicator: Int = Indicator.OFF, rideMode: Int = 1,

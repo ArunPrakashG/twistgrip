@@ -234,6 +234,14 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             HeroStat("Stopped", stV, stU, Modifier.weight(1f).let { if (stops.isNotEmpty() && legs == null) it.testTag("ride-stops") else it })
         }
         Spacer(Modifier.height(12.dp))
+        replay?.unheard?.takeIf { it.isNotEmpty() }?.let { gaps ->
+            val (v, u) = hoursOrMinutes(gaps.sumOf { it.seconds })
+            BasicText(
+                "%.1f %s of this was ridden while the phone wasn't connected, over %s %s. The distance and riding time count it; %s leave it out."
+                    .format(Locale.UK, Units.dist(gaps.sumOf { it.km }), Units.distUnit, v, u, if (r.hasRoute) "the speeds, charts and route" else "the speeds and charts"),
+                Modifier.padding(bottom = 12.dp).testTag("ride-unheard"), style = Pitwall.type.callout.copy(color = c.text3),
+            )
+        }
         FuelLine(FuelCost.of(r, allRides, fills, FuelPrice.current(Settings(context), priced)), EconomyText.ofRide(r), GaugePoint.of(r))
         route?.let {
             Spacer(Modifier.height(12.dp))
@@ -304,8 +312,9 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
                     cursor = at
                     delay(50)
                     at += 50f * rate / total
-                    // A break is not worth watching: jump to where the bike moved off again.
-                    stops.firstOrNull { rp.t0 + total * at >= it.fromMs && rp.t0 + total * at < it.toMs }?.let { at = (it.toMs - rp.t0).toFloat() / total }
+                    // Nothing happens while the bike is silent: jump to where it was heard again.
+                    val now = rp.t0 + total * at
+                    rp.silences.firstOrNull { (from, to) -> now >= from && now < to }?.let { (_, to) -> at = (to - rp.t0).toFloat() / total }
                 }
                 cursor = end
                 playing = false
@@ -434,6 +443,8 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
 private class Replay(
     val samples: List<Sample>,
     val stops: List<RideMath.Stop>,
+    /** Where the bike rode on with the link down. */
+    val unheard: List<RideMath.Unheard>,
     /** The stretches between stops worth showing; one for a ride that never stopped. */
     val legs: List<RideMath.Leg>,
     val brakes: List<com.arunprakashg.pitwall.analytics.HardBrake>,
@@ -450,6 +461,8 @@ private class Replay(
     val t0 = samples.first().tMs
     val total = (samples.last().tMs - t0).coerceAtLeast(1)
     val hasGear get() = topGear > 0
+    /** From when to when nothing was heard, stopped or riding. */
+    val silences = stops.map { it.fromMs to it.toMs } + unheard.map { it.fromMs to it.toMs }
     fun sampleAt(cursor: Float) = samples[indexAt(samples, t0 + (total * cursor).toLong())]
 
     companion object {
@@ -459,11 +472,12 @@ private class Replay(
                 val g = samples[k - 1].gear ?: continue
                 if (g in 1..6 && (samples[k - 1].speedKmh ?: 0) > 0) gearMs[g] += RideMath.heldMs(samples[k - 1], samples[k])
             }
+            val unheard = RideMath.unheard(samples)
             return Replay(
-                samples, RideMath.stops(samples), RideMath.legs(samples), com.arunprakashg.pitwall.analytics.Braking.detect(samples), RouteShape.of(samples),
+                samples, RideMath.stops(samples), unheard, RideMath.legs(samples), com.arunprakashg.pitwall.analytics.Braking.detect(samples), RouteShape.of(samples),
                 samples.firstNotNullOfOrNull { it.odoKm },
                 samples.maxOf { it.speedKmh ?: 0 }, samples.maxOf { it.rpm ?: 0 }, samples.maxOf { it.gear ?: 0 },
-                IntArray(7) { (gearMs[it] / 1000).toInt() }, com.arunprakashg.pitwall.analytics.RiderMetrics.of(samples, km, sweetKmh),
+                IntArray(7) { (gearMs[it] / 1000).toInt() }, com.arunprakashg.pitwall.analytics.RiderMetrics.of(samples, km - unheard.sumOf { it.km }, sweetKmh),
             )
         }
     }
@@ -891,18 +905,29 @@ private fun ChartHead(label: String, value: String) {
     }
 }
 
+/** The line through [samples], and the area under it when [fill] is on. Both have a hole where the bike was silent. */
 private fun CacheDrawScope.trace(samples: List<Sample>, t0: Long, total: Long, fill: Boolean = false, steps: Boolean = false, v: (Sample) -> Float): Pair<Path, Path?> {
     val line = Path()
+    val area = if (fill) Path() else null
     var started = false
     var lastY = 0f
+    var drawnX = 0f
     var col = Int.MIN_VALUE; var lo = 0f; var hi = 0f
     fun to(x: Float, y: Float) {
-        if (!started) { line.moveTo(x, y); started = true } else { if (steps) line.lineTo(x, lastY); line.lineTo(x, y) }
-        lastY = y
+        if (!started) { line.moveTo(x, y); area?.moveTo(x, size.height); started = true } else { if (steps) line.lineTo(x, lastY); line.lineTo(x, y) }
+        area?.lineTo(x, y)
+        lastY = y; drawnX = x
+    }
+    fun lift() {
+        if (started) area?.run { lineTo(drawnX, size.height); close() }
+        started = false; col = Int.MIN_VALUE
     }
     var lastX = 0f; var lastSampleY = 0f; var emitted = false
+    var lastMs = t0
     for (p in samples) {
         val x = size.width * (p.tMs - t0) / total
+        if (p.tMs - lastMs > RideMath.STOP_GAP_MS) { if (!emitted) to(lastX, lastSampleY); lift() }
+        lastMs = p.tMs
         val y = size.height * (1 - v(p).coerceIn(0f, 1f)) * 0.92f + size.height * 0.04f
         emitted = true
         when {
@@ -914,7 +939,7 @@ private fun CacheDrawScope.trace(samples: List<Sample>, t0: Long, total: Long, f
         lastX = x; lastSampleY = y
     }
     if (!emitted) to(lastX, lastSampleY)
-    val area = if (fill) Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() } else null
+    lift()
     return line to area
 }
 

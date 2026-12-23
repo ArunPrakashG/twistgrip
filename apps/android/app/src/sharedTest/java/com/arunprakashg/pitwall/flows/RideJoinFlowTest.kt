@@ -25,7 +25,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** A stop for fuel or tea does not split the ride in two: the recorder carries on, and old split rides are joined. */
+/** Neither a stop for fuel or tea nor a dropped link splits the ride in two: the recorder carries on, and old split rides are joined. */
 @RunWith(AndroidJUnit4::class)
 class RideJoinFlowTest {
 
@@ -108,6 +108,57 @@ class RideJoinFlowTest {
         ride(1_000); waitForSaved(1)
         now += 5 * 60_000
         ride(1_400); waitForSaved(2)   // the odometer says it went 40 km in between: someone else rode it
+        assertEquals(2, runBlocking { dao.allFinished() }.size)
+    }
+
+    /** The phone lost the bike mid-ride and found it again further on: one ride, and the stretch it missed was riding. */
+    @Test fun aLinkThatDropsWhileRidingKeepsOneRideWithoutAStop() {
+        startRecorder()
+        ride(1_000); waitForSaved(1)
+        val burned = Recorder.currentRideUsedMl
+        now += 4 * 60_000
+        ride(1_062); waitForSaved(1)   // 4.5 km further on after four and a half minutes, as fast as before
+        // The stretch it missed burned fuel too: 7.9 km in all, against 1.7 km before the drop.
+        assertTrue("$burned ml, then ${Recorder.currentRideUsedMl}", Recorder.currentRideUsedMl > burned * 3.5)
+
+        val r = runBlocking { dao.allFinished() }.single()
+        val samples = runBlocking { dao.samples(r.id) }
+        assertEquals(0, RideMath.stops(samples).size)
+        assertEquals(1, RideMath.legs(samples).size)
+        assertEquals(4.5, RideMath.unheard(samples).single().km, 0.05)
+        assertEquals(7.9, r.distanceKm, 0.05)
+        assertTrue("riding time ${r.durationS}", r.durationS in 445..455)
+        assertTrue("moving ${RideMath.movingSeconds(samples)}", RideMath.movingSeconds(samples) in 445..455)
+        assertTrue("average ${RideMath.averageKmh(r)}", RideMath.averageKmh(r) in 61..65)
+    }
+
+    /** The rider got where they were going with the link down, and set off again later: the same ride, with a stop. */
+    @Test fun aLinkThatDropsJustBeforeAStopStillShowsTheStop() {
+        startRecorder()
+        ride(1_000); waitForSaved(1)
+        now += 20 * 60_000
+        ride(1_024); waitForSaved(1)   // 0.7 km in over twenty minutes
+        val r = runBlocking { dao.allFinished() }.single()
+        val samples = runBlocking { dao.samples(r.id) }
+        assertEquals(1, RideMath.stops(samples).size)
+        assertEquals(0, RideMath.unheard(samples).size)
+        assertTrue("riding time ${r.durationS}", r.durationS in 170..190)
+        assertEquals(4.1, r.distanceKm, 0.05)
+    }
+
+    /** Parked when the phone last heard it, and somewhere else when it was next heard: somebody took it there. */
+    @Test fun aParkedBikeThatMovedIsANewRide() {
+        startRecorder()
+        ride(1_000)
+        repeat(5) {
+            FrameBuilder.live(frame, 0, 1_018, fuelPct = 80, topSpeedKmh = 120, throttlePct = 0, zeroTo60DeciS = -1, avgKmpl = 34, rpm = 1_400)
+            FrameDecoder.decode(frame, telemetry, now)
+            Recorder.onFrame(Source.Bike, frame, telemetry, now)
+            now += 1_000
+        }
+        waitForSaved(1)
+        now += 5 * 60_000
+        ride(1_050); waitForSaved(2)
         assertEquals(2, runBlocking { dao.allFinished() }.size)
     }
 

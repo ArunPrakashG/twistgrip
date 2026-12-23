@@ -182,7 +182,7 @@ object RideJoin {
             val p = prev
             val pEnd = p?.endMs
             val cut = r.bikeId == null && r.origin != RideOrigin.DEMO && p?.bikeId != null && pEnd != null && p.origin == r.origin && p.modelId == r.modelId &&
-                RideMath.continues(pEnd, r.startMs, SPLIT_GAP_MS, dao.lastSample(p.id), dao.firstSample(r.id))
+                RideMath.stoodStill(pEnd, r.startMs, SPLIT_GAP_MS, dao.lastSample(p.id), dao.firstSample(r.id))
             prev = if (cut) r.copy(bikeId = p!!.bikeId).also { dao.update(it) } else r
         }
     }

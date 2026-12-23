@@ -63,17 +63,28 @@ object FuelFlow {
 
     const val MAX_GAP_MS = 1_500L
 
-    /** What the unscaled model says a ride burned, from its samples (about a second apart). */
+    /**
+     * What the unscaled model says a ride burned, from its samples (about a second apart). Kilometres ridden while the
+     * phone heard nothing burn what the rest of the ride did.
+     */
     fun rawLitres(samples: List<com.arunprakashg.pitwall.data.rides.Sample>): Double {
         var litres = 0.0
+        var heard = 0.0; var unheard = 0.0
         for (i in 1 until samples.size) {
             val a = samples[i - 1]; val b = samples[i]
             val dt = b.tMs - a.tMs
-            if (dt <= 0 || dt > MAX_GAP_MS * 2) continue
+            if (dt <= 0) continue
+            val ao = a.odoKm; val bo = b.odoKm
+            val km = if (ao != null && bo != null) (bo - ao).coerceAtLeast(0.0) else 0.0
+            if (dt > MAX_GAP_MS * 2) { unheard += km; continue }
+            heard += km
             litres += rawLph(a.rpm ?: 0, a.throttlePct ?: 0, a.gear ?: 0, a.speedKmh ?: 0) * dt / 3_600_000.0
         }
-        return litres
+        return if (heard >= MIN_HEARD_KM) litres * (heard + unheard) / heard else litres
     }
+
+    /** Less heard than this says nothing of what a kilometre burns. */
+    private const val MIN_HEARD_KM = 0.5
 
     /**
      * Fits [scale] so the model matches the gauge, over every ride with a gauge reading. It needs [MIN_RIDES] of

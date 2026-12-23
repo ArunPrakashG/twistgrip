@@ -109,7 +109,7 @@ object InsightMath {
         var moving = 0
         var fast = 0
         val econ = HashMap<Int, RideSums.Econ>()
-        // Cut the ride at its stops: speed before a break against speed after is not slowing down.
+        // Cut the ride at each long silence: speed before a break against speed after is not slowing down.
         val parts = parts(ride, samples)
         for ((list, segKm) in parts) {
             stops += Braking.detect(list)
@@ -155,7 +155,7 @@ object InsightMath {
             }
         }
         return RideSums(
-            ridden = parts.map { (list, _) -> list.first().tMs to list.last().tMs },
+            ridden = RideMath.stretches(samples).map { it.first().tMs to it.last().tMs },
             breakS = RideMath.stops(samples).map { it.seconds },
             upshifts, brakeLoss, engineLoss, otherLoss, bandMs, ratios, rollOffs, rollOffMs, stops, standstills, moving, fast, econ, rider,
         )
@@ -252,7 +252,7 @@ object InsightMath {
         return if (per.isEmpty()) null else RiderMetrics.combine(per)
     }
 
-    /** The ride cut at its stops, with each piece's distance. */
+    /** The ride cut at each long silence, with each piece's distance. */
     private fun parts(ride: Ride, whole: List<Sample>): List<Pair<List<Sample>, Double>> =
         RideMath.segments(whole).map { seg ->
             val a = seg.firstNotNullOfOrNull { it.odoKm }; val b = seg.lastOrNull { it.odoKm != null }?.odoKm

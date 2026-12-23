@@ -253,7 +253,7 @@ object Recorder {
 
     private suspend fun begin(source: Source, atMs: Long): Session {
         val origin = if (source == Source.Demo) RideOrigin.DEMO else RideOrigin.BIKE
-        resumable(origin, atMs)?.let { return resume(it, source) }
+        resumable(origin, atMs)?.let { return resume(it, source, atMs) }
         val model = Settings(app).modelId
         val id = dao.insert(Ride(origin = origin, startMs = atMs, modelId = model, bikeId = bikeNow(origin)))
         val name = "$id.pwf"
@@ -271,21 +271,22 @@ object Recorder {
         return s
     }
 
-    /** The ride this one carries on from, if the bike moved off again from a short stop. */
+    /** The ride this one carries on from: the bike moved off again from a short stop, or the link dropped while it was riding. */
     private suspend fun resumable(origin: String, atMs: Long): Ride? {
         val windowMs = Settings(app).joinStopMin * 60_000L
         if (windowMs <= 0) return null
         val prev = dao.lastFinished() ?: return null
         if (prev.origin != origin || prev.endMs == null) return null
         if (origin != RideOrigin.DEMO && prev.bikeId != null && prev.bikeId != com.arunprakashg.pitwall.data.Bikes.current(app)) return null   // another bike
-        val next = Sample(rideId = 0, tMs = atMs, speedKmh = null, rpm = null, throttlePct = null, gear = null, brake = null, fuelPct = null,
-            odoKm = latest[6].takeIf { it != Telemetry.UNKNOWN }?.let { it / 10.0 },
-            lat = fix?.lat, lon = fix?.lon, altM = null, batteryV = null, engineTempRaw = null)
-        return prev.takeIf { RideMath.continues(prev.endMs!!, atMs, windowMs, dao.lastSample(prev.id), next) }
+        return prev.takeIf { RideMath.continues(prev.endMs!!, atMs, windowMs, dao.lastSample(prev.id), whereNow(atMs)) }
     }
 
-    /** Reopens [prev] so the samples and frames that follow go on the same ride, across the stop. */
-    private suspend fun resume(prev: Ride, source: Source): Session {
+    /** Where the bike is as it is heard again, before there is a ride to put it on. */
+    private fun whereNow(atMs: Long) = Sample(rideId = 0, tMs = atMs, speedKmh = null, rpm = null, throttlePct = null, gear = null, brake = null, fuelPct = null,
+        odoKm = odoKm(), lat = fix?.lat, lon = fix?.lon, altM = null, batteryV = null, engineTempRaw = null)
+
+    /** Reopens [prev] so the samples and frames that follow go on the same ride, across the stop or the dropped link. */
+    private suspend fun resume(prev: Ride, source: Source, atMs: Long): Session {
         val dir = ridesDir(app)
         val name = prev.framesFile ?: "${prev.id}.pwf"
         val old = prev.framesFile?.let { FrameFile.read(File(dir, it)) }
@@ -296,7 +297,7 @@ object Recorder {
         val garage = PitwallDb.get(app).garage()
         garage.deleteSpotsOfRide(prev.id)   // the bike did not stay at the stop
         dao.update(prev.copy(endMs = null, framesFile = name))
-        val s = Session(prev.id, source, writer, prev.startMs, burnedL = FuelFlow.rawLitres(dao.samples(prev.id)) * FuelFlow.scale, from = prev)
+        val s = Session(prev.id, source, writer, prev.startMs, burnedL = FuelFlow.rawLitres(dao.samples(prev.id) + whereNow(atMs)) * FuelFlow.scale, from = prev)
         session = s
         currentRideStartMs = prev.startMs
         currentRideStartOdo = dao.firstSample(prev.id)?.odoKm?.let { (it * 10).roundToInt() } ?: latest[6]
@@ -305,7 +306,7 @@ object Recorder {
         currentRideId = prev.id
         _recording.value = source
         BikeRepository.recordingFlow.value = true
-        BikeLog.i(TAG, "ride ${prev.id} carries on after a stop")
+        BikeLog.i(TAG, "ride ${prev.id} carries on")
         return s
     }
 

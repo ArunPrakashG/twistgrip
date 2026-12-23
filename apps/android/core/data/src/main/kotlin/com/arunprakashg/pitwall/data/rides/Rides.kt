@@ -200,8 +200,18 @@ object RideMath {
     const val MIN_DURATION_S = 60L
     const val MIN_DISTANCE_KM = 0.2
 
-    /** Samples are a second apart while recording, so a hole this long is a stop: the ride was joined across it. */
+    /**
+     * Samples are a second apart while recording, so across a hole this long the ride was joined. It is a stop, unless
+     * the bike [rodeOn] through it.
+     */
     const val STOP_GAP_MS = 60_000L
+
+    /** The odometer reads in 0.1 km: moved no further than this, the bike is where it was left. */
+    private const val SAME_PLACE_KM = 0.2
+    /** Faster than this and the odometer moved for another reason than riding on. */
+    private const val TOP_KMH = 200.0
+    /** Slower than this over a long silence, and the bike stood for most of it. */
+    private const val RODE_ON_KMH = 10.0
 
     /** The longest one reading is taken to hold. A longer silence is a gap, and nobody knows what the bike did in it. */
     const val READING_HOLDS_MS = 3_000L
@@ -217,14 +227,41 @@ object RideMath {
         val seconds: Long get() = (toMs - fromMs) / 1000
     }
 
-    /** The samples cut at each stop, so nothing is measured across a break (the speed before it against the speed after). */
-    fun segments(samples: List<Sample>): List<List<Sample>> {
+    /** The bike rode on for [km] between [fromMs] and [toMs], and the phone heard nothing of it. */
+    class Unheard(val fromMs: Long, val toMs: Long, val km: Double) {
+        val seconds: Long get() = (toMs - fromMs) / 1000
+    }
+
+    /**
+     * Whether the bike rode on through the silence from [a] to [b]: it was moving when the link dropped, and by the time
+     * it came back the odometer had moved on by as much as riding would have. How fast it went in between isn't known.
+     */
+    private fun rodeOn(a: Sample, b: Sample): Boolean {
+        val km = (b.odoKm ?: return false) - (a.odoKm ?: return false)
+        val hours = (b.tMs - a.tMs) / 3_600_000.0
+        return (a.speedKmh ?: 0) > 0 && km > SAME_PLACE_KM && km >= hours * RODE_ON_KMH && km <= hours * TOP_KMH
+    }
+
+    private fun silence(a: Sample, b: Sample) = b.tMs - a.tMs > STOP_GAP_MS
+
+    /** The parts of the ride the phone heard nothing of. The distance and the time count them, and nothing else can. */
+    fun unheard(samples: List<Sample>): List<Unheard> = samples.zipWithNext { a, b ->
+        if (silence(a, b) && rodeOn(a, b)) Unheard(a.tMs, b.tMs, b.odoKm!! - a.odoKm!!) else null
+    }.filterNotNull()
+
+    private inline fun cut(samples: List<Sample>, at: (Sample, Sample) -> Boolean): List<List<Sample>> {
         val out = ArrayList<List<Sample>>()
         var from = 0
-        for (i in 1 until samples.size) if (samples[i].tMs - samples[i - 1].tMs > STOP_GAP_MS) { out += samples.subList(from, i); from = i }
+        for (i in 1 until samples.size) if (at(samples[i - 1], samples[i])) { out += samples.subList(from, i); from = i }
         if (from < samples.size) out += samples.subList(from, samples.size)
         return out
     }
+
+    /** The samples cut at each long silence, so nothing is measured across one (the speed before it against the speed after). */
+    fun segments(samples: List<Sample>): List<List<Sample>> = cut(samples) { a, b -> silence(a, b) }
+
+    /** The samples cut at each stop, and not where the bike [rodeOn] unheard. */
+    fun stretches(samples: List<Sample>): List<List<Sample>> = cut(samples) { a, b -> silence(a, b) && !rodeOn(a, b) }
 
     /** One stretch of a joined ride between two stops. */
     class Leg(val fromMs: Long, val toMs: Long, val km: Double, val topKmh: Int) {
@@ -237,7 +274,7 @@ object RideMath {
      * next to it. A ride that was never joined has one leg.
      */
     fun legs(samples: List<Sample>): List<Leg> {
-        val all = segments(samples).map { stretch ->
+        val all = stretches(samples).map { stretch ->
             val odo = stretch.mapNotNull { it.odoKm }
             Leg(
                 stretch.first().tMs, stretch.last().tMs,
@@ -287,7 +324,7 @@ object RideMath {
         val out = ArrayList<Stop>()
         for (i in 1 until samples.size) {
             val a = samples[i - 1]; val b = samples[i]
-            if (b.tMs - a.tMs <= STOP_GAP_MS) continue
+            if (!silence(a, b) || rodeOn(a, b)) continue
             val at = (i - 1 downTo maxOf(0, i - 60)).map { samples[it] }.firstOrNull { it.lat != null && it.lon != null }
                 ?: b.takeIf { it.lat != null && it.lon != null }
             out += Stop(a.tMs, b.tMs, at?.lat, at?.lon)
@@ -296,15 +333,27 @@ object RideMath {
     }
 
     /**
-     * Whether a ride that starts at [nextStartMs] carries on from one that ended at [prevEndMs]: a break
-     * of at most [windowMs] with the bike where it was left. The odometer says so best (it does not move
-     * while the bike is parked); without it, a GPS fix within 300 m will do. No evidence, no join.
+     * Whether a ride that starts at [nextStartMs] carries on from one that ended at [prevEndMs], within [windowMs]. Either
+     * the bike is [where it was left][stoodStill], or the link dropped while it was moving and the odometer has gone on no
+     * further than it could have since. No evidence, no join.
      */
     fun continues(prevEndMs: Long, nextStartMs: Long, windowMs: Long, prevLast: Sample?, nextFirst: Sample?): Boolean {
+        if (stoodStill(prevEndMs, nextStartMs, windowMs, prevLast, nextFirst)) return true
+        val gap = nextStartMs - prevEndMs
+        if (gap !in 1..windowMs || (prevLast?.speedKmh ?: 0) <= 0) return false
+        val km = (nextFirst?.odoKm ?: return false) - (prevLast?.odoKm ?: return false)
+        return km > 0 && km <= gap / 3_600_000.0 * TOP_KMH
+    }
+
+    /**
+     * Whether the bike was where it was left after a break of at most [windowMs]. The odometer says so best (it does not
+     * move while the bike is parked); without it, a GPS fix within 300 m will do.
+     */
+    fun stoodStill(prevEndMs: Long, nextStartMs: Long, windowMs: Long, prevLast: Sample?, nextFirst: Sample?): Boolean {
         val gap = nextStartMs - prevEndMs
         if (windowMs <= 0 || gap < 0 || gap > windowMs || prevLast == null || nextFirst == null) return false
         val a = prevLast.odoKm; val b = nextFirst.odoKm
-        if (a != null && b != null) return Math.abs(b - a) <= 0.2
+        if (a != null && b != null) return Math.abs(b - a) <= SAME_PLACE_KM
         val la = prevLast.lat; val lo = prevLast.lon; val lb = nextFirst.lat; val lp = nextFirst.lon
         if (la != null && lo != null && lb != null && lp != null) {
             val dy = (lb - la) * 111_320.0
@@ -326,7 +375,7 @@ object RideMath {
      * The samples cut where fuel may have gone in: at every stop, and at a standstill with the key on that the gauge
      * came out of higher. The gauge only falls within one of these, so its drop there is what was burned.
      */
-    fun fuelStretches(samples: List<Sample>): List<List<Sample>> = segments(samples).flatMap { stretch ->
+    fun fuelStretches(samples: List<Sample>): List<List<Sample>> = stretches(samples).flatMap { stretch ->
         val moving = stretch.indices.filter { (stretch[it].speedKmh ?: 0) > 0 && stretch[it].fuelPct != null }
         fun level(at: List<Int>) = at.map { stretch[it].fuelPct!! }.sorted()[at.size / 2]
         val out = ArrayList<List<Sample>>()
@@ -395,7 +444,7 @@ object RideMath {
 
     /** How long the wheels were turning, which leaves out red lights as well as the stops. */
     fun movingSeconds(samples: List<Sample>): Long = samples.zipWithNext { a, b ->
-        (b.tMs - a.tMs).takeIf { (a.speedKmh ?: 0) > 0 && it <= STOP_GAP_MS } ?: 0
+        (b.tMs - a.tMs).takeIf { (a.speedKmh ?: 0) > 0 && (!silence(a, b) || rodeOn(a, b)) } ?: 0
     }.sum() / 1000
 
     fun worthKeeping(r: Ride) = r.durationS >= MIN_DURATION_S && r.distanceKm >= MIN_DISTANCE_KM

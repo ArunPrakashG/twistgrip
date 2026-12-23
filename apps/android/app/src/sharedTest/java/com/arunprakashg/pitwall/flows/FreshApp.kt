@@ -135,3 +135,11 @@ fun twelveHour(pattern: String, ms: Long): String =
     java.text.SimpleDateFormat(pattern, java.util.Locale.UK)
         .apply { dateFormatSymbols = dateFormatSymbols.apply { amPmStrings = arrayOf("AM", "PM") } }
         .format(java.util.Date(ms))
+
+/** [minutes] ago, but never yesterday: just after midnight a spot from 20 minutes ago says so. */
+fun earlierToday(minutes: Int): Long {
+    val midnight = java.util.Calendar.getInstance().apply {
+        set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+    }.timeInMillis
+    return (System.currentTimeMillis() - minutes * 60_000L).coerceAtLeast(midnight)
+}

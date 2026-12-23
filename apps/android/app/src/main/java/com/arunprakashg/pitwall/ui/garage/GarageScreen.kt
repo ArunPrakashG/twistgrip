@@ -238,7 +238,7 @@ fun GarageScreen(
             Tool(Icons.Outlined.Timer, "Launch", null, onOpenLaunch, Modifier.weight(1f).testTag("tool-launch"))
             Tool(Icons.Outlined.Route, "Trips", null, onOpenTrips, Modifier.weight(1f).testTag("tool-trips"))
             Tool(Icons.Outlined.EmojiEvents, "Records", null, onOpenRecords, Modifier.weight(1f).testTag("tool-records"))
-            Tool(Icons.Outlined.PinDrop, "Find bike", spot?.let { Clock.time(it.atMs) }, onOpenFindBike, Modifier.weight(1f).testTag("tool-find-bike"))
+            Tool(Icons.Outlined.PinDrop, "Find bike", spot?.let { Clock.day(it.atMs)?.replaceFirstChar(Char::uppercase) ?: Clock.time(it.atMs) }, onOpenFindBike, Modifier.weight(1f).testTag("tool-find-bike"), spot?.let { "parked ${Clock.at(it.atMs)}" })
         }
 
         val learned = remember(model.id, Bikes.active.longValue) { settings.learn(model.id) }
@@ -578,13 +578,13 @@ private val engineIcon: ImageVector by lazy {
 
 /** A tool: an icon in a 56 dp circle with its name under it, and a short fact under that when there is one. */
 @Composable
-private fun Tool(icon: ImageVector, label: String, note: String?, onClick: () -> Unit, modifier: Modifier) {
+private fun Tool(icon: ImageVector, label: String, note: String?, onClick: () -> Unit, modifier: Modifier, spoken: String? = null) {
     val c = Pitwall.colors
     Column(
         modifier
             .clip(Shapes.card)
             .clickable(role = Role.Button, onClickLabel = "Open $label", onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = if (note != null) "$label, parked at $note" else label },
+            .semantics(mergeDescendants = true) { contentDescription = listOfNotNull(label, spoken).joinToString(", ") },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(Touch.cockpit).clip(CircleShape).background(c.bg1), contentAlignment = Alignment.Center) {

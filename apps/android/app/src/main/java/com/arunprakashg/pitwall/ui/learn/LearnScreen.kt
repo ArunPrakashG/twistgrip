@@ -488,7 +488,7 @@ private fun ColumnScope.CompareBody(step: Learn.Step, onAnswer: (Outcome) -> Uni
     }
     Spacer(Modifier.height(28.dp))
     Column(Modifier.fillMaxWidth().clip(Shapes.card).background(c.bg1).padding(vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Mono("PITWALL SHOWS")
+        Mono("TWISTGRIP SHOWS")
         Spacer(Modifier.height(8.dp))
         BasicText(big, Modifier.testTag("learn-compare-value"), style = Pitwall.type.heading.copy(fontSize = 48.sp, color = c.text1))
         Mono(unit, color = c.text3, size = 11)

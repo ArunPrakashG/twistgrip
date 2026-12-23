@@ -157,7 +157,7 @@ private class BikeWidget : PitwallWidget() {
                         style = TextStyle(color = W.tx2, fontSize = 13.sp),
                     )
                 }
-                s.spot?.let { Label("PARKED ${hhmm(it.atMs)}" + (s.lastRideRs?.let { rs -> " · LAST RIDE ≈ ₹ %,d".format(rs) } ?: "")) }
+                s.spot?.let { Label("PARKED ${dated(it.atMs).uppercase()}" + (s.lastRideRs?.let { rs -> " · LAST RIDE ≈ ₹ %,d".format(rs) } ?: "")) }
             }
         }
     }
@@ -223,7 +223,7 @@ private class FindBikeWidget : PitwallWidget() {
                             style = TextStyle(color = W.tx1, fontSize = 28.sp, fontWeight = FontWeight.Bold),
                         )
                         Text(
-                            "Saved ${hhmm(spot.atMs)} · " + (metres?.let { "${walkMinutes(it)} min walk" } ?: "tap for the map"),
+                            metres?.let { "Saved ${dated(spot.atMs)} · ${walkMinutes(it)} min walk" } ?: "Saved ${Clock.format("d MMM", spot.atMs)} · tap for the map",
                             style = TextStyle(color = W.tx2, fontSize = 12.sp),
                         )
                     }
@@ -320,6 +320,9 @@ private fun Stat(label: String, value: String, modifier: GlanceModifier) {
 }
 
 private fun hhmm(ms: Long) = Clock.time(ms)
+
+/** With the date, always: a parked bike's widget may not be drawn again for days, so "yesterday" would go wrong. */
+private fun dated(ms: Long) = Clock.format("d MMM, ${Clock.hm}", ms)
 
 class BikeWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = BikeWidget() }
 class FuelWidgetReceiver : GlanceAppWidgetReceiver() { override val glanceAppWidget: GlanceAppWidget = FuelWidget() }

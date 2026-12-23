@@ -580,6 +580,7 @@ private fun Service() {
             toGo != null && toGo <= ServicePlan.SOON_KM -> Chip("SOON", c.warn)
             plan == null && flag == UNKNOWN -> Chip("WAITING", c.text3)
             plan == null -> Chip(if (flag == 0) "NOT DUE" else "DUE", if (flag == 0) c.ok else c.warn)
+            toGo == null -> Chip("WAITING", c.text3)   // no odometer yet, so nothing to count from
             else -> Chip("ON TRACK", c.ok)
         }
     }) {
@@ -690,8 +691,9 @@ private fun Chain() {
     val interval = settings.chainLubeIntervalKm
     val chip = when {
         lubed == null -> "NOT LOGGED" to c.text3
-        since != null && since >= interval -> "DUE" to c.warn
-        since != null && since >= interval - 100 -> "SOON" to c.warn
+        since == null -> "WAITING" to c.text3   // no odometer yet
+        since >= interval -> "DUE" to c.warn
+        since >= interval - 100 -> "SOON" to c.warn
         else -> "ON TRACK" to c.ok
     }
     Panel("Chain", bold = true, trailing = { Chip(chip.first, chip.second) }) {

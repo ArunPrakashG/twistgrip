@@ -423,7 +423,7 @@ private fun ThrottleTrace(trace: Trace) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             MonoText("THROTTLE", c.text3)
             Spacer(Modifier.width(8.dp))
-            BasicText("${Live.throttle.intValue}%", style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1, fontFeatureSettings = "tnum"))
+            BasicText(if (Live.source == Source.None) "--" else "${Live.throttle.intValue}%", Modifier.testTag("cockpit-throttle"), style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1, fontFeatureSettings = "tnum"))
             Spacer(Modifier.weight(1f))
             MonoText("LAST 10 S", c.text3)
             Spacer(Modifier.width(12.dp))
@@ -445,6 +445,7 @@ private fun ThrottleTrace(trace: Trace) {
                 drawRect(c.danger.copy(alpha = 0.18f), Offset(i * dx - dx / 2, 0f), Size(dx, size.height))
                 drawRect(c.danger, Offset(i * dx - dx / 2, size.height - 4.dp.toPx()), Size(dx, 4.dp.toPx()))
             }
+            if (Live.source == Source.None) return@Canvas   // a line along the bottom would say the throttle is shut
             val line = Path().apply { moveTo(0f, y(0)); for (i in 1 until n) lineTo(i * dx, y(i)) }
             val area = Path().apply { addPath(line); lineTo((n - 1) * dx, size.height); lineTo(0f, size.height); close() }
             drawPath(area, fill, alpha = areaAlpha)

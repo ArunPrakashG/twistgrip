@@ -108,6 +108,7 @@ class LearnFlowTest {
         rule.onNodeWithTag("learn-continue").tap()
 
         waitForTag("learn-step-odometer")
+        rule.onNodeWithText("TWISTGRIP SHOWS").assertExists()
         rule.onNodeWithTag("learn-compare-value").assertExists()
         rule.onNodeWithTag("learn-same").tap()
         waitForTag("learn-step-fuel")

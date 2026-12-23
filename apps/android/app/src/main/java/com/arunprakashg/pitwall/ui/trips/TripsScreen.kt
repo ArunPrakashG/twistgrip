@@ -35,6 +35,7 @@ import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.Panel
 import com.arunprakashg.pitwall.ui.common.TextEntry
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Rider-made trip meters: as many as you like, each started, paused, reset or deleted on its own. */
 @Composable
@@ -54,7 +55,7 @@ fun TripsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             }
         }
         Spacer(Modifier.height(16.dp))
-        if (Trips.list.isEmpty()) Note("No trips yet. Start one and it counts distance, moving time and estimated fuel while the bike is connected.")
+        if (Trips.list.isEmpty()) Note("No trips yet. Start one and it counts distance from the bike's odometer, and moving time and estimated fuel while the bike is connected.")
         Trips.list.forEach { t ->
             TripCard(t)
             Spacer(Modifier.height(12.dp))
@@ -68,10 +69,16 @@ private fun TripCard(t: Trip) {
     Panel(t.name.uppercase(Locale.UK), trailing = { Chip(if (t.running) "RUNNING" else "PAUSED", if (t.running) c.accent else c.text3) }) {
         FactRow("Distance", String.format(Locale.UK, "%.1f ${Units.distUnit}", Units.dist(t.km)))
         FactRow("Moving time", clock(t.movingMs))
-        FactRow("Average speed", if (t.movingMs > 0) "${Units.speed(t.avgKmh.toInt())} ${Units.speedUnit}" else "--")
+        FactRow("Average speed", if (t.movingMs > 0) "${Units.speed(t.avgKmh.roundToInt())} ${Units.speedUnit}" else "--")
         FactRow("Top speed", if (t.topKmh > 0) "${Units.speed(t.topKmh)} ${Units.speedUnit}" else "--")
         FactRow("Fuel used (estimate)", if (t.litres > 0) String.format(Locale.UK, "%.2f L", t.litres) else "--")
         FactRow("Economy (estimate)", t.kmpl?.let { EconomyText.text(it) } ?: "--")
+        if (t.unheardKm >= 0.1) {
+            BasicText(
+                String.format(Locale.UK, "%.1f ${Units.distUnit} of this was ridden while the phone wasn't connected. The time, speeds and fuel leave it out.", Units.dist(t.unheardKm)),
+                Modifier.padding(top = 8.dp).testTag("trip-unheard-${t.id}"), style = Pitwall.type.callout.copy(color = c.text3),
+            )
+        }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(if (t.running) "Pause" else "Resume", Modifier.weight(1f), primary = !t.running, tag = "trip-toggle-${t.id}") { Trips.setRunning(t.id, !t.running) }

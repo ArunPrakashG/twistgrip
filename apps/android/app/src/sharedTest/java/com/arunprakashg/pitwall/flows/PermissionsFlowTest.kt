@@ -12,6 +12,7 @@ import android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -255,7 +256,7 @@ class PermissionsFlowTest {
     @Test fun findMyBikeAsksForLocation() {
         refuse(*location)
         rule.onNodeWithTag("tool-find-bike").scrollTap()
-        rule.onNodeWithTag("find-permission").scrollTap()
+        rule.awaitNode(hasTestTag("find-permission")).scrollTap()
         assertEquals(location.toList(), asked())
         answer(*location)
         rule.onNodeWithTag("find-permission").assertDoesNotExist()

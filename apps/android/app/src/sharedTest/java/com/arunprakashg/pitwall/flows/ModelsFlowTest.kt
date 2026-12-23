@@ -46,7 +46,7 @@ class ModelsFlowTest {
         rule.activityRule.scenario.recreate()
         rule.tab("Settings").performClick()
         rule.onNodeWithTag("open-your-bike").scrollTap()
-        rule.onNodeWithTag("bike-name").assertTextEquals("My RR 310")
+        rule.awaitNode(hasTestTag("bike-name")).assertTextEquals("My RR 310")
 
         // Garage says it isn't tested and offers the check; the cluster extras are off.
         rule.onNodeWithContentDescription("Back").performClick()

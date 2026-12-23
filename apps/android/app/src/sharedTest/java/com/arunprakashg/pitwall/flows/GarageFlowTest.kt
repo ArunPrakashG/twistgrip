@@ -143,7 +143,7 @@ class GarageFlowTest {
         rule.onNode(hasText("12.0").and(hasAnyAncestor(hasTestTag("garage"))), useUnmergedTree = true).assertDoesNotExist()
 
         // Find bike carries the time the bike was parked.
-        rule.onNode(hasText(twelveHour("h:mm a", parkedAt)).and(hasAnyAncestor(hasTestTag("tool-find-bike"))), useUnmergedTree = true).assertExists()
+        rule.awaitNode(hasText(twelveHour("h:mm a", parkedAt)).and(hasAnyAncestor(hasTestTag("tool-find-bike"))), unmerged = true)
         rule.onNodeWithTag("garage-last-ride").performScrollTo()
         rule.onNodeWithTag("ride-row", useUnmergedTree = true).tap()
         rule.onNodeWithTag("garage").assertDoesNotExist()

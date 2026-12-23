@@ -111,6 +111,12 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
 fun ComposeTestRule.tab(label: String): SemanticsNodeInteraction =
     onNode((hasText(label).or(hasContentDescription(label))).and(hasAnyAncestor(hasTestTag("bottom-bar"))), useUnmergedTree = true)
 
+/** Waits for a node that needs a read from the database first: the rides, the bike they belong to, its spots and alerts. */
+fun ComposeTestRule.awaitNode(matcher: androidx.compose.ui.test.SemanticsMatcher, unmerged: Boolean = false): SemanticsNodeInteraction {
+    waitUntil(10_000) { onAllNodes(matcher, unmerged).fetchSemanticsNodes().isNotEmpty() }
+    return onNode(matcher, unmerged)
+}
+
 /** Press and keep holding until a hold-to-confirm button fires. */
 fun AndroidComposeTestRule<*, *>.hold(node: SemanticsNodeInteraction) {
     node.performTouchInput { down(center) }

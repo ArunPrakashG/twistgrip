@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.flows
 
 import android.content.Context
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -57,7 +58,7 @@ class TripMetersFlowTest {
 
     @Test fun theOdometerCountsWithThePhoneAwayToo() {
         rule.onNodeWithTag("tool-trips").scrollTap()
-        rule.onNodeWithTag("trip-meters").scrollTap()
+        rule.awaitNode(hasTestTag("trip-meters")).scrollTap()
         rule.onNodeWithTag("trip-name").performTextInput("Goa")
         rule.onNodeWithTag("trip-start").tap()
         val id = trip().id

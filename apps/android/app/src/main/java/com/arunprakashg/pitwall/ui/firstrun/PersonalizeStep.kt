@@ -62,6 +62,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Accent
 import com.arunprakashg.pitwall.designsystem.Motion
 import com.arunprakashg.pitwall.designsystem.Palette
@@ -240,8 +241,8 @@ private fun Preview(accent: Accent, sunlight: Boolean, modifier: Modifier) {
                         drawArc(fill, 140f, 260f * (rpm / 12_000f).coerceIn(0f, 1f), false, tl, sz, style = Stroke(8f * u))
                     }
                     Column(Modifier.fillMaxWidth().padding(top = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        BasicText(kmh.toInt().toString(), style = Pitwall.type.numM.copy(fontSize = 42.sp, lineHeight = 42.sp, color = tx))
-                        Mono("KM/H", color = tx2, size = 9, tracking = 1.6f)
+                        BasicText(Units.speed(kmh.toInt()).toString(), style = Pitwall.type.numM.copy(fontSize = 42.sp, lineHeight = 42.sp, color = tx))
+                        Mono(Units.speedUnit.uppercase(), color = tx2, size = 9, tracking = 1.6f)
                     }
                 }
                 Column(Modifier.weight(1f).padding(top = 6.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {

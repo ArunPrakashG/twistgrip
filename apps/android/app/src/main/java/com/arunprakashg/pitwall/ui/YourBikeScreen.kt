@@ -57,6 +57,7 @@ import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.bikes.Bike
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
@@ -194,14 +195,14 @@ fun YourBikeScreen(
             if (odo != Telemetry.UNKNOWN) {
                 RowDivider()
                 val ago = if (Live.showingLast()) LastKnown.ago() else null
-                Fact("Odometer", if (ago != null) "Last read $ago" else "Read from the bike just now", String.format(Locale.US, "%,d", odo / 10), "KM")
+                Fact("Odometer", if (ago != null) "Last read $ago" else "Read from the bike just now", String.format(Locale.US, "%,d", Units.dist(odo / 10)), Units.distUnit.uppercase())
             }
             if (mine.isNotEmpty()) {
                 RowDivider()
                 val since = SimpleDateFormat("d MMM", Locale.UK).format(Date(mine.minOf { it.startMs }))
                 Fact(
                     "Ridden with Twistgrip", "Since $since · ${historyCount(mine.size)}",
-                    String.format(Locale.US, "%,d", mine.sumOf { it.distanceKm }.toLong()), "KM",
+                    String.format(Locale.US, "%,d", Units.dist(mine.sumOf { it.distanceKm }).toLong()), Units.distUnit.uppercase(),
                 )
             }
             NavRow("Teach Twistgrip your bike", "${learned.done} of ${learned.total} controls learned", null, "open-learn", onOpenLearn)

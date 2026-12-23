@@ -123,7 +123,7 @@ object Surfaces {
                         speedKmh = Live.speed.intValue, gear = Live.gear.intValue, fuelPct = s.fuelPct, rangeKm = s.rangeKm,
                         deciKm = s.rideDeciKm, startMs = s.rideStartMs, demo = s.demo,
                         rpm = Live.rpm.intValue, indicator = Live.indicator.intValue,
-                        flowMlH = Live.fuelFlowMlH.intValue.takeIf { it >= 0 } ?: -1, usedMl = Live.fuelUsedMl.intValue,
+                        flowMlH = Live.fuelFlowMlH.intValue.takeIf { it >= 0 } ?: -1, usedMl = Live.fuelUsedMl.intValue, miles = s.miles,
                     ),
                 )
             }
@@ -143,10 +143,10 @@ object Surfaces {
         _state.value = s
         runCatching { RideNotification.update(app, s, old) }.onFailure { BikeLog.w(TAG, "ride notification: $it") }
         runCatching { Widgets.update(app, s, old) }.onFailure { BikeLog.w(TAG, "widgets: $it") }
-        if (!s.riding && (old == null || old.fuelPct != s.fuelPct || old.rangeKm != s.rangeKm || old.spot != s.spot || old.lastRideRs != s.lastRideRs)) {
+        if (!s.riding && (old == null || old.fuelPct != s.fuelPct || old.rangeKm != s.rangeKm || old.spot != s.spot || old.lastRideRs != s.lastRideRs || old.miles != s.miles)) {
             WearBridge.parked(
                 app,
-                WearLink.Parked(s.fuelPct, s.rangeKm, s.spot?.lat, s.spot?.lon, s.spot?.atMs, s.fuelFromDemo, s.lastRideRs),
+                WearLink.Parked(s.fuelPct, s.rangeKm, s.spot?.lat, s.spot?.lon, s.spot?.atMs, s.fuelFromDemo, s.lastRideRs, s.miles),
             )
         }
     }

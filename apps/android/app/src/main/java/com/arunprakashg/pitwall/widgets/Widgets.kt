@@ -54,6 +54,7 @@ import com.arunprakashg.pitwall.R
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.surfaces.DeepLink
 import com.arunprakashg.pitwall.surfaces.Snapshot
 import com.arunprakashg.pitwall.surfaces.Snapshots
@@ -79,7 +80,7 @@ object Widgets {
         val m = GlanceAppWidgetManager(context)
         suspend fun placed(c: Class<out GlanceAppWidget>) = m.getGlanceIds(c).isNotEmpty()
         val bike = old == null || s.copy(muted = false) != old.copy(muted = false)
-        val fuel = old == null || s.fuelPct != old.fuelPct || s.rangeKm != old.rangeKm || s.fuelFromDemo != old.fuelFromDemo
+        val fuel = old == null || s.fuelPct != old.fuelPct || s.rangeKm != old.rangeKm || s.fuelFromDemo != old.fuelFromDemo || s.miles != old.miles
         val find = old == null || s.spot != old.spot || s.riding != old.riding || s.clock24 != old.clock24
         if (bike && placed(BikeWidget::class.java)) BikeWidget().updateAll(context)
         if (fuel && placed(FuelWidget::class.java)) FuelWidget().updateAll(context)
@@ -141,17 +142,17 @@ private class BikeWidget : PitwallWidget() {
                 Label("RIDE TIME · SINCE ${hhmm(s.rideStartMs)}")
                 Spacer(GlanceModifier.defaultWeight())
                 Row(GlanceModifier.fillMaxWidth()) {
-                    Stat("TRIP", "%.1f km".format(s.rideDeciKm / 10.0), GlanceModifier.defaultWeight())
+                    Stat("TRIP", Units.distText(s.rideDeciKm / 10.0), GlanceModifier.defaultWeight())
                     Stat("FUEL", s.fuelPct?.let { "$it%" } ?: "--", GlanceModifier.defaultWeight())
-                    Stat("RANGE", s.rangeKm?.let { "$it km" } ?: "--", GlanceModifier.defaultWeight())
+                    Stat("RANGE", s.rangeKm?.let { Units.distText(it) } ?: "--", GlanceModifier.defaultWeight())
                 }
             } else {
                 Spacer(GlanceModifier.defaultWeight())
                 Row(verticalAlignment = Alignment.Bottom, modifier = GlanceModifier.semantics { contentDescription = rangeDescription(s) }) {
-                    Text(s.rangeKm?.toString() ?: "--", style = TextStyle(color = W.tx1, fontSize = 44.sp, fontWeight = FontWeight.Bold))
+                    Text(s.rangeKm?.let { Units.dist(it).toString() } ?: "--", style = TextStyle(color = W.tx1, fontSize = 44.sp, fontWeight = FontWeight.Bold))
                     Spacer(GlanceModifier.width(6.dp))
                     Text(
-                        "km range" + (s.fuelPct?.let { " · fuel $it%" } ?: ""),
+                        "${Units.distUnit} range" + (s.fuelPct?.let { " · fuel $it%" } ?: ""),
                         modifier = GlanceModifier.padding(bottom = 8.dp),
                         style = TextStyle(color = W.tx2, fontSize = 13.sp),
                     )
@@ -171,7 +172,7 @@ private class BikeWidget : PitwallWidget() {
     }
 
     private fun rangeDescription(s: Snapshot) =
-        (s.rangeKm?.let { "$it kilometres range" } ?: "Range unknown") + (s.fuelPct?.let { ", fuel $it percent" } ?: "")
+        (s.rangeKm?.let { "${Units.dist(it)} ${Units.distSpoken} range" } ?: "Range unknown") + (s.fuelPct?.let { ", fuel $it percent" } ?: "")
 }
 
 /** 2 × 2: a fuel ring and the range left. Opens Fuel. */
@@ -193,7 +194,7 @@ private class FuelWidget : PitwallWidget() {
                 }
             }
             Spacer(GlanceModifier.height(8.dp))
-            Text(s.rangeKm?.let { "$it km left" } ?: "Range unknown", style = TextStyle(color = W.tx2, fontSize = 13.sp))
+            Text(s.rangeKm?.let { "${Units.distText(it)} left" } ?: "Range unknown", style = TextStyle(color = W.tx2, fontSize = 13.sp))
         }
     }
 }

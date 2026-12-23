@@ -46,8 +46,8 @@ class ParkedTile : Material3TileService(allowDynamicTheme = false, defaultColorS
                     onClick = clickable(launchAction(app)),
                     // Dark card, so the volt button is the one thing to press.
                     colors = filledTonalCardColors(),
-                    title = { text((p?.rangeKm?.toString() ?: "--").layoutString, typography = Typography.NUMERAL_MEDIUM) },
-                    content = { text("KM RANGE".layoutString) },
+                    title = { text((p?.rangeKm?.let { p.shown.whole(it).toString() } ?: "--").layoutString, typography = Typography.NUMERAL_MEDIUM) },
+                    content = { text("${p.shown.distUnit.uppercase()} RANGE".layoutString) },
                     secondaryText = { text(("Fuel ${p?.fuelPct?.let { "$it%" } ?: "--"}" + (p?.lastRideRs?.let { " · ≈ ₹ %,d".format(it) } ?: "")).layoutString) },
                     width = expand(),
                     height = expand(),

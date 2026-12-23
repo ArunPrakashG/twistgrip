@@ -63,6 +63,7 @@ import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Telemetry
 import java.util.Locale
 import androidx.compose.runtime.collectAsState
+import com.arunprakashg.pitwall.data.Units
 
 /**
  * Step 3: the first things read from the bike, so the rider can check the link is reading
@@ -116,11 +117,11 @@ internal fun FirstContactStep(onBack: () -> Unit, onNext: () -> Unit, onDiagnost
             val kmpl = Live.avgKmpl.intValue.takeIf { it != Telemetry.UNKNOWN } ?: bike.avgKmpl
             Column(Modifier.padding(horizontal = 24.dp).testTag("firstcontact-facts"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Fact("FUEL", if (onStand) "ON THE STAND" else if (range != Telemetry.UNKNOWN) "$range KM" else "", known(fuel), "%", Modifier.weight(1f))
+                    Fact("FUEL", if (onStand) "ON THE STAND" else if (range != Telemetry.UNKNOWN) Units.distText(range, " ").uppercase() else "", known(fuel), "%", Modifier.weight(1f))
                     Fact("BATTERY", if (Live.rpm.intValue == 0) "ENGINE OFF" else "RUNNING", known(volts), "V", Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Fact("TOP SPEED", "RECORD", bike.topSpeedKmh?.toString() ?: "—", "km/h", Modifier.weight(1f))
+                    Fact("TOP SPEED", "RECORD", bike.topSpeedKmh?.let { Units.speed(it).toString() } ?: "—", Units.speedUnit, Modifier.weight(1f))
                     Fact("0–60 KM/H", "BEST", bike.zeroTo60s?.let { String.format(Locale.US, "%.1f", it) } ?: "—", "s", Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,14 +168,14 @@ private fun Fact(label: String, aside: String, value: String, unit: String, modi
     }
 }
 
-/** Five rolling digit wheels, a thousands mark after the second, then km. */
+/** Five rolling digit wheels, a thousands mark after the second, then km, or miles when the rider reads those. */
 @Composable
 private fun Odometer(km: Int?) {
     val c = Pitwall.colors
-    val digits = (km ?: 0).coerceIn(0, 99_999).toString().padStart(5, '0')
+    val digits = Units.dist(km ?: 0).coerceIn(0, 99_999).toString().padStart(5, '0')
     Row(
         Modifier.semantics(mergeDescendants = true) {
-            contentDescription = if (km == null) "Odometer not read yet" else "Odometer ${String.format(Locale.US, "%,d", km)} kilometres"
+            contentDescription = if (km == null) "Odometer not read yet" else "Odometer ${String.format(Locale.US, "%,d", Units.dist(km))} ${Units.distSpoken}"
         },
         verticalAlignment = Alignment.Bottom,
     ) {
@@ -193,7 +194,7 @@ private fun Odometer(km: Int?) {
                 Box(Modifier.padding(start = 6.dp, end = 3.dp, bottom = 4.dp).size(3.dp, 10.dp).clip(RoundedCornerShape(2.dp)).background(c.text4))
             } else if (i < 4) Spacer(Modifier.width(5.dp))
         }
-        BasicText("km", Modifier.padding(start = 6.dp, bottom = 6.dp), style = Pitwall.type.body.copy(color = c.text3))
+        BasicText(Units.distUnit, Modifier.padding(start = 6.dp, bottom = 6.dp), style = Pitwall.type.body.copy(color = c.text3))
     }
 }
 

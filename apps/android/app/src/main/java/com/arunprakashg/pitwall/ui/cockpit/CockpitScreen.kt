@@ -396,7 +396,7 @@ private fun FullBody(rpm: () -> Float, trace: Trace, testing: Boolean) {
                 ModeChip()
                 Spacer(Modifier.height(4.dp))
                 SpeedReadout(88.sp)
-                MonoText("KM/H", c.text3, size = 11.sp)
+                MonoText(Units.speedUnit.uppercase(), c.text3, size = 11.sp)
                 Spacer(Modifier.height(10.dp))
                 Box(
                     Modifier.size(56.dp, 60.dp).clip(RoundedCornerShape(16.dp)).background(c.bg1).border(1.dp, c.bg3, RoundedCornerShape(16.dp)),
@@ -528,7 +528,7 @@ private fun FocusBody(rpm: () -> Float) {
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
         Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             SpeedReadout(180.sp)
-            MonoText("KM/H", c.text3, size = 12.sp)
+            MonoText(Units.speedUnit.uppercase(), c.text3, size = 12.sp)
         }
         Column {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
@@ -579,7 +579,7 @@ private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Uni
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
             ) {
                 SpeedReadout(150.sp)
-                MonoText("KM/H", c.text3, size = 11.sp)
+                MonoText(Units.speedUnit.uppercase(), c.text3, size = 11.sp)
             }
             Column(
                 Modifier.width(176.dp).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(c.bg1).padding(horizontal = 16.dp, vertical = 4.dp),
@@ -731,7 +731,7 @@ private fun SpeedFlash() {
     if (!on) return
     Box(
         Modifier.fillMaxSize()
-            .semantics { contentDescription = "Speed alert, ${SpeedAlert.firedAtKmh.intValue} km/h" }
+            .semantics { contentDescription = "Speed alert, ${Units.speedText(SpeedAlert.firedAtKmh.intValue, " ")}" }
             .testTag("speed-alert-flash")
             .border(10.dp, Pitwall.colors.danger.copy(alpha = glow.value), RoundedCornerShape(28.dp)),
     )

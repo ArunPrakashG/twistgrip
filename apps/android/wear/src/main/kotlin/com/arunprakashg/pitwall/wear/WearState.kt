@@ -75,7 +75,7 @@ object WearState {
         _parked.value = WearLink.decodeParked(data)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("parked", String(data)).apply()
         runCatching { TileService.getUpdater(context).requestUpdate(ParkedTile::class.java) }
-        _parked.value?.let { FaceUpdates.fuel(context, it.fuelPct, it.rangeKm) }
+        _parked.value?.let { FaceUpdates.fuel(context, it.fuelPct, it.rangeKm, it.miles) }
     }
 
     fun rideNow(): WearLink.Ride? = _ride.value

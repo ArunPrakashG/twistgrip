@@ -9,6 +9,7 @@ import com.arunprakashg.pitwall.R
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.FuelPrice
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.AlertEvent
 import com.arunprakashg.pitwall.data.garage.AlertKind
 import com.arunprakashg.pitwall.data.garage.AlertSource
@@ -50,6 +51,8 @@ object Watch {
     @Volatile var muted = false
 
     const val SERVICE_WARN_KM = 1_500
+    /** An indicator blinking at more than this isn't one waiting at a junction. */
+    const val INDICATOR_KMH = 15
     /** Faster than walking the bike: the stand should be up by now. */
     const val STAND_KMH = 5
     /** Frames this recent mean the cluster is streaming. A link that drops this soon after one dropped with the key on. */
@@ -65,16 +68,17 @@ object Watch {
     /** One rule the alerts screen lists, with its switch when the rider can turn it off, and its threshold. */
     class Rule(val kind: String, val name: String, val desc: String, val source: String, val key: String?, val threshold: Threshold? = null, val onByDefault: Boolean = true)
 
-    val rules = listOf(
+    /** Built each time it is read, so the figures in it follow the rider's units. */
+    val rules get() = listOf(
         Rule(AlertKind.WALKED_AWAY, "Walked away, ignition on", "The bike's signal fades or drops with the key on", AlertSource.PITWALL, Settings.KEY_ALERT_WALKED_AWAY),
         Rule(AlertKind.KEY_REMINDER, "Key reminder", "Each time you switch off and walk away. The bike can't sense the key", AlertSource.PITWALL, Settings.KEY_ALERT_KEY_REMINDER, onByDefault = false),
-        Rule(AlertKind.INDICATOR, "Indicator left on", "Blinking above 15 km/h", AlertSource.PITWALL, Settings.KEY_ALERT_INDICATOR,
+        Rule(AlertKind.INDICATOR, "Indicator left on", "Blinking above ${Units.speedText(INDICATOR_KMH, " ")}", AlertSource.PITWALL, Settings.KEY_ALERT_INDICATOR,
             Threshold(Settings.KEY_INDICATOR_S, Settings.INDICATOR_S_STEPS, 25, " s")),
         Rule(AlertKind.FUEL_LOW, "Low fuel", "Tank below this level, read upright", AlertSource.PITWALL, Settings.KEY_ALERT_FUEL,
             Threshold(Settings.KEY_LOW_FUEL_PCT, Settings.LOW_FUEL_STEPS, 10, "%")),
         Rule(AlertKind.STAND, "Side stand down", "Still down once the bike is moving", AlertSource.PITWALL, Settings.KEY_ALERT_STAND),
         Rule(AlertKind.BATTERY_LOW, "Weak battery", "Not charging, or 11 V or less for 15 s, engine off", AlertSource.PITWALL, Settings.KEY_ALERT_BATTERY),
-        Rule(AlertKind.SERVICE, "Service due", "%,d km before it's due".format(SERVICE_WARN_KM), AlertSource.PITWALL, Settings.KEY_ALERT_SERVICE),
+        Rule(AlertKind.SERVICE, "Service due", "${Units.distText(SERVICE_WARN_KM, " ")} before it's due", AlertSource.PITWALL, Settings.KEY_ALERT_SERVICE),
         Rule(AlertKind.OVERSPEED, "Over speed", "Logged when you pass the cluster's own limit", AlertSource.CLUSTER, null),
         Rule(AlertKind.MIL, "Engine light", "When it stays on with the engine running", AlertSource.CLUSTER, Settings.KEY_ALERT_MIL),
         Rule(AlertKind.SENSOR, "Sensor faults", "The cluster flags a sensor", AlertSource.CLUSTER, null),
@@ -147,6 +151,7 @@ object Watch {
         val a = context.applicationContext
         app = a
         settings = Settings(a)
+        Units.load(a)   // the service can start without the app's screen, and the alerts name speeds
         a.getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL, "Bike alerts", NotificationManager.IMPORTANCE_HIGH).apply {
                 enableVibration(true)
@@ -186,13 +191,13 @@ object Watch {
         }
 
         val ind = v[Field.INDICATOR]
-        if (s.alertIndicator && (ind == Indicator.LEFT || ind == Indicator.RIGHT) && speed > 15) {
+        if (s.alertIndicator && (ind == Indicator.LEFT || ind == Indicator.RIGHT) && speed > INDICATOR_KMH) {
             if (indicatorSince == 0L) indicatorSince = now
             val after = s.indicatorAlertS
             if (!indicatorFired && now - indicatorSince >= after * 1000L) {
                 indicatorFired = true
                 val side = if (ind == Indicator.LEFT) "Left" else "Right"
-                fire(from, now, AlertKind.INDICATOR, AlertSource.PITWALL, "$side indicator on for $after s", "Still blinking at $speed km/h, so Twistgrip pinged you.")
+                fire(from, now, AlertKind.INDICATOR, AlertSource.PITWALL, "$side indicator on for $after s", "Still blinking at ${Units.speedText(speed, " ")}, so Twistgrip pinged you.")
             }
         } else if (ind == Indicator.OFF) {
             indicatorSince = 0; indicatorFired = false
@@ -202,7 +207,7 @@ object Watch {
         val stand = v[Field.SIDE_STAND_DOWN]
         if (s.alertStand && stand == 1 && speed >= STAND_KMH && !standFired) {
             standFired = true
-            fire(from, now, AlertKind.STAND, AlertSource.PITWALL, "Side stand down", "Still down at $speed km/h")
+            fire(from, now, AlertKind.STAND, AlertSource.PITWALL, "Side stand down", "Still down at ${Units.speedText(speed, " ")}")
         } else if (stand == 0) standFired = false
 
         val volts = v[Field.BATTERY_V]
@@ -264,7 +269,7 @@ object Watch {
             val left = (lubed + s.chainLubeIntervalKm - v[Field.ODO_DECI_KM] / 10f).toInt()
             if (left <= 0) {
                 s.chainAlertedFor = lubed
-                fire(from, now, AlertKind.CHAIN_LUBE, AlertSource.PITWALL, "Chain lube due", "%,d km since you last lubed it".format(s.chainLubeIntervalKm - left))
+                fire(from, now, AlertKind.CHAIN_LUBE, AlertSource.PITWALL, "Chain lube due", "${Units.distText(s.chainLubeIntervalKm - left, " ")} since you last lubed it")
             }
         }
 
@@ -281,7 +286,7 @@ object Watch {
         if (s.alertFuel && fuel != Telemetry.UNKNOWN && speed > 0 && v[Field.SIDE_STAND_DOWN] == 0 && fuel <= s.lowFuelAlertPct && !fuelFired) {
             fuelFired = true
             val range = v[Field.RANGE_KM]
-            fire(from, now, AlertKind.FUEL_LOW, AlertSource.PITWALL, "Fuel at $fuel%", if (range > 0) "About $range km of range left" else "Range unknown")
+            fire(from, now, AlertKind.FUEL_LOW, AlertSource.PITWALL, "Fuel at $fuel%", if (range > 0) "About ${Units.distText(range, " ")} of range left" else "Range unknown")
         }
 
         // Service: once per logged service, when the next one is close.
@@ -292,8 +297,8 @@ object Watch {
             if (left <= SERVICE_WARN_KM) {
                 s.serviceAlertedFor = last
                 fire(from, now, AlertKind.SERVICE, AlertSource.PITWALL,
-                    if (left > 0) "Service due in %,d km".format(left) else "Service due",
-                    "At %,d km on the odometer".format(odo / 10))
+                    if (left > 0) "Service due in ${Units.distText(left, " ")}" else "Service due",
+                    "At ${Units.distText(odo / 10, " ")} on the odometer")
             }
         }
 
@@ -334,8 +339,8 @@ object Watch {
     private fun endOver(from: Source, now: Long) {
         val ms = overLast - overSince
         if (ms >= OVER_MS) {
-            fire(from, now, AlertKind.OVERSPEED, AlertSource.CLUSTER, "Over $overLimit km/h for ${duration(ms / 1000)}",
-                "Peak $overPeak km/h. The limit is the one set on the cluster.", quiet = true)
+            fire(from, now, AlertKind.OVERSPEED, AlertSource.CLUSTER, "Over ${Units.speedText(overLimit, " ")} for ${duration(ms / 1000)}",
+                "Peak ${Units.speedText(overPeak, " ")}. The limit is the one set on the cluster.", quiet = true)
         }
         overSince = 0; overPeak = 0
     }

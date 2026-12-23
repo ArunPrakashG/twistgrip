@@ -46,6 +46,8 @@ class RideComplication : SuspendingComplicationDataSourceService() {
                 contentDescription = text("${r.speedKmh} km/h, ${if (r.gear == 0) "neutral" else "gear $gear"}, ${r.rpm} rpm"),
             )
                 .setText(text(gear))
+                // In km/h whatever the rider's units: the watch face prints "km/h" under it, and it is a separate
+                // app that can be older than this one.
                 .setTitle(text(r.speedKmh.toString()))
                 .setTapAction(openApp(context))
                 .build()
@@ -92,18 +94,18 @@ class FuelComplication : SuspendingComplicationDataSourceService() {
         val ride = WearState.ride.value
         val parked = WearState.parkedNow(this)
         val pct = ride?.fuelPct ?: parked?.fuelPct ?: return NoDataComplicationData()
-        return fuel(this, pct, ride?.rangeKm ?: parked?.rangeKm)
+        return fuel(this, pct, ride?.rangeKm ?: parked?.rangeKm, ride?.shown ?: parked.shown)
     }
 
-    override fun getPreviewData(type: ComplicationType): ComplicationData = fuel(this, 36, 122)
+    override fun getPreviewData(type: ComplicationType): ComplicationData = fuel(this, 36, 122, Shown(miles = false))
 
-    private fun fuel(context: Context, pct: Int, rangeKm: Int?): ComplicationData =
+    private fun fuel(context: Context, pct: Int, rangeKm: Int?, shown: Shown): ComplicationData =
         RangedValueComplicationData.Builder(
             pct.toFloat(), 0f, 100f,
-            text("Fuel $pct%" + (rangeKm?.let { ", $it km range" } ?: "")),
+            text("Fuel $pct%" + (rangeKm?.let { ", ${shown.whole(it)} ${shown.distUnit} range" } ?: "")),
         )
             .setText(text("$pct%"))
-            .setTitle(text(rangeKm?.let { "$it km" } ?: "-- km"))
+            .setTitle(text("${rangeKm?.let { shown.whole(it) } ?: "--"} ${shown.distUnit}"))
             .setMonochromaticImage(MonochromaticImage.Builder(Icon.createWithResource(context, R.drawable.ic_fuel)).build())
             .setTapAction(openApp(context))
             .build()
@@ -113,19 +115,20 @@ class FuelComplication : SuspendingComplicationDataSourceService() {
 internal object FaceUpdates {
     private var lastRide: Pair<Int, Int>? = null      // rpm and speed rounded, gear folded in below
     private var lastSignals = -1
-    private var lastFuel: Pair<Int?, Int?>? = null
+    private var lastFuel: Triple<Int?, Int?, Boolean>? = null
 
     fun ride(context: Context, r: WearLink.Ride?) {
         val key = r?.let { (it.rpm / 100) * 100 + it.gear to it.speedKmh }
         if (key != lastRide) { lastRide = key; request(context, RideComplication::class.java) }
         val s = SignalsComplication.value(r)
         if (s != lastSignals) { lastSignals = s; request(context, SignalsComplication::class.java) }
-        if (r != null) fuel(context, r.fuelPct, r.rangeKm)
+        if (r != null) fuel(context, r.fuelPct, r.rangeKm, r.miles)
     }
 
-    fun fuel(context: Context, pct: Int?, rangeKm: Int?) {
-        if (pct to rangeKm == lastFuel) return
-        lastFuel = pct to rangeKm
+    fun fuel(context: Context, pct: Int?, rangeKm: Int?, miles: Boolean) {
+        val now = Triple(pct, rangeKm, miles)
+        if (now == lastFuel) return
+        lastFuel = now
         request(context, FuelComplication::class.java)
     }
 

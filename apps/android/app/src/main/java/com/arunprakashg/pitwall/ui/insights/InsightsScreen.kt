@@ -49,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
@@ -337,7 +338,7 @@ private fun EconomyRides(list: List<Economy>, read: List<Ride>) {
                 // The best ride's chip sits with the date, so the title keeps the width.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     BasicText(
-                        "${SimpleDateFormat("EEE d MMM", Locale.UK).format(Date(sel.ride.startMs))} · ${String.format(Locale.US, "%.1f", sel.ride.distanceKm)} km",
+                        "${SimpleDateFormat("EEE d MMM", Locale.UK).format(Date(sel.ride.startMs))} · ${Units.distText(sel.ride.distanceKm, " ")}",
                         style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
                     )
                     if (sel === list.maxBy { it.kmpl }) {
@@ -403,11 +404,11 @@ private fun Scatter(list: List<Economy>, sel: Economy) {
             drawCircle(c.accent, 9.dp.toPx(), o)
         }
         Row(Modifier.fillMaxWidth().padding(start = 28.dp, top = 4.dp)) {
-            BasicText("${minX.toInt()}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
+            BasicText("${Units.speed(minX.toInt())}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
             Spacer(Modifier.weight(1f))
-            BasicText("AVG KM/H", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
+            BasicText("AVG ${Units.speedUnit.uppercase()}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
             Spacer(Modifier.weight(1f))
-            BasicText("${maxX.toInt()}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
+            BasicText("${Units.speed(maxX.toInt())}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
         }
     }
 }
@@ -432,14 +433,17 @@ private fun EconomySpeed(d: Insights) {
     }) {
         if (sweet != null) {
             Fold("insight-sweet-open", "economy by speed", summary = {
-                Big("${sweet.fromKmh}–${sweet.fromKmh + 10}", "km/h", "Best economy between ${sweet.fromKmh} and ${sweet.fromKmh + 10} kilometres per hour", 44)
+                Big(
+                    "${Units.speed(sweet.fromKmh)}–${Units.speed(sweet.fromKmh + 10)}", Units.speedUnit,
+                    "Best economy between ${Units.speed(sweet.fromKmh)} and ${Units.speed(sweet.fromKmh + 10)} ${Units.speedSpoken}", 44,
+                )
                 Line("The cheapest speed to ride, at about ${CostText.perKm(price.perLitre / sweet.kmpl)}.", Modifier.testTag("insight-sweet-cost"))
             }) {
                 // The band's own economy is in the bars; here only what the summary doesn't say.
                 val worst = d.econBands.filter { it.km >= 5.0 }.minByOrNull { it.kmpl }
                 if (worst != null && worst.fromKmh != sweet.fromKmh) {
                     BasicText(
-                        "The dearest is ${worst.fromKmh}–${worst.fromKmh + 10}\u00A0km/h, at about ${CostText.perKm(price.perLitre / worst.kmpl)}.",
+                        "The dearest is ${Units.speed(worst.fromKmh)}–${Units.speedText(worst.fromKmh + 10)}, at about ${CostText.perKm(price.perLitre / worst.kmpl)}.",
                         style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2),
                     )
                     Spacer(Modifier.height(12.dp))
@@ -447,7 +451,7 @@ private fun EconomySpeed(d: Insights) {
                 val top = d.econBands.maxOf { it.kmpl }
                 d.econBands.forEach { b ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                        BasicText("${b.fromKmh}", Modifier.width(34.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+                        BasicText("${Units.speed(b.fromKmh)}", Modifier.width(34.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                         Box(Modifier.weight(1f).height(8.dp)) {
                             Box(Modifier.fillMaxWidth((b.kmpl / top).toFloat().coerceIn(0.05f, 1f)).fillMaxHeight().clip(CircleShape).background(if (b === sweet) c.accent else c.bg3))
                         }
@@ -456,7 +460,7 @@ private fun EconomySpeed(d: Insights) {
                 }
             }
         } else {
-            Big("~$fromGear", "km/h", "About $fromGear kilometres per hour", 44)
+            Big("~${Units.speed(fromGear!!)}", Units.speedUnit, "About ${Units.speed(fromGear)} ${Units.speedSpoken}", 44)
             Line("A starting point from your top gear, not a measurement.")
         }
     }
@@ -531,15 +535,16 @@ private fun ShiftDetails(d: Insights, shift: Int, setShift: (Int) -> Unit, editi
             Spacer(Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BasicText("${ord(gear)} gear", Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                DataLabel(String.format(Locale.US, "%.1f KM/H PER 1,000 RPM", ratio))
+                DataLabel(String.format(Locale.US, "%.1f ${Units.speedUnit.uppercase()} PER 1,000 RPM", Units.dist(ratio)))
             }
             Spacer(Modifier.height(4.dp))
-            val at80 = (80_000 / ratio).toInt()
+            val mark = if (Units.miles) 50 else 80
+            val atMark = Units.toKm(mark.toDouble()) * 1000 / ratio
             BasicText(
                 buildString {
                     append(if (gear == d.ratios.keys.max()) "Top gear. " else "")
-                    append("80 km/h is ${num.format(Math.round(at80 / 10.0) * 10)} rpm")
-                    if (shift > 0) append(", and the shift light comes on at ${(shift * ratio / 1000).toInt()} km/h") else append("")
+                    append("$mark ${Units.speedUnit} is ${num.format(Math.round(atMark / 10.0) * 10)} rpm")
+                    if (shift > 0) append(", and the shift light comes on at ${Units.dist(shift * ratio / 1000).toInt()} ${Units.speedUnit}") else append("")
                     append(".")
                 },
                 style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2),
@@ -584,7 +589,9 @@ private fun Step(label: String, onClick: () -> Unit) {
 @Composable
 private fun ShiftChart(d: Insights, shift: Int) {
     val c = Pitwall.colors
-    val maxSpeed = 120.0
+    // Marks a third of the way apart, on round speeds in the rider's units.
+    val marks = if (Units.miles) listOf(0, 25, 50, 75) else listOf(0, 40, 80, 120)
+    val maxSpeed = Units.toKm(marks.last().toDouble())
     // A busy month has thousands of shifts: draw an even spread of them.
     val dots = remember(d) { d.shiftPoints.let { all -> if (all.size <= CHART_DOTS) all else List(CHART_DOTS) { all[(it.toLong() * all.size / CHART_DOTS).toInt()] } } }
     val maxRpm = ((maxOf(10_000, shift + 1_000, (d.shiftPoints.maxOfOrNull { it.second } ?: 0) + 500) + 999) / 1000 * 1000).toDouble()
@@ -603,9 +610,12 @@ private fun ShiftChart(d: Insights, shift: Int) {
             dots.forEach { (v, r) -> drawCircle(c.accent.copy(alpha = 0.7f), 2.5.dp.toPx(), Offset(x(v.toDouble()), y(r.toDouble()))) }
             drawLine(c.text1.copy(alpha = 0.15f), Offset(left, bottom), Offset(size.width, bottom), 1.dp.toPx())
         }
-        Row(Modifier.fillMaxWidth().padding(start = 26.dp, top = 4.dp)) {
-            listOf("0", "40", "80", "120 KM/H").forEachIndexed { i, t ->
-                BasicText(t, Modifier.weight(1f), style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3, textAlign = if (i == 3) TextAlign.End else TextAlign.Start))
+        Box(Modifier.fillMaxWidth().padding(start = 26.dp, top = 4.dp)) {
+            marks.forEachIndexed { i, v ->
+                BasicText(
+                    if (i == marks.lastIndex) "$v ${Units.speedUnit.uppercase()}" else "$v",
+                    Modifier.align(BiasAlignment(-1f + 2f * i / marks.lastIndex, 0f)), style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3),
+                )
             }
         }
         if (shift > 0) BasicText("SHIFT LIGHT ${num.format(shift)}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.warn))
@@ -626,7 +636,7 @@ private fun Braking(d: Insights) {
             } else {
                 DataLabel("PRESSES")
                 Big(num.format(d.presses), "", "${num.format(d.presses)} brake presses")
-                Line(d.pressesPer10Km?.let { String.format(Locale.US, "Brake presses this month, %.1f per 10\u00A0km.", it) } ?: "Brake presses this month.")
+                Line(d.pressesPer10Km?.let { "Brake presses this month, ${pressesPer10(it)}." } ?: "Brake presses this month.")
             }
         }) {
             if (pct != null) {
@@ -652,7 +662,7 @@ private fun Braking(d: Insights) {
                 Spacer(Modifier.height(14.dp))
             }
             Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
-                Fact("PRESSES", num.format(d.presses), d.pressesPer10Km?.let { String.format(Locale.US, "%.1f per 10\u00A0km", it) }, Modifier.weight(1f))
+                Fact("PRESSES", num.format(d.presses), d.pressesPer10Km?.let(::pressesPer10), Modifier.weight(1f))
                 VRule()
                 Fact("ROLL-OFF", d.rollOffS?.let { String.format(Locale.US, "%.1f\u00A0s", it) } ?: "--", "before braking", Modifier.weight(1f).padding(start = 10.dp))
                 VRule()
@@ -827,10 +837,12 @@ private fun hm(s: Long): String = if (s < 3600) "${s / 60}\u00A0min" else "${s /
 private fun Stopping(d: Insights) {
     if (d.stopsToZero.isEmpty()) return
     val c = Pitwall.colors
-    val bands = listOf("30–50" to 30..49, "50–70" to 50..69, "70 and over" to 70..400).mapNotNull { (label, range) ->
+    // The bands are cut in km/h whatever the units, so the same stops stay together.
+    val bands = listOf(30..49, 50..69, 70..400).mapNotNull { range ->
         val xs = d.stopsToZero.filter { it.fromKmh in range }
-        if (xs.isEmpty()) null else Triple(label, xs, xs.sortedBy { it.distanceM }[xs.size / 2])
+        if (xs.isEmpty()) null else Triple(range, xs, xs.sortedBy { it.distanceM }[xs.size / 2])
     }
+    fun label(r: IntRange) = if (r.last == 400) "${Units.speed(r.first)} and over" else "${Units.speed(r.first)}–${Units.speed(r.last + 1)}"
     if (bands.isEmpty()) return
     Section("STOPPING DISTANCE", "insight-stopping", info = {
         InfoText("From the moment the brake goes on to a standstill, worked out from speed once a second. The bike sends one brake signal for both brakes, so front and rear cannot be told apart. The hard-stop figure assumes 0.8\u00A0g on dry tarmac.")
@@ -843,24 +855,24 @@ private fun Stopping(d: Insights) {
                 Line("of the grip an emergency stop can use. " + if (grip >= 85) "That is close to the limit." else "There is stopping power left in the brakes.")
             } else {
                 // No emergency stop to judge: the speed band with the most stops speaks for the rest.
-                val (label, xs, mid) = bands.maxBy { it.second.size }
+                val (range, xs, mid) = bands.maxBy { it.second.size }
                 val actual = Math.round(mid.distanceM).toInt()
                 DataLabel("TYPICAL STOP")
-                Big("$actual", "m", "From $label kilometres per hour you typically stop in $actual metres")
-                Line("From $label\u00A0km/h, across ${xs.size} ${if (xs.size == 1) "stop" else "stops"}.")
+                Big("$actual", "m", "From ${label(range)} ${Units.speedSpoken} you typically stop in $actual metres")
+                Line("From ${label(range)}\u00A0${Units.speedUnit}, across ${xs.size} ${if (xs.size == 1) "stop" else "stops"}.")
             }
         }) {
-            bands.forEach { (label, xs, mid) ->
+            bands.forEach { (range, xs, mid) ->
                 val ideal = Math.round(mid.idealM).toInt()
                 val actual = Math.round(mid.distanceM).toInt()
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 5.dp).semantics(mergeDescendants = true) {
-                        contentDescription = "From $label kilometres per hour you typically stop in $actual metres; a hard stop needs $ideal"
-                    }.testTag("stop-band-" + label.substringBefore('–').substringBefore(' ')),
+                        contentDescription = "From ${label(range)} ${Units.speedSpoken} you typically stop in $actual metres; a hard stop needs $ideal"
+                    }.testTag("stop-band-${range.first}"),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        BasicText("From $label\u00A0km/h", style = Pitwall.type.callout.copy(color = c.text1))
+                        BasicText("From ${label(range)}\u00A0${Units.speedUnit}", style = Pitwall.type.callout.copy(color = c.text1))
                         BasicText("${xs.size} ${if (xs.size == 1) "stop" else "stops"}, a hard one needs $ideal\u00A0m", style = Pitwall.type.callout.copy(fontSize = 11.sp, color = c.text3))
                     }
                     BasicText("$actual\u00A0m", style = Pitwall.type.numM.copy(color = c.text1))
@@ -869,3 +881,5 @@ private fun Stopping(d: Insights) {
         }
     }
 }
+
+private fun pressesPer10(perKm10: Double) = String.format(Locale.US, "%.1f per 10 %s", Units.perDist(perKm10), Units.distUnit)

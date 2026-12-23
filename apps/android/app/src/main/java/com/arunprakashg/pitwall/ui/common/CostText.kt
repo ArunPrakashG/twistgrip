@@ -7,6 +7,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import com.arunprakashg.pitwall.data.FuelPrice
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import java.util.Locale
@@ -25,8 +26,8 @@ object CostText {
     /** The number alone: "1,250". */
     fun value(v: Double): String = "%,.0f".format(Locale.US, v)
 
-    /** Rupees a kilometre, to one decimal: "₹ 3.4/km". */
-    fun perKm(rsPerKm: Double): String = "₹\u00A0%.1f/km".format(Locale.US, rsPerKm)
+    /** What a kilometre costs, to one decimal, a mile when the rider reads miles: "₹ 3.4/km", "₹ 5.5/mi". */
+    fun perKm(rsPerKm: Double): String = "₹\u00A0%.1f/%s".format(Locale.US, Units.perDist(rsPerKm), Units.distUnit)
 
     /** What a litre costs, to the paisa: "₹ 102.92". */
     fun perLitre(rs: Double): String = "₹\u00A0%.2f".format(Locale.US, rs)

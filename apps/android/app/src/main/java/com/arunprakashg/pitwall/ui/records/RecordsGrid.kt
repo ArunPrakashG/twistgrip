@@ -198,7 +198,7 @@ fun RecordsGrid(book: Book, onOpen: (Kind) -> Unit, onLaunch: () -> Unit, modifi
             ) {
                 Canvas(Modifier.size(30.dp)) { badge(c.accent); launchArt(c.text1) }
                 Spacer(Modifier.width(12.dp))
-                DataLabel("0–60 ${Units.speedUnit}", Modifier.weight(1f))
+                DataLabel(LAUNCH_LABEL, Modifier.weight(1f))
                 BasicText(String.format(Locale.US, "%.1f", book.launchMs / 1000.0), style = Pitwall.type.numM.copy(fontSize = 28.sp, color = c.text1))
                 BasicText(" s", style = Pitwall.type.label.copy(color = c.text3))
             }
@@ -207,7 +207,7 @@ fun RecordsGrid(book: Book, onOpen: (Kind) -> Unit, onLaunch: () -> Unit, modifi
         // What's still to set, one dashed line each.
         class Unset(val label: String, val hint: String, val kind: Kind?, val open: (() -> Unit)?)
         val unset = Kind.entries.filter { it !in book.records }.map { Unset(it.label, unsetHint(it), it, null) } +
-            (if (book.launchMs > 0) emptyList() else listOf(Unset("0–60 ${Units.speedUnit}", "Not set yet. Run the launch timer on an empty road.", null, onLaunch)))
+            (if (book.launchMs > 0) emptyList() else listOf(Unset(LAUNCH_LABEL, "Not set yet. Run the launch timer on an empty road.", null, onLaunch)))
         unset.forEach { u ->
             Row(
                 Modifier.fillMaxWidth().dashed(c.bg4, 20.dp).clip(RoundedCornerShape(20.dp)).then(u.open?.let { Modifier.clickable(role = Role.Button, onClick = it) } ?: Modifier)
@@ -226,8 +226,11 @@ fun RecordsGrid(book: Book, onOpen: (Kind) -> Unit, onLaunch: () -> Unit, modifi
     }
 }
 
+/** The launch timer runs to 60 km/h, whatever units the rest of the app shows. */
+private const val LAUNCH_LABEL = "0–60 km/h"
+
 private fun unsetHint(k: Kind) = when (k) {
-    Kind.Smoothest -> "Not set yet. Needs a ride of ${RecordBook.SMOOTH_MIN_KM.toInt()} km or more with the bike connected."
+    Kind.Smoothest -> "Not set yet. Needs a ride of ${Units.distText(RecordBook.SMOOTH_MIN_KM.toInt())} or more with the bike connected."
     else -> "Not set yet. Ride with the bike connected."
 }
 

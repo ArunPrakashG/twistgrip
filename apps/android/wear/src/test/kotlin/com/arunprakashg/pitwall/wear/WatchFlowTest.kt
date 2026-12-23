@@ -55,5 +55,12 @@ class WatchFlowTest {
         rule.runOnUiThread { WearState.onMessage(context, WearLink.PATH_RIDE_END, ByteArray(0)) }
         rule.onNodeWithTag("wear-parked").assertExists()
         rule.onNodeWithContentDescription("122 kilometres range").assertExists()
+
+        // The rider turns on miles: the phone says so in both, and the watch follows. The figures travel in km.
+        rule.runOnUiThread { WearState.onParked(context, WearLink.encode(parked.copy(miles = true))) }
+        rule.onNodeWithContentDescription("76 miles range").assertExists()
+        rule.runOnUiThread { WearState.onMessage(context, WearLink.PATH_RIDE, WearLink.encode(ride.copy(miles = true))) }
+        rule.onNodeWithContentDescription("39 miles an hour").assertExists()
+        rule.onNodeWithText(" 7.7 mi").assertExists()
     }
 }

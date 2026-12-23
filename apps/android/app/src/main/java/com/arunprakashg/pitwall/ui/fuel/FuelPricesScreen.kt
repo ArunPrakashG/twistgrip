@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.FuelPrice
 import com.arunprakashg.pitwall.data.Fuels
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.garage.FuelMath
 import com.arunprakashg.pitwall.data.rides.PitwallDb
@@ -56,6 +57,7 @@ import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /** Tanks of a fuel, brim to brim, before its economy is worth comparing. */
 private const val MIN_TANKS = 2
@@ -218,7 +220,7 @@ private fun EconomyByFuel(fuels: List<String>, usual: String, fills: List<FillUp
                 Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         BasicText(Fuels.label(f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                        BasicText("${legs.size} tanks · %,.0f km".format(Locale.US, legs.sumOf { it.km }), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+                        BasicText("${legs.size} tanks · ${Units.distText(legs.sumOf { it.km }.roundToInt(), " ")}", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
                     }
                     BasicText(EconomyText.text(FuelMath.average(legs)!!), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
                 }

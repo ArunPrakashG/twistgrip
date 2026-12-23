@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.account.Accounts
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
@@ -50,7 +51,7 @@ import kotlin.math.abs
 internal fun gapText(r: RiderView): String {
     val gap = r.gapM ?: return if (r.ageS == null) "Waiting for a position" else "Distance not known yet"
     val a = abs(gap)
-    val size = if (a >= 1000) String.format(Locale.US, "%.1f km", a / 1000.0) else "$a m"
+    val size = if (a >= 1000) Units.distText(a / 1000.0, " ") else "$a m"
     return when {
         r.otherRoad -> "On another road, about $size away"
         gap > 0 -> "$size ahead"
@@ -61,7 +62,7 @@ internal fun gapText(r: RiderView): String {
 
 /** No signal says when they were last heard from, so it can't be read as stopped. */
 internal fun statusText(r: RiderView): String = when (r.status) {
-    Frames.STATUS_MOVING -> "${r.speedKmh} km/h"
+    Frames.STATUS_MOVING -> Units.speedText(r.speedKmh, " ")
     Frames.STATUS_STOPPED -> "Stopped"
     Frames.STATUS_ENGINE_OFF -> "Engine off"
     else -> r.ageS?.let { if (it >= 60) "No signal for ${it / 60} min" else "No signal for $it s" } ?: "Not connected yet"

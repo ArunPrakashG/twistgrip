@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.PillButton
@@ -96,7 +97,7 @@ fun YourDataScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 val bytes = if (wiping) 0 else RideExport.size(context, shown.size)
                 Row(Modifier.fillMaxWidth().testTag("ride-history"), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Reading("RIDES", "${shown.size}", Modifier.weight(1f))
-                    Reading("DISTANCE", String.format(Locale.US, "%,d", shown.sumOf { it.distanceKm }.toLong()), Modifier.weight(1f), unit = "KM")
+                    Reading("DISTANCE", String.format(Locale.US, "%,d", Units.dist(shown.sumOf { it.distanceKm }).toLong()), Modifier.weight(1f), unit = Units.distUnit.uppercase())
                     val (size, unit) = sizeParts(bytes)
                     Reading("ON PHONE", size, Modifier.weight(1f), unit = unit)
                 }

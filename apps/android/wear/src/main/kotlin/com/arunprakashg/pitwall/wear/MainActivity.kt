@@ -151,13 +151,13 @@ private fun RideScreen(r: WearLink.Ride) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Arrow(R.drawable.ic_turn_left, "Left indicator on", left)
                 Text(
-                    r.speedKmh.toString(),
-                    Modifier.padding(horizontal = 6.dp).semantics { contentDescription = "${r.speedKmh} kilometres an hour" },
+                    r.shown.whole(r.speedKmh).toString(),
+                    Modifier.padding(horizontal = 6.dp).semantics { contentDescription = "${r.shown.whole(r.speedKmh)} ${r.shown.distSpoken} an hour" },
                     fontSize = 46.sp, fontWeight = FontWeight.Bold,
                 )
                 Arrow(R.drawable.ic_turn_right, "Right indicator on", right)
             }
-            Text("KM/H", color = Tx3, fontSize = 9.sp, letterSpacing = 1.sp)
+            Text(r.shown.speedUnit.uppercase(), color = Tx3, fontSize = 9.sp, letterSpacing = 1.sp)
             Spacer(Modifier.height(5.dp))
             Box(
                 Modifier.size(30.dp).border(1.5.dp, Volt, RoundedCornerShape(8.dp))
@@ -173,7 +173,7 @@ private fun RideScreen(r: WearLink.Ride) {
                     Spacer(Modifier.width(8.dp))
                 }
                 Icon(painterResource(R.drawable.ic_route), null, Modifier.size(12.dp), tint = Tx3)
-                Text(" %.1f km".format(r.deciKm / 10.0), color = Tx2, fontSize = 11.sp)
+                Text(" ${r.shown.tenths(r.deciKm)} ${r.shown.distUnit}", color = Tx2, fontSize = 11.sp)
             }
             if (r.demo) Text("DEMO", color = Tx3, fontSize = 9.sp)
         }
@@ -283,11 +283,11 @@ private fun ParkedScreen(p: WearLink.Parked?, onFindBike: () -> Unit) {
                 else -> Text("--", color = Tx3, fontSize = 11.sp)
             }
             Text(
-                p?.rangeKm?.toString() ?: "--",
-                Modifier.semantics { contentDescription = p?.rangeKm?.let { "$it kilometres range" } ?: "Range unknown" },
+                p?.rangeKm?.let { p.shown.whole(it).toString() } ?: "--",
+                Modifier.semantics { contentDescription = p?.rangeKm?.let { "${p.shown.whole(it)} ${p.shown.distSpoken} range" } ?: "Range unknown" },
                 fontSize = 44.sp, fontWeight = FontWeight.Bold,
             )
-            Text("KM RANGE", color = Tx3, fontSize = 11.sp)
+            Text("${p.shown.distUnit.uppercase()} RANGE", color = Tx3, fontSize = 11.sp)
             p?.lastRideRs?.let { Text("Last ride ≈ ₹ %,d".format(it), Modifier.testTag("wear-last-ride"), color = Tx3, fontSize = 11.sp) }
             Spacer(Modifier.height(8.dp))
             Button(

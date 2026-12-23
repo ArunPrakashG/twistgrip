@@ -28,6 +28,8 @@ object WearLink {
         /** Estimated fuel burn in mL an hour and fuel used this session in mL; -1 when not known. */
         val flowMlH: Int = -1,
         val usedMl: Int = -1,
+        /** The rider reads miles and mph. The figures here stay in km and km/h, and an older watch app shows those. */
+        val miles: Boolean = false,
     )
 
     data class Parked(
@@ -39,12 +41,14 @@ object WearLink {
         val demo: Boolean,
         /** Whole rupees the last finished ride burned, when it can be worked out. */
         val lastRideRs: Int? = null,
+        /** As in [Ride.miles]. */
+        val miles: Boolean = false,
     )
 
     fun encode(r: Ride): ByteArray = lines(
         "speed" to r.speedKmh, "gear" to r.gear, "fuel" to r.fuelPct, "range" to r.rangeKm,
         "dkm" to r.deciKm, "start" to r.startMs, "demo" to r.demo, "rpm" to r.rpm, "ind" to r.indicator,
-        "flow" to r.flowMlH, "used" to r.usedMl,
+        "flow" to r.flowMlH, "used" to r.usedMl, "miles" to r.miles,
     )
 
     fun decodeRide(b: ByteArray): Ride? {
@@ -61,11 +65,13 @@ object WearLink {
             indicator = m["ind"]?.toIntOrNull() ?: Indicator.OFF,
             flowMlH = m["flow"]?.toIntOrNull() ?: -1,
             usedMl = m["used"]?.toIntOrNull() ?: -1,
+            miles = m["miles"] == "true",
         )
     }
 
     fun encode(p: Parked): ByteArray = lines(
         "fuel" to p.fuelPct, "range" to p.rangeKm, "lat" to p.lat, "lon" to p.lon, "at" to p.savedAtMs, "demo" to p.demo, "cost" to p.lastRideRs,
+        "miles" to p.miles,
     )
 
     fun decodeParked(b: ByteArray): Parked {
@@ -78,6 +84,7 @@ object WearLink {
             savedAtMs = m["at"]?.toLongOrNull(),
             demo = m["demo"] == "true",
             lastRideRs = m["cost"]?.toIntOrNull(),
+            miles = m["miles"] == "true",
         )
     }
 

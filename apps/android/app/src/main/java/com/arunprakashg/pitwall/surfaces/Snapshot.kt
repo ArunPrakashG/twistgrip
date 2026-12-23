@@ -7,6 +7,7 @@ import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.FuelCost
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.RideOrigin
@@ -39,6 +40,8 @@ data class Snapshot(
     val lastRideRs: Int? = null,
     /** The rider shows times as 16:29, not 4:29 PM. In here so a change redraws the widgets. */
     val clock24: Boolean = false,
+    /** The rider reads miles, not kilometres. In here for the same reason; every figure above stays metric. */
+    val miles: Boolean = false,
 ) {
     val demo: Boolean get() = source == Source.Demo
 
@@ -59,6 +62,7 @@ object Snapshots {
         val app = context.applicationContext
         val p = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         Clock.load(app)   // a widget can update in a process the app's screen never started
+        Units.load(app)
         val source = Live.source
         val liveFuel = Live.uprightFuelPct.intValue.known()
         val liveRange = Live.uprightRangeKm.intValue.known()
@@ -90,6 +94,7 @@ object Snapshots {
             spot = spot,
             lastRideRs = lastRideRs,
             clock24 = Clock.twentyFour,
+            miles = Units.miles,
         )
     }
 
@@ -98,9 +103,9 @@ object Snapshots {
 
 /** "12.4 km so far · fuel 37%, 125 km left" */
 internal fun rideLine(s: Snapshot): String = buildString {
-    append("%.1f km so far".format(s.rideDeciKm / 10.0))
+    append("${Units.distText(s.rideDeciKm / 10.0, " ")} so far")
     if (s.fuelPct != null) {
         append(" · fuel ${s.fuelPct}%")
-        if (s.rangeKm != null) append(", ${s.rangeKm} km left")
+        if (s.rangeKm != null) append(", ${Units.distText(s.rangeKm, " ")} left")
     }
 }

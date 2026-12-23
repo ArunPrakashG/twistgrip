@@ -5,12 +5,14 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.SystemClock
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.view.WindowCompat
 
 /** The cockpit's colours: Night, Sunlight, or Auto, which picks one from the light sensor. Stored in Settings by name. */
 enum class CockpitTheme { Night, Sunlight, Auto }
@@ -73,6 +75,21 @@ fun AmbientLight() {
         onDispose {
             sensors?.unregisterListener(listener)
             AutoTheme.reset()
+        }
+    }
+}
+
+/** The status and navigation icons in ink while the light cockpit is up. The rest of the app is dark, so leaving puts them back to white. */
+@Composable
+internal fun SystemBarIcons(dark: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    DisposableEffect(window, dark) {
+        val bars = WindowCompat.getInsetsController(window, window.decorView)
+        bars.isAppearanceLightStatusBars = dark
+        bars.isAppearanceLightNavigationBars = dark
+        onDispose {
+            bars.isAppearanceLightStatusBars = false
+            bars.isAppearanceLightNavigationBars = false
         }
     }
 }

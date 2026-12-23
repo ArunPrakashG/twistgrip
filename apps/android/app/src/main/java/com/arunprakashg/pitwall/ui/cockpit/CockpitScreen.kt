@@ -144,6 +144,7 @@ fun CockpitScreen(
     }
     // The top-bar button picks the other colours outright, leaving Auto until Settings turns it back on.
     val onSunlightChange = { on: Boolean -> onThemeChange(if (on) CockpitTheme.Sunlight else CockpitTheme.Night) }
+    SystemBarIcons(dark = sunlight)
     PitwallTheme(night = !sunlight, accent = Appearance.accent) {
         val reduced = ReduceMotion.on()
         val rpmAnim = remember { Animatable(0f) }

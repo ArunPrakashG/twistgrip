@@ -79,6 +79,30 @@ public enum DemoRide {
     }
 }
 
+/// Plays `DemoRide` over and over. The odometer carries on from one lap to the next, as `DemoRide.source` does on
+/// Android: a bike's never goes back. Give it every frame in order.
+public struct DemoLaps: Sendable {
+    /// What the laps before this one added, and the odometer as last sent.
+    private var before = 0, last = 0
+    private var first: Int?
+    public init() {}
+
+    /// Metres ridden since the first lap began, by the odometer.
+    public var metres: Double { first.map { Double(last - $0) * 100 } ?? 0 }
+
+    public mutating func next(_ frame: [UInt8]) -> [UInt8] {
+        guard frame[1] == Frame.idLive else { return frame }
+        let odo = Int(frame[3]) << 16 | Int(frame[4]) << 8 | Int(frame[5])
+        if first == nil { first = odo }
+        if odo + before < last { before = last - odo }
+        last = odo + before
+        guard before > 0 else { return frame }
+        var out = frame
+        FrameBuilder.odometer(&out, odoDeciKm: last)
+        return out
+    }
+}
+
 /// An invented loop for the demo bike's GPS: a rounded rectangle about 6 km around a city centre. Mirrors `DemoRoute.kt`.
 /// It belongs to no real rider.
 public enum DemoRoute {

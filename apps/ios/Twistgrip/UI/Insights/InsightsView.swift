@@ -3,9 +3,10 @@ import SwiftUI
 import TwistgripRides
 
 /// What a month of rides says about how you ride: revs, shifting, slowing, gearing and when you ride. Demo rides
-/// count here, as on Android; they never count towards records.
+/// count here only until there is a bike, as on Android; they never count towards records.
 struct InsightsView: View {
     @Query(sort: \Ride.start) private var rides: [Ride]
+    @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @State private var lastMonth = false
     @State private var data: Insights?
@@ -17,7 +18,7 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        let inMonth = rides.filter { $0 !== recorder.current && month.contains($0.start) }
+        let inMonth = rides.filter { $0 !== recorder.current && month.contains($0.start) && bike.counts($0) }
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s20) {
@@ -57,7 +58,7 @@ struct InsightsView: View {
 
     static func compute(_ rides: [Ride]) -> Insights {
         InsightMath.of(rides.map { r in
-            (RideFacts(id: r.persistentModelID, start: r.start, km: r.distanceKm, seconds: r.duration, topSpeedKmh: r.topSpeedKmh),
+            (RideFacts(id: r.persistentModelID, start: r.start, km: r.distanceKm, seconds: r.duration, topSpeedKmh: r.topSpeedKmh, shifts: r.shifts),
              r.sortedSamples.map { s in
                  // The recorder keeps 0 for a reading the bike didn't send; a running engine never reads 0 rpm.
                  InsightSample(t: s.t, speedKmh: s.speedKmh, rpm: s.rpm > 0 ? s.rpm : nil, gear: s.gear > 0 ? s.gear : nil,

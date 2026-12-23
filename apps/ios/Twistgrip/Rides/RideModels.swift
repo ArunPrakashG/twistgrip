@@ -16,6 +16,8 @@ final class Ride {
     /// From the demo bike: shown with a "Demo" tag, never mixed into real totals.
     var demo: Bool
     var upshifts: Int
+    /// `shifts` as JSON. Nil on rides recorded before the app kept them.
+    private var shiftData: Data?
     @Relationship(deleteRule: .cascade, inverse: \RideSample.ride) var samples: [RideSample] = []
 
     init(start: Date, demo: Bool, startOdoDeciKm: Int?, startFuelPct: Int?) {
@@ -28,6 +30,12 @@ final class Ride {
         self.endFuelPct = startFuelPct
         self.demo = demo
         self.upshifts = 0
+    }
+
+    /// Every upshift and the revs it was made at, read off the ride's frames.
+    var shifts: [RideCounts.Shift]? {
+        get { shiftData.flatMap { try? JSONDecoder().decode([RideCounts.Shift].self, from: $0) } }
+        set { shiftData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
     var duration: TimeInterval { end.timeIntervalSince(start) }
@@ -85,9 +93,9 @@ final class RideSample {
         self.lon = lon
     }
 
-    /// Brake, fuel and odometer from the same frame as the rest of the sample.
-    func fill(from t: Telemetry) {
-        brake = t.value(Field.brake).map { $0 != 0 }
+    /// Fuel and odometer from the same frame as the rest of the sample, and whether the brake was on since the last one.
+    func fill(from t: Telemetry, braked: Bool) {
+        brake = t.value(Field.brake).map { _ in braked }
         fuelPct = t.value(Field.fuelPct)
         odoKm = t.value(Field.odoDeciKm).map { Double($0) / 10 }
     }

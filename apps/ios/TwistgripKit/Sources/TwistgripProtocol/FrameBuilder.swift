@@ -19,6 +19,12 @@ public enum FrameBuilder {
         return out
     }
 
+    /// Puts another odometer reading on a `live` frame.
+    static func odometer(_ out: inout [UInt8], odoDeciKm: Int) {
+        put24(&out, 3, odoDeciKm)
+        seal(&out)
+    }
+
     public static func status(gear: Int, engineTempC: Int, batteryV: Int, brake: Bool = false,
                               sideStandDown: Bool = false, indicator: Int = Indicator.off, rideMode: Int = 1,
                               backlightPct: Int = 80, mil: Bool = false) -> [UInt8] {

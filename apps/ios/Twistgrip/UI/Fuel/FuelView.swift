@@ -18,17 +18,17 @@ struct FuelView: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let live = bike.isLive(at: ctx.date)
-            let pct = live ? bike.telemetry.value(Field.fuelPct) : nil
-            let range = live ? bike.telemetry.value(Field.rangeKm) : nil
+            let pct = live ? bike.fuel.pct : nil
+            let range = live ? bike.fuel.rangeKm : nil
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s20) {
-                    ScreenHeader(title: "Fuel & range", subtitle: subtitle(pct, range), kicker: "Tank \(Int(Tank.litres)) L")
+                    ScreenHeader(title: "Fuel & range", subtitle: subtitle(pct, range, live: live), kicker: "Tank \(Int(Tank.litres)) L")
                         .padding(.top, Space.s16)
                     TankGauge(pct: pct).frame(height: 180).frame(maxWidth: .infinity)
                     HStack(alignment: .lastTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
                             Reading(value: pct.map(String.init), unit: "%", font: TGFont.numL)
-                            Text("Gauge reading").labelStyle()
+                            Text("Upright reading").labelStyle()
                         }
                         Spacer()
                         VStack(alignment: .trailing, spacing: 2) {
@@ -69,12 +69,15 @@ struct FuelView: View {
         }
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
-        .sheet(isPresented: $adding) { FillUpSheet(defaultPrice: fuelPrice, odoKm: bike.telemetry.odoKm) }
+        .sheet(isPresented: $adding) { FillUpSheet(defaultPrice: fuelPrice, odoKm: bike.source == .bike ? bike.telemetry.odoKm : nil) }
         .sheet(isPresented: $editingPrice) { PriceSheet(price: $fuelPrice) }
     }
 
-    private func subtitle(_ pct: Int?, _ range: Int?) -> String {
-        guard let pct else { return "No reading: the bike isn't connected" }
+    private func subtitle(_ pct: Int?, _ range: Int?, live: Bool) -> String {
+        guard let pct else {
+            if !live { return "No reading: the bike isn't connected" }
+            return bike.telemetry[Field.sideStandDown] == 1 ? "Lift the bike off its stand to read the fuel" : "Waiting for the bike"
+        }
         return range.map { "\(pct)% · about \($0) km left" } ?? "\(pct)%"
     }
 

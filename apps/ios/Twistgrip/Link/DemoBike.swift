@@ -13,7 +13,7 @@ final class DemoBike {
 
     func start() {
         task = Task { [weak self] in
-            var odoBase: Int?
+            var laps = DemoLaps()
             while !Task.isCancelled {
                 let start = Date()
                 for f in Self.frames {
@@ -21,13 +21,10 @@ final class DemoBike {
                     if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
                     if Task.isCancelled { return }
                     guard let self else { return }
-                    if f.bytes[1] == Frame.idLive {
-                        // Distance from the odometer, so the dot moves at the bike's own speed.
-                        let odo = Int(f.bytes[3]) << 16 | Int(f.bytes[4]) << 8 | Int(f.bytes[5])
-                        if odoBase == nil { odoBase = odo }
-                        self.location = DemoRoute.at(Double(odo - odoBase!) * 100)
-                    }
-                    self.onFrame?(f.bytes)
+                    let frame = laps.next(f.bytes)
+                    // Distance from the odometer, so the dot moves at the bike's own speed.
+                    if frame[1] == Frame.idLive { self.location = DemoRoute.at(laps.metres) }
+                    self.onFrame?(frame)
                 }
             }
         }

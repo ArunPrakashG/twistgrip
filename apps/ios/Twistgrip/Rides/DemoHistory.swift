@@ -32,8 +32,10 @@ enum DemoHistory {
         var lastOdo: Int?
         var odoBase: Int?
         let watch = AlertWatch()
+        var counts = RideCounts()
         for f in frames {
             let at = start.addingTimeInterval(f.at)
+            let live = f.bytes[1] == Frame.idLive
             guard FrameDecoder.decode(f.bytes, into: &t, at: at) else { continue }
             for a in watch.onFrame(t, nowMs: Int64(at.timeIntervalSince1970 * 1000), fromBike: false, settings: AlertSettings()) {
                 context.insert(AlertEvent(at: at, kind: a.kind.rawValue, source: a.source.rawValue, title: a.title,
@@ -52,19 +54,22 @@ enum DemoHistory {
                 if let p = lastOdo, odo > p { r.distanceKm += Double(odo - p) / 10 }
                 lastOdo = odo
             }
-            r.topSpeedKmh = max(r.topSpeedKmh, speed)
+            counts.push(t, live: live, atMs: Int64(at.timeIntervalSince1970 * 1000))
+            r.topSpeedKmh = counts.topKmh
             r.end = at
-            if f.at - lastSample >= 1, f.bytes[1] == Frame.idLive {
+            if f.at - lastSample >= 1, live {
                 lastSample = f.at
                 let p = DemoRoute.at(Double((lastOdo ?? 0) - (odoBase ?? 0)) * 100)
-                let s = RideSample(t: at.timeIntervalSince(r.start), speedKmh: speed, rpm: t.value(Field.rpm) ?? 0,
+                let s = RideSample(t: at.timeIntervalSince(r.start), speedKmh: counts.kmh ?? speed, rpm: counts.rpm ?? 0,
                                    gear: t.gear ?? 0, throttlePct: t.value(Field.throttlePct) ?? 0, lat: p.lat, lon: p.lon)
-                s.fill(from: t)
+                s.fill(from: t, braked: counts.braked())
                 s.ride = r
                 context.insert(s)
             }
         }
         if let r = ride {
+            r.upshifts = counts.shifts.count
+            r.shifts = counts.shifts
             r.endFuelPct = (r.startFuelPct ?? 70) - 2
             if let moving = r.sortedSamples.last(where: { $0.speedKmh > 0 }) { r.end = r.start.addingTimeInterval(moving.t + 1) }
         }

@@ -23,8 +23,11 @@ public struct RideFacts<ID: Hashable>: Sendable where ID: Sendable {
     public let km: Double
     public let seconds: Double
     public let topSpeedKmh: Int
-    public init(id: ID, start: Date, km: Double, seconds: Double, topSpeedKmh: Int) {
+    /// The upshifts as the ride's frames showed them; nil for a ride recorded before the app kept them.
+    public let shifts: [RideCounts.Shift]?
+    public init(id: ID, start: Date, km: Double, seconds: Double, topSpeedKmh: Int, shifts: [RideCounts.Shift]? = nil) {
         self.id = id; self.start = start; self.km = km; self.seconds = seconds; self.topSpeedKmh = topSpeedKmh
+        self.shifts = shifts
     }
 }
 

@@ -355,21 +355,20 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
             val u = k.toPx()
             drawStage(Offset(left.toPx() + u * BikeArt.W / 2, u * BikeArt.FLOOR_Y), u * BikeArt.W, c.accent, c.text2, if (stale) 0.55f else 1f)
         }
-        Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H)) {
+        Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H).graphicsLayer { alpha = if (stale) 0.55f else 1f }) {
             val s = size.width / BikeArt.W
-            val alpha = if (stale) 0.55f else 1f
-            with(BikeArt) { drawBikeAround(Offset.Zero, size.width, alpha) {
+            with(BikeArt) { drawBikeAround(Offset.Zero, size.width, c.accent) {
                 val tank = BikeArt.tank
                 val l = BikeArt.TANK_LEFT
                 val r = BikeArt.TANK_RIGHT
-                drawPath(tank, c.bg1, alpha = 0.6f * alpha)
+                drawPath(tank, c.bg1, alpha = 0.6f)
                 if (known) {
                     val y = BikeArt.TANK_BOTTOM - (BikeArt.TANK_BOTTOM - BikeArt.TANK_TOP) * level
                     clipPath(tank) {
                         drawRect(
                             Brush.verticalGradient(
-                                0f to tone.copy(alpha = if (stale) 0.35f else 0.75f),
-                                1f to tone.copy(alpha = if (stale) 0.12f else 0.28f),
+                                0f to tone.copy(alpha = 0.75f),
+                                1f to tone.copy(alpha = 0.28f),
                                 startY = y, endY = BikeArt.TANK_BOTTOM + 2f,
                             ),
                             Offset(l, y), androidx.compose.ui.geometry.Size(r - l, BikeArt.H - y),   // the clip keeps it in the tank
@@ -378,7 +377,7 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
                         val surface = Path().apply {
                             moveTo(l, y); quadraticTo(l + w * 0.25f, y - 2.2f, l + w * 0.5f, y); quadraticTo(l + w * 0.75f, y + 2.2f, r, y)
                         }
-                        drawPath(surface, tone, alpha = if (stale) 0.45f else 1f, style = Stroke(1.4f))
+                        drawPath(surface, tone, style = Stroke(1.4f))
                     }
                 }
                 drawPath(tank, Brush.linearGradient(0f to c.text1.copy(alpha = 0.08f), 0.5f to Color.Transparent, start = Offset(l, BikeArt.TANK_TOP), end = Offset(r, BikeArt.TANK_BOTTOM)))
@@ -387,18 +386,18 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
                     style = Stroke(1.5f, join = StrokeJoin.Round, pathEffect = if (known) null else PathEffect.dashPathEffect(floatArrayOf(3f, 3f))),
                 )
                 if (known) {
-                    // The leader from the tank's top up to the percentage.
+                    // The leader from the tank's top up to the percentage, to the left, clear of the bars.
                     val f = BikeArt.FUEL
-                    val lead = Path().apply { moveTo(f.x, f.y); lineTo(f.x + 12f, f.y - 18f); lineTo(f.x + 32f, f.y - 18f) }
-                    drawPath(lead, tone, alpha = 0.55f * alpha, style = Stroke(1f / s * 1.dp.toPx()))
+                    val lead = Path().apply { moveTo(f.x, f.y); lineTo(f.x - 12f, f.y - 18f); lineTo(f.x - 32f, f.y - 18f) }
+                    drawPath(lead, tone, alpha = 0.55f, style = Stroke(1f / s * 1.dp.toPx()))
                 }
             } }
-            if (fairing) with(BikeArt) { drawFairing(Offset.Zero, size.width, alpha) }
+            if (fairing) with(BikeArt) { drawFairing(Offset.Zero, size.width, c.accent) }
         }
         if (known) {
             val f = BikeArt.FUEL
-            // Sits on the leader's end, sliding left when large text needs more room than is left beside it.
-            val start = left + k * (f.x + 12f)
+            // Ends where the leader turns and grows to the left, over the seat, when it is long or the text is large.
+            val end = left + k * (f.x - 12f)
             Layout(
                 content = {
                     BasicText(
@@ -416,7 +415,7 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
                 // Measured at its own height: on a small drawing with large text it may reach a little below the
                 // leader's end rather than be cut.
                 val p = measurables.first().measure(Constraints(maxWidth = constraints.maxWidth))
-                val x = minOf(start.roundToPx(), constraints.maxWidth - p.width).coerceAtLeast(0)
+                val x = (end.roundToPx() - p.width).coerceAtLeast(0)
                 val h = maxOf(constraints.minHeight, p.height)
                 layout(constraints.maxWidth, h) { p.place(x, h - p.height) }
             }

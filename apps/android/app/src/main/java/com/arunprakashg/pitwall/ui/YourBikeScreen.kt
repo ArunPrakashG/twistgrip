@@ -139,7 +139,7 @@ fun YourBikeScreen(
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.bg1).padding(18.dp)) {
             Canvas(Modifier.fillMaxWidth().height(110.dp).semantics { contentDescription = "Your ${model.shortName}" }) {
                 val w = size.height * BikeArt.W / BikeArt.H
-                with(BikeArt) { drawBike(Offset((size.width - w) / 2, 0f), w, 1f, withFairing = model.id == Models.RR_310.id) }
+                with(BikeArt) { drawBike(Offset((size.width - w) / 2, 0f), w, c.accent, withFairing = model.id == Models.RR_310.id) }
             }
             Spacer(Modifier.height(14.dp))
             val (status, tone) = when {

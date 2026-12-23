@@ -1,21 +1,29 @@
 import SwiftUI
 
-/// The Apache in line art, a 360 × 214 drawing traced from the bike model's side view. Mirrors `BikeArt.kt`:
-/// each part a dark shape with a thin edge, far side first, the outer edge on top, the tank drawn as glass with
-/// the fuel level inside.
+/// The bike (the RTR 310), a 360 × 214 drawing, side on, facing right. Mirrors `BikeArt.kt`: flat panels, far side
+/// first, in the Garage's greys and the accent, with the tank drawn as glass and the fuel level inside.
 enum BikeArt {
     static let size = CGSize(width: 360, height: 214)
-    static let floorY: CGFloat = 205.5
+    /// The tank's edge.
     static let line = Color(hex: 0x8E929B)
-    static let tones: [(fill: Color, edge: Color, width: CGFloat)] = [
-        (Color(hex: 0x0B0C0F), Color(hex: 0x2C2F35), 0.6),
-        (Color(hex: 0x0E0F12), Color(hex: 0x43464D), 0.7),
-        (Color(hex: 0x111317), Color(hex: 0x565A62), 0.75),
-        (Color(hex: 0x111317), line, 1.3),
+    /// Fill and edge for each tone in `BikeArtData.tones`.
+    static let tones: [(fill: Color?, edge: Color)] = [
+        (Color(hex: 0x0A0A0C), Color(hex: 0x3A3B41)),
+        (Color(hex: 0x17181B), Color(hex: 0x6A6D76)),
+        (Color(hex: 0x26272C), Color(hex: 0x85888F)),
+        (Color(hex: 0x3B3D44), Color(hex: 0x9A9DA6)),
+        (Color(hex: 0x73767F), Color(hex: 0xC9CCD3)),
+        (Color(hex: 0xD4D6DB), .white),
+        (Color(hex: 0x1B1C20), Color(hex: 0x7E818A)),
+        (nil, Color(hex: 0x8B8E98)),
+        (nil, Pal.volt),
+        (Pal.volt, Pal.volt),
+        (Color(hex: 0x565A62), Color(hex: 0x9A9DA6)),   // the tail light stays grey: red means a warning
+        (Color(hex: 0xF2F4FF), .white),
     ]
+    static let accentLine = 8
     static let parts: [Path] = BikeArtData.parts.map(SVGPath.parse)
-    static let outline: [Path] = BikeArtData.outline.map(SVGPath.parse)
-    static let tank: Path = SVGPath.parse(BikeArtData.tank)
+    static let tank: Path = parts[BikeArtData.tankIndex]
 }
 
 struct BikeArtView: View {
@@ -32,18 +40,16 @@ struct BikeArtView: View {
             ctx.scaleBy(x: s, y: s)
 
             var floor = Path()
-            floor.move(to: CGPoint(x: 8, y: BikeArt.floorY))
-            floor.addLine(to: CGPoint(x: 352, y: BikeArt.floorY))
+            floor.move(to: CGPoint(x: 8, y: BikeArtData.floor))
+            floor.addLine(to: CGPoint(x: 352, y: BikeArtData.floor))
             ctx.stroke(floor, with: .color(Pal.bg3), lineWidth: 1.3)
 
             for (i, path) in BikeArt.parts.enumerated() {
                 if i == BikeArtData.tankIndex { drawTank(&ctx); continue }
-                let tone = BikeArt.tones[BikeArtData.tones[i]]
-                ctx.fill(path, with: .color(tone.fill), style: FillStyle(eoFill: true))
-                ctx.stroke(path, with: .color(tone.edge), style: StrokeStyle(lineWidth: tone.width, lineCap: .round, lineJoin: .round))
-            }
-            for path in BikeArt.outline {
-                ctx.stroke(path, with: .color(BikeArt.line), style: StrokeStyle(lineWidth: 1.3, lineCap: .round, lineJoin: .round))
+                let tone = BikeArtData.tones[i], (fill, edge) = BikeArt.tones[tone]
+                if let fill { ctx.fill(path, with: .color(fill), style: FillStyle(eoFill: true)) }
+                ctx.stroke(path, with: .color(edge),
+                           style: StrokeStyle(lineWidth: tone == BikeArt.accentLine ? 1.3 : 0.4, lineCap: .round, lineJoin: .round))
             }
         }
         .accessibilityHidden(true)
@@ -67,7 +73,7 @@ struct BikeArtView: View {
     }
 }
 
-/// Parses the absolute M, L, C and Z commands the traced drawing uses.
+/// Parses the absolute M, L, C and Z commands the drawing uses.
 enum SVGPath {
     static func parse(_ d: String) -> Path {
         var path = Path()

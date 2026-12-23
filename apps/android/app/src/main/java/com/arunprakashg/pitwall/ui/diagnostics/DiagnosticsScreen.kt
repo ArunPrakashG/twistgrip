@@ -68,6 +68,7 @@ import com.arunprakashg.pitwall.cluster.Labs
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.analytics.FuelFlow
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.PillButton
@@ -301,7 +302,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenL
         // How the live fuel burn is scaled to this bike's gauge; the Fuel page refits it.
         Section("FUEL BURN")
         Card {
-            val fitted = remember { Settings(context).fuelScaleRides }
+            val fitted = remember(Bikes.active.longValue) { Settings(context).fuelScaleRides }
             BasicText(
                 if (fitted >= FuelFlow.MIN_RIDES) "Live fuel burn is tuned to your gauge from $fitted rides (x${String.format(Locale.US, "%.2f", FuelFlow.scale)})."
                 else "Live fuel burn is a model. It tunes itself once ${FuelFlow.MIN_RIDES} rides or more have used ${FuelFlow.MIN_DROP_PCT}% of a tank between them.",

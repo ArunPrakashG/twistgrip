@@ -38,6 +38,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
@@ -59,11 +60,12 @@ import java.util.Locale
 fun rememberBook(rides: List<Ride>?): Book? {
     val context = LocalContext.current
     // The book last worked out for these same rides comes back at once, so the grid is there on the first frame.
-    val key = rides?.let { bookKey(it) }
+    val bike = Bikes.active.longValue
+    val key = rides?.let { bookKey(it, bike) }
     var book by remember { mutableStateOf(lastBook?.takeIf { it.first == key }?.second) }
-    LaunchedEffect(rides) {
+    LaunchedEffect(rides, bike) {
         val list = rides ?: return@LaunchedEffect
-        val k = bookKey(list)
+        val k = bookKey(list, bike)
         if (lastBook?.first == k) book = lastBook?.second
         val launch = Settings(context).launchBestMs("0-60")
         if (book == null) book = withContext(Dispatchers.Default) { RecordBook.build(list, RideScores.cached(context, list), launch) }
@@ -79,8 +81,8 @@ fun rememberBook(rides: List<Ride>?): Book? {
 
 internal fun forgetLastBook() { lastBook = null }
 
-private fun bookKey(rides: List<Ride>): Long =
-    rides.fold(rides.size.toLong()) { acc, r -> acc * 31 + r.id * 17 + r.distanceKm.toBits() + (r.endMs ?: 0L) }
+private fun bookKey(rides: List<Ride>, bike: Long): Long =
+    rides.fold(rides.size + bike * 31) { acc, r -> acc * 31 + r.id * 17 + r.distanceKm.toBits() + (r.endMs ?: 0L) }
 
 /** Short dates and numbers the record screens share. */
 object RecordText {

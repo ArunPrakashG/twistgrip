@@ -165,7 +165,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
     var replay by remember { mutableStateOf<Replay?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var splits by remember { mutableIntStateOf(0) }   // loads the samples again after the ride was split
-    val sweet = remember { Settings(context).sweetKmh.takeIf { it > 0 } ?: com.arunprakashg.pitwall.analytics.Eco.DEFAULT_SWEET_KMH }
+    val sweet = remember(ride?.bikeId) { Settings(context).sweetKmh(ride?.bikeId).takeIf { it > 0 } ?: com.arunprakashg.pitwall.analytics.Eco.DEFAULT_SWEET_KMH }
     LaunchedEffect(rideId, splits) {
         val list = dao.samples(rideId)
         val km = dao.observe(rideId).first()?.distanceKm ?: 0.0

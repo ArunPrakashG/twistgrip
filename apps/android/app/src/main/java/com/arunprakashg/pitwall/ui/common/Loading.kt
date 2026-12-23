@@ -13,6 +13,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,9 +39,9 @@ private val lastReads = ConcurrentHashMap<String, Any>()
  */
 @Suppress("UNCHECKED_CAST")
 @Composable
-fun <T : Any> rememberLast(key: String, flow: () -> Flow<T>): T? {
-    val value by remember(key) { flow().onEach { lastReads[key] = it } }.collectAsState(initial = lastReads[key] as T?)
-    return value
+fun <T : Any> rememberLast(key: String, flow: () -> Flow<T>): T? = key(key) {   // another key starts over: never the old one's result
+    val value by remember { flow().onEach { lastReads[key] = it } }.collectAsState(initial = lastReads[key] as T?)
+    value
 }
 
 /** What [key] returned last, without collecting it: null before the first read. */

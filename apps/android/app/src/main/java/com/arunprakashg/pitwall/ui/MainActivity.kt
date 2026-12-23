@@ -1,6 +1,5 @@
 package com.arunprakashg.pitwall.ui
 
-import com.arunprakashg.pitwall.health.EngineTempCheck
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
@@ -70,12 +69,9 @@ class MainActivity : ComponentActivity() {
         com.arunprakashg.pitwall.rides.RegularRoutes.load(this)
         com.arunprakashg.pitwall.ble.Pairing.refreshObserving(this)   // the system can lose the presence watch
         BikeRepository.modelFlow.value = Settings(this).model
-        com.arunprakashg.pitwall.live.LastKnown.init(this)
+        com.arunprakashg.pitwall.data.Bikes.follow(this)
         com.arunprakashg.pitwall.data.Trips.init(this)
-        com.arunprakashg.pitwall.data.BatteryLog.init(this)
-        com.arunprakashg.pitwall.data.EngineHours.init(this)
         com.arunprakashg.pitwall.documents.DocumentReminders.check(this)   // a force stop drops the alarm
-        com.arunprakashg.pitwall.analytics.FuelFlow.scale = com.arunprakashg.pitwall.data.Settings(this).fuelScale.toDouble()
         // Fresh process while already paired: the service is not running yet, so we are waiting, not unpaired.
         if (BikeRepository.link.value == LinkState.NOT_PAIRED && Settings(this).bikeAddress != null) {
             BikeRepository.linkFlow.value = LinkState.WAITING_FOR_BIKE
@@ -87,7 +83,6 @@ class MainActivity : ComponentActivity() {
         settings = Settings(this)
         com.arunprakashg.pitwall.account.RiderName.mergeOnce(this)   // before the first screen reads the name
         Appearance.load(this)
-        EngineTempCheck.load(this)
         // Installs from before the first-run screens: already paired, or already asked for permissions.
         if (!settings.onboarded && (settings.bikeAddress != null || getSharedPreferences(UI_PREFS, MODE_PRIVATE).getBoolean(KEY_PERMS_ASKED, false))) {
             settings.onboarded = true

@@ -68,6 +68,8 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         Live.switchTo(Source.None)
         Live.clock = android.os.SystemClock::elapsedRealtime
         com.arunprakashg.pitwall.live.LastKnown.clear(context)
+        com.arunprakashg.pitwall.data.EngineHours.clear(context)
+        com.arunprakashg.pitwall.data.BatteryLog.clear(context)
         com.arunprakashg.pitwall.data.Trips.close()
         context.getSharedPreferences("trips", Context.MODE_PRIVATE).edit().clear().commit()
         runBlocking(Dispatchers.IO) {
@@ -77,6 +79,8 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         }
         context.getSharedPreferences("rtr310", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("rtr310_ui", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("surfaces", Context.MODE_PRIVATE).edit().clear().commit()
+        com.arunprakashg.pitwall.data.Bikes.active.longValue = 0L
         context.getSharedPreferences("ride_scores", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("record_moments", Context.MODE_PRIVATE).edit().clear().commit()
         com.arunprakashg.pitwall.rides.RidePlaces.clear(context)

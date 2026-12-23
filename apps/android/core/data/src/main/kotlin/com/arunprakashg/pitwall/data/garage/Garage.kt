@@ -54,6 +54,8 @@ data class AlertEvent(
     @ColumnInfo(defaultValue = "") val uuid: String = UUID.randomUUID().toString(),
     @ColumnInfo(defaultValue = "1") val rev: Long = 1,
     @ColumnInfo(defaultValue = "0") val syncedRev: Long = 0,
+    /** Which of the rider's bikes it was about; null for the demo's. */
+    val bikeId: Long? = null,
 )
 
 /** Where the bike was left: the GPS fix at key-off. */
@@ -72,6 +74,8 @@ data class ParkingSpot(
     @ColumnInfo(defaultValue = "") val uuid: String = UUID.randomUUID().toString(),
     @ColumnInfo(defaultValue = "1") val rev: Long = 1,
     @ColumnInfo(defaultValue = "0") val syncedRev: Long = 0,
+    /** Which of the rider's bikes was left there; null for the demo's. */
+    val bikeId: Long? = null,
 )
 
 object AlertSource {
@@ -117,6 +121,10 @@ interface GarageDao {
     @Query("SELECT * FROM alert_event ORDER BY atMs DESC LIMIT 200")
     fun alerts(): Flow<List<AlertEvent>>
 
+    /** The newest alerts about [bike], with the demo's and those no bike is known for, so another bike's can't crowd them out. */
+    @Query("SELECT * FROM alert_event WHERE bikeId IS NULL OR bikeId = :bike ORDER BY atMs DESC LIMIT 200")
+    fun alerts(bike: Long?): Flow<List<AlertEvent>>
+
     @Insert suspend fun insert(a: AlertEvent): Long
 
     @Query("UPDATE alert_event SET detail = :detail WHERE id = :id")
@@ -143,6 +151,10 @@ interface GarageDao {
 
     @Query("SELECT * FROM parking_spot ORDER BY atMs DESC LIMIT 10")
     fun spots(): Flow<List<ParkingSpot>>
+
+    /** The newest spots [bike] was left at, with the demo's and those no bike is known for. */
+    @Query("SELECT * FROM parking_spot WHERE bikeId IS NULL OR bikeId = :bike ORDER BY atMs DESC LIMIT 10")
+    fun spots(bike: Long?): Flow<List<ParkingSpot>>
 
     @Query("SELECT * FROM parking_spot ORDER BY atMs DESC LIMIT 1")
     suspend fun latestSpot(): ParkingSpot?

@@ -107,8 +107,9 @@ object DeviceBackup {
         runCatching { SQLiteDatabase.openDatabase(target.path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL("UPDATE bike SET paired = 0") } }
         pending(app).createNewFile()
         // The bike's pairing belongs to the old phone; the new one pairs again. Model and settings stay.
-        app.getSharedPreferences(PAIRING_PREFS, Context.MODE_PRIVATE).edit()
-            .remove("bike_address").remove("paired_addresses").remove("link_start_ms").remove("link_end_ms").commit()
+        val p = app.getSharedPreferences(PAIRING_PREFS, Context.MODE_PRIVATE)
+        val gone = p.all.keys.filter { it.substringBefore(':') in setOf("bike_address", "paired_addresses", "link_start_ms", "link_end_ms") }
+        p.edit().apply { gone.forEach { remove(it) } }.commit()
     }
 
     /** At app start, after a restore: put each ride's readings back. Safe to call every launch. */

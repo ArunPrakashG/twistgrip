@@ -110,7 +110,7 @@ fun YourBikeScreen(
     val rides by remember { db.rides().finished() }.collectAsState(initial = emptyList())
     var activeId by remember { mutableLongStateOf(settings.bikeId) }
     val model by BikeRepository.model.collectAsState()
-    var learned by remember(model.id) { mutableStateOf(settings.learn(model.id)) }
+    var learned by remember(model.id, activeId) { mutableStateOf(settings.learn(model.id)) }
     var confirmForget by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     var aboutModel by rememberSaveable { mutableStateOf(false) }

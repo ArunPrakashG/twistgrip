@@ -71,6 +71,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -80,6 +81,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
@@ -105,7 +107,7 @@ private class Part(val label: String, val state: State, val words: String)
 @Composable
 private fun systems(): List<Part> {
     val context = LocalContext.current
-    val plan = remember(ServicePlan.changes.intValue) { ServicePlan.of(Settings(context)) }
+    val plan = remember(ServicePlan.changes.intValue, Bikes.active.longValue) { ServicePlan.of(Settings(context)) }
     val v = Live.batteryV.intValue
     val charge = Live.charge
     val t = Live.engineTempC.intValue
@@ -169,9 +171,9 @@ fun HealthScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(12.dp))
         Sensors()
         Spacer(Modifier.height(12.dp))
-        Service()
+        key(Bikes.active.longValue) { Service() }
         Spacer(Modifier.height(12.dp))
-        Chain()
+        key(Bikes.active.longValue) { Chain() }
         BatteryTrend()
         // About this bike (VIN, cluster software, Bluetooth) lives on Your bike now; the demo marker stays here.
         if (Live.source == Source.Demo) Note("Demo bike: every value here is invented.")
@@ -374,7 +376,7 @@ private fun EngineTemp() {
             Spacer(Modifier.height(8.dp))
             BasicText("Warmed up in ${((warm.tMs - samples.first().tMs) / 60_000).coerceAtLeast(1)} min on the last ride", style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
         }
-        OffsetCheck()
+        key(Bikes.active.longValue) { OffsetCheck() }
     }
 }
 

@@ -91,6 +91,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.ble.Pairing
 import com.arunprakashg.pitwall.data.BikeRepository
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
@@ -120,7 +121,9 @@ import com.arunprakashg.pitwall.ui.common.LocalBarClearance
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.Status
 import com.arunprakashg.pitwall.ui.common.rememberAccess
+import com.arunprakashg.pitwall.ui.common.rememberAlerts
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
+import com.arunprakashg.pitwall.ui.common.rememberSpots
 import com.arunprakashg.pitwall.ui.logbook.RideRow
 import com.arunprakashg.pitwall.ui.logbook.km
 import kotlinx.coroutines.delay
@@ -164,10 +167,10 @@ fun GarageScreen(
     val loaded = every != null && bikes != null
     val last = remember(every, bikes) { bikes?.let { b -> every?.firstOrNull { b.own(it.bikeId) } } }
     val rideBikes = remember(every) { every.orEmpty().associate { it.id to it.bikeId } }
-    val allAlerts = rememberLast(Reads.ALERTS) { db.garage().alerts() }
-    val alerts = remember(allAlerts, bikes, rideBikes) { bikes?.let { b -> allAlerts.orEmpty().filter { b.keeps(it.origin, it.rideId, rideBikes) } }.orEmpty() }
-    val allSpots = rememberLast(Reads.SPOTS) { db.garage().spots() }
-    val spot = remember(allSpots, bikes, rideBikes) { bikes?.let { b -> allSpots.orEmpty().firstOrNull { b.keeps(it.origin, it.rideId, rideBikes) } } }
+    val allAlerts = rememberAlerts(bikes)
+    val alerts = remember(allAlerts, bikes, rideBikes) { bikes?.let { b -> allAlerts.orEmpty().filter { b.keeps(it, rideBikes) } }.orEmpty() }
+    val allSpots = rememberSpots(bikes)
+    val spot = remember(allSpots, bikes, rideBikes) { bikes?.let { b -> allSpots.orEmpty().firstOrNull { b.keeps(it, rideBikes) } } }
     val unread = alerts.count { it.atMs > settings.alertsSeenMs }
     val model by BikeRepository.model.collectAsState()
     val owned = rememberLast(Reads.BIKES) { db.bikes().all() }
@@ -238,7 +241,7 @@ fun GarageScreen(
             Tool(Icons.Outlined.PinDrop, "Find bike", spot?.let { Clock.time(it.atMs) }, onOpenFindBike, Modifier.weight(1f).testTag("tool-find-bike"))
         }
 
-        val learned = remember(model.id) { settings.learn(model.id) }
+        val learned = remember(model.id, Bikes.active.longValue) { settings.learn(model.id) }
         val teach = model.support != ModelProfile.Support.VERIFIED && !learned.complete
         if (teach || !model.clusterFeatures) {
             Spacer(Modifier.height(Space.s))

@@ -70,6 +70,7 @@ import com.arunprakashg.pitwall.ui.common.rowTitle
 import com.arunprakashg.pitwall.cluster.Cluster
 import com.arunprakashg.pitwall.cluster.ClusterSetup
 import com.arunprakashg.pitwall.data.BikeRepository
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.designsystem.Pitwall
@@ -110,7 +111,7 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
     val messageText = remember { settings.customMessage }
 
     // Recomputed whenever a setting below changes or the bike confirms a switch-on.
-    val pending = remember(version, name) { ClusterSetup.pending(settings) }
+    val pending = remember(version, name, Bikes.active.longValue) { ClusterSetup.pending(settings) }
 
     var callPreview by remember { mutableIntStateOf(0) }
     var replay by remember { mutableIntStateOf(0) }

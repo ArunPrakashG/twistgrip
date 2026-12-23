@@ -91,6 +91,7 @@ import com.arunprakashg.pitwall.designsystem.Touch
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.component.HoldButton
 import com.arunprakashg.pitwall.alerts.SpeedAlert
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Indicator
@@ -155,7 +156,7 @@ fun CockpitScreen(
             }
         }
         // The economy bar: the live score, smoothed over about a second of frames.
-        LaunchedEffect(Unit) {
+        LaunchedEffect(Bikes.active.longValue) {
             val meter = Eco.Meter()
             val sweet = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
             // A steady tick, not a change flow: a steady cruise sends the same numbers and must keep the average settling.

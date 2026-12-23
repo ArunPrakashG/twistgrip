@@ -108,6 +108,7 @@ object CrashChecks {
                 AlertEvent(
                     atMs = r.atMs, kind = AlertKind.CRASH, source = AlertSource.PITWALL, origin = RideOrigin.BIKE,
                     title = r.answer.title, detail = "From ${r.speed}", rideId = rideId, uuid = r.uuid,
+                    bikeId = com.arunprakashg.pitwall.data.Bikes.current(context),
                 ),
             )
             // Answered while the alert was still being written.

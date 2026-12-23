@@ -493,9 +493,10 @@ object Watch {
         val a = app ?: return
         val origin = if (from == Source.Demo) RideOrigin.DEMO else RideOrigin.BIKE
         val rideId = Recorder.currentRideId
+        val bike = if (from == Source.Demo) null else com.arunprakashg.pitwall.data.Bikes.current(a)
         BikeLog.i(TAG, "$kind ($origin): $title")
         scope.launch {
-            runCatching { PitwallDb.get(a).garage().insert(AlertEvent(atMs = now, kind = kind, source = src, origin = origin, title = title, detail = detail, rideId = rideId)) }
+            runCatching { PitwallDb.get(a).garage().insert(AlertEvent(atMs = now, kind = kind, source = src, origin = origin, title = title, detail = detail, rideId = rideId, bikeId = bike)) }
                 .onSuccess { onSaved?.invoke(it) }
         }
         Automations.alert(a, from == Source.Demo, kind, title, detail)

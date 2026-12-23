@@ -31,7 +31,7 @@ class TripMetersFlowTest {
     @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context ->
         // The bike was last heard at 10,000 km.
         ctx.getSharedPreferences("last_known", Context.MODE_PRIVATE).edit().putInt("odo", 100_000).putLong("at", System.currentTimeMillis() - 3_600_000L).commit()
-        LastKnown.init(ctx)
+        LastKnown.follow(ctx)
     }
     @get:Rule(order = 2) val rule = createAndroidComposeRule<MainActivity>()
 

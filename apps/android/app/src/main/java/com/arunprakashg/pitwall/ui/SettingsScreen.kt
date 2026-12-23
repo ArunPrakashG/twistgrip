@@ -100,6 +100,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.WaterDrop
+import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
@@ -208,7 +209,7 @@ fun SettingsScreen(
     val wiping by HistoryWipe.pending.collectAsState()
     val shown = if (wiping) emptyList() else rides
     val bikes = rememberBikeScope()
-    val learned = remember(model.id) { settings.learn(model.id) }
+    val learned = remember(model.id, Bikes.active.longValue) { settings.learn(model.id) }
     val monthStart = remember {
         Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }.timeInMillis
     }

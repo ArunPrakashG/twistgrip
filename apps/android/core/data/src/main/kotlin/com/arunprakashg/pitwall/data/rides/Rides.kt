@@ -169,8 +169,8 @@ interface RideDao {
 
 @Database(
     entities = [Bike::class, Ride::class, Sample::class, FillUp::class, AlertEvent::class, ParkingSpot::class, SyncTombstone::class, LiveSession::class, LiveTrailPoint::class],
-    version = 9,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9)],
+    version = 10,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
 )
 abstract class PitwallDb : RoomDatabase() {
     abstract fun rides(): RideDao

@@ -6,16 +6,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
+import com.arunprakashg.pitwall.data.PerBike
+import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.protocol.Telemetry
 
 /**
  * The slow-changing readings from the last time the bike was connected, kept across restarts so the
- * garage and health screens have something to show with the bike off. Never fed back into [Live]:
- * alerts and the recorder must only ever see what the bike says now.
+ * garage and health screens have something to show with the bike off. Kept for each of the rider's bikes,
+ * and shown for the active one. Never fed back into [Live]: alerts and the recorder must only ever see
+ * what the bike says now.
  */
 object LastKnown {
     private const val PREFS = "last_known"
     private const val WRITE_EVERY_MS = 10_000L
+    private val NAMES = setOf("odo", "fuel", "range", "battery", "service", "at")
 
     val odoDeciKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val fuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
@@ -26,21 +30,32 @@ object LastKnown {
     val atMs = mutableLongStateOf(0L)
 
     private var prefs: SharedPreferences? = null
+    /** Whose readings these are: [Settings.bikeId]. */
+    private var bike = 0L
     private var wroteMs = 0L
 
-    fun init(context: Context) {
-        if (prefs != null) return
-        val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        prefs = p
-        odoDeciKm.intValue = p.getInt("odo", Telemetry.UNKNOWN)
-        fuelPct.intValue = p.getInt("fuel", Telemetry.UNKNOWN)
-        rangeKm.intValue = p.getInt("range", Telemetry.UNKNOWN)
-        batteryV.intValue = p.getInt("battery", Telemetry.UNKNOWN)
-        serviceDue.intValue = p.getInt("service", Telemetry.UNKNOWN)
-        atMs.longValue = p.getLong("at", 0L)
+    /** Shows what the active bike last said, first keeping what the one before it did. Safe to call again. */
+    @Synchronized
+    fun follow(context: Context) {
+        val now = Settings(context).bikeId
+        if (prefs != null && now == bike) return
+        flush()
+        val p = prefs ?: context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { prefs = it }
+        PerBike.give(p, now) { it in NAMES }
+        bike = now
+        odoDeciKm.intValue = p.getInt(own("odo"), Telemetry.UNKNOWN)
+        fuelPct.intValue = p.getInt(own("fuel"), Telemetry.UNKNOWN)
+        rangeKm.intValue = p.getInt(own("range"), Telemetry.UNKNOWN)
+        batteryV.intValue = p.getInt(own("battery"), Telemetry.UNKNOWN)
+        serviceDue.intValue = p.getInt(own("service"), Telemetry.UNKNOWN)
+        atMs.longValue = p.getLong(own("at"), 0L)
+        wroteMs = 0L
     }
 
+    private fun own(name: String) = PerBike.key(name, bike)
+
     /** Called for every changed frame from the real bike; unknown values leave the old reading alone. */
+    @Synchronized
     fun offer(odo: Int, fuel: Int, range: Int, battery: Int, service: Int, now: Long = System.currentTimeMillis()) {
         var changed = false
         fun take(state: androidx.compose.runtime.MutableIntState, v: Int) {
@@ -53,23 +68,39 @@ object LastKnown {
     }
 
     /** The bike is gone: what it said still held at its last frame, at [seenMs], even if nothing had changed for an hour. */
+    @Synchronized
     fun leave(seenMs: Long) {
         if (seenMs > atMs.longValue && odoDeciKm.intValue != Telemetry.UNKNOWN) atMs.longValue = seenMs
         flush()
     }
 
     /** Write what we have now; called when the link drops so the last seconds are not lost. */
+    @Synchronized
     fun flush(now: Long = System.currentTimeMillis()) {
         val p = prefs ?: return
         wroteMs = now
-        p.edit().putInt("odo", odoDeciKm.intValue).putInt("fuel", fuelPct.intValue).putInt("range", rangeKm.intValue)
-            .putInt("battery", batteryV.intValue).putInt("service", serviceDue.intValue).putLong("at", atMs.longValue).apply()
+        p.edit().putInt(own("odo"), odoDeciKm.intValue).putInt(own("fuel"), fuelPct.intValue).putInt(own("range"), rangeKm.intValue)
+            .putInt(own("battery"), batteryV.intValue).putInt(own("service"), serviceDue.intValue).putLong(own("at"), atMs.longValue).apply()
     }
 
-    /** Forget everything, for when the bike is unpaired and for a fresh start in tests. */
-    fun clear(context: Context) {
+    /** The active bike is unpaired: what it last said goes. The other bikes' readings stay. */
+    @Synchronized
+    fun forget(context: Context) {
+        follow(context)
+        unknown()
+        flush()
+    }
+
+    /** Every bike's readings gone and nothing loaded, for a fresh start in tests. */
+    @Synchronized
+    internal fun clear(context: Context) {
         prefs = null
+        bike = 0L
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
+        unknown()
+    }
+
+    private fun unknown() {
         for (st in listOf(odoDeciKm, fuelPct, rangeKm, batteryV, serviceDue)) st.intValue = Telemetry.UNKNOWN
         atMs.longValue = 0L
         wroteMs = 0L

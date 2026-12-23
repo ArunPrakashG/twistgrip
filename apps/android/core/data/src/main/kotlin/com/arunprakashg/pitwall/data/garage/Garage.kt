@@ -152,8 +152,8 @@ interface GarageDao {
     @Query("SELECT * FROM parking_spot ORDER BY atMs DESC LIMIT 10")
     fun spots(): Flow<List<ParkingSpot>>
 
-    /** The newest spots [bike] was left at, with the demo's and those no bike is known for. */
-    @Query("SELECT * FROM parking_spot WHERE bikeId IS NULL OR bikeId = :bike ORDER BY atMs DESC LIMIT 10")
+    /** The newest spots [bike] was left at, with those no bike is known for, and the demo's when there is no bike. */
+    @Query("SELECT * FROM parking_spot WHERE (bikeId IS NULL OR bikeId = :bike) AND (origin != 'demo' OR :bike IS NULL) ORDER BY atMs DESC LIMIT 10")
     fun spots(bike: Long?): Flow<List<ParkingSpot>>
 
     @Query("SELECT * FROM parking_spot ORDER BY atMs DESC LIMIT 1")

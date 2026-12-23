@@ -13,6 +13,7 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.content.res.ResourcesCompat
 import com.arunprakashg.pitwall.data.rides.Ride
+import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.Sample
 import java.io.File
 import java.io.OutputStream
@@ -134,7 +135,7 @@ internal object RideFiles {
             add(km(ride.distanceKm) to Units.distUnit.uppercase())
             add((ride.durationS / 60).toString() to "MIN")
             if (options.showTop) add(Units.speed(ride.maxSpeedKmh).toString() to "TOP ${Units.speedUnit.uppercase()}")
-            add(Units.speed(ride.avgSpeedKmh).toString() to "AVG ${Units.speedUnit.uppercase()}")
+            add(Units.speed(RideMath.averageKmh(ride)).toString() to "AVG ${Units.speedUnit.uppercase()}")
         }
         val colW = (w - 160f) / cols.size
         cols.forEachIndexed { i, (value, label) ->

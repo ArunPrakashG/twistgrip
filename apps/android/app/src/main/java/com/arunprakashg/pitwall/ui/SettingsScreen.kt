@@ -100,6 +100,7 @@ import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Straighten
 import androidx.compose.material.icons.outlined.WaterDrop
+import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
@@ -618,14 +619,14 @@ internal object RideExport {
         val time = SimpleDateFormat("HH:mm", Locale.US)
         val rides = kotlinx.coroutines.runBlocking { PitwallDb.get(context).rides().finished().first() }.sortedBy { it.startMs }
         out.bufferedWriter().use { w ->
-            w.write("date,start,end,title,bike,distance_km,moving_min,avg_kmh,top_kmh,top_rpm,fuel_used_pct\n")
+            w.write("date,start,end,title,bike,distance_km,riding_min,avg_kmh,top_kmh,top_rpm,fuel_used_pct\n")
             for (r in rides) {
                 val bike = r.modelId?.let { com.arunprakashg.pitwall.protocol.Models.byId(it).shortName }.orEmpty()
                 val cells = listOf(
                     day.format(Date(r.startMs)), time.format(Date(r.startMs)), r.endMs?.let { time.format(Date(it)) }.orEmpty(),
                     com.arunprakashg.pitwall.ui.logbook.rideTitle(r), bike,
                     String.format(Locale.US, "%.1f", r.distanceKm), (r.durationS / 60).toString(),
-                    r.avgSpeedKmh.toString(), r.maxSpeedKmh.toString(), r.maxRpm.toString(), r.fuelUsedPct?.toString().orEmpty(),
+                    RideMath.averageKmh(r).toString(), r.maxSpeedKmh.toString(), r.maxRpm.toString(), r.fuelUsedPct?.toString().orEmpty(),
                 )
                 w.write(cells.joinToString(",") { if (it.contains(',') || it.contains('"')) "\"" + it.replace("\"", "\"\"") + "\"" else it })
                 w.write("\n")

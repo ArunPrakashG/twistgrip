@@ -365,7 +365,7 @@ private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
     }
 }
 
-/** Each ride as a dot, average speed across and km/l up (better is higher in either unit), with the trend dashed. */
+/** Each ride as a dot, average speed while moving across and km/l up (better is higher in either unit), with the trend dashed. */
 @Composable
 private fun Scatter(list: List<Economy>, sel: Economy) {
     val c = Pitwall.colors
@@ -374,7 +374,7 @@ private fun Scatter(list: List<Economy>, sel: Economy) {
     val minY = kotlin.math.floor(list.minOf { it.kmpl }) - 0.5
     val maxY = kotlin.math.ceil(list.maxOf { it.kmpl }) + 0.5
     Column {
-        Canvas(Modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = "Economy by average speed, ${list.size} rides" }) {
+        Canvas(Modifier.fillMaxWidth().height(140.dp).semantics { contentDescription = "Economy by average speed while moving, ${list.size} rides" }) {
             val left = 28.dp.toPx()
             fun x(v: Double) = left + ((v - minX) / (maxX - minX).coerceAtLeast(1.0) * (size.width - left)).toFloat()
             fun y(v: Double) = ((1 - (v - minY) / (maxY - minY)) * size.height).toFloat()
@@ -406,7 +406,7 @@ private fun Scatter(list: List<Economy>, sel: Economy) {
         Row(Modifier.fillMaxWidth().padding(start = 28.dp, top = 4.dp)) {
             BasicText("${Units.speed(minX.toInt())}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
             Spacer(Modifier.weight(1f))
-            BasicText("AVG ${Units.speedUnit.uppercase()}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
+            BasicText("MOVING AVERAGE, ${Units.speedUnit.uppercase()}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
             Spacer(Modifier.weight(1f))
             BasicText("${Units.speed(maxX.toInt())}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
         }

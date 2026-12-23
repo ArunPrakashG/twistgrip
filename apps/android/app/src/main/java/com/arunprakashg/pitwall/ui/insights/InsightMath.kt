@@ -11,6 +11,7 @@ import com.arunprakashg.pitwall.data.GaugePoint
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.Sample
+import com.arunprakashg.pitwall.rides.RideCounts
 import java.util.Calendar
 import java.util.SortedMap
 import java.util.TreeMap
@@ -89,10 +90,11 @@ object InsightMath {
         set(Calendar.DAY_OF_MONTH, 1); set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
 
-    /** Everything a month needs from one ride's samples. */
-    internal fun sums(ride: Ride, samples: List<Sample>): RideSums {
-        // Upshifts: the rpm just before the gear goes up by one.
+    /** Everything a month needs from one ride's samples, and [shifts] as its frames show them when the phone still has those. */
+    internal fun sums(ride: Ride, samples: List<Sample>, shifts: List<RideCounts.Shift>? = null): RideSums {
+        // Upshifts: the rpm just before the gear goes up by one. Samples show it up to a second early.
         val upshifts = ArrayList<RideSums.Upshift>()
+        shifts?.mapTo(upshifts) { RideSums.Upshift(it.gear, it.kmh, it.rpm) }
         // Slowing: speed lost with the brake on, on the engine, and to anything else.
         var brakeLoss = 0L
         var engineLoss = 0L
@@ -137,7 +139,7 @@ object InsightMath {
             for (i in 1 until list.size) {
                 val a = list[i - 1]; val b = list[i]
                 val ga = a.gear; val gb = b.gear; val rpm = a.rpm
-                if (ga != null && gb != null && ga in 1..8 && gb == ga + 1 && rpm != null && rpm > 0) upshifts += RideSums.Upshift(ga, a.speedKmh ?: 0, rpm)
+                if (shifts == null && ga != null && gb != null && ga in 1..8 && gb == ga + 1 && rpm != null && rpm > 0) upshifts += RideSums.Upshift(ga, a.speedKmh ?: 0, rpm)
                 val sa = a.speedKmh; val sb = b.speedKmh
                 if (sa != null && sb != null && sb < sa) {
                     when {

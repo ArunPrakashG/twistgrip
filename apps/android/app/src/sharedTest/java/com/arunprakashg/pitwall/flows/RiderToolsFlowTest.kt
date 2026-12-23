@@ -178,6 +178,6 @@ class RiderToolsFlowTest {
         val secs = rule.onNode(runTime).fetchSemanticsNode().config[SemanticsProperties.ContentDescription].first()
             .removePrefix("Run took ").removeSuffix(" seconds").toDouble()
         assertTrue("0-60 took $secs s", secs in 2.4..3.4)
-        rule.onNodeWithText("The cluster's own 0–60 timer says 4.80 s.").performScrollTo().assertExists()
+        rule.onNodeWithText("The cluster's own 0–60 timer says 4.8 s.").performScrollTo().assertExists()
     }
 }

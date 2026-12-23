@@ -314,7 +314,7 @@ object DemoBike {
                 if (FrameDecoder.decode(frame, t, now) && t.changed != 0L) Live.publish(t, Source.Demo)
                 Recorder.onFrame(Source.Demo, frame, t, now)
                 Watch.onFrame(Source.Demo, t, now)
-                Launch.onFrame(Source.Demo, t, now)
+                Launch.onFrame(Source.Demo, frame, t, now)
                 val speed = t[Field.SPEED_KMH]
                 if (lastMs != 0L && speed > 0) distM += speed / 3.6 * (now - lastMs) / 1000.0
                 lastMs = now

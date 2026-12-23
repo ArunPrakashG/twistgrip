@@ -566,7 +566,7 @@ private fun moments(r: Ride, rp: Replay, alerts: List<AlertEvent>, spots: List<P
         out += Moment(st.fromMs, Icons.Outlined.Pause, c.warn, "Stopped for ${if (m >= 1) "$m min" else "${st.seconds} s"}", listOfNotNull(kmAt(st.fromMs), "Off the bike until ${Clock.time(st.toMs)}").joinToString(SEP), "break", "Breaks", stop = true)
     }
     samples.maxByOrNull { it.speedKmh ?: 0 }?.takeIf { (it.speedKmh ?: 0) > 0 }?.let { top ->
-        out += Moment(top.tMs, Icons.Outlined.Speed, c.danger, "Top speed, ${Units.speed(top.speedKmh ?: 0)}\u00A0${Units.speedUnit.replace("/", "\u2060/\u2060")}", kmAt(top.tMs) ?: "", "top", "Top speed")
+        out += Moment(top.tMs, Icons.Outlined.Speed, c.danger, "Top speed, ${Units.speed(maxOf(r.maxSpeedKmh, top.speedKmh ?: 0))}\u00A0${Units.speedUnit.replace("/", "\u2060/\u2060")}", kmAt(top.tMs) ?: "", "top", "Top speed")
     }
     return out.sortedBy { it.atMs }
 }

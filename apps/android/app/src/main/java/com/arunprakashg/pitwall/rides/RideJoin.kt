@@ -8,6 +8,7 @@ import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideDao
 import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.RideOrigin
+import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.protocol.FrameFile
 import java.io.File
 
@@ -48,7 +49,11 @@ object RideJoin {
         val merged = RideMath.summarise(
             first.copy(endMs = null, upshifts = first.upshifts + second.upshifts, clutchlessUpshifts = first.clutchlessUpshifts + second.clutchlessUpshifts),
             dao.samples(first.id),
-        ).copy(endMs = second.endMs)
+        ).copy(
+            // Counted off every frame, so the two rides know them better than their samples do.
+            endMs = second.endMs, maxSpeedKmh = maxOf(first.maxSpeedKmh, second.maxSpeedKmh), maxRpm = maxOf(first.maxRpm, second.maxRpm),
+            brakeCount = first.brakeCount + second.brakeCount,
+        )
         dao.update(merged)
         return merged
     }
@@ -66,15 +71,6 @@ object RideJoin {
         val before = samples.filter { it.tMs < atMs }
         val after = samples.filter { it.tMs >= atMs }
         if (before.isEmpty() || after.isEmpty()) return null
-        // The frames counted the shifts; the samples only show them once a second, so they say how to share the counts out,
-        // and when they show none, the counts go by time.
-        val a = shiftsIn(before); val b = shiftsIn(after)
-        fun share(n: Int, x: Int, y: Int): Int {
-            val (p, q) = if (x + y > 0) x to y else before.size to after.size
-            return Math.round(n * p.toDouble() / (p + q)).toInt()
-        }
-        val firstUps = share(ride.upshifts, a.first, b.first)
-        val firstQs = share(ride.clutchlessUpshifts, a.second, b.second).coerceAtMost(firstUps)
         val id = dao.insert(Ride(origin = ride.origin, startMs = after.first().tMs, endMs = ride.endMs ?: after.last().tMs, modelId = ride.modelId, bikeId = ride.bikeId))
         dao.moveSamplesFrom(ride.id, id, atMs)
         garage.moveSpotsFrom(ride.id, id, atMs)
@@ -82,23 +78,58 @@ object RideJoin {
         val dir = Recorder.ridesDir(app)
         val secondFrames = ride.framesFile?.let { splitFrames(dir, it, "$id.pwf", atMs) }
         val created = dao.get(id) ?: return null
-        val second = RideMath.summarise(created.copy(endMs = null), after)
-            .copy(endMs = ride.endMs ?: after.last().tMs, framesFile = secondFrames, upshifts = ride.upshifts - firstUps,
-                clutchlessUpshifts = (ride.clutchlessUpshifts - firstQs).coerceAtMost(ride.upshifts - firstUps))
-        dao.update(second)
-        dao.update(RideMath.summarise(ride.copy(endMs = null), before).copy(endMs = before.last().tMs, upshifts = firstUps, clutchlessUpshifts = firstQs))
+        val (one, two) = shareCounts(
+            ride,
+            RideMath.summarise(ride.copy(endMs = null), before), before, ride.framesFile?.let { RideCounts.of(File(dir, it), ride.modelId) },
+            RideMath.summarise(created.copy(endMs = null), after), after, secondFrames?.let { RideCounts.of(File(dir, it), ride.modelId) },
+        )
+        dao.update(two.copy(endMs = ride.endMs ?: after.last().tMs, framesFile = secondFrames))
+        dao.update(one.copy(endMs = before.last().tMs))
         BikeLog.i(TAG, "ride ${ride.id} split at $atMs into ${ride.id} and $id")
         return dao.get(id)
     }
 
+    /**
+     * The two halves of [ride] with its peaks and counts shared between them, so that together they come to what it had:
+     * the half that got nearest to a peak keeps it, and each count goes by what the halves count themselves. That is by
+     * their frames, or by their samples, once a second, when the phone doesn't have the frames of both.
+     */
+    private fun shareCounts(
+        ride: Ride, first: Ride, before: List<Sample>, firstCounts: RideCounts?, second: Ride, after: List<Sample>, secondCounts: RideCounts?,
+    ): Pair<Ride, Ride> {
+        val frames = firstCounts != null && secondCounts != null
+        val a = if (frames) firstCounts.on(first) else first
+        val b = if (frames) secondCounts.on(second) else second
+        fun share(n: Int, x: Int, y: Int): Int {
+            // When neither half shows any, the count goes by time.
+            val (p, q) = if (x + y > 0) x to y else before.size to after.size
+            return Math.round(n * p.toDouble() / (p + q)).toInt()
+        }
+        val s = if (frames) (a.upshifts to a.clutchlessUpshifts) to (b.upshifts to b.clutchlessUpshifts) else shiftsIn(before) to shiftsIn(after)
+        val ups = share(ride.upshifts, s.first.first, s.second.first)
+        val qs = share(ride.clutchlessUpshifts, s.first.second, s.second.second).coerceAtMost(ups)
+        val brakes = share(ride.brakeCount, a.brakeCount, b.brakeCount)
+        val fast = a.maxSpeedKmh >= b.maxSpeedKmh
+        val high = a.maxRpm >= b.maxRpm
+        fun peak(own: Int, whole: Int, here: Boolean) = if (here) whole else minOf(own, whole)
+        return a.copy(
+            maxSpeedKmh = peak(a.maxSpeedKmh, ride.maxSpeedKmh, fast), maxRpm = peak(a.maxRpm, ride.maxRpm, high),
+            brakeCount = brakes, upshifts = ups, clutchlessUpshifts = qs,
+        ) to b.copy(
+            maxSpeedKmh = peak(b.maxSpeedKmh, ride.maxSpeedKmh, !fast), maxRpm = peak(b.maxRpm, ride.maxRpm, !high),
+            brakeCount = ride.brakeCount - brakes, upshifts = ride.upshifts - ups,
+            clutchlessUpshifts = (ride.clutchlessUpshifts - qs).coerceAtMost(ride.upshifts - ups),
+        )
+    }
+
     /** Upshifts while moving between one sample and the next, and of those the ones with the throttle open. */
-    private fun shiftsIn(samples: List<com.arunprakashg.pitwall.data.rides.Sample>): Pair<Int, Int> {
+    private fun shiftsIn(samples: List<Sample>): Pair<Int, Int> {
         var ups = 0; var qs = 0
         for (k in 1 until samples.size) {
             val g0 = samples[k - 1].gear ?: continue; val g1 = samples[k].gear ?: continue
             if (g0 in 1..5 && g1 == g0 + 1 && (samples[k].speedKmh ?: 0) > 0) {
                 ups++
-                if ((samples[k - 1].throttlePct ?: 0) >= Recorder.QS_THROTTLE_PCT) qs++
+                if ((samples[k - 1].throttlePct ?: 0) >= RideCounts.QS_THROTTLE_PCT) qs++
             }
         }
         return ups to qs

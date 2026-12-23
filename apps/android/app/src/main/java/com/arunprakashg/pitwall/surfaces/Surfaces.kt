@@ -67,8 +67,8 @@ object Surfaces {
         scope.launch {
             Recorder.recording.collect { rec ->
                 if (rec != null) Automations.send(app, Automations.RIDE_STARTED, rec == Source.Demo) {
-                    Live.fuelPct.intValue.takeIf { it != Telemetry.UNKNOWN }?.let { putExtra(Automations.EXTRA_FUEL_PCT, it) }
-                    Live.rangeKm.intValue.takeIf { it != Telemetry.UNKNOWN }?.let { putExtra(Automations.EXTRA_RANGE_KM, it) }
+                    Live.uprightFuelPct.intValue.takeIf { it != Telemetry.UNKNOWN }?.let { putExtra(Automations.EXTRA_FUEL_PCT, it) }
+                    Live.uprightRangeKm.intValue.takeIf { it != Telemetry.UNKNOWN }?.let { putExtra(Automations.EXTRA_RANGE_KM, it) }
                 }
                 if (rec == null) {
                     // Muting lasts until the ride ends.

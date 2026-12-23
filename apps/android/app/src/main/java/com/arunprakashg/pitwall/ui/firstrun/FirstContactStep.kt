@@ -106,15 +106,17 @@ internal fun FirstContactStep(onBack: () -> Unit, onNext: () -> Unit, onDiagnost
                 )
             }
             Spacer(Modifier.height(16.dp))
-            val fuel = Live.fuelPct.intValue
-            val range = Live.rangeKm.intValue
+            // A bike being paired is usually on its stand, where the gauge reads high: show it, and say so.
+            val onStand = Live.uprightFuelPct.intValue == Telemetry.UNKNOWN && Live.standFuelPct.intValue != Telemetry.UNKNOWN
+            val fuel = if (onStand) Live.standFuelPct.intValue else Live.uprightFuelPct.intValue
+            val range = Live.uprightRangeKm.intValue
             val volts = Live.batteryV.intValue
             val faults = Live.sensorFaults.intValue
             val mil = Live.mil.intValue != 0
             val kmpl = Live.avgKmpl.intValue.takeIf { it != Telemetry.UNKNOWN } ?: bike.avgKmpl
             Column(Modifier.padding(horizontal = 24.dp).testTag("firstcontact-facts"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Fact("FUEL", if (range != Telemetry.UNKNOWN) "$range KM" else "", known(fuel), "%", Modifier.weight(1f))
+                    Fact("FUEL", if (onStand) "ON THE STAND" else if (range != Telemetry.UNKNOWN) "$range KM" else "", known(fuel), "%", Modifier.weight(1f))
                     Fact("BATTERY", if (Live.rpm.intValue == 0) "ENGINE OFF" else "RUNNING", known(volts), "V", Modifier.weight(1f))
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

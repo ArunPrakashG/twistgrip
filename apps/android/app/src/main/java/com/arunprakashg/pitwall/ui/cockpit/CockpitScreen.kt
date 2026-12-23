@@ -463,7 +463,7 @@ private fun StatGrid() {
     Crossfade(warnings, animationSpec = if (reduced) snap() else tween(Motion.MEDIUM, easing = Motion.Standard), label = "stat-grid") { w ->
         val tiles = buildList<@Composable (Modifier) -> Unit> {
             add { StatCard("THIS RIDE", rideKm(), it, unit = Units.distUnit) }
-            add { StatCard("RANGE", fmtUnknown(Live.rangeKm.intValue, true), it, unit = Units.distUnit) }
+            add { StatCard("RANGE", fmtUnknown(Live.uprightRangeKm.intValue, true), it, unit = Units.distUnit) }
             add { FuelCard(it) }
             w.engine?.let { e -> add { EngineCard(e, it) } }
             w.battery?.let { b -> add { BatteryCard(b, it) } }
@@ -481,7 +481,7 @@ private fun StatGrid() {
 @Composable
 private fun FuelCard(modifier: Modifier) {
     val c = Pitwall.colors
-    val fuel = Live.fuelPct.intValue
+    val fuel = Live.uprightFuelPct.intValue
     StatCard("FUEL", fmtUnknown(fuel), modifier, unit = "%", valueColor = if (fuel in 0..15) c.warn else c.text1) {
         fractionBar(if (fuel < 0) 0f else fuel / 100f, c.bg3, if (fuel in 0..15) c.warn else c.gaugeFill)
     }
@@ -549,8 +549,8 @@ private fun FocusBody(rpm: () -> Float) {
                 GearReadout(150.sp, Modifier.align(Alignment.Center).padding(top = 20.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                StatCard("RANGE", fmtUnknown(Live.rangeKm.intValue, true), Modifier.fillMaxWidth(), unit = Units.distUnit, height = 74.dp, valueSize = 28.sp)
-                val fuel = Live.fuelPct.intValue
+                StatCard("RANGE", fmtUnknown(Live.uprightRangeKm.intValue, true), Modifier.fillMaxWidth(), unit = Units.distUnit, height = 74.dp, valueSize = 28.sp)
+                val fuel = Live.uprightFuelPct.intValue
                 StatCard("FUEL", fmtUnknown(fuel), Modifier.fillMaxWidth(), unit = "%", height = 74.dp, valueSize = 28.sp) {
                     fractionBar(if (fuel < 0) 0f else fuel / 100f, c.bg3, if (fuel in 0..15) c.warn else c.gaugeFill)
                 }
@@ -586,9 +586,9 @@ private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Uni
             ) {
                 RecRow()
                 LandscapeRow("RIDE", rideKm(), Units.distUnit)
-                LandscapeRow("RANGE", fmtUnknown(Live.rangeKm.intValue, true), Units.distUnit)
+                LandscapeRow("RANGE", fmtUnknown(Live.uprightRangeKm.intValue, true), Units.distUnit)
                 // The board has lean here; the bike doesn't send it, so fuel keeps the slot.
-                LandscapeRow("FUEL", fmtUnknown(Live.fuelPct.intValue), "%", last = true)
+                LandscapeRow("FUEL", fmtUnknown(Live.uprightFuelPct.intValue), "%", last = true)
             }
         }
         Spacer(Modifier.height(12.dp))

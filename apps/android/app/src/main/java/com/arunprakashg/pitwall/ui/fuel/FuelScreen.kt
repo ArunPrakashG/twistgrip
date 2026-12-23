@@ -142,6 +142,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     val pct = Live.uprightFuelPct.intValue
     val range = Live.uprightRangeKm.intValue
     val sub = when {
+        pct == UNKNOWN && Live.sideStand.intValue == 1 -> "Lift the bike off its stand to read the fuel"
         pct == UNKNOWN -> "Waiting for the bike"
         range < 0 -> "$pct%"
         else -> "$pct% · about $range km left"

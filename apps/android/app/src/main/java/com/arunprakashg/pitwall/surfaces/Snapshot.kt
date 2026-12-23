@@ -63,7 +63,7 @@ object Snapshots {
         val liveFuel = Live.uprightFuelPct.intValue.known()
         val liveRange = Live.uprightRangeKm.intValue.known()
         // Remember the last upright reading, so a widget still has it when the bike is off.
-        if (source != Source.None && liveFuel != null &&
+        if (source != Source.None && liveFuel != null && Live.uprightSure &&
             (p.getInt("fuel", -1) != liveFuel || p.getInt("range", -1) != (liveRange ?: -1) || p.getBoolean("demo", false) != (source == Source.Demo))
         ) {
             p.edit().putInt("fuel", liveFuel).putInt("range", liveRange ?: -1).putBoolean("demo", source == Source.Demo).apply()

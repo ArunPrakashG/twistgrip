@@ -122,8 +122,10 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
 
         SectionHeader("FUEL AND TRIP")
         GroupCard {
-            Fact("Fuel", Live.fuelPct.intValue.known()?.let { "$it %" }, first = true)
-            Fact("Range", Live.rangeKm.intValue.known()?.let { "${Units.dist(it)} ${Units.distUnit}" })
+            // What the bike says now, so on the stand it says so: every other page keeps the upright reading.
+            val onStand = if (Live.sideStand.intValue == 1) " on the stand" else ""
+            Fact("Fuel", Live.fuelPct.intValue.known()?.let { "$it %$onStand" }, first = true)
+            Fact("Range", Live.rangeKm.intValue.known()?.let { "${Units.dist(it)} ${Units.distUnit}$onStand" })
             val avg = Live.avgKmpl.intValue.known()?.takeIf { it > 0 }
             val tripEco = Live.tripKmpl.intValue.known()?.takeIf { it > 0 }
             val tripKm = state.tripKm?.takeIf { bike }

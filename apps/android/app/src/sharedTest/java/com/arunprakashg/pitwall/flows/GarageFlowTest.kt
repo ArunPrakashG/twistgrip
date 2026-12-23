@@ -49,7 +49,7 @@ import org.robolectric.annotation.GraphicsMode
 class GarageFlowTest {
 
     private val now = System.currentTimeMillis()
-    private val parkedAt = now - 40 * 60_000L
+    private val parkedAt = earlierToday(40)
 
     private fun ride(start: Long, km: Double) = Ride(
         origin = RideOrigin.BIKE, startMs = start, endMs = start + 30 * 60_000L, durationS = 1_800, distanceKm = km,

@@ -146,7 +146,7 @@ class PerBikeFlowTest {
             // The other bike: everything above is its own.
             switchTo(rtr)
             waitFor("12,345")
-            rule.onNodeWithContentDescription("Alerts, 1 new").assertExists()
+            rule.awaitNode(hasContentDescription("Alerts, 1 new")).assertExists()
             rule.onNodeWithTag("tool-find-bike").scrollTap()
             rule.waitUntil(5_000) { rule.onAllNodesWithTag("spot-headline").fetchSemanticsNodes().isNotEmpty() }
             back()

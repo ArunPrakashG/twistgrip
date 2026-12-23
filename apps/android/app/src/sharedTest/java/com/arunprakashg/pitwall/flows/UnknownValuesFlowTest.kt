@@ -1,14 +1,23 @@
 package com.arunprakashg.pitwall.flows
 
 import android.content.Context
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.arunprakashg.pitwall.data.Clock
+import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
@@ -21,6 +30,7 @@ import com.arunprakashg.pitwall.protocol.FrameDecoder
 import com.arunprakashg.pitwall.protocol.SensorFaults
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.MainActivity
+import java.util.Calendar
 import kotlinx.coroutines.runBlocking
 import org.junit.Rule
 import org.junit.Test
@@ -52,6 +62,10 @@ class UnknownValuesFlowTest {
     private val bytes = ByteArray(Frame.SIZE)
     private var clock = 1_000_000L
 
+    private fun connect() {
+        if (Live.source != Source.Bike) { Live.clock = { clock }; Live.switchTo(Source.Bike) }
+    }
+
     private fun publish() {
         FrameDecoder.decode(bytes, telemetry, System.currentTimeMillis())
         Live.countFrame(Source.Bike)
@@ -60,13 +74,14 @@ class UnknownValuesFlowTest {
 
     /** What the engine is doing, [afterMs] later. */
     private fun live(rpm: Int, afterMs: Long = 0) = rule.runOnUiThread {
-        if (Live.source != Source.Bike) { Live.clock = { clock }; Live.switchTo(Source.Bike) }
+        connect()
         clock += afterMs
         FrameBuilder.live(bytes, 0, 123_450, fuelPct = 50, topSpeedKmh = 120, throttlePct = 5, zeroTo60DeciS = -1, avgKmpl = 34, rpm = rpm)
         publish()
     }
 
     private fun status(volts: Int, gear: Int = 0, faults: Int = 0, brake: Boolean = false) = rule.runOnUiThread {
+        connect()
         FrameBuilder.status(bytes, gear = gear, engineTempC = 80, batteryV = volts, brake = brake, sensorFaults = faults)
         publish()
     }
@@ -158,5 +173,37 @@ class UnknownValuesFlowTest {
         status(volts = 14, gear = 0)
         rule.waitForIdle()
         rule.onNode(hasContentDescription("Neutral")).assertExists()
+    }
+
+    @Test fun nothingToCountFromIsNotOnTrack() {
+        // Both were logged, but the bike hasn't sent its odometer, so there is no saying how far along they are.
+        val settings = Settings(freshApp.context)
+        settings.serviceLastKm = 12_000f
+        settings.chainLubeKm = 12_300f
+        rule.tab("Cockpit").performClick()
+        rule.onNodeWithTag("cockpit-throttle", useUnmergedTree = true).assertTextEquals("--")
+        back()
+        status(volts = 14)
+        rule.onNodeWithTag("chip-battery").scrollTap()
+        rule.onNodeWithTag("health").assertExists()
+        rule.onAllNodesWithText("ON TRACK").assertCountEquals(0)
+        rule.onAllNodesWithText("WAITING").assertCountEquals(2)
+        // 12,345 km: 345 since the service, 45 since the lube.
+        live(rpm = 1_450)
+        rule.waitForIdle()
+        rule.onAllNodesWithText("ON TRACK").assertCountEquals(2)
+    }
+
+    @Test fun aSpotFromAnotherDaySaysWhich() {
+        val at = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -2); set(Calendar.HOUR_OF_DAY, 7); set(Calendar.MINUTE, 49) }.timeInMillis
+        val day = Clock.format("d MMM", at)
+        runBlocking { PitwallDb.get(freshApp.context).garage().insert(ParkingSpot(atMs = at, lat = 12.9716, lon = 77.5946, origin = RideOrigin.BIKE)) }
+        rule.awaitNode(hasContentDescription("Find bike, parked $day at 7:49 AM"))
+        rule.onNode(hasText(day).and(hasAnyAncestor(hasTestTag("tool-find-bike"))), useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("tool-find-bike").performScrollTo().tap()
+        rule.awaitNode(hasText("Parked $day"))
+        rule.onNodeWithText("LAST SEEN ${day.uppercase()}").assertExists()
+        rule.onNodeWithText("Saved $day at 7:49 AM at key-off", substring = true).assertExists()
+        rule.onNodeWithContentDescription("Map with the bike parked $day at 7:49 AM").assertExists()
     }
 }

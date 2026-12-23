@@ -74,9 +74,6 @@ import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.Panel
 import com.arunprakashg.pitwall.ui.common.rememberSpots
 import com.arunprakashg.pitwall.ui.map.SpotMap
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 @Composable
 fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -114,7 +111,6 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         }
         return
     }
-    val time = hhmm(spot.atMs)
     var sheetPx by remember { mutableIntStateOf(0) }
     // Spots tagged from the handlebar on the ride that ended here.
     val ride = spot.rideId?.let { id -> rides?.firstOrNull { it.id == id } }
@@ -122,7 +118,7 @@ fun FindBikeScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     Box(modifier.fillMaxSize().background(c.bg0).testTag("find-bike")) {
         if (sheetPx > 0) SpotMap(
-            spot.lat, spot.lon, "Map with the bike parked at $time",
+            spot.lat, spot.lon, "Map with the bike parked ${Clock.at(spot.atMs)}",
             Modifier.fillMaxSize(), shape = RectangleShape, bottomInsetPx = sheetPx,
         )
         // Header over the map, on a fade so it reads on any tile.
@@ -149,7 +145,9 @@ private fun Sheet(spot: ParkingSpot, ride: Ride?, tags: List<ParkingSpot>, modif
     val location = rememberAccess(Access.Location)
     val here = remember(location.allowed) { lastKnown(context) }
     val metres = here?.let { distance(it.latitude, it.longitude, spot.lat, spot.lon) }
-    val time = hhmm(spot.atMs)
+    // A spot from another day says which: on its own, a time reads as today's.
+    val day = Clock.day(spot.atMs)
+    val short = (day ?: hhmm(spot.atMs)).uppercase()
     Column(
         modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).background(c.bg1)
             .padding(horizontal = 24.dp).padding(top = 10.dp, bottom = 24.dp),
@@ -164,19 +162,19 @@ private fun Sheet(spot: ParkingSpot, ride: Ride?, tags: List<ParkingSpot>, modif
             ) {
                 Box(Modifier.size(7.dp).clip(CircleShape).border(1.5.dp, c.text3, CircleShape))
                 Spacer(Modifier.width(6.dp))
-                DataLabel(if (spot.origin == RideOrigin.DEMO) "DEMO · $time" else "LAST SEEN $time")
+                DataLabel(if (spot.origin == RideOrigin.DEMO) "DEMO · $short" else "LAST SEEN $short")
             }
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) {}.testTag("spot-headline")) {
             BasicText(
-                metres?.let { distanceText(it).removeSuffix(" away") } ?: "Parked at $time",
+                metres?.let { distanceText(it).removeSuffix(" away") } ?: "Parked ${day ?: Clock.at(spot.atMs)}",
                 style = Pitwall.type.numL.copy(fontSize = 40.sp, lineHeight = 44.sp, color = c.text1),
             )
             metres?.let { BasicText("  · ${walkMinutes(it)} min walk", Modifier.padding(bottom = 6.dp), style = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text2)) }
         }
         BasicText(
-            listOfNotNull("Saved at $time at key-off", spot.accuracyM?.let { "±${it.roundToInt()} m" }).joinToString(" · "),
+            listOfNotNull("Saved ${Clock.at(spot.atMs)} at key-off", spot.accuracyM?.let { "±${it.roundToInt()} m" }).joinToString(" · "),
             style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3),
         )
         Spacer(Modifier.height(16.dp))
@@ -194,7 +192,7 @@ private fun Sheet(spot: ParkingSpot, ride: Ride?, tags: List<ParkingSpot>, modif
         }
         if (tags.isNotEmpty()) {
             Spacer(Modifier.height(20.dp))
-            DataLabel("TAGGED FROM THE HANDLEBAR · ${dayLabel(spot.atMs)}")
+            DataLabel("TAGGED FROM THE HANDLEBAR · ${(day ?: "today").uppercase()}")
             Spacer(Modifier.height(10.dp))
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 tags.forEach { t ->
@@ -225,18 +223,6 @@ private fun Sheet(spot: ParkingSpot, ride: Ride?, tags: List<ParkingSpot>, modif
 }
 
 private fun hhmm(ms: Long) = Clock.time(ms)
-
-private fun dayLabel(ms: Long): String {
-    val day = 86_400_000L
-    val tz = java.util.TimeZone.getDefault()
-    val today = (System.currentTimeMillis() + tz.getOffset(System.currentTimeMillis())) / day
-    val that = (ms + tz.getOffset(ms)) / day
-    return when (today - that) {
-        0L -> "TODAY"
-        1L -> "YESTERDAY"
-        else -> SimpleDateFormat("d MMM", Locale.UK).format(Date(ms)).uppercase()
-    }
-}
 
 internal fun lastKnown(context: Context): Location? {
     if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return null

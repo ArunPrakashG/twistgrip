@@ -51,7 +51,7 @@ class RiderToolsFlowTest {
     private val rideStart = Calendar.getInstance().apply {
         set(Calendar.HOUR_OF_DAY, 7); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
     }.timeInMillis
-    private val parkedAt = System.currentTimeMillis() - 20 * 60_000L
+    private val parkedAt = earlierToday(20)
 
     @get:Rule(order = 0) val permissions = grantAppPermissions()
     @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context -> runBlocking { seed(ctx) } }

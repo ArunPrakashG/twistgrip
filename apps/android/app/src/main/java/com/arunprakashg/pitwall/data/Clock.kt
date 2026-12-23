@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
@@ -39,6 +40,20 @@ object Clock {
 
     /** "4:29 PM" or "16:29". */
     fun time(ms: Long): String = format(hm, ms)
+
+    /** Which day [ms] was, or null when it's today: "yesterday", "21 Dec", "21 Dec 2025" for another year. */
+    fun day(ms: Long): String? {
+        val then = Calendar.getInstance().apply { timeInMillis = ms }
+        val that = Calendar.getInstance()
+        fun sameDay() = then.get(Calendar.YEAR) == that.get(Calendar.YEAR) && then.get(Calendar.DAY_OF_YEAR) == that.get(Calendar.DAY_OF_YEAR)
+        if (sameDay()) return null
+        val sameYear = then.get(Calendar.YEAR) == that.get(Calendar.YEAR)
+        that.add(Calendar.DAY_OF_YEAR, -1)
+        return if (sameDay()) "yesterday" else format(if (sameYear) "d MMM" else "d MMM yyyy", ms)
+    }
+
+    /** A moment to follow a verb, with its day unless that's today: "at 7:49 AM", "21 Dec at 7:49 AM". */
+    fun at(ms: Long): String = listOfNotNull(day(ms), "at ${time(ms)}").joinToString(" ")
 
     /** For code that may run before the app's screen has loaded the setting: a widget, a notification. */
     fun time(context: Context, ms: Long): String { load(context); return time(ms) }

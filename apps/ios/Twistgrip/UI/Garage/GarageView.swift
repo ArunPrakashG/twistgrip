@@ -1,6 +1,7 @@
 import SwiftData
 import SwiftUI
 import TwistgripProtocol
+import TwistgripRides
 
 /// Home: the bike at a glance, what it's connected to, and the way into bike health.
 struct GarageView: View {
@@ -25,16 +26,16 @@ struct GarageView: View {
                 VStack(alignment: .leading, spacing: Space.s20) {
                     header(ctx.date, live: live)
                     ZStack {
-                        BikeArtView(fuelPct: live ? t.value(Field.fuelPct) : nil)
+                        BikeArtView(fuelPct: live ? bike.fuel.pct : nil)
                             .frame(height: 200)
                             .opacity(live ? 1 : 0.75)
                     }
                     .padding(.vertical, Space.s8)
                     LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible())], spacing: Space.s12) {
                         MetricTile(label: "Battery", value: live ? t.value(Field.batteryV).map(String.init) : nil, unit: "V",
-                                   detail: batteryDetail(t, live))
-                        MetricTile(label: "Fuel", value: live ? t.value(Field.fuelPct).map(String.init) : nil, unit: "%",
-                                   detail: live ? t.value(Field.rangeKm).map { "\($0) km range" } : nil)
+                                   detail: live ? batteryDetail : nil, color: live ? batteryColor : Pal.tx1)
+                        MetricTile(label: "Fuel", value: live ? bike.fuel.pct.map(String.init) : nil, unit: "%",
+                                   detail: live ? fuelDetail(t) : nil)
                         MetricTile(label: "Odometer", value: live ? t.odoKm.map { Fmt.km($0) } : nil, unit: "km")
                         MetricTile(label: "Engine", value: live ? engineText(t) : nil,
                                    detail: live ? t.engineTempC.map { "\($0) °C" } : nil,
@@ -102,10 +103,29 @@ struct GarageView: View {
         }
     }
 
-    private func batteryDetail(_ t: Telemetry, _ live: Bool) -> String? {
-        guard live, let v = t.value(Field.batteryV) else { return nil }
-        let running = (t.value(Field.rpm) ?? 0) > 0
-        return running ? (v >= 13 ? "charging" : "not charging") : "engine off"
+    private var batteryDetail: String? {
+        switch bike.charge {
+        case .unknown: return nil
+        case .resting: return "engine off"
+        case .low: return "low"
+        case .running: return "engine running"
+        case .charging: return "charging"
+        case .notCharging: return "not charging"
+        }
+    }
+
+    private var batteryColor: Color {
+        switch bike.charge {
+        case .low: return Pal.amber
+        case .notCharging: return Pal.red
+        default: return Pal.tx1
+        }
+    }
+
+    /// The gauge reads high on the side stand, so with nothing read upright yet there is no figure to show.
+    private func fuelDetail(_ t: Telemetry) -> String? {
+        if bike.fuel.pct == nil { return t[Field.sideStandDown] == 1 ? "lift it off the stand" : nil }
+        return bike.fuel.rangeKm.map { "\($0) km range" }
     }
 
     private func engineText(_ t: Telemetry) -> String? {

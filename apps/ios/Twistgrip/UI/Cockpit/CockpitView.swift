@@ -83,9 +83,9 @@ struct CockpitView: View {
     private func tiles(_ t: Telemetry, live: Bool) -> some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible())], spacing: Space.s12) {
             MetricTile(label: "This ride", value: recorder.current.map { Fmt.km($0.distanceKm) }, unit: "km")
-            MetricTile(label: "Range", value: live ? t.value(Field.rangeKm).map(String.init) : nil, unit: "km")
-            MetricTile(label: "Fuel", value: live ? t.value(Field.fuelPct).map(String.init) : nil, unit: "%",
-                       color: (t.value(Field.fuelPct) ?? 100) <= 15 ? p.warn : p.tx1)
+            MetricTile(label: "Range", value: live ? bike.fuel.rangeKm.map(String.init) : nil, unit: "km")
+            MetricTile(label: "Fuel", value: live ? bike.fuel.pct.map(String.init) : nil, unit: "%",
+                       color: (bike.fuel.pct ?? 100) <= 15 ? p.warn : p.tx1)
             MetricTile(label: "Top speed", value: live ? t.value(Field.topSpeedKmh).map(String.init) : nil, unit: "km/h")
         }
     }

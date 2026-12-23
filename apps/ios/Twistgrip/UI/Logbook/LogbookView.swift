@@ -5,6 +5,7 @@ import SwiftUI
 struct LogbookView: View {
     @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
     @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
+    @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!
     /// Screenshot runs open the newest ride straight away.
@@ -14,7 +15,7 @@ struct LogbookView: View {
 
     var body: some View {
         let done = rides.filter { $0 !== recorder.current }
-        let inMonth = done.filter { month.contains($0.start) }
+        let inMonth = done.filter { month.contains($0.start) && bike.counts($0) }
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s20) {
                 ScreenHeader(title: "Logbook", subtitle: "Rides log themselves when the bike moves.",

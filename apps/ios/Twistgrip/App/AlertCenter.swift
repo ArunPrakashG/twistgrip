@@ -59,7 +59,7 @@ final class AlertCenter {
         self.bike = bike
         self.recorder = recorder
         UNUserNotificationCenter.current().delegate = presenter
-        bike.addTelemetryListener { [weak self] t, now in self?.onFrame(t, now) }
+        bike.addTelemetryListener { [weak self] t, now, _ in self?.onFrame(t, now) }
         bike.onLinkLost = { [weak self] in self?.onLinkLost() }
         prefsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.settings = AlertPrefs.load() }
@@ -106,7 +106,7 @@ final class AlertCenter {
                            title: a.title, detail: a.detail, demo: demo, ride: recorder.current)
         context.insert(e)
         try? context.save()
-        if !demo { notify(a) }
+        if !demo, !a.quiet { notify(a) }
         return e
     }
 
@@ -145,7 +145,7 @@ struct AlertRule: Identifiable {
         .init(kind: .batteryLow, name: "Weak battery", desc: "Not charging, or 11\u{00A0}V or less for 15\u{00A0}s, engine off", cluster: false, key: AlertPrefs.battery),
         .init(kind: .engineHot, name: "Engine hot", desc: "105\u{00A0}°C or more for 20\u{00A0}s", cluster: false, key: AlertPrefs.engine),
         .init(kind: .tyreLow, name: "Low tyre pressure", desc: "A paired sensor under 25\u{00A0}psi, for 8\u{00A0}s", cluster: false, key: AlertPrefs.tyre),
-        .init(kind: .overspeed, name: "Over speed", desc: "The limit set on the cluster", cluster: true, key: nil),
+        .init(kind: .overspeed, name: "Over speed", desc: "Logged when you pass the cluster's own limit", cluster: true, key: nil),
         .init(kind: .mil, name: "Engine light", desc: "When it stays on with the engine running", cluster: true, key: AlertPrefs.mil),
         .init(kind: .sensor, name: "Sensor faults", desc: "The cluster flags a sensor", cluster: true, key: nil),
     ]

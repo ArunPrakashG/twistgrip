@@ -35,6 +35,8 @@ public struct FiredAlert: Equatable, Sendable {
     public let title: String
     public let detail: String
     public let atMs: Int64
+    /// For the history only, never a notification.
+    public var quiet = false
 }
 
 /// Twistgrip's alert rules and the cluster's warnings, run on every decoded frame. A line-by-line port of Android's
@@ -55,6 +57,12 @@ public final class AlertWatch {
     static let engineRunningRPM = 500
     /// How long the engine runs before a lit MIL counts. The bulb check ends within a few seconds of starting.
     static let milGraceMs: Int64 = 10_000
+    /// Over the cluster's limit for this long is worth a line in the history.
+    static let overMs: Int64 = 5_000
+    /// Back under the limit by this much ends it, so holding right at the limit is one line and not many.
+    static let overClearKmh = 3
+    /// Without frames for this long, what the bike did in between is unknown, so it ends where the frames did.
+    static let overGapMs: Int64 = 10_000
 
     private var indicatorSince: Int64 = 0, indicatorFired = false
     private var notChargingSince: Int64 = 0, notChargingFired = false
@@ -63,7 +71,8 @@ public final class AlertWatch {
     private var fuelFired = false, faultsFired = false, standFired = false
     private var hotSince: Int64 = 0, hotFired = false
     private var tyreSince: Int64 = 0, tyreFired = false
-    private var overSince: Int64 = 0, overPeak = 0
+    private var overSince: Int64 = 0, overLast: Int64 = 0, overSeen: Int64 = 0
+    private var overLimit = 0, overPeak = 0
 
     // The real bike's last frame, for telling a walk-away from key-off. Kept across reset(): the link coming back is
     // what answers a walk-away.
@@ -86,8 +95,8 @@ public final class AlertWatch {
     /// Rules for one frame. `fromBike` is false for the demo bike, which never counts towards a walk-away.
     public func onFrame(_ t: Telemetry, nowMs now: Int64, fromBike: Bool, settings s: AlertSettings) -> [FiredAlert] {
         var out: [FiredAlert] = []
-        func fire(_ k: AlertKind, _ src: AlertSource, _ title: String, _ detail: String) {
-            out.append(FiredAlert(kind: k, source: src, title: title, detail: detail, atMs: now))
+        func fire(_ k: AlertKind, _ src: AlertSource, _ title: String, _ detail: String, quiet: Bool = false) {
+            out.append(FiredAlert(kind: k, source: src, title: title, detail: detail, atMs: now, quiet: quiet))
         }
         let v = t.values
         let unknown = Telemetry.unknown
@@ -180,21 +189,29 @@ public final class AlertWatch {
         let faults = v[Field.sensorFaults]
         if faults > 0, !faultsFired {
             faultsFired = true
-            fire(.sensor, .cluster, "Sensor fault", "The cluster reports fault code \(faults)")
+            fire(.sensor, .cluster, "Sensor fault", "The cluster reports a fault: \(SensorFaults.words(faults))")
         } else if faults == 0 { faultsFired = false }
 
-        // Overspeed: logged when the cluster's warning clears, with how long and how fast.
-        if v[Field.overspeedOn] == 1 {
-            if overSince == 0 { overSince = now }
-            overPeak = max(overPeak, speed)
-        } else if overSince != 0 {
-            let secs = (now - overSince) / 1000
-            let limit = v[Field.overspeedLimit]
-            if secs >= 5 {
-                fire(.overspeed, .cluster, "Over \(limit > 0 ? String(limit) : "the limit") km/h for \(Self.duration(secs))",
-                     "Peak \(overPeak) km/h. The cluster warned you.")
+        // Over speed: logged once it is over, with how long and how fast. The cluster sends its limit and whether its
+        // alert is switched on, both stored settings (docs/RTR310-BLE-PROTOCOL.md), so the speed decides, not the flag.
+        func endOver() {
+            let ms = overLast - overSince
+            if ms >= Self.overMs {
+                fire(.overspeed, .cluster, "Over \(overLimit) km/h for \(Self.duration(ms / 1000))",
+                     "Peak \(overPeak) km/h. The limit is the one set on the cluster.", quiet: true)
             }
             overSince = 0; overPeak = 0
+        }
+        if overSince != 0, now - overSeen > Self.overGapMs { endOver() }
+        overSeen = now
+        let limit = v[Field.overspeedLimit]
+        let limitOn = v[Field.overspeedOn] == 1 && limit > 0
+        if limitOn, speed > limit {
+            if overSince == 0 { overSince = now; overLimit = limit }
+            overLast = now
+            overPeak = max(overPeak, speed)
+        } else if overSince != 0, !limitOn || speed <= limit - Self.overClearKmh {
+            endOver()
         }
         return out
     }

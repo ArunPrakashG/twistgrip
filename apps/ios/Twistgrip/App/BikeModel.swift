@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import TwistgripProtocol
+import TwistgripRides
 
 /// Where telemetry comes from right now.
 enum Source: Equatable {
@@ -15,6 +16,11 @@ enum Source: Equatable {
 @Observable
 final class BikeModel {
     private(set) var telemetry = Telemetry()
+    /// Fuel and range as last read upright. Everything that shows or keeps them reads these, not the raw values.
+    private(set) var fuel = UprightFuel()
+    /// What the battery reading says, judged on every frame.
+    var charge: Charge { chargeRule.shown }
+    private var chargeRule = ChargeRule()
     private(set) var source: Source = .none
     private(set) var link: LinkState = .noBike
     private(set) var lastFrameAt: Date?
@@ -27,9 +33,10 @@ final class BikeModel {
     }
 
     /// Called for every decoded frame, after the telemetry is updated, in the order added: the recorder first, so
-    /// an alert knows which ride it belongs to.
-    private var telemetryListeners: [(Telemetry, Date) -> Void] = []
-    func addTelemetryListener(_ f: @escaping (Telemetry, Date) -> Void) { telemetryListeners.append(f) }
+    /// an alert knows which ride it belongs to. `live` says the frame carried speed and revs.
+    typealias TelemetryListener = (_ t: Telemetry, _ now: Date, _ live: Bool) -> Void
+    private var telemetryListeners: [TelemetryListener] = []
+    func addTelemetryListener(_ f: @escaping TelemetryListener) { telemetryListeners.append(f) }
     /// Called when a connected bike's link drops, before its source ends: the walk-away check.
     var onLinkLost: (() -> Void)?
     /// Called when the source goes away, so a ride in progress can end.
@@ -51,7 +58,14 @@ final class BikeModel {
         }
     }
 
-    var hasPairedBike: Bool { ble.hasSavedBike }
+    var hasPairedBike: Bool {
+        _ = link        // observed, so a screen redraws when a bike is added or forgotten
+        return ble.hasSavedBike
+    }
+
+    /// Whether a ride goes into sums and averages. The demo's count only while there is no bike, to show what the
+    /// screens do, as on Android.
+    func counts(_ r: Ride) -> Bool { !r.demo || !hasPairedBike }
 
     /// True while frames keep arriving. A stale reading must look stale (hard rule 6).
     func isLive(at now: Date = .now) -> Bool {
@@ -94,6 +108,8 @@ final class BikeModel {
         if source != .none { onSourceEnded?() }
         source = .none
         telemetry.reset()
+        fuel = UprightFuel()
+        chargeRule = ChargeRule()
         lastFrameAt = nil
         throttleTrace = []
         framesPerSecond = 0
@@ -113,14 +129,17 @@ final class BikeModel {
         guard FrameDecoder.decode(plain, into: &telemetry, at: now, model: profile) else { return }
         if source != src { source = src }
         lastFrameAt = now
+        fuel.push(telemetry)
+        chargeRule.push(volts: telemetry[Field.batteryV], rpm: telemetry[Field.rpm], nowMs: Int64(now.timeIntervalSince1970 * 1000))
+        let live = plain[1] == Frame.idLive
         frameTimes.append(now)
         frameTimes.removeAll { now.timeIntervalSince($0) > 2 }
         framesPerSecond = Double(frameTimes.count) / 2
-        if let thr = telemetry.value(Field.throttlePct), plain[1] == Frame.idLive {
+        if let thr = telemetry.value(Field.throttlePct), live {
             throttleTrace.append((now, thr, telemetry[Field.brake] == 1))
             throttleTrace.removeAll { now.timeIntervalSince($0.t) > 10 }
         }
-        for f in telemetryListeners { f(telemetry, now) }
+        for f in telemetryListeners { f(telemetry, now, live) }
     }
 }
 

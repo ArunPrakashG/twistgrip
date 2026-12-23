@@ -67,7 +67,8 @@ public enum InsightMath {
         var perGear: [Int: [Double]] = [:]
         var movingS = 0, fastS = 0
 
-        for (_, list) in rides {
+        for (facts, list) in rides {
+            for s in facts.shifts ?? [] where s.rpm > 0 { shiftRpms[s.gear, default: []].append(s.rpm) }
             for s in list {
                 if let v = s.speedKmh, v > 0 { movingS += 1; if v >= 90 { fastS += 1 } }
                 if let g = s.gear, (1...8).contains(g), let v = s.speedKmh, v > 5, let r = s.rpm, r > 1_500 {
@@ -79,7 +80,8 @@ public enum InsightMath {
                 let a = list[i - 1], b = list[i]
                 // Speed before a stop against speed after it is not slowing down.
                 guard b.t - a.t <= RideMath.stopGapS else { continue }
-                if let ga = a.gear, let gb = b.gear, (1...8).contains(ga), gb == ga + 1, let rpm = a.rpm, rpm > 0 {
+                // Without the ride's own count: the rpm of the second before the gear went up, which can be early.
+                if facts.shifts == nil, let ga = a.gear, let gb = b.gear, (1...8).contains(ga), gb == ga + 1, let rpm = a.rpm, rpm > 0 {
                     shiftRpms[ga, default: []].append(rpm)
                 }
                 if let sa = a.speedKmh, let sb = b.speedKmh, sb < sa {

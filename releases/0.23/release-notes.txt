@@ -1,0 +1,9 @@
+<en-US>
+What's new in 0.23
+• A new drawing of the bike in the Garage, with the fuel level in its tank.
+• Miles now show on every screen, and on the watch.
+• Each bike keeps its own service log, alerts, parking spot and readings.
+• A short Bluetooth drop no longer splits a ride in two.
+• Average speed, peaks, trip meters, fuel and speed alerts are worked out more accurately.
+• Old readings say which day they're from. Missing ones show as missing.
+</en-US>

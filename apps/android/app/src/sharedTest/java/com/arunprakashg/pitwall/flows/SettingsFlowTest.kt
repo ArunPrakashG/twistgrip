@@ -124,7 +124,7 @@ class SettingsFlowTest {
         rule.activityRule.scenario.recreate()
         open()
         rule.onNodeWithTag("open-your-bike").scrollTap()
-        rule.onNodeWithTag("bike-name").assertExists()
+        rule.awaitNode(hasTestTag("bike-name")).assertExists()
     }
 
     /** One bike is shown once: no list of bikes, Add a bike in the profile, and "Wrong model?" behind an ⓘ on Model. */

@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.flows
 import androidx.compose.ui.test.hasContentDescription
 import com.arunprakashg.pitwall.rides.AutoTrips
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -51,7 +52,7 @@ class YourBikesFlowTest {
         rule.onNodeWithTag("open-your-bike").scrollTap()
 
         // The bike added last is the one shown, and both are listed.
-        rule.onNodeWithTag("bike-name").assertTextEquals("My RR 310")
+        rule.awaitNode(hasTestTag("bike-name")).assertTextEquals("My RR 310")
         rule.onNodeWithText("RR310_0C3D · ••:0C:3D").performScrollTo().assertExists()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("bike-row").fetchSemanticsNodes().size == 2 }
         rule.onNodeWithContentDescription("My RR 310, Paired · no rides yet, showing").performScrollTo().assertExists()

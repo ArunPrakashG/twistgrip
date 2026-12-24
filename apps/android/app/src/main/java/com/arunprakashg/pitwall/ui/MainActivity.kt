@@ -97,7 +97,8 @@ class MainActivity : ComponentActivity() {
         Watch.start(this)
         com.arunprakashg.pitwall.alerts.CrashCheck.start(this)
         Surfaces.start(this)
-        deepLink = routeFrom(intent)
+        // Only on the way in: turning the phone makes a new activity with the same intent, and the page is already restored.
+        if (savedInstanceState == null) deepLink = routeFrom(intent)
         if (settings.demoBike) DemoBike.start()
         // A ride that sets a record while the app is on screen opens its moment; otherwise the notification tells it.
         lifecycleScope.launch {

@@ -29,6 +29,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
 import com.arunprakashg.pitwall.groups.GroupRide
+import com.arunprakashg.pitwall.groups.QrCode
 import com.arunprakashg.pitwall.ui.Confirm
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
@@ -100,6 +102,9 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
     var reason by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf<String?>(null) }
     var route by remember { mutableStateOf<List<Pair<Double, Double>>?>(null) }
+    // The invite link on show as a QR code. Kept when the phone is turned, which it will be while it's held up.
+    var qr by rememberSaveable { mutableStateOf<String?>(null) }
+    var makingQr by remember { mutableStateOf(false) }
 
     fun act(done: String? = null, block: suspend () -> Unit) {
         scope.launch { runCatching { block(); said = done; error = null; reload++ }.onFailure { error = it.say(); said = null } }
@@ -279,7 +284,7 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
 
         if (manager) {
             SectionHeader("INVITE")
-            Note("Riders join with a link. It works for 30 days.")
+            Note("Riders join with a link or by scanning a QR code. Each one works for 30 days.")
             Spacer(Modifier.height(6.dp))
             PillButton("Share a link", {
                 scope.launch {
@@ -290,8 +295,18 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
                 }
             }, Modifier.fillMaxWidth().testTag("invite-link"))
             Spacer(Modifier.height(8.dp))
+            PillButton("Show a QR code", {
+                makingQr = true
+                scope.launch {
+                    runCatching { qr = api.newLink(id).getString("url") }.onFailure { error = it.say() }
+                    makingQr = false
+                }
+            }, Modifier.fillMaxWidth().testTag("invite-qr"), style = PillStyle.Secondary, enabled = !makingQr)
+            Spacer(Modifier.height(8.dp))
             PillButton("Turn off old links", { act("Old links no longer work") { api.revokeLinks(id) } }, Modifier.fillMaxWidth().testTag("invite-revoke"), style = PillStyle.Secondary)
         }
+
+        qr?.let { link -> remember(link) { QrCode.of(link) } }?.let { InviteQrSheet(title0, it, onDismiss = { qr = null }) }
 
         SectionHeader("THIS GROUP")
         if (reporting == "group") ReportBox(reason, { reason = it }, onCancel = { reporting = null }) {

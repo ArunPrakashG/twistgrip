@@ -4,7 +4,7 @@
 
 <raw dir> holds emulator captures with the status bar, navigation bar and demo banner cropped
 off (1080 wide). Writes <out>/play/phone-*.png (1080x1920) and <out>/play/feature-graphic.png
-(1024x500). The App Store images come from iOS captures in appstore.py, which reuses these
+(1024x500), and <out>/og.png (1200x630) for the website's link preview. The App Store images come from iOS captures in appstore.py, which reuses these
 helpers. Text is drawn in Archivo and Martian Mono, so point fontconfig at the app's font
 files when they aren't installed.
 """
@@ -104,7 +104,7 @@ SHOTS = [
     ("04-replay", ["replay"], "Ride replay", ["Relive it,", "second by second."],
      ["Speed, gear and revs", "at every point of the route."]),
     ("05-logbook", ["logbook"], "Logbook", ["Your month", "in one look."],
-     ["Distance, saddle time,", "economy and fuel cost."]),
+     ["Distance day by day,", "fill-ups and your records."]),
     ("06-fuel", ["fuel"], "Fuel", ["What every ride", "really costs."],
      ["Litres burned and money spent,", "from your own fill-ups."]),
     ("07-health", ["health"], "Bike health", ["Check it", "before you ride."],
@@ -137,17 +137,26 @@ def store_shot(path, W, H, stem, caps, kicker, lines, sub):
 
 def feature_graphic(path):
     W, H = 1024, 500
-    b = backdrop(W, H, 0.74, 0.55, 0.55)
+    render(path, W, H, feature(W, H))
+
+def og_image(path):
+    """The feature graphic at the 1200x630 the website's link preview uses."""
+    W, H = 1024, 538
+    render(path, 1200, 630, f'<g transform="scale({1200 / W})">{feature(W, H, 18)}</g>')
+
+def feature(W, H, dy=0):
+    b = backdrop(W, H, 0.74, 0.55, 0.55) + f'<g transform="translate(0 {dy})">'
     b += tile(64, 92, 92)
     b += f'<text x="64" y="262" font-family="{DISPLAY}" font-weight="900" font-stretch="expanded" font-size="64" letter-spacing="-1"><tspan fill="{T1}">TWIST</tspan><tspan fill="{VOLT}">GRIP</tspan></text>'
     b += text("Your bike, live on your phone.", 66, 330, 32, T1, "start", DISPLAY, 600)
     b += text("Cockpit · ride replay · fuel cost · bike health", 66, 374, 22, T2, "start")
     b += phone("ride", 835, 80, 200, rot=9)
     b += phone("cockpit", 660, 46, 215, rot=-4)
-    render(path, W, H, b)
+    return b + "</g>"
 
 if __name__ == "__main__":
     RAW, OUT = sys.argv[1], sys.argv[2]
     for stem, caps, k, lines, sub in SHOTS:
         store_shot(f"{OUT}/play/phone-{stem}.png", 1080, 1920, stem, caps, k, lines, sub)
     feature_graphic(f"{OUT}/play/feature-graphic.png")
+    og_image(f"{OUT}/og.png")

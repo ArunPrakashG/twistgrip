@@ -33,6 +33,8 @@ struct MetricTile: View {
             Reading(value: value, unit: unit, color: color)
             if let detail { Text(detail).font(TGFont.caption).foregroundStyle(p.tx3).lineLimit(1) }
         }
+        // Fill the grid row, so a tile without a detail line is as tall as its neighbour.
+        .frame(maxHeight: .infinity, alignment: .top)
         .card(padding: Space.s12)
     }
 }

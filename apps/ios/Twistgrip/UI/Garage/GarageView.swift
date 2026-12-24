@@ -35,7 +35,8 @@ struct GarageView: View {
                         MetricTile(label: "Battery", value: live ? t.value(Field.batteryV).map(String.init) : nil, unit: "V",
                                    detail: live ? batteryDetail : nil, color: live ? batteryColor : Pal.tx1)
                         MetricTile(label: "Fuel", value: live ? bike.fuel.pct.map(String.init) : nil, unit: "%",
-                                   detail: live ? fuelDetail(t) : nil)
+                                   detail: live ? fuelDetail(t) : nil,
+                                   color: (bike.fuel.pct ?? 100) <= 15 ? Pal.amber : Pal.tx1)
                         MetricTile(label: "Odometer", value: live ? t.odoKm.map { Fmt.km($0) } : nil, unit: "km")
                         MetricTile(label: "Engine", value: live ? engineText(t) : nil,
                                    detail: live ? t.engineTempC.map { "\($0) °C" } : nil,
@@ -133,11 +134,13 @@ struct GarageView: View {
         return t.has(Field.mil) ? "Normal" : nil
     }
 
-    @ViewBuilder private func sourceCard(live: Bool) -> some View {
-        HStack(spacing: Space.s12) {
+    private func sourceCard(live: Bool) -> some View {
+        // Dark on the lime card, light on the dark one.
+        let ink = live ? Pal.inkOnFill : Pal.tx1
+        return HStack(spacing: Space.s12) {
             ZStack {
-                Circle().fill(Pal.inkOnFill.opacity(0.15)).frame(width: 36, height: 36)
-                Circle().fill(recorder.recording ? Pal.red : Pal.inkOnFill).frame(width: 10, height: 10)
+                Circle().fill(ink.opacity(0.15)).frame(width: 36, height: 36)
+                Circle().fill(recorder.recording ? Pal.red : ink).frame(width: 10, height: 10)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(sourceTitle).font(TGFont.button)
@@ -148,15 +151,15 @@ struct GarageView: View {
                 Button("Stop") { bike.stopDemo() }
                     .font(TGFont.button)
                     .padding(.horizontal, Space.s16).frame(minHeight: 44)
-                    .background(Pal.inkOnFill.opacity(0.12), in: Capsule())
+                    .background(ink.opacity(0.12), in: Capsule())
             } else if !bike.hasPairedBike {
                 Button("Demo") { bike.startDemo() }
                     .font(TGFont.button)
                     .padding(.horizontal, Space.s16).frame(minHeight: 44)
-                    .background(Pal.inkOnFill.opacity(0.12), in: Capsule())
+                    .background(ink.opacity(0.12), in: Capsule())
             }
         }
-        .foregroundStyle(live ? Pal.inkOnFill : Pal.tx1)
+        .foregroundStyle(ink)
         .padding(Space.s16)
         .background(live ? Pal.volt : Pal.bg2, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }

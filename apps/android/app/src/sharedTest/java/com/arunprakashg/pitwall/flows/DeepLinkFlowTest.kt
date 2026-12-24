@@ -86,4 +86,15 @@ class DeepLinkFlowTest {
             rule.onNodeWithTag("garage").assertExists()
         }
     }
+
+    @Test fun turningThePhoneKeepsThePageAndDoesNotOpenTheLinkAgain() {
+        ActivityScenario.launch<MainActivity>(DeepLink.intent(freshApp.context, DeepLink.FIND_BIKE)).use { app ->
+            rule.onNodeWithTag("find-bike").assertExists()
+            rule.onNodeWithContentDescription("Back").performClick()
+            rule.onNodeWithTag("garage").assertExists()
+            app.recreate()
+            rule.onNodeWithTag("garage").assertExists()
+            rule.onNodeWithTag("find-bike").assertDoesNotExist()
+        }
+    }
 }

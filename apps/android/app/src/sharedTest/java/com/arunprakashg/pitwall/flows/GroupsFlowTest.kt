@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -152,6 +153,22 @@ class GroupsFlowTest {
         assertTrue(link.contains("/join/#"))
         assertEquals("Coast run", runBlocking { other.previewLink(link.substringAfter('#')) }.getString("title"))
         assertEquals(opened, runBlocking { other.joinLink(link.substringAfter('#')) }.getString("id"))
+    }
+
+    @Test fun a_lead_shows_the_invite_as_a_qr_code() {
+        signIn()
+        val id = runBlocking { Api(url!!, { token }).createGroup("Ghat morning", "").getString("id") }
+        rule.setContent { PitwallTheme { GroupDetailScreen(id, onBack = {}, onOpenLive = {}) } }
+        waitFor("invite-qr")
+        rule.onNodeWithTag("invite-qr").scrollTap()
+        waitFor("invite-qr-code")
+        rule.onNodeWithContentDescription("QR code to join Ghat morning").assertIsDisplayed()
+        // Full brightness while the code is up, then back to the phone's own.
+        assertEquals(1f, rule.activity.window.attributes.screenBrightness)
+        rule.onNodeWithTag("invite-qr-done").scrollTap()
+        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("invite-qr-sheet")).fetchSemanticsNodes().isEmpty() }
+        assertEquals(-1f, rule.activity.window.attributes.screenBrightness)
+        rule.onNodeWithTag("invite-qr").assertIsEnabled()
     }
 
     @Test fun invites_are_links_only_and_report_and_block_go_through() {

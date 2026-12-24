@@ -1,0 +1,5 @@
+<en-US>
+What's new in 0.23
+• Speed, distance and range follow the miles setting in the phone app.
+• A gear the bike hasn't reported shows as -- instead of N.
+</en-US>

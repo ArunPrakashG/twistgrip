@@ -18,8 +18,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableDates
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -102,14 +105,20 @@ internal fun RunsOutRows(until: LocalDate?, remindDays: Int, needsDate: Boolean,
     if (picking) DateDialog(until, canClear = !needsDate && until != null, onClose = { picking = false }) { picking = false; onUntil(it) }
 }
 
+/** The phone's date picker. [latest] is the last day that can be picked, and [heading] stands there until one is. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DateDialog(start: LocalDate?, canClear: Boolean, onClose: () -> Unit, onSet: (LocalDate?) -> Unit) {
+internal fun DateDialog(start: LocalDate?, canClear: Boolean, onClose: () -> Unit, heading: String = "Valid until", latest: LocalDate? = null, onSet: (LocalDate?) -> Unit) {
     val today = DocumentReminders.today()
     // The picker works in days at midnight UTC, whatever the phone's own zone.
     fun LocalDate.utc() = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
     val state = rememberDatePickerState(
         initialSelectedDateMillis = start?.utc(), initialDisplayedMonthMillis = (start ?: today).utc(),
         yearRange = minOf(today.year - 5, start?.year ?: today.year)..maxOf(today.year + 40, start?.year ?: today.year),
+        selectableDates = if (latest == null) DatePickerDefaults.AllDates else object : SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= latest.utc()
+            override fun isSelectableYear(year: Int) = year <= latest.year
+        },
     )
     val picked = state.selectedDateMillis?.let { Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate() }
     // The stock picker, in the app's own type.
@@ -134,7 +143,7 @@ private fun DateDialog(start: LocalDate?, canClear: Boolean, onClose: () -> Unit
                 state, title = null,
                 headline = {
                     BasicText(
-                        picked?.let(DocumentReminders::date) ?: "Valid until", Modifier.padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 12.dp),
+                        picked?.let(DocumentReminders::date) ?: heading, Modifier.padding(start = 24.dp, end = 12.dp, top = 20.dp, bottom = 12.dp),
                         style = Pitwall.type.titleM.copy(color = Pitwall.colors.text1),
                     )
                 },

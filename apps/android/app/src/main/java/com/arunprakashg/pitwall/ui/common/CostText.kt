@@ -29,6 +29,9 @@ object CostText {
     /** What a kilometre costs, to one decimal, a mile when the rider reads miles: "₹ 3.4/km", "₹ 5.5/mi". */
     fun perKm(rsPerKm: Double): String = "₹\u00A0%.1f/%s".format(Locale.US, Units.perDist(rsPerKm), Units.distUnit)
 
+    /** A cost per kilometre, or per mile, to the paisa and without the unit: "₹ 4.48". */
+    fun each(rsPerKm: Double): String = "₹\u00A0%.2f".format(Locale.US, Units.perDist(rsPerKm))
+
     /** What a litre costs, to the paisa: "₹ 102.92". */
     fun perLitre(rs: Double): String = "₹\u00A0%.2f".format(Locale.US, rs)
 }

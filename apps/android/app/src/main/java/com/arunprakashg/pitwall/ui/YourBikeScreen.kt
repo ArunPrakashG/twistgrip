@@ -98,6 +98,7 @@ fun YourBikeScreen(
     onOpenLearn: () -> Unit,
     onAddDocument: (bikeId: Long) -> Unit,
     onOpenDocument: (id: String) -> Unit,
+    onOpenReport: () -> Unit,
     onBikeChanged: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -224,6 +225,11 @@ fun YourBikeScreen(
         }
 
         if (bike != null) DocumentsSection(bike, onAdd = { onAddDocument(bike.id) }, onOpen = onOpenDocument)
+
+        if (bike != null) {
+            SectionHeader("HISTORY")
+            GroupCard { NavRow("History report", "A PDF for a buyer or a workshop", null, "open-report", onOpenReport, first = true) }
+        }
 
         if (paired) {
             SectionHeader("PAIRING")

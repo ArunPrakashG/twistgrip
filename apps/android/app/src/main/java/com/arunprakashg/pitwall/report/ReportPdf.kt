@@ -9,7 +9,7 @@ import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.pdf.PdfDocument
 import androidx.core.content.res.ResourcesCompat
-import com.arunprakashg.pitwall.R
+import com.arunprakashg.pitwall.designsystem.R
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.documents.DocumentReminders
 import com.arunprakashg.pitwall.ui.common.CostText

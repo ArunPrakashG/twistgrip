@@ -73,6 +73,7 @@ Since #54 the Garage is one screen, built to the "less is more" board: the bike 
 - [done] "Pitwall spots the fuel jump": a parked reading 15% or more above the last one taken the same way (upright or on the stand) counts as a fill-up. The litres start from the jump, and "Not a fill-up" waves it off.
 - [done] Fill-ups list for the month, with distance since the last fill and km/l.
 - [done] Running costs (`design/mockups/2026-12-running-costs`): cost per km from the first full tank logged, with fuel and everything else apart, and the expenses the rider adds. Petrol still in the tank is not counted, insurance counts by the day, and the figure waits for 500 km.
+- [done] History report (`design/mockups/2026-12-history-report`): a PDF of the odometer, services and economy for a buyer or a workshop, each line marked as read from the bike or typed in by the owner. Amounts and the rider's name start off.
 
 ## Find my bike
 - [done] Full-height map, with the sheet on top.

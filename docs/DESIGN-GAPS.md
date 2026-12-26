@@ -76,6 +76,7 @@ Since #54 the Garage is one screen, built to the "less is more" board: the bike 
 - [done] History report (`design/mockups/2026-12-history-report`): a PDF of the odometer, services and economy for a buyer or a workshop, each line marked as read from the bike or typed in by the owner. Amounts and the rider's name start off.
 - [done] Planned route (`design/mockups/2026-12-planned-route`): follow a GPX file from another app, with the next turn on the bike's display. Under Experimental and off by default: it hasn't been tried on a bike yet.
 - [done] Long trips (`design/mockups/2026-12-long-trip`): several days' rides read as one, with its days, distance, riding time and fuel cost. Deleting a trip keeps its rides.
+- [done] Rain check (`design/mockups/2026-12-rain`): off until the rider agrees to send a rough area. A heads-up in Garage and a quiet notification at switch-on when rain is 50% likely or more in the next six hours. The board's one-line "Forecast from" has a link to the weather service under it, which its licence asks for.
 
 ## Find my bike
 - [done] Full-height map, with the sheet on top.

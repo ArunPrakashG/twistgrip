@@ -52,6 +52,21 @@ class ScoreVectorFlowTest {
         assertEquals(57, steady { 60 + 20 * abs(it % 120 - 60) / 60 })
     }
 
+    /** Stops in town, firm but ordinary, cost nothing; only 0.5 g and more counts as hard. The server's test has the same figures. */
+    @Test fun only_hard_stops_count_against_the_efficiency_score() {
+        // A minute at 50 km/h, then a stop that loses [step] km/h a second, ten times over.
+        fun hard(step: Int): Int {
+            val list = List(10) {
+                List(60) { Sample(1, 0L, 50, 5_000, 25, 4, false, 80, null, null, null, null, 13, null) } +
+                    (1..5).map { s -> Sample(1, 0L, maxOf(0, 50 - s * step), 2_000, 0, 2, true, 80, null, null, null, null, 13, null) }
+            }.flatten().mapIndexed { i, s -> s.copy(tMs = 1_700_000_000_000 + i * 1000L) }
+            return EfficiencyScore.parts(list, EfficiencyScore.limits("rtr310")).hardBrakes
+        }
+        assertEquals(0, hard(12))    // 0.34 g
+        assertEquals(0, hard(16))    // 0.45 g
+        assertEquals(10, hard(18))   // 0.51 g
+    }
+
     /** The efficiency score, worked out on the phone, reaches the server's figures for the same ride. */
     @Test fun the_phone_efficiency_score_matches_the_server() {
         val list = RideBlob.decode(1, File(BLOB).readBytes())

@@ -74,6 +74,7 @@ Since #54 the Garage is one screen, built to the "less is more" board: the bike 
 - [done] Fill-ups list for the month, with distance since the last fill and km/l.
 - [done] Running costs (`design/mockups/2026-12-running-costs`): cost per km from the first full tank logged, with fuel and everything else apart, and the expenses the rider adds. Petrol still in the tank is not counted, insurance counts by the day, and the figure waits for 500 km.
 - [done] History report (`design/mockups/2026-12-history-report`): a PDF of the odometer, services and economy for a buyer or a workshop, each line marked as read from the bike or typed in by the owner. Amounts and the rider's name start off.
+- [done] Planned route (`design/mockups/2026-12-planned-route`): follow a GPX file from another app, with the next turn on the bike's display. Under Experimental and off by default: it hasn't been tried on a bike yet.
 
 ## Find my bike
 - [done] Full-height map, with the sheet on top.

@@ -25,12 +25,16 @@ import kotlinx.coroutines.launch
  * - sub-text: time and distance left ("12 min · 5.3 km · 10:42 ETA");
  * - large icon: the arrow, read by [ArrowReader].
  *
+ * A route file the rider follows comes in through [onRoute] instead, and wins over Maps while it has a turn to show.
+ *
  * The cluster shows a step only while it keeps hearing it, so the current one is repeated until
  * Maps takes its notification down. Everything here is [code]: never seen working on a bike yet.
  */
 object Guidance {
     private const val TAG = "Guidance"
     private const val TEST_MS = 5_000L
+    /** Stands in for a notification's key while the steps come from a route file. */
+    private const val ROUTE = "route file"
     const val MAPS_PACKAGE = "com.google.android.apps.maps"
 
     data class Step(val distanceM: Int, val maneuver: Maneuver, val remainingS: Int, val remainingM: Int) {
@@ -73,6 +77,7 @@ object Guidance {
                 if (key == source) clear("Maps gave no distance")
                 return@launch
             }
+            if (source == ROUTE) return@launch   // the rider picked a file to follow
             if (next.maneuver == Maneuver.UNKNOWN) logUnread(arrow?.let { ArrowReader.fingerprint(it) } ?: "no picture")
             source = key
             show(next)
@@ -86,7 +91,14 @@ object Guidance {
 
     /** Switched off, or notification access went away. */
     fun stop() {
-        scope.launch { if (source != null) clear("switched off") }
+        scope.launch { if (source != null && source != ROUTE) clear("switched off") }
+    }
+
+    /** The next step of the route file being followed; null while there is none to show, such as off the route. */
+    fun onRoute(next: Step?) {
+        scope.launch {
+            if (next != null) { source = ROUTE; show(next) } else if (source == ROUTE) clear("the route file has no turn to show")
+        }
     }
 
     /** Hold one arrow code on the cluster for a few seconds, for Diagnostics. Real guidance wins. */

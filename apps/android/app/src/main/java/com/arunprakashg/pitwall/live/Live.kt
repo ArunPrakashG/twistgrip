@@ -322,6 +322,7 @@ object DemoBike {
                     lastFixMs = now
                     val (lat, lon) = DemoRoute.at(distM)
                     Recorder.onLocation(now, lat, lon, 920.0, 8f)
+                    com.arunprakashg.pitwall.routes.PlannedRide.onLocation(lat, lon, 8f)
                 }
             }
         }

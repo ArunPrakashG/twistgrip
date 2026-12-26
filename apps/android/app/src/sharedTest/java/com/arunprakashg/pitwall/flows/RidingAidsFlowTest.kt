@@ -339,6 +339,55 @@ class RidingAidsFlowTest {
         rule.waitUntil(5_000) { milAlerts() == 1 }
     }
 
+    /** Off until asked for. It counts from the last real stop, waits out slow traffic, and speaks once per stretch. */
+    @Test fun breakReminderCountsFromTheLastRealStop() {
+        val shade = freshApp.context.getSystemService(android.app.NotificationManager::class.java)
+        fun said() = shade.activeNotifications.map { it.notification.extras }
+            .firstOrNull { it.getString("android.title") == "Time for a break?" }?.getString("android.text")
+        val t0 = System.currentTimeMillis() - 6 * 3_600_000L
+        /** A frame every 5 s at [kmh], from minute [from] until minute [to]. */
+        fun ride(kmh: Int, from: Int, to: Int) = rule.runOnUiThread {
+            for (at in t0 + from * 60_000L until t0 + to * 60_000L step 5_000L) {
+                FrameBuilder.live(frame, kmh, 120_000, fuelPct = 60, topSpeedKmh = 90, throttlePct = 20, zeroTo60DeciS = 48, avgKmpl = 34, rpm = 4_000)
+                FrameDecoder.decode(frame, telemetry, at)
+                Watch.onFrame(Source.Bike, telemetry, at)
+            }
+        }
+
+        // Off to start with: over an hour of riding says nothing.
+        assertEquals(false, settings.alertBreak)
+        ride(60, 0, 65)
+        assertEquals(null, said())
+
+        // On, and stepped from 90 round to 60 min, on the alert settings page.
+        openSettings()
+        rule.onNodeWithTag("open-alerts").scrollTap()
+        rule.onNodeWithContentDescription("Alert settings").tap()
+        rule.onNodeWithText("Break reminder").scrollTap()
+        assertEquals(true, settings.alertBreak)
+        rule.onNodeWithTag("threshold-break_reminder").scrollTap()
+        rule.onNodeWithTag("threshold-break_reminder").scrollTap()
+        assertEquals(60, settings.breakReminderMin)
+
+        // A 12 min stop starts the count again. A 4 min one, for fuel, doesn't.
+        ride(0, 65, 77)
+        ride(60, 77, 107)
+        ride(0, 107, 111)
+        ride(60, 111, 136)
+        assertEquals(null, said())
+        // The hour runs out while crawling in traffic, so it waits for the road to open.
+        ride(12, 136, 145)
+        assertEquals(null, said())
+        ride(60, 145, 146)
+        assertEquals("68 min of riding since your last stop.", said())
+
+        // Once per stretch, and it is about the rider, so it isn't in the bike's alert history.
+        shade.cancelAll()
+        ride(60, 146, 200)
+        assertEquals(null, said())
+        assertEquals(0, runBlocking { PitwallDb.get(freshApp.context).garage().alerts().first() }.count { it.kind == AlertKind.BREAK_REMINDER })
+    }
+
     private companion object {
         fun seedRide(context: Context) = runBlocking(Dispatchers.IO) {
             val start = System.currentTimeMillis() - 60_000

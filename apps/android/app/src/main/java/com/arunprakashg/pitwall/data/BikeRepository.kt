@@ -496,6 +496,16 @@ class Settings(context: Context) {
         get() = p.getBoolean(KEY_ALERT_KEY_REMINDER, false)
         set(v) = p.edit().putBoolean(KEY_ALERT_KEY_REMINDER, v).apply()
 
+    /** A nudge after [breakReminderMin] of riding without a real stop. Off until the rider asks for it. */
+    var alertBreak: Boolean
+        get() = p.getBoolean(KEY_ALERT_BREAK, false)
+        set(v) = p.edit().putBoolean(KEY_ALERT_BREAK, v).apply()
+
+    /** One of [BREAK_MIN_STEPS]. */
+    var breakReminderMin: Int
+        get() = p.getInt(KEY_BREAK_MIN, 90)
+        set(v) = p.edit().putInt(KEY_BREAK_MIN, v).apply()
+
     /** The engine-temperature offset the rider confirmed with a cold-start check; null until then. */
     var engineTempOffset: Int?
         get() = p.getInt(own("engine_temp_offset"), -1).takeIf { it > 0 }
@@ -555,6 +565,9 @@ class Settings(context: Context) {
         const val KEY_ALERT_WALKED_AWAY = "alert_walked_away"
         const val KEY_ALERT_KEY_REMINDER = "alert_key_reminder"
         const val KEY_ALERT_STAND = "alert_stand"
+        const val KEY_ALERT_BREAK = "alert_break"
+        const val KEY_BREAK_MIN = "alert_break_min"
+        val BREAK_MIN_STEPS = listOf(60, 90, 120)
         const val KEY_INDICATOR_S = "alert_indicator_s"
         const val KEY_LOW_FUEL_PCT = "alert_low_fuel_pct"
         val INDICATOR_S_STEPS = listOf(15, 20, 25, 30)

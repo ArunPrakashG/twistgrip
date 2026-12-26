@@ -21,7 +21,7 @@ use crate::error::ApiResult;
 use crate::{AppState, now_s};
 
 /// Bump this when the sums change. The server then scores every stored ride again on its next start.
-pub const FORMULA: i32 = 2;
+pub const FORMULA: i32 = 3;
 pub const WINDOW_DAYS: i64 = 90;
 const MIN_KM: f64 = 300.0;
 const MIN_RIDES: usize = 5;
@@ -133,6 +133,9 @@ fn eco(list: &[Sample], sweet: i32) -> (Option<i32>, Option<i32>) {
     if n >= 60 { (Some(round(f64::from(good) * 100.0 / f64::from(n))), Some(round(sum * 100.0 / f64::from(n)))) } else { (None, None) }
 }
 
+/// The peak from which a stop is hard, in g. Same as the app's `BrakeLevel.HARD`; softer stops are ordinary riding.
+const HARD_G: f64 = 0.50;
+
 fn hard_brakes(list: &[Sample]) -> i32 {
     let g = |i: usize| -> f64 {
         let (a, b) = (&list[i - 1], &list[i]);
@@ -158,8 +161,7 @@ fn hard_brakes(list: &[Sample]) -> i32 {
         }
         let (from, to) = (speed(&list[start]), speed(&list[end]));
         let rebound = list.get(end + 1).and_then(|s| s.speed_kmh).is_some_and(|v| v > to + 8);
-        let braked = (start.saturating_sub(1)..=end).any(|k| list[k].brake == Some(true));
-        if from >= 20 && from - to >= 12 && !rebound && (braked || peak >= 0.45) {
+        if from >= 20 && from - to >= 12 && !rebound && peak >= HARD_G {
             out += 1;
         }
         i = end + 1;

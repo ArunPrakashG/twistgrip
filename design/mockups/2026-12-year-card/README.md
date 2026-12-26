@@ -1,6 +1,6 @@
 # Year card mockups, December 2026
 
-Waiting for approval.
+Approved on 26 December 2026. Build to it.
 
 For #211: share a year of riding as one picture. One board (`YearCard.html`, with `YearCard.png` beside it):
 

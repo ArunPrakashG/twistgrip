@@ -1,6 +1,6 @@
 # Planned route mockups, December 2026
 
-Waiting for approval.
+Approved on 26 December 2026. Build to it.
 
 For #217: follow a GPX file on the bike's display. One board (`PlannedRoute.html`, with `PlannedRoute.png` beside it):
 

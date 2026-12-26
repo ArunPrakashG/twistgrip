@@ -1,6 +1,6 @@
 # Long trip mockups, December 2026
 
-Waiting for approval.
+Approved on 26 December 2026. Build to it.
 
 For #218: several days' rides as one story. One board (`LongTrip.html`, with `LongTrip.png` beside it):
 

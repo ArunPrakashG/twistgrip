@@ -1,6 +1,6 @@
 # Running costs mockups, December 2026
 
-Waiting for approval.
+Approved on 26 December 2026. Build to it.
 
 For #214: what the bike really costs per kilometre. One board (`RunningCosts.html`, with `RunningCosts.png` beside it):
 

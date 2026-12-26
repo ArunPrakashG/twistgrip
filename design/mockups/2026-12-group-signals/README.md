@@ -1,6 +1,6 @@
 # Group signals mockups, December 2026
 
-Waiting for approval.
+Approved on 26 December 2026. Build to it.
 
 For #212: tell the group something without stopping. One board (`GroupSignals.html`, with `GroupSignals.png` beside it):
 

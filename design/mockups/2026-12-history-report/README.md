@@ -1,6 +1,6 @@
 # History report mockups, December 2026
 
-Waiting for approval.
+Approved on 26 December 2026. Build to it.
 
 For #216: a PDF the owner can show a buyer or a workshop. One board (`HistoryReport.html`, with `HistoryReport.png` beside it):
 

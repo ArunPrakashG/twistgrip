@@ -82,6 +82,7 @@ import com.arunprakashg.pitwall.ui.cockpit.CockpitLayout
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import com.arunprakashg.pitwall.ui.cockpit.CockpitScreen
 import com.arunprakashg.pitwall.ui.alerts.AlertSettingsScreen
+import com.arunprakashg.pitwall.ui.alerts.SpokenAlertsScreen
 import com.arunprakashg.pitwall.ui.alerts.AlertsScreen
 import com.arunprakashg.pitwall.ui.findbike.FindBikeScreen
 import com.arunprakashg.pitwall.ui.fuel.FuelScreen
@@ -137,6 +138,8 @@ sealed interface Route {
     data object SpeedAlert : Route
     /** What raises an alert, behind the gear on Alerts. */
     data object AlertSettings : Route
+    /** Which of them are read out in the headset. */
+    data object SpokenAlerts : Route
     data object YourData : Route
     data object Automations : Route
     data object ActionCamera : Route
@@ -152,7 +155,8 @@ sealed interface Route {
     /** A record in the record book, by its key. */
     data class RecordDetail(val kind: String) : Route
     /** The card for a month of riding, "2026-12". */
-    data class ShareMonth(val month: String) : Route
+    /** A month's card, or with [year] the year's; the screen switches between the two. */
+    data class ShareMonth(val month: String, val year: Boolean = false) : Route
     /** The record a ride just set, opened as it is saved or from the notification. */
     data class NewRecord(val rideId: Long) : Route
     /** "Did you come off?", and what the rider adds once they said yes. */
@@ -171,7 +175,7 @@ sealed interface Route {
             is RegularRoute -> "RegularRoute:${r.rideId}"
             is RecordDetail -> "Record:${r.kind}"
             is TripDetail -> "Trip:${r.key}"
-            is ShareMonth -> "ShareMonth:${r.month}"
+            is ShareMonth -> "ShareMonth:${r.month}${if (r.year) ":year" else ""}"
             is NewRecord -> "NewRecord:${r.rideId}"
             is Crash -> "Crash:${r.uuid}"
             is AddDocument -> "AddDocument:${r.bikeId}"
@@ -193,7 +197,7 @@ sealed interface Route {
             s.startsWith("RegularRoute:") -> RegularRoute(s.substringAfter(':').toLong())
             s.startsWith("Record:") -> RecordDetail(s.substringAfter(':'))
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
-            s.startsWith("ShareMonth:") -> ShareMonth(s.substringAfter(':'))
+            s.startsWith("ShareMonth:") -> s.split(':').let { ShareMonth(it[1], year = it.size > 2) }
             s.startsWith("NewRecord:") -> NewRecord(s.substringAfter(':').toLong())
             s.startsWith("Crash:") -> Crash(s.substringAfter(':'))
             s.startsWith("AddDocument:") -> AddDocument(s.substringAfter(':').toLong())
@@ -201,7 +205,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, Experimental, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, Experimental, SpeedAlert, AlertSettings, SpokenAlerts, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -329,9 +333,9 @@ fun AppShell(
                             onOpenLearn = { go(Route.Learn) },
                             onOpenCamera = { go(Route.ActionCamera) },
                         )
-                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding(), onShareMonth = { go(Route.ShareMonth(it.toString())) })
+                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding(), onShareMonth = { month, year -> go(Route.ShareMonth(month.toString(), year)) })
                         is Route.ShareMonth -> com.arunprakashg.pitwall.ui.insights.ShareMonthScreen(
-                            java.time.YearMonth.parse(route.month), onBack = { back() }, modifier = pushed,
+                            java.time.YearMonth.parse(route.month), startWithYear = route.year, onBack = { back() }, modifier = pushed,
                         )
                         Route.Records -> com.arunprakashg.pitwall.ui.records.RecordsScreen(
                             onBack = { back() }, modifier = pushed,
@@ -410,7 +414,8 @@ fun AppShell(
                         Route.Experimental -> com.arunprakashg.pitwall.ui.cluster.ExperimentalScreen(
                             onBack = { back() }, onOpenDiagnostics = { go(Route.Diagnostics) }, modifier = pushed,
                         )
-                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed)
+                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed, onOpenSpoken = { go(Route.SpokenAlerts) })
+                        Route.SpokenAlerts -> SpokenAlertsScreen(onBack = { back() }, modifier = pushed)
                         Route.YourData -> YourDataScreen(onBack = { back() }, modifier = pushed)
                         Route.Automations -> AutomationsScreen(onBack = { back() }, modifier = pushed)
                         Route.Integrations -> IntegrationsScreen(

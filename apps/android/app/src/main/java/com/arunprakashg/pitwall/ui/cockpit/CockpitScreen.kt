@@ -73,6 +73,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -200,14 +201,28 @@ fun CockpitScreen(
                 .testTag("cockpit"),
         ) {
             val landscape = maxWidth > maxHeight
-            if (landscape) {
-                LandscapeCockpit(rpm, shiftRpm, onLeave, steady = reduced, dim = { dim })
+            val group = rememberCockpitGroup()
+            var opened by remember { mutableStateOf(false) }
+            val telling = opened && group != null
+            var noteHeight by remember { mutableIntStateOf(0) }
+            val note = @Composable { SignalNote(group, Modifier.onSizeChanged { noteHeight = it.height }) }
+            if (group != null && telling && landscape) {
+                SignalPanel(group, { opened = false }, Modifier.fillMaxSize().padding(horizontal = 44.dp), wide = true)
+            } else if (landscape) {
+                LandscapeCockpit(rpm, shiftRpm, onLeave, steady = reduced, dim = { dim }, note = note, noteHeight = { noteHeight }) {
+                    if (group != null) GroupButton(group, open = false) { opened = true }
+                }
             } else {
                 Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                    TopBar(layout, sunlight, onLayoutChange, onSunlightChange)
+                    TopBar(layout, sunlight, onLayoutChange, onSunlightChange, group, telling) { opened = !telling }
+                    if (group != null && telling) {
+                        SignalPanel(group, { opened = false }, Modifier.weight(1f))
+                        return@Column
+                    }
+                    note()
                     Spacer(Modifier.height(8.dp))
                     ShiftLights(rpm, shiftRpm, Modifier.graphicsLayer { alpha = dim }, thick = layout == CockpitLayout.Focus, steady = reduced)
-                    Box(Modifier.weight(1f).fillMaxWidth().graphicsLayer { alpha = dim }) {
+                    Box(Modifier.weight(1f).fillMaxWidth().shrunkBy { noteHeight }.graphicsLayer { alpha = dim }) {
                         if (layout == CockpitLayout.Full) FullBody(rpm, trace, testing) else FocusBody(rpm)
                     }
                     Spacer(Modifier.height(12.dp))
@@ -215,8 +230,9 @@ fun CockpitScreen(
                     Spacer(Modifier.height(16.dp))
                 }
             }
-            if (stale != null) StaleNote(stale, Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 40.dp else 92.dp))
-            IndicatorAlert(Modifier.align(Alignment.TopCenter).padding(top = if (landscape) 40.dp else 92.dp))
+            val under = (if (landscape) 40.dp else 92.dp) + with(LocalDensity.current) { if (telling) 0.dp else noteHeight.toDp() }
+            if (stale != null) StaleNote(stale, Modifier.align(Alignment.TopCenter).padding(top = under))
+            IndicatorAlert(Modifier.align(Alignment.TopCenter).padding(top = under))
             SpeedFlash()
         }
     }
@@ -228,7 +244,11 @@ private fun TopBar(
     sunlight: Boolean,
     onLayoutChange: (CockpitLayout) -> Unit,
     onSunlightChange: (Boolean) -> Unit,
-) {
+    group: CockpitGroup?,
+    telling: Boolean,
+    onTell: () -> Unit,
+) = BoxWithConstraints(Modifier.fillMaxWidth()) {
+    val barWidth = maxWidth
     Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("cockpit-bar"), verticalAlignment = Alignment.CenterVertically) {
         val cam = cameraMark()
         // The pills share what the two buttons leave, so a long one never squeezes them.
@@ -236,10 +256,16 @@ private fun TopBar(
             SessionPill(showRate = cam == null, showClock = cam == null || Live.source != Source.None)
             if (cam != null) CameraMark(cam)
         }
+        if (group != null) {
+            GroupButton(group, telling, onTell)
+            Spacer(Modifier.width(8.dp))
+        }
         RoundButton(
             if (sunlight) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
             if (sunlight) "Night colours" else "Sunlight colours",
         ) { onSunlightChange(!sunlight) }
+        // During a group ride a small phone has no room for a third button beside the clock.
+        if (group != null && (cam != null || barWidth < 236.dp + 90.dp * LocalDensity.current.fontScale)) return@Row
         Spacer(Modifier.width(8.dp))
         RoundButton(
             if (layout == CockpitLayout.Full) Icons.Outlined.Fullscreen else Icons.Outlined.GridView,
@@ -575,13 +601,14 @@ private fun FocusBody(rpm: () -> Float) {
 }
 
 @Composable
-private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Unit, steady: Boolean, dim: () -> Float) {
+private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Unit, steady: Boolean, dim: () -> Float, note: @Composable () -> Unit, noteHeight: () -> Int, group: @Composable () -> Unit) {
     val c = Pitwall.colors
     val faded = Modifier.graphicsLayer { alpha = dim() }
     Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 16.dp)) {
+        note()
         ShiftLights(rpm, shiftRpm, faded, thick = true, steady = steady)
         Spacer(Modifier.height(16.dp))
-        Row(Modifier.weight(1f).fillMaxWidth().then(faded), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.weight(1f).fillMaxWidth().shrunkBy(noteHeight).then(faded), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.width(176.dp).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(c.bg1)) {
                 MonoText("GEAR", c.text3, modifier = Modifier.padding(start = 18.dp, top = 16.dp))
                 GearReadout(130.sp, Modifier.align(Alignment.Center).padding(top = 16.dp))
@@ -620,6 +647,7 @@ private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Uni
                 Spacer(Modifier.height(6.dp))
                 EcoBar(height = 8.dp)
             }
+            group()
             HoldButton("Hold to leave", "Keep holding", onLeave, Modifier.width(176.dp))
         }
     }

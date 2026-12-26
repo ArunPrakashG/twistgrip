@@ -587,6 +587,23 @@ fn the_sensor_idle_reading_counts_as_a_shut_throttle() {
     assert_eq!(b.eco_share, a.eco_share);
 }
 
+/// Stops in town, firm but ordinary, cost nothing; only 0.5 g and more counts as hard. The app's test has the same figures.
+#[test]
+fn only_hard_stops_count_against_a_rider() {
+    // A minute at 50 km/h, then a stop that loses `step` km/h a second, ten times over.
+    let hard = |step: i64| {
+        let mut secs: Vec<Sec> = Vec::new();
+        for _ in 0..10 {
+            secs.extend((0..60).map(|_| (50, 5_000, 25, 4, 0)));
+            secs.extend((1..=5).map(|s| ((50 - s * step).max(0), 2_000, 0, 2, 1)));
+        }
+        score::metrics(&blob::decode(&blob_of(&secs)).unwrap(), &score::limits("rtr310")).hard_brakes
+    };
+    assert_eq!(hard(12), 0); // 0.34 g
+    assert_eq!(hard(16), 0); // 0.45 g
+    assert_eq!(hard(18), 10); // 0.51 g
+}
+
 /// Holding one speed and then another is steady riding; drifting up and down isn't. The app's test has the same figures.
 #[test]
 fn a_new_cruising_speed_is_still_a_steady_cruise() {

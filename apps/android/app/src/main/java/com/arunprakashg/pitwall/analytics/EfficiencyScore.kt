@@ -11,7 +11,7 @@ import kotlin.math.floor
  * then worked out again.
  */
 object EfficiencyScore {
-    const val FORMULA = 2
+    const val FORMULA = 3
     const val WINDOW_DAYS = 90
     const val MIN_KM = 300.0
     const val MIN_RIDES = 5
@@ -52,8 +52,7 @@ object EfficiencyScore {
     /** The server's `metrics`: the parts [RiderMetrics] shares, plus the mean eco value, engine braking and shifts. */
     fun parts(list: List<Sample>, limits: Limits): RideParts {
         val m = RiderMetrics.of(list, 0.0, limits.sweetKmh)
-        // Every stop from 0.3 g, as the server counts them; the rider score only takes the hard ones.
-        val stops = Braking.detect(list).size
+        val stops = m.hardBrakes
         if (m.movingS < 60) return RideParts(emptyMap(), m.movingS, stops)
         return RideParts(
             mapOf(

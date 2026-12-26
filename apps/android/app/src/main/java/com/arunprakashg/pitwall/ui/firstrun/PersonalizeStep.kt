@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -168,16 +169,16 @@ internal fun PersonalizeStep(
 @Composable
 internal fun Segments(options: List<String>, selected: Int, tagPrefix: String, width: Int = 74, onSelect: (Int) -> Unit) {
     val c = Pitwall.colors
-    Row(Modifier.height(44.dp).clip(RoundedCornerShape(50)).background(c.bg2).padding(4.dp).selectableGroup()) {
+    Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(c.bg2).padding(4.dp).selectableGroup()) {
         options.forEachIndexed { i, label ->
             val on = i == selected
             val bg by animateColorAsState(if (on) c.bg4 else Color.Transparent, tween(Motion.MEDIUM, easing = Motion.Standard), label = "seg")
             Box(
-                Modifier.width(width.dp).height(36.dp).clip(RoundedCornerShape(50)).background(bg)
-                    .selectable(on, role = Role.RadioButton) { onSelect(i) }.testTag("$tagPrefix-$label"),
+                Modifier.widthIn(min = width.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(50)).background(bg)
+                    .selectable(on, role = Role.RadioButton) { onSelect(i) }.testTag("$tagPrefix-$label").padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(label, style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = if (on) c.text1 else c.text3))
+                BasicText(label, style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = if (on) c.text1 else c.text3), maxLines = 1, softWrap = false)
             }
         }
     }

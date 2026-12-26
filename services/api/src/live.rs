@@ -42,21 +42,55 @@ const SPEED_ROUNDING: u8 = 5;
 const OTHER_ROAD_CELL_M: f64 = 2_000.0;
 const OTHER_ROAD_ROUNDING_M: f64 = 1_000.0;
 
+/// How long a signal such as "Break" stands. A call for help stands until it's taken back or the ride ends.
+const SIGNAL_STANDS: Duration = Duration::from_secs(300);
+
 const STATE: u8 = 0x02;
 const TRAIL: u8 = 0x03;
+const SIGNAL: u8 = 0x04;
+const GOT: u8 = 0x05;
 const WELCOME: u8 = 0x10;
 const ACK: u8 = 0x11;
 const ROSTER: u8 = 0x12;
 const ROOM: u8 = 0x13;
 const ENDED: u8 = 0x14;
+const SIGNALS: u8 = 0x15;
 
 const STATUS_NO_SIGNAL: u8 = 3;
 const FLAG_FUEL_LOW: u8 = 1;
 const FLAG_OTHER_ROAD: u8 = 2;
 const STATE_HAS_FIX: u8 = 0x80;
+const SIGNAL_NONE: u8 = 0;
+const SIGNAL_HELP: u8 = 4;
 const GAP_UNKNOWN: i32 = i32::MAX;
 const ROLE_LEAD: u8 = 1;
 const ROLE_SWEEP: u8 = 2;
+
+/// Something a rider told the group with one tap.
+struct Signal {
+    /// The phone's own number for it, so sending it again after a reconnect changes nothing.
+    id: u32,
+    kind: u8,
+    at: Instant,
+    /// Where it comes in the room's count of signals.
+    seq: u32,
+}
+
+impl Signal {
+    fn stands(&self, now: Instant) -> bool {
+        self.kind == SIGNAL_HELP || now.duration_since(self.at) < SIGNAL_STANDS
+    }
+}
+
+/// A signal as one viewer gets it. How many phones have it is told only to the rider who sent it.
+#[derive(PartialEq)]
+struct Shown {
+    short: u8,
+    kind: u8,
+    id: u32,
+    got_by: u8,
+    out_of: u8,
+}
 
 struct Rider {
     user: Uuid,
@@ -71,6 +105,9 @@ struct Rider {
     place: Option<Place>,
     at: Option<Point>,
     conn: u64,
+    signal: Option<Signal>,
+    /// The room's count of signals up to the last one this rider's phone said it has.
+    got: u32,
 }
 
 #[derive(Default)]
@@ -81,6 +118,7 @@ struct Room {
     lead: Option<Uuid>,
     sweep: Option<Uuid>,
     roster_version: u32,
+    signals: u32,
     ended: bool,
     conns: usize,
     last_conn: u64,
@@ -154,6 +192,55 @@ impl Room {
         }
         out
     }
+
+    /// The signals standing now that this viewer may see, their own among them, with each one's age in seconds.
+    fn shown(&self, viewer: usize, hidden: &HashSet<Uuid>, now: Instant) -> Vec<(Shown, u16)> {
+        let visible = |r: &Rider| r.present && !hidden.contains(&r.user);
+        let mut out = Vec::new();
+        for (short, r) in self.riders.iter().enumerate().filter(|(_, r)| visible(r)) {
+            let Some(signal) = r.signal.as_ref().filter(|x| x.stands(now)) else { continue };
+            let (mut got_by, mut out_of) = (0, 0);
+            if short == viewer {
+                for other in self.riders.iter().enumerate().filter(|(i, o)| *i != viewer && visible(o)).map(|(_, o)| o) {
+                    out_of += 1;
+                    got_by += u8::from(other.got >= signal.seq);
+                }
+            }
+            let age = now.duration_since(signal.at).as_secs().min(u64::from(u16::MAX)) as u16;
+            out.push((Shown { short: short as u8, kind: signal.kind, id: signal.id, got_by, out_of }, age));
+        }
+        out
+    }
+
+    fn signals_frame(&self, shown: &[(Shown, u16)]) -> Vec<u8> {
+        let mut out = vec![SIGNALS];
+        out.extend(self.signals.to_be_bytes());
+        out.push(shown.len() as u8);
+        for (s, age) in shown {
+            out.extend([s.short, s.kind]);
+            out.extend(s.id.to_be_bytes());
+            out.extend(age.to_be_bytes());
+            out.extend([s.got_by, s.out_of]);
+        }
+        out
+    }
+
+    /// Takes a signal from a rider, or takes theirs back. One a phone kept too long while it was offline is dropped.
+    fn signal(&mut self, short: usize, kind: u8, id: u32, age: Duration, now: Instant) {
+        let current = self.riders[short].signal.as_ref().map(|x| x.id);
+        if kind == SIGNAL_NONE {
+            if current == Some(id) {
+                self.riders[short].signal = None;
+            }
+            return;
+        }
+        let at = now.checked_sub(age).unwrap_or(now);
+        let next = Signal { id, kind, at, seq: self.signals + 1 };
+        if current != Some(id) && next.stands(now) {
+            self.signals += 1;
+            self.riders[short].signal = Some(next);
+        }
+    }
 }
 
 fn be_u32(b: &[u8]) -> u32 {
@@ -205,6 +292,17 @@ fn take_frame(room: &mut Room, short: usize, f: &[u8], now: Instant) -> Result<O
                 room.riders[short].acked = seq;
             }
             Ok(Some(room.riders[short].acked))
+        }
+        [SIGNAL, kind @ SIGNAL_NONE..=SIGNAL_HELP, rest @ ..] if rest.len() == 6 => {
+            let age = Duration::from_secs(u64::from(u16::from_be_bytes([rest[4], rest[5]])));
+            room.signal(short, *kind, be_u32(rest), age, now);
+            Ok(None)
+        }
+        [GOT, upto @ ..] if upto.len() == 4 => {
+            let upto = be_u32(upto).min(room.signals);
+            let r = &mut room.riders[short];
+            r.got = r.got.max(upto);
+            Ok(None)
         }
         _ => Err(()),
     }
@@ -259,9 +357,15 @@ impl Rooms {
                     place: None,
                     at: None,
                     conn: 0,
+                    signal: None,
+                    got: 0,
                 }),
                 None => {}
             }
+        }
+        // Leaving the ride takes a rider's signal with them, so coming back doesn't bring up an old one.
+        for r in room.riders.iter_mut().filter(|r| !r.present) {
+            r.signal = None;
         }
         room.roster_version += 1;
     }
@@ -369,8 +473,14 @@ fn ack_frame(seq: u32) -> Message {
     Message::Binary(Bytes::from(out))
 }
 
+/// The signals frame for a viewer, and what it says apart from the ages, to tell when there's something new to send.
+fn signals_for(r: &Room, viewer: usize, hidden: &HashSet<Uuid>) -> (Vec<u8>, Vec<Shown>) {
+    let shown = r.shown(viewer, hidden, Instant::now());
+    (r.signals_frame(&shown), shown.into_iter().map(|s| s.0).collect())
+}
+
 async fn run(mut sock: WebSocket, room: Arc<Mutex<Room>>, user: Uuid, hidden: HashSet<Uuid>) -> Option<()> {
-    let (short, conn, acked, roster, mut version) = {
+    let (short, conn, acked, roster, mut version, (signals, mut told)) = {
         let mut r = room.lock().expect("room lock");
         let short = r.short(user)?;
         r.conns += 1;
@@ -378,7 +488,7 @@ async fn run(mut sock: WebSocket, room: Arc<Mutex<Room>>, user: Uuid, hidden: Ha
         r.last_conn += 1;
         let conn = r.last_conn;
         r.riders[short].conn = conn;
-        (short, conn, r.riders[short].acked, r.roster_frame(&hidden), r.roster_version)
+        (short, conn, r.riders[short].acked, r.roster_frame(&hidden), r.roster_version, signals_for(&r, short, &hidden))
     };
     let _connected = Connected(room.clone());
     let mut welcome = vec![WELCOME];
@@ -386,6 +496,8 @@ async fn run(mut sock: WebSocket, room: Arc<Mutex<Room>>, user: Uuid, hidden: Ha
     welcome.push(short as u8);
     send(&mut sock, Message::Binary(Bytes::from(welcome))).await?;
     send(&mut sock, Message::Binary(Bytes::from(roster))).await?;
+    // Sent even when there are none: it's how the app knows this server takes signals.
+    send(&mut sock, Message::Binary(Bytes::from(signals))).await?;
 
     let mut tick = tokio::time::interval(TICK);
     let mut ping = tokio::time::interval(PING);
@@ -442,10 +554,10 @@ async fn run(mut sock: WebSocket, room: Arc<Mutex<Room>>, user: Uuid, hidden: Ha
                 if heard.elapsed() > CLIENT_SILENT {
                     return None;
                 }
-                let (ended, stale, roster, frame) = {
+                let (ended, stale, roster, frame, (signals, shown)) = {
                     let r = room.lock().expect("room lock");
                     let roster = (r.roster_version != version).then(|| (r.roster_version, r.roster_frame(&hidden)));
-                    (r.ended, r.riders[short].conn != conn || !r.riders[short].present, roster, r.room_frame(short, &hidden, Instant::now()))
+                    (r.ended, r.riders[short].conn != conn || !r.riders[short].present, roster, r.room_frame(short, &hidden, Instant::now()), signals_for(&r, short, &hidden))
                 };
                 if ended {
                     send(&mut sock, Message::Binary(Bytes::from_static(&[ENDED]))).await?;
@@ -457,6 +569,10 @@ async fn run(mut sock: WebSocket, room: Arc<Mutex<Room>>, user: Uuid, hidden: Ha
                 if let Some((v, f)) = roster {
                     version = v;
                     send(&mut sock, Message::Binary(Bytes::from(f))).await?;
+                }
+                if shown != told {
+                    told = shown;
+                    send(&mut sock, Message::Binary(Bytes::from(signals))).await?;
                 }
                 send(&mut sock, Message::Binary(Bytes::from(frame))).await?;
             },

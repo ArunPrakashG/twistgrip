@@ -101,8 +101,19 @@ data class Sample(
     val engineTempRaw: Int? = null,
 )
 
+/** What the odometer read at the start and end of one ride, and whose bike it was. */
+data class RideOdo(val bikeId: Long?, val startMs: Long, val endMs: Long, val firstKm: Double, val lastKm: Double)
+
 @Dao
 interface RideDao {
+    /** The odometer over every real ride, oldest first. It reads the whole sample table, so only for a page that asks for it. */
+    @Query(
+        "SELECT r.bikeId AS bikeId, r.startMs AS startMs, r.endMs AS endMs, MIN(s.odoKm) AS firstKm, MAX(s.odoKm) AS lastKm " +
+            "FROM ride r JOIN sample s ON s.rideId = r.id WHERE s.odoKm IS NOT NULL AND r.endMs IS NOT NULL AND r.origin != 'demo' " +
+            "GROUP BY r.id ORDER BY r.startMs",
+    )
+    suspend fun odometers(): List<RideOdo>
+
     @Query("SELECT * FROM ride WHERE endMs IS NOT NULL ORDER BY startMs DESC")
     fun finished(): Flow<List<Ride>>
 

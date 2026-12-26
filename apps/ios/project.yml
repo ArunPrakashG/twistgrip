@@ -28,12 +28,27 @@ targets:
         product: TwistgripProtocol
       - package: TwistgripKit
         product: TwistgripRides
+      - package: TwistgripKit
+        product: TwistgripGroups
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.arunprakashg.twistgrip
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_PREVIEWS: YES
+    entitlements:
+      path: Twistgrip/Twistgrip.entitlements
+      properties:
+        # The site's .well-known/apple-app-site-association is the other half.
+        com.apple.developer.associated-domains:
+          - applinks:twistgrip.arunprakashg.com
+    postBuildScripts:
+      # `-apiBase http://127.0.0.1:18080/api/v1` needs this; a release build can only talk to https.
+      - name: Allow a local server in Debug
+        basedOnDependencyAnalysis: false
+        script: |
+          [ "$CONFIGURATION" = Debug ] || exit 0
+          /usr/libexec/PlistBuddy -c "Add :NSAppTransportSecurity:NSAllowsLocalNetworking bool true" "$TARGET_BUILD_DIR/$INFOPLIST_PATH" 2>/dev/null || true
     info:
       path: Twistgrip/Info.plist
       properties:
@@ -54,9 +69,13 @@ targets:
         UIBackgroundModes:
           - bluetooth-central
           - location
+        # Invite links: the join page's button opens twistgrip://join/<code>.
+        CFBundleURLTypes:
+          - CFBundleURLName: com.arunprakashg.twistgrip
+            CFBundleURLSchemes: [twistgrip]
         NSBluetoothAlwaysUsageDescription: Twistgrip reads your bike's cluster over Bluetooth to show speed, revs, gear and fuel, and sends it the time.
-        NSLocationWhenInUseUsageDescription: Twistgrip saves the route of a ride while it records, and where you parked. Your location stays on your phone.
-        NSLocationAlwaysAndWhenInUseUsageDescription: With background location on, a ride that starts while Twistgrip is closed still gets its route. Location is read only while a ride records, and stays on your phone.
+        NSLocationWhenInUseUsageDescription: Twistgrip saves the route of a ride while it records, and where you parked. It stays on your phone, unless you ride with a group.
+        NSLocationAlwaysAndWhenInUseUsageDescription: With background location on, a ride that starts while Twistgrip is closed still gets its route. Location is read only while a ride records, and stays on your phone unless you ride with a group.
   # The ride on the lock screen and in the Dynamic Island.
   RideWidget:
     type: app-extension

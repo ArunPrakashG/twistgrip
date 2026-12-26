@@ -66,10 +66,12 @@ struct PrimaryButtonStyle: ButtonStyle {
 }
 
 struct SecondaryButtonStyle: ButtonStyle {
+    /// Red for what can't be undone.
+    var color: Color? = nil
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(TGFont.button)
-            .foregroundStyle(Pal.tx1)
+            .foregroundStyle(color ?? Pal.tx1)
             .frame(maxWidth: .infinity, minHeight: 52)
             .background(Pal.bg2.opacity(configuration.isPressed ? 0.7 : 1), in: Capsule())
             .overlay(Capsule().stroke(Pal.hairline))

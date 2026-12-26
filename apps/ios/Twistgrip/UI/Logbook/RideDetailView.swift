@@ -8,6 +8,7 @@ struct RideDetailView: View {
     let ride: Ride
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(GroupUploads.self) private var uploads
     @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
     @State private var cursor: Double = 0
     @State private var playing = false
@@ -69,12 +70,14 @@ struct RideDetailView: View {
         .task(id: playing) { await play() }
         .confirmationDialog("Delete this ride?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete ride", role: .destructive) {
+                GroupUploads.willDelete([ride])
                 context.delete(ride)
                 try? context.save()
+                uploads.kick()
                 dismiss()
             }
         } message: {
-            Text("It goes from this phone for good.")
+            Text("It goes from this phone for good." + (ride.uploadID == nil ? "" : " Your group's copy goes too."))
         }
     }
 

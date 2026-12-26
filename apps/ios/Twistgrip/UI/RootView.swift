@@ -6,9 +6,13 @@ struct RootView: View {
     @AppStorage(Prefs.firstRunDone) private var firstRunDone = false
     @State private var tab: Tab = .garage
     @State private var cockpit = false
+    @State private var typing = false
     /// The ride a tap on the lock screen asked for, by its start.
     @State private var rideToOpen: Date?
-    @Environment(BikeModel.self) private var bike
+    @Environment(GroupAccount.self) private var account
+    @Environment(GroupRide.self) private var group
+    @Environment(GroupUploads.self) private var uploads
+    @Environment(\.scenePhase) private var phase
 
     var body: some View {
         ZStack {
@@ -17,11 +21,25 @@ struct RootView: View {
                 FirstRunView { firstRunDone = true }
             } else {
                 content
-                    .safeAreaInset(edge: .bottom, spacing: 0) { TabBar(tab: $tab, cockpit: $cockpit) }
+                    // Out of the way while typing: it would sit on top of the keyboard, over whatever is being filled in.
+                    .safeAreaInset(edge: .bottom, spacing: 0) { if !typing { TabBar(tab: $tab, cockpit: $cockpit) } }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
         .fullScreenCover(isPresented: $cockpit) { CockpitView() }
+        .onChange(of: phase, initial: true) { _, p in
+            guard p == .active else { return }
+            group.resume()
+            uploads.kick()
+        }
         .onOpenURL { url in
+            if let code = inviteCode(from: url) {       // kept until the first run is done
+                account.invite = code
+                cockpit = false
+                tab = .settings
+                return
+            }
             guard firstRunDone, let link = RideLink(url) else { return }
             switch link {
             case .cockpit: cockpit = true

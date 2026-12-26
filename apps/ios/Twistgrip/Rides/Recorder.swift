@@ -17,7 +17,8 @@ final class Recorder {
 
     private(set) var current: Ride?
     /// Called when a ride ends, with the ride, or nil when it was too short to keep.
-    var onFinished: ((Ride?) -> Void)?
+    private var finishedListeners: [(Ride?) -> Void] = []
+    func addFinishedListener(_ f: @escaping (Ride?) -> Void) { finishedListeners.append(f) }
     private let context: ModelContext
     private let bike: BikeModel
     private let location: LocationKeeper
@@ -52,7 +53,7 @@ final class Recorder {
 
         if current == nil {
             guard speed > 0 else { return }
-            let r = Ride(start: now, demo: bike.source == .demo, startOdoDeciKm: t.value(Field.odoDeciKm),
+            let r = Ride(start: now, demo: bike.source == .demo && !LaunchArgs.has("-demoInGroup"), startOdoDeciKm: t.value(Field.odoDeciKm),
                          startFuelPct: bike.fuel.pct)
             r.shifts = []
             context.insert(r)
@@ -116,6 +117,6 @@ final class Recorder {
         let keep = r.duration >= Ride.minDuration && r.distanceKm >= Ride.minDistanceKm
         if !keep { context.delete(r) }
         try? context.save()
-        onFinished?(keep ? r : nil)
+        for f in finishedListeners { f(keep ? r : nil) }
     }
 }

@@ -29,7 +29,7 @@ struct RideActivityAttributes: ActivityAttributes {
     static let savedFor: TimeInterval = 15 * 60
 }
 
-/// Where a tap on the lock screen goes. Only the widget opens these; the scheme isn't registered with iOS.
+/// Where a tap on the lock screen goes. Invite links share the scheme (see `inviteCode(from:)`).
 enum RideLink: Equatable {
     case cockpit
     /// The ride that started then.

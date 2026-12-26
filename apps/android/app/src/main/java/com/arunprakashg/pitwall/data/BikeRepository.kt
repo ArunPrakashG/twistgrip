@@ -348,6 +348,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("nav_on_cluster", oldLabsOn && p.getBoolean("labs_nav", false))
         set(v) = p.edit().putBoolean("nav_on_cluster", v).apply()
 
+    /** The next turn of the route file being followed, on the cluster. Needs no notification access. */
+    var labsRoute: Boolean
+        get() = p.getBoolean("route_on_cluster", false)
+        set(v) = p.edit().putBoolean("route_on_cluster", v).apply()
+
     /** The playing track on the cluster. Needs notification access. */
     var labsMusic: Boolean
         get() = p.getBoolean("music_on_cluster", oldLabsOn && p.getBoolean("labs_music", false))
@@ -362,12 +367,17 @@ class Settings(context: Context) {
     val wantsNotificationAccess: Boolean get() = labsNav || labsMusic
 
     /** How many of the Experimental page's switches are on. */
-    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsMusic, labsMessage).count { it }
+    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsRoute, labsMusic, labsMessage).count { it }
 
     /** Last month's cards that have been opened, "2026-11/3" for bike 3, so Insights stops offering them. */
     var monthCardsOpened: Set<String>
         get() = p.getStringSet("month_cards_opened", null)?.toSet() ?: emptySet()
         set(v) = p.edit().putStringSet("month_cards_opened", v).apply()
+
+    /** Year cards that have been opened, "2026/3" for bike 3, or "2026 so far/3" before the year was over. */
+    var yearCardsOpened: Set<String>
+        get() = p.getStringSet("year_cards_opened", null)?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("year_cards_opened", v).apply()
 
     /** Cockpit layout name: Full or Focus. */
     var cockpitLayout: String
@@ -505,6 +515,21 @@ class Settings(context: Context) {
     var breakReminderMin: Int
         get() = p.getInt(KEY_BREAK_MIN, 90)
         set(v) = p.edit().putInt(KEY_BREAK_MIN, v).apply()
+
+    /** Alerts read out in the phone's own voice; see [com.arunprakashg.pitwall.alerts.Voice]. */
+    var voiceOn: Boolean
+        get() = p.getBoolean("voice_on", false)
+        set(v) = p.edit().putBoolean("voice_on", v).apply()
+
+    /** Asks a weather service about rain at switch-on; see [com.arunprakashg.pitwall.alerts.RainCheck]. */
+    var rainCheck: Boolean
+        get() = p.getBoolean("rain_check", false)
+        set(v) = p.edit().putBoolean("rain_check", v).apply()
+
+    /** Spoken only while a headset is connected, so nothing is said out loud at a traffic light. */
+    var voiceHeadsetOnly: Boolean
+        get() = p.getBoolean("voice_headset_only", true)
+        set(v) = p.edit().putBoolean("voice_headset_only", v).apply()
 
     /** The engine-temperature offset the rider confirmed with a cold-start check; null until then. */
     var engineTempOffset: Int?

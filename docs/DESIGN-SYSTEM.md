@@ -141,7 +141,7 @@ In `core/designsystem/.../component/`. Use these before writing a new one.
 | `SegmentedControl` | A choice between a few options; selected segment is `bg4` |
 | `LinkStatus` | Dot plus words for the bike link: Connected, Connecting, Looking for bike, Not connected |
 | `SectionCard` | A `bg1` card |
-| `HoldButton` | Press and hold to confirm |
+| `HoldButton` | Press and hold to confirm. `rememberHold` with `Modifier.holdToConfirm` puts the same hold on a control of another shape |
 | `RevGauge` | The arc rev gauge, drawn on a canvas |
 | `RollingDigits` | A number whose changed digits roll, clipped to the numerals' own height so a rolling digit never shows above or below the number |
 

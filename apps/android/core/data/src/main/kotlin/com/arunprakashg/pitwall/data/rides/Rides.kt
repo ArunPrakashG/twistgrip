@@ -16,6 +16,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
 import com.arunprakashg.pitwall.data.garage.AlertEvent
+import com.arunprakashg.pitwall.data.garage.Expense
+import com.arunprakashg.pitwall.data.garage.ExpenseDao
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.garage.GarageDao
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
@@ -99,8 +101,30 @@ data class Sample(
     val engineTempRaw: Int? = null,
 )
 
+/** What the odometer read at the start and end of one ride, and whose bike it was. */
+data class RideOdo(val bikeId: Long?, val startMs: Long, val endMs: Long, val firstKm: Double, val lastKm: Double)
+
+/** One GPS fix of a ride, without the rest of its reading. */
+data class Fix(val lat: Double, val lon: Double)
+
 @Dao
 interface RideDao {
+    /** Where the ride went, in order. */
+    @Query("SELECT lat, lon FROM sample WHERE rideId = :id AND lat IS NOT NULL AND lon IS NOT NULL AND (lat != 0 OR lon != 0) ORDER BY tMs")
+    suspend fun line(id: Long): List<Fix>
+
+    /** When the bike was moving at [kmh] or more, in order. */
+    @Query("SELECT tMs FROM sample WHERE rideId = :id AND speedKmh >= :kmh ORDER BY tMs")
+    suspend fun movingAt(id: Long, kmh: Int): List<Long>
+
+    /** The odometer over every real ride, oldest first. It reads the whole sample table, so only for a page that asks for it. */
+    @Query(
+        "SELECT r.bikeId AS bikeId, r.startMs AS startMs, r.endMs AS endMs, MIN(s.odoKm) AS firstKm, MAX(s.odoKm) AS lastKm " +
+            "FROM ride r JOIN sample s ON s.rideId = r.id WHERE s.odoKm IS NOT NULL AND r.endMs IS NOT NULL AND r.origin != 'demo' " +
+            "GROUP BY r.id ORDER BY r.startMs",
+    )
+    suspend fun odometers(): List<RideOdo>
+
     @Query("SELECT * FROM ride WHERE endMs IS NOT NULL ORDER BY startMs DESC")
     fun finished(): Flow<List<Ride>>
 
@@ -112,6 +136,10 @@ interface RideDao {
 
     @Query("SELECT * FROM ride WHERE endMs IS NOT NULL ORDER BY startMs DESC LIMIT 1")
     suspend fun lastFinished(): Ride?
+
+    /** The latest ride of [bike] that isn't the demo's; one with no bike counts for every bike. */
+    @Query("SELECT * FROM ride WHERE endMs IS NOT NULL AND origin != 'demo' AND (bikeId IS NULL OR bikeId = :bike) ORDER BY startMs DESC LIMIT 1")
+    suspend fun lastOwn(bike: Long?): Ride?
 
     @Query("SELECT * FROM ride WHERE endMs IS NOT NULL ORDER BY startMs")
     suspend fun allFinished(): List<Ride>
@@ -168,9 +196,9 @@ interface RideDao {
 }
 
 @Database(
-    entities = [Bike::class, Ride::class, Sample::class, FillUp::class, AlertEvent::class, ParkingSpot::class, SyncTombstone::class, LiveSession::class, LiveTrailPoint::class],
-    version = 10,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
+    entities = [Bike::class, Ride::class, Sample::class, FillUp::class, AlertEvent::class, ParkingSpot::class, SyncTombstone::class, LiveSession::class, LiveTrailPoint::class, Expense::class, LongTrip::class, TripCost::class],
+    version = 12,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
 )
 abstract class PitwallDb : RoomDatabase() {
     abstract fun rides(): RideDao
@@ -178,6 +206,8 @@ abstract class PitwallDb : RoomDatabase() {
     abstract fun sync(): SyncDao
     abstract fun live(): LiveDao
     abstract fun bikes(): BikeDao
+    abstract fun expenses(): ExpenseDao
+    abstract fun longTrips(): LongTripDao
 
     companion object {
         @Volatile private var instance: PitwallDb? = null

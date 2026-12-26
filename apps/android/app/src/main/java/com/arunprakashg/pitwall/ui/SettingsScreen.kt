@@ -607,6 +607,7 @@ internal object RideExport {
                     zip.putNextEntry(ZipEntry("$base.csv")); RideFiles.writeCsv(samples, NoClose(zip)); zip.closeEntry()
                     if (r.hasRoute) { zip.putNextEntry(ZipEntry("$base.gpx")); RideFiles.writeGpx(r, samples, NoClose(zip)); zip.closeEntry() }
                 }
+                spendingCsv(context)?.let { zip.putNextEntry(ZipEntry("fill-ups-and-expenses.csv")); zip.write(it.toByteArray()); zip.closeEntry() }
             }
         }
         return out
@@ -633,6 +634,36 @@ internal object RideExport {
                 w.write("\n")
             }
         }
+        return out
+    }
+
+    /** One line per fill-up and expense, oldest first, whichever bike it was for; null with nothing to write. */
+    private suspend fun spendingCsv(context: Context): String? {
+        val db = PitwallDb.get(context)
+        val names = db.bikes().list().associate { it.id to it.name }
+        val zone = java.time.ZoneId.systemDefault()
+        fun n(v: Double?) = v?.let { String.format(Locale.US, "%.2f", it) }.orEmpty()
+        val fills = db.garage().fillUps().first().map { f ->
+            val day = java.time.Instant.ofEpochMilli(f.atMs).atZone(zone).toLocalDate()
+            day to listOf(day.toString(), names[f.bikeId].orEmpty(), "Fuel", n(f.pricePerLitre?.let { it * f.litres }), f.fuel, n(f.litres), n(f.pricePerLitre),
+                f.odoKm?.let { String.format(Locale.US, "%.1f", it) }.orEmpty(), if (f.auto) "from the gauge" else "", "", "")
+        }
+        val expenses = db.expenses().all().first().map { e ->
+            e.paidOn to listOf(e.paidOn.toString(), names[e.bikeId].orEmpty(), e.what.label, n(e.amountRs), "", "", "", "", e.note.orEmpty(),
+                e.startDay?.let { java.time.LocalDate.ofEpochDay(it).toString() }.orEmpty(), e.months?.toString().orEmpty())
+        }
+        if (fills.isEmpty() && expenses.isEmpty()) return null
+        return buildString {
+            append("date,bike,type,amount_rs,fuel,litres,rs_per_litre,odometer_km,note,covers_from,covers_months\n")
+            for ((_, cells) in (fills + expenses).sortedBy { it.first }) {
+                append(cells.joinToString(",") { if (it.contains(',') || it.contains('"')) "\"" + it.replace("\"", "\"\"") + "\"" else it }).append('\n')
+            }
+        }
+    }
+
+    fun spending(context: Context): File {
+        val out = File(File(context.cacheDir, "exports").apply { mkdirs() }, "twistgrip-fill-ups-and-expenses.csv")
+        out.writeText(checkNotNull(kotlinx.coroutines.runBlocking { spendingCsv(context) }))
         return out
     }
 
@@ -670,6 +701,7 @@ internal object HistoryWipe {
             // Where those rides began and ended goes with them.
             RidePlaces.clear(app)
             RegularRoutes.clear(app)
+            PitwallDb.get(app).longTrips().deleteAll()
             com.arunprakashg.pitwall.alerts.CrashChecks.historyDeleted(app)
             pending.value = false
         }

@@ -61,15 +61,18 @@ fun YourDataScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val shown = if (wiping) emptyList() else rides
     val inGroups = remember { com.arunprakashg.pitwall.account.Account(context).exists }
     var exporting by remember { mutableStateOf<String?>(null) }
+    val fills by remember { PitwallDb.get(context).garage().fillUps() }.collectAsState(initial = emptyList())
+    val expenses by remember { PitwallDb.get(context).expenses().all() }.collectAsState(initial = emptyList())
+    val spent = fills.size + expenses.size
     var confirmWipe by remember { mutableStateOf(false) }
 
-    fun send(what: String, type: String, title: String, make: () -> File) {
-        if (exporting != null || shown.isEmpty()) return
+    fun send(what: String, type: String, title: String, any: Boolean = shown.isNotEmpty(), make: () -> File) {
+        if (exporting != null || !any) return
         exporting = what
         scope.launch {
             val file = runCatching { withContext(Dispatchers.IO) { make() } }.getOrNull()
             exporting = null
-            if (file == null) { Toast.makeText(context, "Couldn't export rides", Toast.LENGTH_LONG).show(); return@launch }
+            if (file == null) { Toast.makeText(context, if (what == "spending") "Couldn't export them" else "Couldn't export rides", Toast.LENGTH_LONG).show(); return@launch }
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             val intent = Intent(Intent.ACTION_SEND).setType(type).putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -127,6 +130,10 @@ fun YourDataScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     "Logbook summary", if (exporting == "csv") "Writing…" else "One line per ride, for a spreadsheet", null, "export-summary",
                     { send("csv", "text/csv", "Logbook summary") { RideExport.summary(context) } }, trailing = "CSV", chevron = false,
                 )
+                NavRow(
+                    "Fill-ups and expenses", if (exporting == "spending") "Writing…" else if (spent == 0) "None logged yet" else "What each cost, for a spreadsheet", null, "export-spending",
+                    { send("spending", "text/csv", "Fill-ups and expenses", any = spent > 0) { RideExport.spending(context) } }, trailing = "CSV", chevron = false,
+                )
             }
 
             SectionHeader("BACKUP")
@@ -144,7 +151,7 @@ fun YourDataScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             GroupCard {
                 NavRow(
                     "Delete ride history",
-                    "Removes every ride from this phone, and from any group it was shared with." +
+                    "Removes every ride and long trip from this phone, and the rides from any group they were shared with." +
                         " You get $UNDO_S seconds to undo.",
                     null, "delete-history",
                     { if (shown.isNotEmpty()) confirmWipe = !confirmWipe }, first = true, titleColor = c.danger, chevron = false,

@@ -72,6 +72,11 @@ Since #54 the Garage is one screen, built to the "less is more" board: the bike 
 - [done] Log a fill-up inline: litres stepper, cost and price per litre. The litres start from what the upright reading says is missing.
 - [done] "Pitwall spots the fuel jump": a parked reading 15% or more above the last one taken the same way (upright or on the stand) counts as a fill-up. The litres start from the jump, and "Not a fill-up" waves it off.
 - [done] Fill-ups list for the month, with distance since the last fill and km/l.
+- [done] Running costs (`design/mockups/2026-12-running-costs`): cost per km from the first full tank logged, with fuel and everything else apart, and the expenses the rider adds. Petrol still in the tank is not counted, insurance counts by the day, and the figure waits for 500 km.
+- [done] History report (`design/mockups/2026-12-history-report`): a PDF of the odometer, services and economy for a buyer or a workshop, each line marked as read from the bike or typed in by the owner. Amounts and the rider's name start off.
+- [done] Planned route (`design/mockups/2026-12-planned-route`): follow a GPX file from another app, with the next turn on the bike's display. Under Experimental and off by default: it hasn't been tried on a bike yet.
+- [done] Long trips (`design/mockups/2026-12-long-trip`): several days' rides read as one, with its days, distance, riding time and fuel cost. Deleting a trip keeps its rides.
+- [done] Rain check (`design/mockups/2026-12-rain`): off until the rider agrees to send a rough area. A heads-up in Garage and a quiet notification at switch-on when rain is 50% likely or more in the next six hours. The board's one-line "Forecast from" has a link to the weather service under it, which its licence asks for.
 
 ## Find my bike
 - [done] Full-height map, with the sheet on top.
@@ -89,6 +94,7 @@ Since #54 the Garage is one screen, built to the "less is more" board: the bike 
 - [done] New rule: "Walked away, ignition on". With the bike stopped, the app reads the link's signal every 2 s (`readRemoteRssi`). It alerts when the signal stays 18 dB below its level beside the bike and under -82 dBm for 4 s, or when the link dies while fading. Not while the engine runs, unless the link drops. When the signal recovers, the alert says how long the rider was away. The levels haven't been tuned on a real walk yet: the log shows "parked signal" lines for that.
 - [done] New rule: "Key reminder", off by default. After key-off, the same fading signal brings "Got your key?" on the phone and the watch, once per stop. The bike can't sense the key, so it's a nudge and isn't logged with the alerts. It waits up to 3 min; the bike's Bluetooth stays up for about 2 min after key-off.
 - [done] New rule: "Break reminder", off by default. After 60, 90 or 120 min (90 by default) without a stop of 10 min, "Time for a break?" on the phone and the watch, once per stretch. It waits out slow traffic: the bike has to be moving at 30 km/h or more. It is about the rider, so it isn't logged with the alerts.
+- [done] Spoken alerts, off by default: low fuel, the speed alert, an indicator left on, the side stand and faults, read out in the phone's own offline voice. Music gets quieter while it speaks. Only with a headset unless the rider says otherwise, faults before speed before the rest, and never over a call. How a helmet headset lowers the music hasn't been tried yet.
 
 ## Launch timer
 - [done] Best time beside the run type, a ready chip, speed and gear with a 0–60 bar.

@@ -1,5 +1,9 @@
 package com.arunprakashg.pitwall.ui.trips
 
+import com.arunprakashg.pitwall.ui.common.NavRow
+import com.arunprakashg.pitwall.ui.common.GroupCard
+import com.arunprakashg.pitwall.routes.PlannedRide
+import androidx.compose.material.icons.outlined.Route
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import android.content.Intent
@@ -164,8 +168,9 @@ internal fun tripTitle(t: AutoTrip): String = AutoTrips.title(t, { placeTitle(it
  * trips fold into one row. The trip meters the rider runs by hand sit at the bottom.
  */
 @Composable
-fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMeters: () -> Unit, modifier: Modifier = Modifier) {
+fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMeters: () -> Unit, onOpenPlanned: () -> Unit, modifier: Modifier = Modifier) {
     val c = Pitwall.colors
+    val following by PlannedRide.following.collectAsState()
     val trips = rememberTrips()
     val rows = remember(trips) { trips?.let { AutoTrips.rows(it) } }
     val context = LocalContext.current
@@ -206,6 +211,14 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
                         style = Pitwall.type.callout.copy(color = c.text2),
                     )
                 }
+            }
+        }
+        item(key = "planned") {
+            GroupCard {
+                NavRow(
+                    "Planned route", following?.let { "Following ${it.route.name}" } ?: "Follow a GPX file you made elsewhere",
+                    Icons.Outlined.Route, "open-planned-route", onOpenPlanned, first = true, trailing = if (following != null) "ON" else null,
+                )
             }
         }
         if (rows == null) item(key = "loading") { LoadingBlock(96.dp) }

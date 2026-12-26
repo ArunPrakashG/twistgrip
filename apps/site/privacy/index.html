@@ -28,7 +28,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Twistgrip logo and the line &#x27;The pit wall in your pocket&#x27;, beside two phones showing the live cockpit at 99 km/h and a ride replay map">
 <meta name="twitter:card" content="summary_large_image">
-<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://twistgrip.arunprakashg.com/privacy/#page","url":"https://twistgrip.arunprakashg.com/privacy/","name":"Privacy policy · Twistgrip","datePublished":"2026-10-20","dateModified": "2026-12-22","isPartOf":{"@id":"https://twistgrip.arunprakashg.com/#site"},"inLanguage":"en"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://twistgrip.arunprakashg.com/"},{"@type":"ListItem","position":2,"name":"Privacy policy","item":"https://twistgrip.arunprakashg.com/privacy/"}]}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebPage","@id":"https://twistgrip.arunprakashg.com/privacy/#page","url":"https://twistgrip.arunprakashg.com/privacy/","name":"Privacy policy · Twistgrip","datePublished":"2026-10-20","dateModified": "2026-12-26","isPartOf":{"@id":"https://twistgrip.arunprakashg.com/#site"},"inLanguage":"en"},{"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Home","item":"https://twistgrip.arunprakashg.com/"},{"@type":"ListItem","position":2,"name":"Privacy policy","item":"https://twistgrip.arunprakashg.com/privacy/"}]}]}</script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
@@ -51,14 +51,14 @@
 
 <main id="main" class="doc">
 <div class="doc-head">
-<p class="kicker">Effective 22 December 2026</p>
+<p class="kicker">Effective 26 December 2026</p>
 <h1>Privacy policy</h1>
 <p>This covers the Twistgrip app for Android and Wear OS, the Twistgrip watch face, and the Twistgrip app for iPhone.</p>
 </div>
 
 <div class="panel">
 <h2>The short version</h2>
-<p>Twistgrip works on your phone and watch, with no account, no sign-in, and no analytics or ads. Your rides stay on your phone, and in your phone's own Android backup if you have that on. Nothing is sent to us unless you use groups, and then only the rides you take on a group ride. Map tiles are the one thing that regularly leaves your phone either way.</p>
+<p>Twistgrip works on your phone and watch, with no account, no sign-in, and no analytics or ads. Your rides stay on your phone, and in your phone's own Android backup if you have that on. Nothing is sent to us unless you use groups, and then only the rides you take on a group ride. Two things can regularly leave your phone either way: requests for map tiles, and a rough area for the forecast if you turn on the rain check.</p>
 </div>
 
 <section aria-labelledby="uses">
@@ -96,9 +96,10 @@
 
 <section aria-labelledby="where">
 <h2 id="where">Where your data lives</h2>
-<p>Rides, routes, fill-ups, your settings and your bike's details are kept in the app's private storage on your phone. If Android's backup is on for your phone, Android copies your rides, garage records and settings to your Google account, so they come back on a new phone. Raw recording logs and your bike's pairing aren't included. Google keeps that copy, not us, and you can turn it off in your phone's backup settings. If you use groups, your group account key is in that copy too, so your groups come back with it.</p>
+<p>Rides, routes, fill-ups, expenses and long trips you add, your settings and your bike's details are kept in the app's private storage on your phone. If Android's backup is on for your phone, Android copies your rides, garage records and settings to your Google account, so they come back on a new phone. Raw recording logs and your bike's pairing aren't included. Google keeps that copy, not us, and you can turn it off in your phone's backup settings. If you use groups, your group account key is in that copy too, so your groups come back with it.</p>
 <p>The app works out which routes you ride often from the start and end of the rides in your logbook. That happens on your phone and isn't sent to us. If you name a route or leave one out, that name and the route's two ends are kept with your settings, so they're in Android's backup too, until you delete your ride history.</p>
 <p>If you add bike documents, such as insurance or a PUC certificate, the copies and their end dates stay in the app's private storage on this phone. They aren't sent to us and aren't in Android's backup, so a new phone starts without them. Photos come from your camera app or the file picker, so Twistgrip has no access to your camera or your other photos.</p>
+<p>If you open a route file (GPX) to follow, Twistgrip keeps a copy in its private storage on this phone so you can use it again. It keeps the last 20 until you remove them. The copies aren't sent to us and aren't in Android's backup. Following a route uses the location that is already read while a ride records, and nothing about it is saved but how far along you are.</p>
 <p>If you use the watch app, your phone sends it the live ride numbers, fuel and range over Wear OS's own connection between your devices. The watch face shows what the watch app gives it.</p>
 </section>
 
@@ -106,7 +107,8 @@
 <h2 id="leaves">What leaves your phone</h2>
 <ul>
 <li><strong>Map tiles.</strong> Maps are drawn from <a href="https://openfreemap.org">OpenFreeMap</a>, using <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> data. Like any web map, each request tells their server which part of the map is on screen, along with your IP address. Nothing else is sent with it.</li>
-<li><strong>What you choose to share.</strong> Exporting your rides, or sharing a ride picture or a bike document, hands the file to the app you pick, and goes wherever you send it.</li>
+<li><strong>A rough area for the forecast, if you turn on the rain check.</strong> It's off to begin with. When you switch the bike on, at most once an hour, Twistgrip takes the end of your last ride, rounds it to about 10 km and asks <a href="https://open-meteo.com/">Open-Meteo</a>, a weather service run by OpenMeteo GmbH in Switzerland, for the chance of rain there. The request has no name, account or bike in it. As with any website, they see your IP address; <a href="https://open-meteo.com/en/terms">they say</a> their logs can hold the area asked about and are deleted after 90 days. Your location isn't read for this. The last forecast is kept on your phone until the next one, or until you turn the rain check off.</li>
+<li><strong>What you choose to share.</strong> Exporting your rides, or sharing a ride picture, a bike document or a history report, hands the file to the app you pick, and goes wherever you send it.</li>
 <li><strong>Automation events, if you turn them on.</strong> They're broadcast on your phone so apps like Tasker can react to rides. They carry ride numbers such as distance and fuel cost, never your location. Other apps on your phone can read them, so leave them off if you don't use them.</li>
 </ul>
 </section>
@@ -133,6 +135,7 @@
 <li><strong>What other members see.</strong> Your display name, your role in the group, and for each group ride you take part in: when it was, its distance and duration, your efficiency score with its breakdown, and the route. Never your email address, and never your solo rides.</li>
 <li><strong>Only group rides count.</strong> A ride reaches a group only if you joined that group ride in the app. Its route covers only the time you were in the group ride, and the first and last kilometre are hidden from others in case you started or finished at home. The distance and score shown are for your whole ride, including any part before you joined.</li>
 <li><strong>During a live group ride.</strong> Your phone sends your position and speed to the server over an encrypted connection. Other riders get your name, your speed rounded to 5 km/h, whether you're moving or stopped, whether fuel is low, how old the data is and how far away you are. They don't get your coordinates. The live position stays in the server's memory for the ride and isn't written to its database.</li>
+<li><strong>Telling the group something.</strong> If you send a signal during a live group ride (fuel, a break, wait, or need help), the other riders on it see your name, which one it was and when, and you see how many of their phones got it. It stays in the server's memory until it clears, you take it back or the ride ends, and isn't written to its database. It goes to that group only: nobody is called and no emergency service is told.</li>
 <li><strong>Your efficiency score.</strong> The server works out a score from the readings of your group rides, which the group sees as described above. It's not a safety rating, and it isn't used to make any decision about you.</li>
 <li><strong>How it's protected.</strong> It travels over an encrypted connection. On the server, ride readings and routes are encrypted with a key unique to your account. Ride totals (date, distance, top speed and similar) and scores are in the database unencrypted, on a private server. Encrypted database copies are kept off-site with Cloudflare R2 for up to 30 days, for disaster recovery. This isn't end-to-end encryption: the person who runs the server, Arun Prakash, could technically read your data. It's never read except when needed to fix a fault.</li>
 <li><strong>Where.</strong> On a server rented from OVH, reached through Cloudflare, which handles the connection.</li>

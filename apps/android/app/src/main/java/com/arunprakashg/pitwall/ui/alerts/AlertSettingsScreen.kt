@@ -57,6 +57,8 @@ import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.AccessCard
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.GroupCard
+import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.rememberAccess
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.speedAlertNote
@@ -81,7 +83,7 @@ internal const val ALERTS_LOST = "Alerts still land in the app, but can't pop up
  * Twistgrip runs and the cluster's own warnings, each with its switch and threshold.
  */
 @Composable
-fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenSpoken: () -> Unit = {}, onOpenRain: () -> Unit = {}) {
     val c = Pitwall.colors
     DetailScaffold(
         title = "Alert settings",
@@ -95,6 +97,15 @@ fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             AccessCard(notifications, ALERTS_LOST, "alert-settings-permission")
             Spacer(Modifier.height(20.dp))
         }
+        val settings = Settings(LocalContext.current)
+        GroupCard {
+            NavRow(
+                "Spoken alerts", if (!settings.voiceOn) "Off" else if (settings.voiceHeadsetOnly) "On, with a headset" else "On",
+                null, "open-spoken-alerts", onOpenSpoken, first = true,
+            )
+            NavRow("Rain check", if (settings.rainCheck) "On, when you switch the bike on" else "Off", null, "open-rain-check", onOpenRain)
+        }
+        Spacer(Modifier.height(20.dp))
         RuleCard(AlertSource.PITWALL, "WHAT TWISTGRIP WATCHES", notifications::ask) { SpeedAlert() }
         RuleCard(AlertSource.CLUSTER, "FROM THE CLUSTER", notifications::ask)
         Spacer(Modifier.height(14.dp))

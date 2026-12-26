@@ -82,6 +82,8 @@ import com.arunprakashg.pitwall.ui.cockpit.CockpitLayout
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import com.arunprakashg.pitwall.ui.cockpit.CockpitScreen
 import com.arunprakashg.pitwall.ui.alerts.AlertSettingsScreen
+import com.arunprakashg.pitwall.ui.alerts.RainCheckScreen
+import com.arunprakashg.pitwall.ui.alerts.SpokenAlertsScreen
 import com.arunprakashg.pitwall.ui.alerts.AlertsScreen
 import com.arunprakashg.pitwall.ui.findbike.FindBikeScreen
 import com.arunprakashg.pitwall.ui.fuel.FuelScreen
@@ -111,11 +113,17 @@ sealed interface Route {
     data object Cockpit : Route
     data object LiveData : Route
     data object Trips : Route
+    /** Route files to follow, the ones opened before first. */
+    data object PlannedRoutes : Route
+    data class PlannedRoute(val id: Long) : Route
+    /** A GPX file another app handed over. Not kept over a restart: the permission to read it is gone by then. */
+    data class OpenGpx(val uri: String) : Route
     /** The trip meters the rider starts and resets by hand. */
     data object TripMeters : Route
     data object Records : Route
     data object Fuel : Route
     data object FuelPrices : Route
+    data object RunningCosts : Route
     /** What 1% of the fuel gauge holds, and the fill-ups that say so. */
     data object Gauge : Route
     data object Health : Route
@@ -129,6 +137,8 @@ sealed interface Route {
     data object PairBike : Route
     data object AddBike : Route
     data object YourBike : Route
+    /** A PDF of the bike's history, for a buyer or a workshop. */
+    data object HistoryReport : Route
     data object CallsMusic : Route
     /** What the cluster may show but nobody has confirmed on a bike: directions, now playing, a message. */
     data object Experimental : Route
@@ -136,6 +146,10 @@ sealed interface Route {
     data object SpeedAlert : Route
     /** What raises an alert, behind the gear on Alerts. */
     data object AlertSettings : Route
+    /** Which of them are read out in the headset. */
+    data object SpokenAlerts : Route
+    /** The forecast looked up when the bike comes on, off by default. */
+    data object RainCheck : Route
     data object YourData : Route
     data object Automations : Route
     data object ActionCamera : Route
@@ -144,6 +158,9 @@ sealed interface Route {
     data class RideDetail(val id: Long, val share: Boolean = false) : Route
     /** A route ridden again and again, by any ride on it. */
     data class RegularRoute(val rideId: Long) : Route
+    /** Several days' rides as one; [EditLongTrip] with 0 makes a new one. */
+    data class LongTrip(val id: Long) : Route
+    data class EditLongTrip(val id: Long) : Route
     /** The regular routes the rider left out. */
     data object LeftOutRoutes : Route
     /** One worked-out trip, by its first ride's uuid. */
@@ -151,7 +168,8 @@ sealed interface Route {
     /** A record in the record book, by its key. */
     data class RecordDetail(val kind: String) : Route
     /** The card for a month of riding, "2026-12". */
-    data class ShareMonth(val month: String) : Route
+    /** A month's card, or with [year] the year's; the screen switches between the two. */
+    data class ShareMonth(val month: String, val year: Boolean = false) : Route
     /** The record a ride just set, opened as it is saved or from the notification. */
     data class NewRecord(val rideId: Long) : Route
     /** "Did you come off?", and what the rider adds once they said yes. */
@@ -168,13 +186,17 @@ sealed interface Route {
         fun save(r: Route): String = when (r) {
             is RideDetail -> "RideDetail:${r.id}"
             is RegularRoute -> "RegularRoute:${r.rideId}"
+            is LongTrip -> "LongTrip:${r.id}"
+            is EditLongTrip -> "EditLongTrip:${r.id}"
             is RecordDetail -> "Record:${r.kind}"
             is TripDetail -> "Trip:${r.key}"
-            is ShareMonth -> "ShareMonth:${r.month}"
+            is ShareMonth -> "ShareMonth:${r.month}${if (r.year) ":year" else ""}"
             is NewRecord -> "NewRecord:${r.rideId}"
             is Crash -> "Crash:${r.uuid}"
             is AddDocument -> "AddDocument:${r.bikeId}"
             is Document -> "Document:${r.id}"
+            is PlannedRoute -> "PlannedRoute:${r.id}"
+            is OpenGpx -> PlannedRoutes.toString()
             is Join -> "Join:${r.token}"
             is Group -> "Group:${r.id}"
             is LiveRide -> "LiveRide:${r.session}"
@@ -190,17 +212,20 @@ sealed interface Route {
             s.startsWith("RideDetail:") -> RideDetail(s.substringAfter(':').toLong())
             s.startsWith("Share:") -> RideDetail(s.substringAfter(':').toLong(), share = true)
             s.startsWith("RegularRoute:") -> RegularRoute(s.substringAfter(':').toLong())
+            s.startsWith("LongTrip:") -> LongTrip(s.substringAfter(':').toLong())
+            s.startsWith("EditLongTrip:") -> EditLongTrip(s.substringAfter(':').toLong())
             s.startsWith("Record:") -> RecordDetail(s.substringAfter(':'))
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
-            s.startsWith("ShareMonth:") -> ShareMonth(s.substringAfter(':'))
+            s.startsWith("ShareMonth:") -> s.split(':').let { ShareMonth(it[1], year = it.size > 2) }
             s.startsWith("NewRecord:") -> NewRecord(s.substringAfter(':').toLong())
             s.startsWith("Crash:") -> Crash(s.substringAfter(':'))
             s.startsWith("AddDocument:") -> AddDocument(s.substringAfter(':').toLong())
             s.startsWith("Document:") -> Document(s.substringAfter(':'))
+            s.startsWith("PlannedRoute:") -> PlannedRoute(s.substringAfter(':').toLong())
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
-                Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, Gauge, Health, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, CallsMusic, Experimental, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
+                Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, PlannedRoutes, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, Alerts, LaunchTimer, FindBike,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, SpokenAlerts, RainCheck, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -328,9 +353,9 @@ fun AppShell(
                             onOpenLearn = { go(Route.Learn) },
                             onOpenCamera = { go(Route.ActionCamera) },
                         )
-                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding(), onShareMonth = { go(Route.ShareMonth(it.toString())) })
+                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding(), onShareMonth = { month, year -> go(Route.ShareMonth(month.toString(), year)) })
                         is Route.ShareMonth -> com.arunprakashg.pitwall.ui.insights.ShareMonthScreen(
-                            java.time.YearMonth.parse(route.month), onBack = { back() }, modifier = pushed,
+                            java.time.YearMonth.parse(route.month), startWithYear = route.year, onBack = { back() }, modifier = pushed,
                         )
                         Route.Records -> com.arunprakashg.pitwall.ui.records.RecordsScreen(
                             onBack = { back() }, modifier = pushed,
@@ -346,13 +371,20 @@ fun AppShell(
                             onShare = { go(Route.RideDetail(route.rideId, share = true)) }, onOpenRide = { go(Route.RideDetail(route.rideId)) }, modifier = pushed,
                         )
                         Route.Trips -> com.arunprakashg.pitwall.ui.trips.AutoTripsScreen(
-                            onBack = { back() }, onOpenTrip = { go(Route.TripDetail(it)) }, onOpenMeters = { go(Route.TripMeters) }, modifier = pushed,
+                            onBack = { back() }, onOpenTrip = { go(Route.TripDetail(it)) }, onOpenMeters = { go(Route.TripMeters) },
+                            onOpenPlanned = { go(com.arunprakashg.pitwall.routes.PlannedRide.following.value?.let { Route.PlannedRoute(it.id) } ?: Route.PlannedRoutes) }, modifier = pushed,
                         )
+                        Route.PlannedRoutes -> com.arunprakashg.pitwall.ui.routes.PlannedRoutesScreen(null, onBack = { back() }, onOpen = { go(Route.PlannedRoute(it)) }, modifier = pushed)
+                        is Route.OpenGpx -> com.arunprakashg.pitwall.ui.routes.PlannedRoutesScreen(
+                            route.uri, onBack = { back() }, onOpen = { id -> if (backStack.lastOrNull() == route) { back(); go(Route.PlannedRoutes) }; go(Route.PlannedRoute(id)) }, modifier = pushed,
+                        )
+                        is Route.PlannedRoute -> com.arunprakashg.pitwall.ui.routes.PlannedRouteScreen(route.id, onBack = { back() }, modifier = pushed)
                         Route.TripMeters -> com.arunprakashg.pitwall.ui.trips.TripsScreen(onBack = { back() }, modifier = pushed)
                         is Route.TripDetail -> com.arunprakashg.pitwall.ui.trips.TripDetailScreen(
                             route.key, onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, modifier = pushed,
                         )
-                        Route.Fuel -> FuelScreen(onBack = { back() }, modifier = pushed, onOpenPrices = { go(Route.FuelPrices) }, onOpenGauge = { go(Route.Gauge) })
+                        Route.Fuel -> FuelScreen(onBack = { back() }, modifier = pushed, onOpenPrices = { go(Route.FuelPrices) }, onOpenGauge = { go(Route.Gauge) }, onOpenCosts = { go(Route.RunningCosts) })
+                        Route.RunningCosts -> com.arunprakashg.pitwall.ui.costs.RunningCostsScreen(onBack = { back() }, modifier = pushed)
                         Route.Gauge -> com.arunprakashg.pitwall.ui.fuel.GaugeScreen(onBack = { back() }, modifier = pushed)
                         Route.FuelPrices -> com.arunprakashg.pitwall.ui.fuel.FuelPricesScreen(onBack = { back() }, modifier = pushed)
                         Route.Health -> HealthScreen(onBack = { back() }, modifier = pushed)
@@ -370,10 +402,18 @@ fun AppShell(
                             onOpenRecord = { go(Route.RecordDetail(it.key)) },
                             onOpenLaunch = { go(Route.LaunchTimer) },
                             onOpenRoute = { go(Route.RegularRoute(it)) },
+                            onOpenTrip = { go(Route.LongTrip(it)) },
+                            onMakeTrip = { go(Route.EditLongTrip(0)) },
                             modifier = Modifier.statusBarsPadding(),
                         )
                         is Route.RideDetail -> RideDetailScreen(route.id, onBack = { back() }, modifier = Modifier.statusBarsPadding().navigationBarsPadding(), autoShare = route.share, onOpenRoute = { go(Route.RegularRoute(it)) }, onOpenCrash = { go(Route.Crash(it)) })
                         is Route.RegularRoute -> com.arunprakashg.pitwall.ui.logbook.RegularRouteScreen(route.rideId, onBack = { back() }, modifier = pushed)
+                        is Route.LongTrip -> com.arunprakashg.pitwall.ui.longtrip.LongTripScreen(
+                            route.id, onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, onEdit = { go(Route.EditLongTrip(route.id)) }, modifier = pushed,
+                        )
+                        is Route.EditLongTrip -> com.arunprakashg.pitwall.ui.longtrip.EditLongTripScreen(
+                            route.id, onBack = { back() }, onSaved = { id -> back(); if (route.id == 0L) go(Route.LongTrip(id)) }, modifier = pushed,
+                        )
                         Route.LeftOutRoutes -> com.arunprakashg.pitwall.ui.logbook.LeftOutRoutesScreen(onBack = { back() }, modifier = pushed)
                         Route.Settings -> SettingsScreen(
                             bikeName = state.bikeName, bikeAddress = state.bikeAddress, link = state.link,
@@ -395,8 +435,9 @@ fun AppShell(
                             link = state.link,
                             onBack = { back() }, onAddBike = { go(if (state.paired) Route.AddBike else Route.PairBike) }, onOpenLearn = { go(Route.Learn) },
                             onAddDocument = { go(Route.AddDocument(it)) }, onOpenDocument = { go(Route.Document(it)) },
-                            onBikeChanged = actions.onBikeChanged, modifier = pushed,
+                            onOpenReport = { go(Route.HistoryReport) }, onBikeChanged = actions.onBikeChanged, modifier = pushed,
                         )
+                        Route.HistoryReport -> com.arunprakashg.pitwall.ui.report.HistoryReportScreen(onBack = { back() }, modifier = pushed)
                         is Route.AddDocument -> com.arunprakashg.pitwall.ui.documents.AddDocumentScreen(route.bikeId, onBack = { back() }, modifier = pushed)
                         is Route.Document -> com.arunprakashg.pitwall.ui.documents.DocumentScreen(route.id, onBack = { back() }, modifier = pushed)
                         Route.AddBike -> AddBikeScreen(
@@ -408,7 +449,9 @@ fun AppShell(
                         Route.Experimental -> com.arunprakashg.pitwall.ui.cluster.ExperimentalScreen(
                             onBack = { back() }, onOpenDiagnostics = { go(Route.Diagnostics) }, modifier = pushed,
                         )
-                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed)
+                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed, onOpenSpoken = { go(Route.SpokenAlerts) }, onOpenRain = { go(Route.RainCheck) })
+                        Route.SpokenAlerts -> SpokenAlertsScreen(onBack = { back() }, modifier = pushed)
+                        Route.RainCheck -> RainCheckScreen(onBack = { back() }, modifier = pushed)
                         Route.YourData -> YourDataScreen(onBack = { back() }, modifier = pushed)
                         Route.Automations -> AutomationsScreen(onBack = { back() }, modifier = pushed)
                         Route.Integrations -> IntegrationsScreen(

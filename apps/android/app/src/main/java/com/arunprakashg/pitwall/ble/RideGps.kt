@@ -30,11 +30,13 @@ internal class RideGps(context: Context, private val fgs: LocationFgs) {
 
     private val listener = LocationListener { loc: Location ->
         com.arunprakashg.pitwall.groups.GroupRide.onLocation(loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy else null)
+        com.arunprakashg.pitwall.routes.PlannedRide.onLocation(loc.latitude, loc.longitude, if (loc.hasAccuracy()) loc.accuracy else null)
         Recorder.onLocation(System.currentTimeMillis(), loc.latitude, loc.longitude, if (loc.hasAltitude()) loc.altitude else null, if (loc.hasAccuracy()) loc.accuracy else null)
     }
 
     fun start() {
         if (listening || !Settings(app).gpsLogging) return
+        com.arunprakashg.pitwall.routes.PlannedRide.load(app)
         if (app.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
             BikeLog.i(TAG, "no fine-location permission; recording without GPS")
             return

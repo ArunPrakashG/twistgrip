@@ -15,7 +15,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -66,7 +65,9 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         runBlocking { com.arunprakashg.pitwall.groups.GroupRide.finish() }
         FrameTap.clear()
         Watch.forgetLink()
+        com.arunprakashg.pitwall.alerts.Voice.release(context)
         com.arunprakashg.pitwall.launch.Launch.cancel()
+        com.arunprakashg.pitwall.alerts.RainCheck.apply { forget(context); clock = System::currentTimeMillis; service = "http://127.0.0.1:9" }
         EngineTemp.offset = EngineTemp.OFFSET_A; EngineTemp.confirmed = false
         ReduceMotion.forced = null
         Live.switchTo(Source.None)
@@ -122,7 +123,7 @@ fun ComposeTestRule.awaitNode(matcher: androidx.compose.ui.test.SemanticsMatcher
 }
 
 /** Press and keep holding until a hold-to-confirm button fires. */
-fun AndroidComposeTestRule<*, *>.hold(node: SemanticsNodeInteraction) {
+fun ComposeTestRule.hold(node: SemanticsNodeInteraction) {
     node.performTouchInput { down(center) }
     mainClock.advanceTimeBy(1_500)
     waitForIdle()

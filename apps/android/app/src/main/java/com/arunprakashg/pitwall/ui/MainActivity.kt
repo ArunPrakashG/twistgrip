@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
         BikeRepository.modelFlow.value = Settings(this).model
         com.arunprakashg.pitwall.data.Bikes.follow(this)
         com.arunprakashg.pitwall.data.Trips.init(this)
+        com.arunprakashg.pitwall.routes.PlannedRide.load(this)
         com.arunprakashg.pitwall.documents.DocumentReminders.check(this)   // a force stop drops the alarm
         // Fresh process while already paired: the service is not running yet, so we are waiting, not unpaired.
         if (BikeRepository.link.value == LinkState.NOT_PAIRED && Settings(this).bikeAddress != null) {
@@ -167,7 +168,7 @@ class MainActivity : ComponentActivity() {
 
     /** A screen named by a notification, widget or tile; null for a plain launch. */
     private fun routeFrom(intent: Intent?): Route? =
-        intent?.getStringExtra(DeepLink.EXTRA_ROUTE)?.let { runCatching { Route.restore(it) }.getOrNull() } ?: joinFrom(intent)
+        intent?.getStringExtra(DeepLink.EXTRA_ROUTE)?.let { runCatching { Route.restore(it) }.getOrNull() } ?: joinFrom(intent) ?: gpxFrom(intent)
 
     /** A group's share link: twistgrip://join/TOKEN, or https://…/join/#TOKEN. */
     private fun joinFrom(intent: Intent?): Route? {
@@ -178,6 +179,16 @@ class MainActivity : ComponentActivity() {
             else -> null
         }
         return token?.takeIf { it.isNotBlank() }?.let { Route.Join(it) }
+    }
+
+    /** A route file opened or shared from a chat or the file manager. */
+    private fun gpxFrom(intent: Intent?): Route? {
+        val uri = when (intent?.action) {
+            Intent.ACTION_VIEW -> intent.data
+            Intent.ACTION_SEND -> androidx.core.content.IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, android.net.Uri::class.java)
+            else -> null
+        }
+        return uri?.takeIf { it.scheme == "content" }?.let { Route.OpenGpx(it.toString()) }
     }
 
     override fun onStart() {

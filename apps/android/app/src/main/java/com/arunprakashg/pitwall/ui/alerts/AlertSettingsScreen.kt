@@ -83,7 +83,7 @@ internal const val ALERTS_LOST = "Alerts still land in the app, but can't pop up
  * Twistgrip runs and the cluster's own warnings, each with its switch and threshold.
  */
 @Composable
-fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenSpoken: () -> Unit = {}) {
+fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenSpoken: () -> Unit = {}, onOpenRain: () -> Unit = {}) {
     val c = Pitwall.colors
     DetailScaffold(
         title = "Alert settings",
@@ -103,6 +103,7 @@ fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpe
                 "Spoken alerts", if (!settings.voiceOn) "Off" else if (settings.voiceHeadsetOnly) "On, with a headset" else "On",
                 null, "open-spoken-alerts", onOpenSpoken, first = true,
             )
+            NavRow("Rain check", if (settings.rainCheck) "On, when you switch the bike on" else "Off", null, "open-rain-check", onOpenRain)
         }
         Spacer(Modifier.height(20.dp))
         RuleCard(AlertSource.PITWALL, "WHAT TWISTGRIP WATCHES", notifications::ask) { SpeedAlert() }

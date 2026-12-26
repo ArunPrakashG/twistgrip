@@ -114,6 +114,7 @@ import com.arunprakashg.pitwall.protocol.ModelProfile
 import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.rides.Recorder
+import com.arunprakashg.pitwall.ui.alerts.RainHeadsUp
 import com.arunprakashg.pitwall.ui.common.Access
 import com.arunprakashg.pitwall.ui.common.Chip
 import com.arunprakashg.pitwall.ui.common.GroupCard
@@ -219,6 +220,7 @@ fun GarageScreen(
                 contentAlignment = Alignment.Center,
             ) { BasicText(initial, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1)) }
         }
+        RainHeadsUp()
         if (model.support != ModelProfile.Support.VERIFIED) {
             Chip("${model.shortName} · ${if (model.support == ModelProfile.Support.UNTESTED) "Not tested yet" else "Needs a capture"}", c.warn, Modifier.testTag("garage-model-chip"))
             Spacer(Modifier.height(Space.xs))

@@ -137,6 +137,10 @@ interface RideDao {
     @Query("SELECT * FROM ride WHERE endMs IS NOT NULL ORDER BY startMs DESC LIMIT 1")
     suspend fun lastFinished(): Ride?
 
+    /** The latest ride of [bike] that isn't the demo's; one with no bike counts for every bike. */
+    @Query("SELECT * FROM ride WHERE endMs IS NOT NULL AND origin != 'demo' AND (bikeId IS NULL OR bikeId = :bike) ORDER BY startMs DESC LIMIT 1")
+    suspend fun lastOwn(bike: Long?): Ride?
+
     @Query("SELECT * FROM ride WHERE endMs IS NOT NULL ORDER BY startMs")
     suspend fun allFinished(): List<Ride>
 

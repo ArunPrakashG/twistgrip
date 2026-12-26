@@ -103,7 +103,7 @@ class RidingAidsFlowTest {
         rule.onNodeWithTag("speed-alert-value").assertTextEquals("60")
         rule.onNodeWithTag("speed-alert-lower").tap()
         rule.onNodeWithTag("speed-alert-value").assertTextEquals("OFF")
-        rule.onNode(hasText("Off") and hasTestTag("open-spoken-alerts").not()).assertExists()
+        rule.onNode(hasText("Off") and hasTestTag("open-spoken-alerts").not() and hasTestTag("open-rain-check").not()).assertExists()
         rule.onNodeWithTag("speed-alert-lower").assertIsNotEnabled()
         assertEquals(0, settings.speedAlertKmh)
         rule.onNodeWithTag("speed-alert-raise").tap()

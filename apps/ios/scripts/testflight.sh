@@ -28,6 +28,12 @@ xcodebuild -project Twistgrip.xcodeproj -scheme Twistgrip -configuration Release
   -destination 'generic/platform=iOS' -archivePath build/Twistgrip.xcarchive \
   CURRENT_PROJECT_VERSION="$build" CODE_SIGNING_ALLOWED=NO -quiet archive
 
+# The export keeps only the entitlements it finds in the archive, and an unsigned one has none. A
+# throwaway local signature carries them; the export replaces it.
+app=build/Twistgrip.xcarchive/Products/Applications/Twistgrip.app
+codesign --force --sign - "$app"/PlugIns/*.appex
+codesign --force --sign - --entitlements Twistgrip/Twistgrip.entitlements "$app"
+
 team=$(sed -n 's/^ *DEVELOPMENT_TEAM: *//p' project.yml | head -1)
 cat > build/ExportOptions.plist <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -46,6 +52,12 @@ xcodebuild -exportArchive -archivePath build/Twistgrip.xcarchive -exportPath bui
   -exportOptionsPlist build/ExportOptions.plist -allowProvisioningUpdates
 
 if [ "$destination" = export ]; then
+  rm -rf build/check && mkdir build/check
+  unzip -q build/upload/Twistgrip.ipa -d build/check
+  if ! codesign -d --entitlements - build/check/Payload/Twistgrip.app 2>/dev/null | grep -q associated-domains; then
+    echo "The signed app has lost its associated domains, so invite links won't open it." >&2
+    exit 1
+  fi
   echo "Signed, not uploaded: build/upload/Twistgrip.ipa (build $build)"
 else
   echo "Uploaded build $build. App Store Connect processes it before it shows in TestFlight."

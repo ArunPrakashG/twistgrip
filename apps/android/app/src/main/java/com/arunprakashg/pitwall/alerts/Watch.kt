@@ -4,6 +4,8 @@ import com.arunprakashg.pitwall.surfaces.Automations
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.os.VibrationEffect
+import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.arunprakashg.pitwall.R
 import com.arunprakashg.pitwall.data.BikeLog
@@ -508,6 +510,13 @@ object Watch {
     /** Something about another rider in a group ride. Not an alert about this bike, so it isn't logged with them. */
     internal fun groupAlert(a: Context, text: String) {
         if (!muted) notify(a, text.hashCode(), "Group ride", text)
+    }
+
+    /** A rider told the group something. The cockpit shows it by itself, so there it's only the buzz. */
+    internal fun groupSignal(a: Context, text: String, inCockpit: Boolean) {
+        if (muted) return
+        if (!inCockpit) return notify(a, text.hashCode(), "Group ride", text)
+        runCatching { a.getSystemService(VibratorManager::class.java).defaultVibrator.vibrate(VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE)) }
     }
 
     private fun notify(a: Context, id: Int, title: String, text: String) {

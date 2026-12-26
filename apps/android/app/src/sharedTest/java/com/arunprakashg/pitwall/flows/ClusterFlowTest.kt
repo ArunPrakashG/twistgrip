@@ -192,7 +192,7 @@ class ClusterFlowTest {
     }
 
     private fun back() {
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Back").tap()   // the page is a row longer, so it can be scrolled out of reach
         rule.waitForIdle()
     }
 

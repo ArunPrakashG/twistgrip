@@ -419,9 +419,10 @@ private fun clock(sec: Long): String {
 }
 
 @Composable
-private fun FullBody(rpm: () -> Float, trace: Trace, testing: Boolean) {
+private fun FullBody(rpm: () -> Float, trace: Trace, testing: Boolean) = BoxWithConstraints {
     val c = Pitwall.colors
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
+    val short = maxHeight < 440.dp
+    Column(Modifier.shrunkToFit().fillMaxWidth(), verticalArrangement = Arrangement.SpaceBetween) {
         // Readouts stack in one column inside the arc, so speed and gear can never overlap.
         Box(Modifier.fillMaxWidth()) {
             RevArc(rpm, Modifier.fillMaxWidth().aspectRatio(390f / 300f))
@@ -442,8 +443,14 @@ private fun FullBody(rpm: () -> Float, trace: Trace, testing: Boolean) {
                 MonoText("GEAR", c.text3)
             }
         }
-        ThrottleTrace(trace)
+        // On a very short screen the graph goes, so the figures stay large enough to read at a glance.
+        if (!short) {
+            Spacer(Modifier.height(8.dp))
+            ThrottleTrace(trace)
+        }
+        Spacer(Modifier.height(8.dp))
         EcoBar()
+        Spacer(Modifier.height(8.dp))
         StatGrid()
     }
 }
@@ -563,11 +570,16 @@ private fun rideKm(): String = ThisRide.deciKm()?.let { String.format(Locale.US,
 private fun rpmText(): String = if (Live.source == Source.None) "--" else String.format(Locale.US, "%,d", Live.rpm.intValue)
 
 @Composable
-private fun FocusBody(rpm: () -> Float) {
+private fun FocusBody(rpm: () -> Float) = BoxWithConstraints {
     val c = Pitwall.colors
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
-        Column(Modifier.fillMaxWidth().padding(top = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            SpeedReadout(180.sp)
+    // A small phone gives up the air and some of each tile first; what is still missing, everything shrinks by.
+    val snug = maxHeight < 600.dp
+    val tile = if (snug) 64.dp else 74.dp
+    val figure = if (snug) 24.sp else 28.sp
+    val speed = if (maxHeight < 440.dp) 120.sp else 180.sp
+    Column(Modifier.shrunkToFit().fillMaxWidth(), verticalArrangement = Arrangement.SpaceBetween) {
+        Column(Modifier.fillMaxWidth().padding(top = if (snug) 0.dp else 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            SpeedReadout(speed)
             MonoText(Units.speedUnit.uppercase(), c.text3, size = 12.sp)
         }
         Column {
@@ -583,18 +595,18 @@ private fun FocusBody(rpm: () -> Float) {
             Spacer(Modifier.height(10.dp))
             EcoBar()
         }
-        Row(Modifier.fillMaxWidth().padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.weight(1f).height(240.dp).clip(RoundedCornerShape(24.dp)).background(c.bg1)) {
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = if (snug) 0.dp else 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f).height(tile * 3 + 18.dp).clip(RoundedCornerShape(24.dp)).background(c.bg1)) {
                 MonoText("GEAR", c.text3, modifier = Modifier.padding(start = 18.dp, top = 16.dp))
-                GearReadout(150.sp, Modifier.align(Alignment.Center).padding(top = 20.dp))
+                GearReadout(if (snug) 130.sp else 150.sp, Modifier.align(Alignment.Center).padding(top = 20.dp))
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                StatCard("RANGE", fmtUnknown(Live.uprightRangeKm.intValue, true), Modifier.fillMaxWidth(), unit = Units.distUnit, height = 74.dp, valueSize = 28.sp)
+                StatCard("RANGE", fmtUnknown(Live.uprightRangeKm.intValue, true), Modifier.fillMaxWidth(), unit = Units.distUnit, height = tile, valueSize = figure)
                 val fuel = Live.uprightFuelPct.intValue
-                StatCard("FUEL", fmtUnknown(fuel), Modifier.fillMaxWidth(), unit = "%", height = 74.dp, valueSize = 28.sp) {
+                StatCard("FUEL", fmtUnknown(fuel), Modifier.fillMaxWidth(), unit = "%", height = tile, valueSize = figure) {
                     fractionBar(if (fuel < 0) 0f else fuel / 100f, c.bg3, if (fuel in 0..15) c.warn else c.gaugeFill)
                 }
-                StatCard("THIS RIDE", rideKm(), Modifier.fillMaxWidth(), unit = Units.distUnit, height = 74.dp, valueSize = 28.sp)
+                StatCard("THIS RIDE", rideKm(), Modifier.fillMaxWidth(), unit = Units.distUnit, height = tile, valueSize = figure)
             }
         }
     }

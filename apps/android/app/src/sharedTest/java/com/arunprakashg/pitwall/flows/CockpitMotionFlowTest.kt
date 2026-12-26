@@ -2,13 +2,16 @@ package com.arunprakashg.pitwall.flows
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.designsystem.ReduceMotion
 import com.arunprakashg.pitwall.live.Live
@@ -23,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 
 /** The cockpit's self-test sweep when a bike connects, Reduce Motion, values that go stale when the frames stop, and warning tiles. */
 @OptIn(ExperimentalTestApi::class)
@@ -97,6 +101,30 @@ class CockpitMotionFlowTest {
         // A fresh frame and it is live again.
         bikeFrame(speed = 43)
         rule.waitUntil(3_000) { !rule.onAllNodesWithTagExists("stale-note") }
+    }
+
+    /** A small phone with navigation buttons (#230): the last tiles once kept their labels and lost their values. */
+    @Test @Config(qualifiers = "w360dp-h640dp-xhdpi") fun everythingFitsOnASmallPhone() {
+        ReduceMotion.forced = true
+        bikeFrame(speed = 40)
+        openCockpit()
+        rule.waitForIdle()
+        fun box(text: String) = rule.onNodeWithText(text, useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val end = rule.onNodeWithText("Hold to leave cockpit", useUnmergedTree = true).getUnclippedBoundsInRoot().top
+        val fuel = box("60")
+        assertTrue("the fuel figure is ${fuel.bottom - fuel.top} high", fuel.bottom - fuel.top >= 14.dp)
+        assertTrue("it ends at ${fuel.bottom}, the button's text starts at $end", fuel.bottom < end)
+        assertTrue(box("FUEL").bottom <= fuel.top + 2.dp)
+        assertTrue(rule.onNodeWithTag("eco-bar").getUnclippedBoundsInRoot().bottom <= box("THIS RIDE").top)
+
+        // The focus layout too, which once lost its last tile.
+        rule.onNodeWithContentDescription("Focus layout").performClick()
+        rule.waitForIdle()
+        assertTrue(rule.onNodeWithTag("eco-bar").getUnclippedBoundsInRoot().bottom <= box("RANGE").top)
+        val ride = box("THIS RIDE")
+        assertTrue("THIS RIDE is ${ride.bottom - ride.top} high", ride.bottom - ride.top >= 6.dp)
+        assertTrue(box("60").bottom <= ride.top)
+        assertTrue(ride.bottom + 14.dp < end)
     }
 
     @Test fun engineAndBatteryTilesShowOnlyWhenSomethingIsWrong() {

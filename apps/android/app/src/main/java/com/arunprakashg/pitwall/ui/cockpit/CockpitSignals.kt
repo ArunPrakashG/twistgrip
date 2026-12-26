@@ -32,13 +32,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -180,14 +183,19 @@ private const val PANEL_MS = 10_000L
 
 /** Gives up [taken] pixels of height by drawing everything a little smaller, so nothing is cut or pushed together. */
 internal fun Modifier.shrunkBy(taken: () -> Int) = layout { measurable, constraints ->
-    val room = constraints.maxHeight
-    val whole = room + taken()
-    val placeable = measurable.measure(constraints.copy(minHeight = whole, maxHeight = whole))
-    layout(placeable.width, room) {
-        placeable.placeWithLayer(0, 0) {
-            transformOrigin = TransformOrigin(0.5f, 0f)
-            scaleX = room.toFloat() / whole
-            scaleY = scaleX
-        }
+    val whole = constraints.maxHeight + taken()
+    shrunk(measurable.measure(constraints.copy(minHeight = whole, maxHeight = whole)), constraints.maxHeight)
+}
+
+/** Fills the height, or is drawn a little smaller when it needs more than there is: a small phone with navigation buttons. */
+internal fun Modifier.shrunkToFit() = layout { measurable, constraints ->
+    shrunk(measurable.measure(constraints.copy(minHeight = constraints.maxHeight, maxHeight = Constraints.Infinity)), constraints.maxHeight)
+}
+
+private fun MeasureScope.shrunk(placeable: Placeable, room: Int) = layout(placeable.width, room) {
+    placeable.placeWithLayer(0, 0) {
+        transformOrigin = TransformOrigin(0.5f, 0f)
+        scaleX = room.toFloat() / placeable.height
+        scaleY = scaleX
     }
 }

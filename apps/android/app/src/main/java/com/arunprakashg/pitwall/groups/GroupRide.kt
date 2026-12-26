@@ -72,6 +72,9 @@ object GroupRide {
     private const val KEEP_SESSIONS_MS = 60L * 86_400_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    /** Positions are taken one at a time, in the order the GPS gave them: their numbers are the order of the road. */
+    private val positions = Mutex()
+    private val inOrder = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     private val lock = Mutex()
     private val _state = MutableStateFlow<GroupRideView?>(null)
     val state: StateFlow<GroupRideView?> = _state.asStateFlow()
@@ -249,14 +252,16 @@ object GroupRide {
         if (accuracyM != null && accuracyM > MAX_ACCURACY_M) return
         fix = lat to lon
         fixAtMs = System.currentTimeMillis()
-        scope.launch {
-            val seq = lock.withLock {
-                val last = lastTrail
-                if (last != null && metres(last, lat to lon) < TRAIL_SPACING_M) return@launch
-                lastTrail = lat to lon
-                ++lastSeq
+        inOrder.launch {
+            positions.withLock {
+                val seq = lock.withLock {
+                    val last = lastTrail
+                    if (last != null && metres(last, lat to lon) < TRAIL_SPACING_M) return@launch
+                    lastTrail = lat to lon
+                    ++lastSeq
+                }
+                PitwallDb.get(a).live().add(LiveTrailPoint(s.id, seq, lat, lon))
             }
-            PitwallDb.get(a).live().add(LiveTrailPoint(s.id, seq, lat, lon))
             pump(s)
         }
     }

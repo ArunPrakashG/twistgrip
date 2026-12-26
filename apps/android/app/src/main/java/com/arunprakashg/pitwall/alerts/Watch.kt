@@ -74,6 +74,8 @@ object Watch {
     val rules get() = listOf(
         Rule(AlertKind.WALKED_AWAY, "Walked away, ignition on", "The bike's signal fades or drops with the key on", AlertSource.PITWALL, Settings.KEY_ALERT_WALKED_AWAY),
         Rule(AlertKind.KEY_REMINDER, "Key reminder", "Each time you switch off and walk away. The bike can't sense the key", AlertSource.PITWALL, Settings.KEY_ALERT_KEY_REMINDER, onByDefault = false),
+        Rule(AlertKind.BREAK_REMINDER, "Break reminder", "Riding this long without a stop of 10 min", AlertSource.PITWALL, Settings.KEY_ALERT_BREAK,
+            Threshold(Settings.KEY_BREAK_MIN, Settings.BREAK_MIN_STEPS, 90, " min"), onByDefault = false),
         Rule(AlertKind.INDICATOR, "Indicator left on", "Blinking above ${Units.speedText(INDICATOR_KMH, " ")}", AlertSource.PITWALL, Settings.KEY_ALERT_INDICATOR,
             Threshold(Settings.KEY_INDICATOR_S, Settings.INDICATOR_S_STEPS, 25, " s")),
         Rule(AlertKind.FUEL_LOW, "Low fuel", "Tank below this level, read upright", AlertSource.PITWALL, Settings.KEY_ALERT_FUEL,
@@ -140,6 +142,8 @@ object Watch {
     private var bikeSpeed = 0
     private var bikeRpm = 0
     private val signal = BikeSignal()
+    /** Kept across [reset] too: a link that drops for a minute is not a break. */
+    private val breaks = BreakReminder()
     private var loggedLevel = 0
     private var keyOffAtMs = 0L
     private var keyReminded = false
@@ -189,6 +193,7 @@ object Watch {
             if (speed > 0) signal.reset()   // the next stop starts from its own level
             com.arunprakashg.pitwall.data.EngineHours.onFrame(now, rpm)
             com.arunprakashg.pitwall.data.BatteryLog.onFrame(now, v[Field.BATTERY_V], rpm, speed)
+            breaks.onFrame(speed, now, s.alertBreak, s.breakReminderMin)?.let(::remindBreak)
             FuelJump.onFrame(s, v[Field.FUEL_PCT], v[Field.SIDE_STAND_DOWN], speed, now)?.let { logFillUp(s, it, v[Field.ODO_DECI_KM]) }
         }
 
@@ -426,14 +431,21 @@ object Watch {
     /** Not logged with the alerts: it comes on every stop and says nothing about the bike. */
     private fun remindKey() {
         keyReminded = true
+        nudge(AlertKind.KEY_REMINDER, "Got your key?", "You're walking away from the bike. It can't tell whether the key is still in.")
+    }
+
+    /** Not logged either: it is about the rider, not the bike. */
+    private fun remindBreak(minutes: Int) =
+        nudge(AlertKind.BREAK_REMINDER, "Time for a break?", "$minutes min of riding since your last stop.")
+
+    /** A reminder that stays out of the alert history. */
+    private fun nudge(kind: String, title: String, detail: String) {
         val a = app ?: return
-        val title = "Got your key?"
-        val detail = "You're walking away from the bike. It can't tell whether the key is still in."
-        BikeLog.i(TAG, "key reminder")
-        Automations.alert(a, false, AlertKind.KEY_REMINDER, title, detail)
+        BikeLog.i(TAG, "$kind: $title")
+        Automations.alert(a, false, kind, title, detail)
         if (muted) return
-        notify(a, AlertKind.KEY_REMINDER.hashCode(), title, detail)
-        WearBridge.alert(a, AlertKind.KEY_REMINDER)
+        notify(a, kind.hashCode(), title, detail)
+        WearBridge.alert(a, kind)
     }
 
     /** Forget the bike's last frame and any walk-away; flows start from a fresh app. */
@@ -441,6 +453,7 @@ object Watch {
     internal fun forgetLink() {
         bikeFrameMs = 0L; bikeSpeed = 0; bikeRpm = 0
         signal.reset(); loggedLevel = 0
+        breaks.reset()
         keyOffAtMs = 0L; keyReminded = false
         walkedAtMs = 0L; walkedLinkDown = false; walkedAlertId = 0L
     }

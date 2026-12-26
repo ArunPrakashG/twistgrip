@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -300,6 +301,7 @@ private fun look(kind: String): Look {
         AlertKind.SENSOR -> Look(Icons.Outlined.Sensors, c.coolant)
         AlertKind.WALKED_AWAY -> Look(Icons.AutoMirrored.Outlined.DirectionsWalk, c.text2)
         AlertKind.KEY_REMINDER -> Look(Icons.Outlined.Key, c.text2)
+        AlertKind.BREAK_REMINDER -> Look(Icons.Outlined.LocalCafe, c.text2)
         AlertKind.STAND -> Look(Icons.Outlined.TwoWheeler, c.warn)
         AlertKind.ENGINE_HOT -> Look(Icons.Outlined.ReportProblem, c.danger)
         AlertKind.TYRE_LOW, AlertKind.CHAIN_LUBE -> Look(Icons.Outlined.Build, c.coolant)

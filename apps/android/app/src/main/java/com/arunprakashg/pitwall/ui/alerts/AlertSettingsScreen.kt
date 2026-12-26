@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -225,29 +226,40 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lea
                 Spacer(Modifier.width(14.dp))
                 val t = r.threshold
                 var level by remember { mutableIntStateOf(t?.let { settings.int(it.key, it.default) } ?: 0) }
-                Column(Modifier.weight(1f)) {
-                    BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                    val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level, com.arunprakashg.pitwall.data.GaugePoint.litres(settings)) else null
-                    BasicText(range?.let { "${r.desc} · ≈ ${Units.distText(it)} of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
-                }
-                if (t != null) {
-                    Spacer(Modifier.width(8.dp))
-                    // Tapping steps to the next setting, round to the first.
-                    Box(
-                        Modifier.clip(Shapes.pill).background(c.bg3)
-                            .clickable(role = Role.Button, onClickLabel = "Change") {
-                                level = t.steps[(t.steps.indexOf(level) + 1) % t.steps.size]
-                                settings.setInt(t.key, level)
-                            }
-                            .testTag("threshold-${r.kind}")
-                            .heightIn(min = 36.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center,
-                    ) {
-                        BasicText(
-                            "$level${t.unit}",
-                            style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1),
-                            maxLines = 1,
-                        )
+                val chip: (@Composable () -> Unit)? = t?.let {
+                    {
+                        // Tapping steps to the next setting, round to the first.
+                        Box(
+                            Modifier.clip(Shapes.pill).background(c.bg3)
+                                .clickable(role = Role.Button, onClickLabel = "Change") {
+                                    level = t.steps[(t.steps.indexOf(level) + 1) % t.steps.size]
+                                    settings.setInt(t.key, level)
+                                }
+                                .testTag("threshold-${r.kind}")
+                                .heightIn(min = 36.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                "$level${t.unit}",
+                                style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1),
+                                maxLines = 1,
+                            )
+                        }
                     }
+                }
+                // At large text sizes the setting goes under the words, which would otherwise break mid-word beside it.
+                val under = LocalDensity.current.fontScale > 1.15f
+                Column(Modifier.weight(1f)) {
+                    BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text1))
+                    val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level, com.arunprakashg.pitwall.data.GaugePoint.litres(settings)) else null
+                    BasicText(range?.let { "${r.desc} · ≈ ${Units.distText(it)} of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text3))
+                    if (chip != null && under) {
+                        Spacer(Modifier.height(8.dp))
+                        chip()
+                    }
+                }
+                if (chip != null && !under) {
+                    Spacer(Modifier.width(8.dp))
+                    chip()
                 }
                 Spacer(Modifier.width(10.dp))
                 if (key != null) PitSwitch(on) else DataLabel("ALWAYS ON")

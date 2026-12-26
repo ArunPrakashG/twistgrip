@@ -35,8 +35,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.OffsetMapping
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.RunningCost
@@ -144,16 +148,14 @@ internal fun TypedField(
                 value, onValue, Modifier.weight(1f).testTag(tag).semantics { contentDescription = words },
                 singleLine = true, textStyle = style, cursorBrush = SolidColor(c.accent),
                 keyboardOptions = KeyboardOptions(keyboardType = keyboard, capitalization = KeyboardCapitalization.Sentences),
+                visualTransformation = if (after.isEmpty() || value.isEmpty()) VisualTransformation.None else Ending(after),
                 decorationBox = { inner ->
-                    Row {
-                        Box(if (after.isEmpty()) Modifier.weight(1f) else Modifier) {
-                            if (value.isEmpty()) BasicText(empty, style = style.copy(color = c.text3))
-                            inner()
-                        }
+                    Box {
+                        if (value.isEmpty()) BasicText(empty, style = style.copy(color = c.text3))
+                        inner()
                     }
                 },
             )
-            if (after.isNotEmpty()) BasicText(after.trim(), style = style.copy(color = c.text3))
         }
     }
 }
@@ -169,4 +171,15 @@ internal fun DayField(label: String, day: LocalDate, tag: String, format: (Local
         Spacer(Modifier.height(4.dp))
         BasicText(format(day), style = Pitwall.type.bodyStrong.copy(fontSize = 18.sp, lineHeight = 24.sp, color = c.text1))
     }
+}
+
+/** Shows what was typed with its unit after it, "12 months"; the cursor stays in the typed part. */
+private class Ending(private val after: String) : VisualTransformation {
+    override fun filter(text: AnnotatedString) = TransformedText(
+        AnnotatedString(text.text + after),
+        object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = offset
+            override fun transformedToOriginal(offset: Int) = offset.coerceAtMost(text.length)
+        },
+    )
 }

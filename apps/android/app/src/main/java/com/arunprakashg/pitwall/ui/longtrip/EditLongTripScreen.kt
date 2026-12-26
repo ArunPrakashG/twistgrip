@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.rides.LongTrip
 import com.arunprakashg.pitwall.data.rides.PitwallDb

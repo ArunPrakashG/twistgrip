@@ -33,11 +33,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 
 /** The PDF of the bike's history: what goes in, what never does, and that it says when there is a gap. */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)   // the pages are really drawn
 class HistoryReportFlowTest {
 
     private val now = System.currentTimeMillis()

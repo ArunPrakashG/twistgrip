@@ -109,7 +109,7 @@ fun RunningCostsScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 
     DetailScaffold(
         "Running costs", "running-costs", onBack, modifier,
-        subtitle = listOfNotNull(bike, cost?.let { "since ${DocumentReminders.shortDate(it.since, today)}" }).joinToString(" · ").ifEmpty { null },
+        subtitle = listOfNotNull(bike, cost?.let { "since ${DocumentReminders.shortDate(it.since, today)}" }).joinToString(" · ").replaceFirstChar(Char::uppercase).ifEmpty { null },
     ) {
         if (fills == null || rides == null || expenses == null) { LoadingBlock(220.dp); return@DetailScaffold }
         Figure(cost)

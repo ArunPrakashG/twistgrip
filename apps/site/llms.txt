@@ -14,7 +14,7 @@ Rides stay on the phone unless the rider chooses to sign in and back them up. No
 ## Get the app
 
 - [Google Play](https://play.google.com/store/apps/details?id=com.arunprakashg.twistgrip): Install Twistgrip on a phone and get updates automatically.
-- [App Store](https://apps.apple.com/app/twistgrip/id6847713673): Twistgrip for iPhone, iOS 17 or later. Newer than the Android app, with no watch app, groups or automations yet.
+- [App Store](https://apps.apple.com/app/twistgrip/id6847713673): Twistgrip for iPhone, iOS 17 or later. Newer than the Android app, with no watch app or automations yet.
 
 ## Source code
 

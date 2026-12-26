@@ -64,6 +64,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import com.arunprakashg.pitwall.data.ServicePlan
+import com.arunprakashg.pitwall.data.garage.Expense
+import com.arunprakashg.pitwall.data.garage.ExpenseKind
+import com.arunprakashg.pitwall.documents.DocumentReminders
+import com.arunprakashg.pitwall.ui.costs.ExpenseSheet
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
@@ -569,6 +576,10 @@ private fun Service() {
     val settings = remember { Settings(context) }
     var plan by remember { mutableStateOf(ServicePlan.of(settings)) }
     var editing by remember { mutableStateOf(false) }
+    // A service just logged, so what it cost can go straight into the running costs.
+    var justLogged by rememberSaveable { mutableStateOf(false) }
+    var costing by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var hoursRef by remember { mutableStateOf({ 0 }) }
     val flag = Live.serviceDueKm.intValue   // the cluster sends a flag byte, not a distance
     val odo = bikeOdo().takeIf { it != UNKNOWN }?.let { it / 10.0 }
@@ -650,10 +661,20 @@ private fun Service() {
                     plan = ServicePlan.of(settings)
                     ServicePlan.changes.intValue++
                     editing = false
+                    justLogged = true
                 }, modifier = Modifier.weight(1f).testTag("service-save"))
             }
         }
+        if (justLogged && !editing) {
+            Spacer(Modifier.height(8.dp))
+            PillButton("Add what it cost", onClick = { costing = true }, Modifier.fillMaxWidth().testTag("service-cost"))
+        }
     }
+    if (costing) ExpenseSheet(
+        Expense(kind = ExpenseKind.Service.key, amountRs = 0.0, paidDay = DocumentReminders.today().toEpochDay(), bikeId = Bikes.current(context)),
+        since = null, onDismiss = { costing = false },
+        onSave = { scope.launch { PitwallDb.get(context).expenses().insert(it) }; costing = false; justLogged = false },
+    )
 }
 
 @Composable

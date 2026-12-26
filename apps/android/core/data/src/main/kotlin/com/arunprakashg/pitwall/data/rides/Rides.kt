@@ -16,6 +16,8 @@ import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.Update
 import com.arunprakashg.pitwall.data.garage.AlertEvent
+import com.arunprakashg.pitwall.data.garage.Expense
+import com.arunprakashg.pitwall.data.garage.ExpenseDao
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.garage.GarageDao
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
@@ -168,9 +170,9 @@ interface RideDao {
 }
 
 @Database(
-    entities = [Bike::class, Ride::class, Sample::class, FillUp::class, AlertEvent::class, ParkingSpot::class, SyncTombstone::class, LiveSession::class, LiveTrailPoint::class],
-    version = 10,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10)],
+    entities = [Bike::class, Ride::class, Sample::class, FillUp::class, AlertEvent::class, ParkingSpot::class, SyncTombstone::class, LiveSession::class, LiveTrailPoint::class, Expense::class],
+    version = 11,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
 )
 abstract class PitwallDb : RoomDatabase() {
     abstract fun rides(): RideDao
@@ -178,6 +180,7 @@ abstract class PitwallDb : RoomDatabase() {
     abstract fun sync(): SyncDao
     abstract fun live(): LiveDao
     abstract fun bikes(): BikeDao
+    abstract fun expenses(): ExpenseDao
 
     companion object {
         @Volatile private var instance: PitwallDb? = null

@@ -72,6 +72,7 @@ Since #54 the Garage is one screen, built to the "less is more" board: the bike 
 - [done] Log a fill-up inline: litres stepper, cost and price per litre. The litres start from what the upright reading says is missing.
 - [done] "Pitwall spots the fuel jump": a parked reading 15% or more above the last one taken the same way (upright or on the stand) counts as a fill-up. The litres start from the jump, and "Not a fill-up" waves it off.
 - [done] Fill-ups list for the month, with distance since the last fill and km/l.
+- [done] Running costs (`design/mockups/2026-12-running-costs`): cost per km from the first full tank logged, with fuel and everything else apart, and the expenses the rider adds. Petrol still in the tank is not counted, insurance counts by the day, and the figure waits for 500 km.
 
 ## Find my bike
 - [done] Full-height map, with the sheet on top.

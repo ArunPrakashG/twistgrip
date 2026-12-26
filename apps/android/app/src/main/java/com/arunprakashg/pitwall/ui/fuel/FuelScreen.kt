@@ -12,7 +12,6 @@ import kotlinx.coroutines.withContext
 import com.arunprakashg.pitwall.data.FuelPrice
 import com.arunprakashg.pitwall.data.priceSource
 import com.arunprakashg.pitwall.data.Fuels
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.ui.common.StepButton
@@ -101,7 +100,14 @@ import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.garage.FuelMath
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
+import com.arunprakashg.pitwall.ui.common.RowDivider
+import com.arunprakashg.pitwall.ui.common.rowSub
+import com.arunprakashg.pitwall.ui.common.rowTitle
+import com.arunprakashg.pitwall.ui.costs.costPerKm
+import com.arunprakashg.pitwall.ui.costs.rememberExpenses
+import com.arunprakashg.pitwall.ui.costs.rememberRunningCost
 import com.arunprakashg.pitwall.ui.common.Reads
 import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.data.rides.Ride
@@ -129,7 +135,7 @@ import kotlin.math.sin
 private const val UNKNOWN = Telemetry.UNKNOWN
 
 @Composable
-fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: () -> Unit = {}, onOpenGauge: () -> Unit = {}) {
+fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: () -> Unit = {}, onOpenGauge: () -> Unit = {}, onOpenCosts: () -> Unit = {}) {
     val context = LocalContext.current
     val db = remember { PitwallDb.get(context) }
     val dao = remember { db.garage() }
@@ -170,6 +176,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     var logging by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val price = rememberFuelPrice()
+    val cost = rememberRunningCost(fills, rides, rememberExpenses().orEmpty())
     val monthStart = remember { InsightMath.monthStart() }
     val detected = fills.firstOrNull { it.auto && System.currentTimeMillis() - it.atMs < DETECTED_BANNER_MS }
 
@@ -190,7 +197,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
             GaugeCard(bikes.active ?: GaugePoint.NO_BIKE, rides.filter { it.startMs >= monthStart }, onOpenGauge)
         }
         Spacer(Modifier.height(12.dp))
-        PricesLink(price, onOpenPrices)
+        CostLinks(costPerKm(cost), price, onOpenCosts, onOpenPrices)
         Spacer(Modifier.height(12.dp))
         PillButton(
             "Log a fill-up", onClick = { logging = true },
@@ -227,23 +234,31 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     }
 }
 
-/** The usual fuel's price, and the way to the prices of every fuel. */
+/** What the bike costs in all, and the usual fuel's price, each with the page behind it. */
 @Composable
-private fun PricesLink(price: FuelPrice, onOpen: () -> Unit) {
-    val c = Pitwall.colors
+private fun CostLinks(cost: String, price: FuelPrice, onOpenCosts: () -> Unit, onOpenPrices: () -> Unit) {
     val usual = Settings(LocalContext.current).usualFuel
+    GroupCard {
+        CostLink("Running costs", "Fuel, services, tyres and the rest", cost, " / ${Units.distUnit}", "running-costs-link", "Open running costs", onOpenCosts)
+        RowDivider()
+        CostLink("Fuel prices", "${Fuels.label(usual)} is your usual fuel", CostText.perLitre(price.perLitre), "", "fuel-prices-link", "Open fuel prices", onOpenPrices)
+    }
+}
+
+@Composable
+private fun CostLink(title: String, sub: String, value: String, unit: String, tag: String, opens: String, onOpen: () -> Unit) {
+    val c = Pitwall.colors
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).heightIn(min = 64.dp)
-            .clickable(onClickLabel = "Open fuel prices", onClick = onOpen).padding(horizontal = 16.dp, vertical = 12.dp).testTag("fuel-prices-link"),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = opens, onClick = onOpen).testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
-            BasicText("Fuel prices", style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-            BasicText("${Fuels.label(usual)} is your usual fuel", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            BasicText(title, style = rowTitle())
+            BasicText(sub, style = rowSub())
         }
-        BasicText("₹ %.2f".format(Locale.US, price.perLitre), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-        Spacer(Modifier.width(6.dp))
-        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.text3)
+        Spacer(Modifier.width(12.dp))
+        BasicText(value, style = Pitwall.type.numM.copy(fontSize = 19.sp, lineHeight = 24.sp, color = c.text1))
+        if (unit.isNotEmpty() && value != "--") BasicText(unit, style = rowSub())
     }
 }
 

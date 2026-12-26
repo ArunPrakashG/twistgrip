@@ -60,7 +60,7 @@ struct GarageView: View {
                     .buttonStyle(.plain)
                 }
                 .padding(.horizontal, Space.s20)
-                .padding(.bottom, Space.s24)
+                .pageEnd()
             }
             .scrollIndicators(.hidden)
         }

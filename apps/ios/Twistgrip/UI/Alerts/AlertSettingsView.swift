@@ -32,7 +32,7 @@ struct AlertSettingsView: View {
                 group("From the cluster", AlertRule.all.filter(\.cluster))
             }
             .padding(.horizontal, Space.s20)
-            .padding(.bottom, Space.s24)
+            .pageEnd()
         }
         .scrollIndicators(.hidden)
         .background(Pal.bg0)

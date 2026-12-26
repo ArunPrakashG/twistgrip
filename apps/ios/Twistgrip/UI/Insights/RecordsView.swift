@@ -48,7 +48,7 @@ struct RecordsView: View {
                 }
             }
             .padding(.horizontal, Space.s20)
-            .padding(.bottom, Space.s24)
+            .pageEnd()
         }
         .scrollIndicators(.hidden)
         .onAppear { if let id = LaunchArgs.value("-scrollTo") { proxy.scrollTo(id, anchor: .bottom) } }

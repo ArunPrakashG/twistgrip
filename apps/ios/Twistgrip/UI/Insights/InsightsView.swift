@@ -43,7 +43,7 @@ struct InsightsView: View {
                 }
             }
             .padding(.horizontal, Space.s20)
-            .padding(.bottom, Space.s24)
+            .pageEnd()
         }
         .scrollIndicators(.hidden)
         .onChange(of: data?.rides) {

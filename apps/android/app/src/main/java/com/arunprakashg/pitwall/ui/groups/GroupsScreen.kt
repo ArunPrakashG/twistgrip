@@ -30,6 +30,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +48,7 @@ import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.SectionHeader
 import com.arunprakashg.pitwall.ui.common.rowSub
+import com.arunprakashg.pitwall.ui.common.rowTitle
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
@@ -100,6 +103,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
     val api = remember { Accounts.api(context) }
     val scope = rememberCoroutineScope()
     var groups by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var blocked by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     var error by remember { mutableStateOf<String?>(null) }
     var creating by remember { mutableStateOf(false) }
     var title by remember { mutableStateOf("") }
@@ -122,7 +126,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
             hasAccount = account.exists
             return@LaunchedEffect
         }
-        runCatching { groups = api.groups().list("groups"); error = null }.onFailure { error = it.say() }
+        runCatching { groups = api.groups().list("groups"); blocked = api.blocks().list("blocked"); error = null }.onFailure { error = it.say() }
         // The secret can stop working, if the account was deleted from another phone.
         if (!account.exists) { hasAccount = false; error = null }
     }
@@ -215,10 +219,25 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
                 Spacer(Modifier.height(8.dp))
                 Confirm("Delete your group account? You leave every group, and your group rides go from them.", "Delete", "account-delete-yes", onCancel = { deleting = false }) {
                     scope.launch {
-                        runCatching { Accounts.delete(context); hasAccount = false; groups = null; name = RiderName.get(context); deleting = false }.onFailure { error = it.say() }
+                        runCatching { Accounts.delete(context); hasAccount = false; groups = null; blocked = emptyList(); name = RiderName.get(context); deleting = false }.onFailure { error = it.say() }
                     }
                 }
             }
+        }
+        if (blocked.isNotEmpty()) {
+            SectionHeader("BLOCKED RIDERS")
+            GroupCard {
+                blocked.forEach { b ->
+                    val rider = b.getString("name")
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).testTag("blocked-$rider"), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        BasicText(rider, Modifier.weight(1f), style = rowTitle())
+                        PillButton("Unblock", {
+                            scope.launch { runCatching { api.unblock(b.getString("id")); blocked = blocked - b; error = null }.onFailure { error = it.say() } }
+                        }, Modifier.semantics { contentDescription = "Unblock $rider" }.testTag("unblock-$rider"), style = PillStyle.Secondary)
+                    }
+                }
+            }
+            Note("You and a blocked rider don't see each other's rides or scores in any group.", tag = "blocked-note")
         }
         Spacer(Modifier.height(24.dp))
     }

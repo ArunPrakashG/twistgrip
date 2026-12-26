@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset=utf-8>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:Archivo,sans-serif;color:#F4F5F8}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.ph{width:390px;min-height:860px;box-sizing:border-box;background:#07080B;border-radius:28px;padding:16px 16px 32px;position:relative}
+.cap{font-family:'Martian Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8E929B;margin:0 0 10px 4px;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;font-size:15px}
+h1{margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.lede{margin:6px 4px 16px;font-size:14px;line-height:20px;color:#BABEC6}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:28px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06)}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:16px}
+.pri{background:#D0FA40;color:#0B0C08}.sec{background:#18191D;color:#F4F5F8}
+.chev{color:#5B5F68}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:#000;border:1px solid #23252A;border-radius:14px;padding:10px 12px}
+.stat .v{font-size:26px;line-height:30px;margin-top:4px}
+.code{font-family:'Martian Mono',monospace;font-size:44px;letter-spacing:.18em;font-weight:600;color:#D0FA40;text-align:center;margin:10px 0 4px}
+.note{font-size:12px;line-height:17px;color:#8E929B;margin:14px 6px 0}
+.pill{font-size:13px;font-weight:600;background:#23252A;border-radius:18px;min-height:36px;padding:0 12px;display:flex;align-items:center;flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.off{color:#8E929B}
+.ph{min-height:0}
+.count{font-size:52px;line-height:54px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn.m{min-height:48px;font-size:15px}
+.nt{background:#18191D;border-radius:24px;padding:14px 16px;margin-top:10px}
+.nt .h{display:flex;align-items:center;gap:8px;font-size:12px;color:#8E929B;margin-bottom:6px}
+.nt .a{display:flex;gap:24px;margin-top:12px;font-size:14px;font-weight:600;color:#D0FA40}
+.mark{display:inline-flex;align-items:center;gap:7px;height:36px;border-radius:18px;background:#18191D;padding:0 12px 0 10px}
+.ring{width:8px;height:8px;box-sizing:border-box;border-radius:4px;border:1.5px solid #D0FA40}
+.mk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid rgba(244,245,248,.06)}
+.mk:first-child{border-top:0}
+
+.full{min-height:800px;display:flex;flex-direction:column}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:15px;border-top:1px solid rgba(244,245,248,.06)}
+.kv:first-child{border-top:0}.kv span:first-child{color:#8E929B;font-size:14px}.kv span:last-child{font-weight:600;text-align:right}
+.warn{color:#FFB02B}.bad{color:#FC4B44}.volt{color:#D0FA40}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;border-radius:22px;background:#18191D;padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#BABEC6}
+.chip.on{background:#D0FA40;color:#0B0C08}
+.field{background:#0F1014;border-radius:16px;padding:12px 16px;min-height:56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.hold{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:15px;color:#FC4B44;border:1px solid rgba(252,75,68,.4)}
+.sig{border-radius:24px;background:#18191D;min-height:112px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;box-sizing:border-box;font-weight:700;font-size:19px}
+.sig svg{width:28px;height:28px}.g4{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;align-items:center;gap:8px}.rnd{width:56px;height:56px;border-radius:28px;background:#18191D;display:flex;align-items:center;justify-content:center;position:relative}
+.ban{display:flex;align-items:center;gap:14px;border-radius:20px;padding:14px 16px;background:#18191D;margin-top:12px}
+.ban .t{font-size:20px;line-height:25px}
+.clu{background:#000;border:8px solid #15161A;border-radius:20px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.sw{width:52px;height:32px;border-radius:16px;padding:3px;box-sizing:border-box;flex:none;display:flex;background:#24262B}.sw i{width:26px;height:26px;border-radius:13px;background:#8E929B}
+.sw.on{background:#D0FA40;justify-content:flex-end}.sw.on i{background:#07080A}.say{color:#D0FA40;font-size:13px;line-height:18px;margin-top:3px}
+.big{font-weight:800;font-stretch:66%;font-size:76px;line-height:76px}.sp{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:3px;margin:18px 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:48px;padding:0 16px;border-radius:24px;background:#18191D;display:flex;align-items:center;font-weight:600;font-size:15px}.chip.on{background:#D0FA40;color:#07080A}
+.fld{background:#18191D;border-radius:18px;padding:14px 16px;margin-top:10px}.fld .v{font-size:20px;font-weight:600;margin-top:4px}
+.step{display:flex;gap:14px;padding:12px 0}.step b{flex:none;width:56px;color:#8E929B;font-weight:600;font-size:13px;padding-top:3px}
+</style></head><body><div class="board"><div><p class="cap">1 · Running costs</p><div class="ph"><h1>Running costs</h1><p class="s" style="margin:6px 0 18px">RTR 310 · since 4 Oct</p><div class="card" style="padding:18px"><div class="lb">Cost per km</div><div class="big" style="margin-top:8px">₹ 4.48</div><div class="sp"><span style="flex:3.57;background:#D0FA40"></span><span style="flex:.91;background:#F4F5F8"></span></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="width:10px;height:10px;border-radius:5px;background:#D0FA40"></span><span style="flex:1">Fuel</span><b class="num" style="font-size:18px">₹ 3.57</b></div><div style="display:flex;align-items:center;gap:8px;margin-top:8px"><span style="width:10px;height:10px;border-radius:5px;background:#F4F5F8"></span><span style="flex:1">Everything else</span><b class="num" style="font-size:18px">₹ 0.91</b></div></div><div class="stats" style="grid-template-columns:1fr 1fr;margin-top:10px"><div class="stat"><div class="lb">Spent</div><div class="num v">₹ 18,846</div></div><div class="stat"><div class="lb">Ridden</div><div class="num v">4,210 <span style="font-size:14px;color:#8E929B">km</span></div></div></div><p class="sh">EXPENSES</p><div class="card"><div class="row f"><span class="tx"><span class="t">Service</span><span class="s">12 Dec · First service</span></span><b class="num" style="font-size:19px">₹ 2,350</b></div><div class="row"><span class="tx"><span class="t">Insurance</span><span class="s">2 Nov · ₹ 3,650 for 12 months</span></span><b class="num" style="font-size:19px">₹ 840</b></div><div class="row"><span class="tx"><span class="t">Other</span><span class="s">18 Oct · Chain cleaner and lube</span></span><b class="num" style="font-size:19px">₹ 640</b></div></div><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:14px;border-radius:28px">Add an expense</div><p class="note">Fuel comes from the fill-ups. Kilometres come from the bike’s odometer, so rides without the phone count too. What the bike cost to buy is left out.</p></div></div><div><p class="cap">2 · Add an expense</p><div class="ph"><h1>Add an expense</h1><div style="height:14px"></div><div class="chips"><span class="chip on">Service</span><span class="chip">Tyres</span><span class="chip">Insurance</span><span class="chip">Repairs</span><span class="chip">Parts</span><span class="chip">Other</span></div><div class="fld"><div class="lb">Amount</div><div class="v">₹ 2,350</div></div><div class="fld"><div class="lb">Date</div><div class="v">12 Dec 2026</div></div><div class="fld"><div class="lb">Note, if you want one</div><div class="v">First service</div></div><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:18px;border-radius:28px">Save</div><p class="note">Logging a service on the bike’s health page will offer this sheet with Service already picked. Tap an expense to change or delete it. Deleting is press and hold.</p></div></div><div><p class="cap">3 · Insurance is spread out</p><div class="ph"><h1>Add an expense</h1><div style="height:14px"></div><div class="chips"><span class="chip">Service</span><span class="chip">Tyres</span><span class="chip on">Insurance</span><span class="chip">Repairs</span><span class="chip">Parts</span><span class="chip">Other</span></div><div class="fld"><div class="lb">Amount</div><div class="v">₹ 3,650</div></div><div class="fld"><div class="lb">Paid on</div><div class="v">2 Nov 2026</div></div><div class="fld"><div class="lb">Starts</div><div class="v">4 Oct 2026</div></div><div class="fld"><div class="lb">Covers</div><div class="v">12 months</div></div><div class="fld"><div class="lb">Note, if you want one</div><div class="v" style=color:#8E929B>Add a note</div></div><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:18px;border-radius:28px">Save</div><p class="note">A year’s insurance on one day would make every kilometre look dear. Only the part used so far counts: 84 of 365 days, ₹ 840. Every other type counts in full on its date.</p></div></div><div><p class="cap">4 · Too early to say</p><div class="ph"><h1>Running costs</h1><p class="s" style="margin:6px 0 18px">RTR 310 · since 20 Dec</p><div class="card" style="padding:18px"><div class="lb">Cost per km</div><div class="big" style="margin-top:8px;color:#8E929B">--</div><p class="s" style="margin:12px 0 0">Shows after 500 km. You’ve ridden 120 km since the first fill-up you logged.</p></div><p class="sh">EXPENSES</p><div class="card"><div class="row f"><span class="tx"><span class="t">Nothing yet</span><span class="s">Services, tyres, insurance and repairs go here</span></span></div></div><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:14px;border-radius:28px">Add an expense</div><p class="note">One tank over a few kilometres gives a wild figure, so it waits.</p></div></div><div><p class="cap">5 · Where you find it</p><div class="ph"><h1>Fuel</h1><div style="height:18px"></div><div class="card"><div class="row f"><span class="tx"><span class="t">Running costs</span><span class="s">Fuel, services, tyres and the rest</span></span><b class="num" style="font-size:19px">₹ 4.48<span class="s" style="font-stretch:100%;font-weight:500"> / km</span></b></div><div class="row"><span class="tx"><span class="t">Fuel prices</span><span class="s">E20 petrol is your usual fuel</span></span><b class="num" style="font-size:19px">₹ 111.68</b></div></div><p class="sh">YOUR DATA</p><div class="card"><div class="row f"><span class="tx"><span class="t">Export</span><span class="s">Rides, fill-ups and expenses</span></span><span class="s">›</span></div></div><p class="note">A new row on the Fuel page, above Fuel prices. Expenses are kept per bike, stay on the phone and go into the export. With miles on, it shows cost per mile.</p></div></div></div></body></html>

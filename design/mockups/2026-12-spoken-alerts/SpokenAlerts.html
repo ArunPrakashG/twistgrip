@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset=utf-8>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:Archivo,sans-serif;color:#F4F5F8}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.ph{width:390px;min-height:860px;box-sizing:border-box;background:#07080B;border-radius:28px;padding:16px 16px 32px;position:relative}
+.cap{font-family:'Martian Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8E929B;margin:0 0 10px 4px;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;font-size:15px}
+h1{margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.lede{margin:6px 4px 16px;font-size:14px;line-height:20px;color:#BABEC6}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:28px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06)}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:16px}
+.pri{background:#D0FA40;color:#0B0C08}.sec{background:#18191D;color:#F4F5F8}
+.chev{color:#5B5F68}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:#000;border:1px solid #23252A;border-radius:14px;padding:10px 12px}
+.stat .v{font-size:26px;line-height:30px;margin-top:4px}
+.code{font-family:'Martian Mono',monospace;font-size:44px;letter-spacing:.18em;font-weight:600;color:#D0FA40;text-align:center;margin:10px 0 4px}
+.note{font-size:12px;line-height:17px;color:#8E929B;margin:14px 6px 0}
+.pill{font-size:13px;font-weight:600;background:#23252A;border-radius:18px;min-height:36px;padding:0 12px;display:flex;align-items:center;flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.off{color:#8E929B}
+.ph{min-height:0}
+.count{font-size:52px;line-height:54px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn.m{min-height:48px;font-size:15px}
+.nt{background:#18191D;border-radius:24px;padding:14px 16px;margin-top:10px}
+.nt .h{display:flex;align-items:center;gap:8px;font-size:12px;color:#8E929B;margin-bottom:6px}
+.nt .a{display:flex;gap:24px;margin-top:12px;font-size:14px;font-weight:600;color:#D0FA40}
+.mark{display:inline-flex;align-items:center;gap:7px;height:36px;border-radius:18px;background:#18191D;padding:0 12px 0 10px}
+.ring{width:8px;height:8px;box-sizing:border-box;border-radius:4px;border:1.5px solid #D0FA40}
+.mk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid rgba(244,245,248,.06)}
+.mk:first-child{border-top:0}
+
+.full{min-height:800px;display:flex;flex-direction:column}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:15px;border-top:1px solid rgba(244,245,248,.06)}
+.kv:first-child{border-top:0}.kv span:first-child{color:#8E929B;font-size:14px}.kv span:last-child{font-weight:600;text-align:right}
+.warn{color:#FFB02B}.bad{color:#FC4B44}.volt{color:#D0FA40}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;border-radius:22px;background:#18191D;padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#BABEC6}
+.chip.on{background:#D0FA40;color:#0B0C08}
+.field{background:#0F1014;border-radius:16px;padding:12px 16px;min-height:56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.hold{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:15px;color:#FC4B44;border:1px solid rgba(252,75,68,.4)}
+.sig{border-radius:24px;background:#18191D;min-height:112px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;box-sizing:border-box;font-weight:700;font-size:19px}
+.sig svg{width:28px;height:28px}.g4{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;align-items:center;gap:8px}.rnd{width:56px;height:56px;border-radius:28px;background:#18191D;display:flex;align-items:center;justify-content:center;position:relative}
+.ban{display:flex;align-items:center;gap:14px;border-radius:20px;padding:14px 16px;background:#18191D;margin-top:12px}
+.ban .t{font-size:20px;line-height:25px}
+.clu{background:#000;border:8px solid #15161A;border-radius:20px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.sw{width:52px;height:32px;border-radius:16px;padding:3px;box-sizing:border-box;flex:none;display:flex;background:#24262B}.sw i{width:26px;height:26px;border-radius:13px;background:#8E929B}
+.sw.on{background:#D0FA40;justify-content:flex-end}.sw.on i{background:#07080A}.say{color:#D0FA40;font-size:13px;line-height:18px;margin-top:3px}
+.big{font-weight:800;font-stretch:66%;font-size:76px;line-height:76px}.sp{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:3px;margin:18px 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:48px;padding:0 16px;border-radius:24px;background:#18191D;display:flex;align-items:center;font-weight:600;font-size:15px}.chip.on{background:#D0FA40;color:#07080A}
+.fld{background:#18191D;border-radius:18px;padding:14px 16px;margin-top:10px}.fld .v{font-size:20px;font-weight:600;margin-top:4px}
+.step{display:flex;gap:14px;padding:12px 0}.step b{flex:none;width:56px;color:#8E929B;font-weight:600;font-size:13px;padding-top:3px}
+</style></head><body><div class="board"><div><p class="cap">1 · Alert settings, a new row on top</p><div class="ph"><h1>Alert settings</h1><p class="s" style="margin:6px 0 18px">What Twistgrip watches for, and what the cluster sends.</p><div class="card"><div class="row f"><span class="tx"><span class="t">Spoken alerts</span><span class="s">Off</span></span><span class="s">›</span></div></div><p class="sh">WHAT TWISTGRIP WATCHES</p><div class="card"><div class="row f"><span class="tx"><span class="t">Speed alert</span><span class="s">A chime and a flash when you pass a speed you pick</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Walked away, ignition on</span><span class="s">The bike’s signal fades or drops with the key on</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Indicator left on</span><span class="s">Blinking above 15 km/h</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Low fuel</span><span class="s">Tank below this level, read upright</span></span><span class="sw on"><i></i></span></div></div><p class="note">Off until the rider turns it on. The rest of this page stays as it is.</p></div></div><div><p class="cap">2 · Turned on</p><div class="ph"><h1>Spoken alerts</h1><p class="s" style="margin:6px 0 18px">Hear the important ones, so you can keep your eyes on the road.</p><div class="card"><div class="row f"><span class="tx"><span class="t">Speak alerts</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Only with a headset</span><span class="s">Stays quiet when nothing is connected</span></span><span class="sw on"><i></i></span></div></div><p class="sh">WHAT IT SAYS</p><div class="card"><div class="row f"><span class="tx"><span class="t">Low fuel</span><span class="say" style="display:block">“Fuel is at 9 percent.”</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Speed alert</span><span class="say" style="display:block">“Over 80.”</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Indicator left on</span><span class="say" style="display:block">“Your indicator is still on.”</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Side stand down</span><span class="say" style="display:block">“The side stand is down.”</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Faults</span><span class="s">Engine light, sensors, hot engine, weak battery, low tyre</span><span class="say" style="display:block">“The engine light is on.”</span></span><span class="sw on"><i></i></span></div></div><div class="btn sec" style="margin-top:14px;border-radius:28px">Hear a sample</div><p class="note">An alert that is switched off in Alert settings is never spoken, whatever is picked here.</p></div></div><div><p class="cap">3 · When it can’t speak</p><div class="ph"><h1>Spoken alerts</h1><p class="s" style="margin:6px 0 18px">Hear the important ones, so you can keep your eyes on the road.</p><div class="card"><div class="row f"><span class="tx"><span class="t">Speak alerts</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Only with a headset</span><span class="s">No headset connected, so alerts are quiet now</span></span><span class="sw on"><i></i></span></div></div><p class="sh">NO VOICE ON THIS PHONE</p><div class="card"><div class="row f"><span class="tx"><span class="t">Your phone has no offline voice</span><span class="s">Add one in the phone’s text-to-speech settings. Until then, alerts only chime and show.</span></span></div></div><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:14px;border-radius:28px">Open voice settings</div><p class="note">The two states are drawn on one screen to save space. Twistgrip only uses a voice that works offline, so what it says never leaves the phone.</p></div></div><div><p class="cap">4 · What the rider hears</p><div class="ph"><h1>On the road</h1><p class="s" style="margin:6px 0 10px">Music playing in the helmet.</p><div class="card"><div style="padding:4px 16px"><div class="step"><b>0.0 s</b><span class="tx"><span class="t">Music gets quieter</span><span class="s">It doesn’t stop</span></span></div><div class="step"><b>0.3 s</b><span class="tx"><span class="t">“Fuel is at 9 percent.”</span><span class="s">In the phone’s own voice</span></span></div><div class="step"><b>2.5 s</b><span class="tx"><span class="t">Music comes back</span><span class="s"></span></span></div></div></div><p class="sh">RULES IT KEEPS</p><div class="card"><div class="row f"><span class="tx"><span class="t">Once each time</span><span class="s">As now. It doesn’t nag</span></span></div><div class="row"><span class="tx"><span class="t">Two at once</span><span class="s">Faults first, then speed, then the rest</span></span></div><div class="row"><span class="tx"><span class="t">Never over a call</span><span class="s">The alert still shows and is saved</span></span></div><div class="row"><span class="tx"><span class="t">Muted for this ride</span><span class="s">Mute in the ride notification covers the voice too</span></span></div></div><p class="note">The timings are targets. How a headset lowers music differs by model, so this needs a try with a real helmet headset.</p></div></div></div></body></html>

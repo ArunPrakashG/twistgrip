@@ -4,12 +4,15 @@ import android.content.Context
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.cameras.ActionCamera
@@ -29,6 +32,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Action camera under Integrations: pair a DJI or a GoPro, choose what it does on a ride, forget it. */
 @RunWith(AndroidJUnit4::class)
@@ -129,6 +135,19 @@ class ActionCameraFlowTest {
         ActionCamera.showForTest(CameraState.Ready(CameraStatus(recording = true, batteryPct = 80, freeMinutes = 99, model = "Osmo Action 4")))
         rule.waitForIdle()
         rule.onNodeWithTag("cockpit-camera").assert(state("Camera recording"))
+    }
+
+    /** On a narrow phone with large text the frame rate gives way: the clock stays whole and both buttons keep their riding size. */
+    @Test @Config(qualifiers = "w360dp-h800dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_cockpit_bar_keeps_its_buttons_on_a_narrow_phone_with_large_text() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        rule.activityRule.scenario.recreate()
+        rule.tab("Cockpit").performClick()
+        rule.waitForIdle()
+        for (button in listOf("Sunlight colours", "Focus layout")) {
+            rule.onNodeWithContentDescription(button).assertWidthIsEqualTo(56.dp).assertHeightIsEqualTo(56.dp)
+        }
+        rule.assertTextFits("cockpit-bar", atLeast = 0)
     }
 
     /** DJI's own sample frame from its remote protocol docs: a reply to 0x1D04 with seq 5. */

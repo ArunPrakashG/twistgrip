@@ -1,22 +1,15 @@
 package com.arunprakashg.pitwall.flows
 
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.ui.MainActivity
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,41 +38,44 @@ class SettingsHomesFlowTest {
         rule.onNodeWithTag("diagnostics").assertExists()
     }
 
-    /** At 360 dp and 1.3× text, no line in Settings is cut off, runs past the screen, or breaks inside a word. */
     @Test @Config(qualifiers = "w360dp-h3000dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    fun settingsFitANarrowPhoneWithLargeText() {
+    fun settingsFitANarrowPhoneWithLargeText() = settingsFitAt(1.3f)
+
+    @Test @Config(qualifiers = "w360dp-h4000dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun settingsFitANarrowPhoneWithVeryLargeText() = settingsFitAt(1.5f)
+
+    @Test @Config(qualifiers = "w360dp-h4000dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theClusterPageFitsANarrowPhoneWithVeryLargeText() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        rule.activityRule.scenario.recreate()
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-integrations").scrollTap()
+        rule.onNodeWithTag("open-cluster").scrollTap()
+        rule.onNodeWithTag("open-inspector").performScrollTo()
+        rule.assertTextFits("cluster", atLeast = 20)
+    }
+
+    @Test @Config(qualifiers = "w360dp-h4000dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theThemePageFitsANarrowPhoneWithVeryLargeText() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        rule.activityRule.scenario.recreate()
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-personalize").scrollTap()
+        rule.onNodeWithTag("theme-Sunlight").performScrollTo()
+        rule.assertTextFits("personalize", atLeast = 10)
+    }
+
+    /** At 360 dp, no line in Settings is cut off, runs past the screen, or breaks inside a word. */
+    private fun settingsFitAt(scale: Float) {
         settings.bikeAddress = "02:00:00:31:00:01"   // made up, like every MAC in the tests
         settings.bikeName = "RTR 310"
         runBlocking { Bikes.ensure(freshApp.context) }
-        RuntimeEnvironment.setFontScale(1.3f)
+        RuntimeEnvironment.setFontScale(scale)
         rule.activityRule.scenario.recreate()
         rule.tab("Settings").performClick()
         // Every section, the connection one included now a bike is paired.
         rule.onNodeWithTag("fast-connect").performScrollTo()
 
-        val screen = rule.onNodeWithTag("settings").fetchSemanticsNode().boundsInRoot
-        val texts = rule.onAllNodes(
-            hasAnyAncestor(hasTestTag("settings")).and(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult)),
-            useUnmergedTree = true,
-        ).fetchSemanticsNodes()
-        assertTrue("found the rows' text", texts.size > 20)
-        for (node in texts) {
-            val layouts = mutableListOf<TextLayoutResult>()
-            node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
-            val layout = layouts.single()
-            val text = layout.layoutInput.text.text
-            // hasVisualOverflow also flags text narrower than its paragraph, so check what would really be hidden.
-            val cut = layout.didOverflowHeight || layout.multiParagraph.didExceedMaxLines ||
-                (0 until layout.lineCount).any { layout.getLineRight(it) > layout.size.width + 1f }
-            assertFalse("\"$text\" is cut off", cut)
-            val b = node.boundsInRoot
-            assertTrue("\"$text\" at $b runs past the screen $screen", b.left >= screen.left - 1f && b.right <= screen.right + 1f)
-            for (line in 0 until layout.lineCount - 1) {
-                val end = layout.getLineEnd(line)
-                if (end in 1 until text.length) {
-                    assertFalse("\"$text\" breaks inside a word", text[end - 1].isLetterOrDigit() && text[end].isLetterOrDigit())
-                }
-            }
-        }
+        rule.assertTextFits("settings", atLeast = 20)
     }
 }

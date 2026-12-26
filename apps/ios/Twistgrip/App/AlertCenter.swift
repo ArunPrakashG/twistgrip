@@ -79,6 +79,18 @@ final class AlertCenter {
         }
     }
 
+    /// For what's worth nothing without notifications, such as a group ride.
+    func askOnce() { if notifications == .notDetermined { requestNotifications() } }
+
+    /// Something from the group ride. Not logged: it's about another rider, not this bike.
+    func group(_ text: String, id: String) {
+        let c = UNMutableNotificationContent()
+        c.title = "Group ride"
+        c.body = text
+        c.sound = .default
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "group-\(id)", content: c, trigger: nil))
+    }
+
     private func onFrame(_ t: Telemetry, _ now: Date) {
         let src = bike.source
         if src != lastSource { watch.reset(); lastSource = src }

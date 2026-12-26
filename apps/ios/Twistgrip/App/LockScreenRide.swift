@@ -38,7 +38,7 @@ final class LockScreenRide {
             }
         }
         bike.addTelemetryListener { [weak self] _, now, _ in self?.onTelemetry(now) }
-        recorder.onFinished = { [weak self] ride in self?.finished(ride) }
+        recorder.addFinishedListener { [weak self] ride in self?.finished(ride) }
         let nc = NotificationCenter.default
         observers.append(nc.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { if self?.activity == nil { self?.triedFor = nil } }

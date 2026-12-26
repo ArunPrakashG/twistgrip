@@ -3,7 +3,7 @@ import SwiftData
 import TwistgripProtocol
 import TwistgripRides
 
-/// A recorded ride. Everything stays on the phone (hard rule 2).
+/// A recorded ride. It stays on the phone, unless it was ridden with a group (hard rule 2).
 @Model
 final class Ride {
     var start: Date
@@ -18,6 +18,9 @@ final class Ride {
     var upshifts: Int
     /// `shifts` as JSON. Nil on rides recorded before the app kept them.
     private var shiftData: Data?
+    /// The server's id for it, once a group ride has started going up, and when it got there. Nil on every other ride.
+    var uploadID: String?
+    var uploadedAt: Date?
     @Relationship(deleteRule: .cascade, inverse: \RideSample.ride) var samples: [RideSample] = []
 
     init(start: Date, demo: Bool, startOdoDeciKm: Int?, startFuelPct: Int?) {

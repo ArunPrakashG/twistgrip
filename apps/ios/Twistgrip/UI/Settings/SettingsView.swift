@@ -18,6 +18,9 @@ struct SettingsView: View {
     @State private var disclosure = false
     @State private var confirmForget = false
     @State private var confirmWipe = false
+    @State private var groups = false
+    @Environment(GroupAccount.self) private var account
+    @Environment(GroupUploads.self) private var uploads
 
     var body: some View {
         @Bindable var bike = bike
@@ -64,8 +67,8 @@ struct SettingsView: View {
                             .font(TGFont.body).foregroundStyle(Pal.tx1)
                             .padding(Space.s12)
                             .background(Pal.bg2, in: RoundedRectangle(cornerRadius: 12))
-                            .onSubmit { bike.ble.sendRiderName(riderName) }
-                        Text("Sent when the bike connects. Letters, numbers and spaces, up to 17.")
+                            .onSubmit { bike.ble.sendRiderName(riderName); uploads.kick() }
+                        Text("Sent when the bike connects. Letters, numbers and spaces, up to 17." + (account.exists ? " Your groups see it too." : ""))
                             .font(TGFont.caption).foregroundStyle(Pal.tx3)
                     }
                     .padding(.vertical, Space.s4)
@@ -135,9 +138,20 @@ struct SettingsView: View {
                     .onChange(of: tempOffset) { _, v in EngineTemp.offset = v }
                 }
 
+                section("Groups") {
+                    Button { groups = true } label: {
+                        ListRow(title: "Groups", detail: account.exists ? "Ride together, and see how everyone rode" : "Ride together. Off until you join or start one.",
+                                systemImage: "person.2") {
+                            Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityIdentifier("open-groups")
+                }
+
                 section("Privacy") {
-                    ListRow(title: "No account, no tracking",
-                            detail: "Rides, routes, fill-ups and alerts stay on this phone. Twistgrip sends nothing to any server.",
+                    ListRow(title: "No tracking",
+                            detail: "Your solo rides, fill-ups and alerts stay on this phone. Only a ride you take with a group is sent, to that group.",
                             systemImage: "hand.raised")
                     divider
                     Link(destination: URL(string: "https://twistgrip.arunprakashg.com/privacy/")!) {
@@ -167,6 +181,8 @@ struct SettingsView: View {
         .toolbar(.hidden, for: .navigationBar)
         .tint(Pal.tx1)
         .onAppear { EngineTemp.offset = tempOffset }
+        .navigationDestination(isPresented: $groups) { GroupsView() }
+        .onChange(of: account.invite, initial: true) { _, code in if code != nil { groups = true } }
         .alert("Route when the app is closed", isPresented: $disclosure) {
             Button("Not now", role: .cancel) {}
             Button("Turn on") {
@@ -174,19 +190,21 @@ struct SettingsView: View {
                 location.requestAlways()
             }
         } message: {
-            Text("Twistgrip reads your location in the background only while a ride records, so a ride that starts with the app closed still gets its route. Your location stays on this phone. iOS will ask you to allow location \"Always\".")
+            Text("Twistgrip reads your location in the background only while a ride records, so a ride that starts with the app closed still gets its route. Your location stays on this phone, unless you ride with a group. iOS will ask you to allow location \"Always\".")
         }
         .confirmationDialog("Forget your bike?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Forget bike", role: .destructive) { bike.forgetBike() }
         } message: { Text("Your rides stay. You can pair again any time.") }
         .confirmationDialog("Delete all rides, fill-ups and alerts?", isPresented: $confirmWipe, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) {
+                GroupUploads.willDelete((try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.uploadID != nil }))) ?? [])
                 try? context.delete(model: Ride.self)
                 try? context.delete(model: FillUp.self)
                 try? context.delete(model: AlertEvent.self)
                 try? context.save()
+                uploads.kick()
             }
-        } message: { Text("They go from this phone for good.") }
+        } message: { Text("They go from this phone for good." + (account.exists ? " Rides your groups have go from there too." : "")) }
     }
 
     private var linkDetail: String {

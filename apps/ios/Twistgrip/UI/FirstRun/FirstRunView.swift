@@ -29,7 +29,7 @@ struct FirstRunView: View {
                 .font(TGFont.body).foregroundStyle(Pal.tx2)
             BikeArtView(fuelPct: nil, highlight: false).frame(height: 190).padding(.vertical, Space.s8)
             VStack(alignment: .leading, spacing: Space.s12) {
-                point("lock.shield", "No account. Rides stay on this phone.")
+                point("lock.shield", "No account needed. Your rides stay on this phone.")
                 point("antenna.radiowaves.left.and.right", "Works with TVS bikes that have a Bluetooth cluster.")
                 point("location", "Location only while a ride records.")
             }

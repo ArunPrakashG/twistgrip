@@ -1,7 +1,6 @@
 package com.arunprakashg.pitwall.flows
 
 import android.graphics.Bitmap
-import android.os.Build
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -34,11 +33,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 
 /** The PDF of the bike's history: what goes in, what never does, and that it says when there is a gap. */
 @RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)   // the pages are really drawn
 class HistoryReportFlowTest {
 
     private val now = System.currentTimeMillis()
@@ -116,8 +117,6 @@ class HistoryReportFlowTest {
             assertEquals(842, page.height)
             System.getenv("REPORT_SHOTS")?.let { dir -> java.io.File(dir, "report-$i.png").outputStream().use { o -> pdf.picture(i, 1190).compress(Bitmap.CompressFormat.PNG, 100, o) } }
         }
-        // Robolectric has no PDF writer behind PdfDocument, so the file itself is only checked on a device.
-        if (Build.FINGERPRINT == "robolectric") return
         val out = ByteArrayOutputStream()
         pdf.write(out)
         assertTrue(out.toByteArray().decodeToString().startsWith("%PDF"))

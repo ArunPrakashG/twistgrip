@@ -80,6 +80,9 @@ struct GroupAPI {
         var start: Date { Date(timeIntervalSince1970: Double(startedMs) / 1000) }
     }
 
+    struct Blocked: Decodable, Identifiable, Hashable { let id, name: String }
+
+    private struct Blocks: Decodable { let blocked: [Blocked] }
     private struct Started: Decodable { let id: String }
     private struct Groups: Decodable { let groups: [Summary] }
     private struct Board: Decodable { let riders: [Score] }
@@ -116,6 +119,8 @@ struct GroupAPI {
 
     func report(group: String, user: String?, reason: String) async throws { try await run("POST", "/reports", ["group": group, "user": user ?? NSNull(), "reason": reason]) }
     func block(_ user: String) async throws { try await run("PUT", "/blocks/\(user)") }
+    func unblock(_ user: String) async throws { try await run("DELETE", "/blocks/\(user)") }
+    func blocked() async throws -> [Blocked] { (try await get("GET", "/blocks") as Blocks).blocked }
 
     func startRide(_ group: String) async throws -> String { (try await get("POST", "/groups/\(group)/sessions") as Started).id }
     func joinRide(_ session: String) async throws { try await run("POST", "/sessions/\(session)/join") }

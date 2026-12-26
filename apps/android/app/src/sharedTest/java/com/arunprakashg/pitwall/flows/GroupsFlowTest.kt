@@ -180,7 +180,8 @@ class GroupsFlowTest {
             other.joinLink(me.newLink(g).getString("token"))
             g
         }
-        rule.setContent { PitwallTheme { GroupDetailScreen(id, onBack = {}, onOpenLive = {}) } }
+        var left by mutableStateOf(false)
+        rule.setContent { PitwallTheme { if (left) GroupsScreen(onBack = {}, onOpenGroup = {}) else GroupDetailScreen(id, onBack = {}, onOpenLive = {}) } }
         waitFor("invite-link")
         assertEquals(0, rule.onAllNodes(hasTestTag("invite-email")).fetchSemanticsNodes().size)
 
@@ -195,8 +196,15 @@ class GroupsFlowTest {
         rule.onNodeWithTag("member-block-yes").scrollTap()
         rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("member-Second")).fetchSemanticsNodes().isEmpty() }
         assertEquals(1, runBlocking { me.blocks() }.getJSONArray("blocked").length())
-        val second = runBlocking { me.blocks() }.getJSONArray("blocked").getJSONObject(0).getString("id")
-        runBlocking { me.unblock(second) }
+
+        // The Groups page lists who is blocked, and undoes it.
+        left = true
+        waitFor("blocked-Second")
+        rule.onNodeWithTag("unblock-Second").scrollTap()
+        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("blocked-Second")).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("blocked-note").assertDoesNotExist()
+        assertEquals(0, runBlocking { me.blocks() }.getJSONArray("blocked").length())
+        assertTrue(runBlocking { me.group(id) }.getJSONArray("members").toString().contains("Second"))
     }
 
     @Test fun the_live_screen_shows_a_full_list_stopped_and_a_glance_when_moving() {

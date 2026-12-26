@@ -30,17 +30,17 @@ struct CockpitView: View {
                     if panel {
                         signalPanel(ctx.date, speed: live ? t.value(Field.speedKmh) : nil)
                     } else {
-                    note
-                    IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
-                    RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
-                             gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
-                        // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
-                        .frame(height: min(geo.size.width - Space.s32, max(180, geo.size.height - (grouped ? 462 : 450))))
-                    // Whatever the group says takes the trace's place for a few seconds, so nothing else moves.
-                    if note == nil { ThrottleTrace(samples: bike.throttleTrace, now: ctx.date, current: live ? t.value(Field.throttlePct) : nil) }
-                    tiles(t, live: live)
-                    Spacer(minLength: 0)
-                    HoldToLeave { dismiss() }
+                        note
+                        IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
+                        RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
+                                 gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
+                            // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
+                            .frame(height: min(geo.size.width - Space.s32, max(180, geo.size.height - (grouped ? 462 : 450))))
+                        // Whatever the group says takes the trace's place for a few seconds, so nothing else moves.
+                        if note == nil { ThrottleTrace(samples: bike.throttleTrace, now: ctx.date, current: live ? t.value(Field.throttlePct) : nil) }
+                        tiles(t, live: live)
+                        Spacer(minLength: 0)
+                        HoldToLeave { dismiss() }
                     }
                 }
                 .padding(.horizontal, Space.s16)
@@ -156,13 +156,13 @@ struct CockpitView: View {
                 }
                 .accessibilityLabel("Close")
             } else {
-            Button { theme = theme == .sunlight ? .night : .sunlight } label: {
-                Image(systemName: theme == .sunlight ? "sun.max.fill" : "sun.max")
-                    .frame(width: 44, height: 44).background(p.bg2, in: Circle())
-            }
-            .foregroundStyle(theme == .sunlight ? p.accent : p.tx2)
-            .accessibilityLabel("Sunlight colours")
-            .accessibilityValue(theme == .sunlight ? "On" : "Off")
+                Button { theme = theme == .sunlight ? .night : .sunlight } label: {
+                    Image(systemName: theme == .sunlight ? "sun.max.fill" : "sun.max")
+                        .frame(width: 44, height: 44).background(p.bg2, in: Circle())
+                }
+                .foregroundStyle(theme == .sunlight ? p.accent : p.tx2)
+                .accessibilityLabel("Sunlight colours")
+                .accessibilityValue(theme == .sunlight ? "On" : "Off")
             }
         }
         .padding(.top, Space.s8)

@@ -1,5 +1,6 @@
 *.xcodeproj/
 Twistgrip/Info.plist
+Twistgrip/Twistgrip.entitlements
 .build/
 build/
 DerivedData/

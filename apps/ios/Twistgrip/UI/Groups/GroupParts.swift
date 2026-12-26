@@ -22,7 +22,7 @@ struct GroupPage<Content: View>: View {
                 content()
             }
             .padding(.horizontal, Space.s20)
-            .padding(.bottom, Space.s24)
+            .pageEnd()
         }
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
@@ -232,11 +232,14 @@ struct SignalCard<Action: View>: View {
     let kind: SignalKind
     let title: String
     let detail: String?
+    /// Grey while the signal hasn't gone out yet.
+    var waiting = false
     @ViewBuilder let action: () -> Action
 
     var body: some View {
+        let tint = waiting ? p.tx3 : kind.color(p)
         HStack(spacing: Space.s12) {
-            Image(systemName: kind.icon).font(.system(size: 24, weight: .medium)).foregroundStyle(kind.color(p)).frame(width: 32).accessibilityHidden(true)
+            Image(systemName: kind.icon).font(.system(size: 24, weight: .medium)).foregroundStyle(tint).frame(width: 32).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(TGFont.archivo(19, weight: 700)).foregroundStyle(p.tx1).lineLimit(1).minimumScaleFactor(0.7)
                 if let detail { Text(detail).font(TGFont.archivo(13)).foregroundStyle(p.tx2) }
@@ -247,7 +250,7 @@ struct SignalCard<Action: View>: View {
         .padding(.leading, Space.s16).padding(.trailing, Space.s8)
         .frame(maxWidth: .infinity, minHeight: 72)
         .background(p.bg2, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(kind.color(p).opacity(0.4), lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(tint.opacity(0.4), lineWidth: 1.5))
     }
 }
 
@@ -258,8 +261,8 @@ struct SentCard: View {
     let onTakeBack: () -> Void
 
     var body: some View {
-        SignalCard(kind: mine.kind, title: "\(mine.kind.title) sent",
-                   detail: !mine.sent ? "Not sent yet" : mine.outOf == 0 ? "Nobody else is on the ride yet" : "Seen by \(mine.gotBy) of \(mine.outOf)") {
+        SignalCard(kind: mine.kind, title: mine.sent ? "\(mine.kind.title) sent" : mine.kind.title,
+                   detail: !mine.sent ? "Not sent yet" : mine.outOf == 0 ? "Nobody else is on the ride yet" : "Seen by \(mine.gotBy) of \(mine.outOf)", waiting: !mine.sent) {
             Button("Take back", action: onTakeBack)
                 .font(TGFont.archivo(15, weight: 600)).foregroundStyle(p.tx1)
                 .padding(.horizontal, Space.s12).frame(minHeight: 56)

@@ -7,6 +7,7 @@ struct RootView: View {
     @State private var tab: Tab = .garage
     @State private var cockpit = false
     @State private var typing = false
+    @State private var barHeight: CGFloat = 0
     /// The ride a tap on the lock screen asked for, by its start.
     @State private var rideToOpen: Date?
     @Environment(GroupAccount.self) private var account
@@ -21,8 +22,14 @@ struct RootView: View {
                 FirstRunView { firstRunDone = true }
             } else {
                 content
-                    // Out of the way while typing: it would sit on top of the keyboard, over whatever is being filled in.
-                    .safeAreaInset(edge: .bottom, spacing: 0) { if !typing { TabBar(tab: $tab, cockpit: $cockpit) } }
+                    .environment(\.tabBarHeight, barHeight)
+                    .overlay(alignment: .bottom) {
+                        // Out of the way while typing: it would sit on top of the keyboard, over whatever is being filled in.
+                        if !typing {
+                            TabBar(tab: $tab, cockpit: $cockpit)
+                                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
+                        }
+                    }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
@@ -111,4 +118,25 @@ struct TabBar: View {
         }
         .accessibilityAddTraits(tab == t ? .isSelected : [])
     }
+}
+
+private struct TabBarHeightKey: EnvironmentKey { static let defaultValue: CGFloat = 0 }
+
+extension EnvironmentValues {
+    /// How much of a page's end the floating tab bar covers.
+    var tabBarHeight: CGFloat {
+        get { self[TabBarHeightKey.self] }
+        set { self[TabBarHeightKey.self] = newValue }
+    }
+}
+
+private struct PageEnd: ViewModifier {
+    @Environment(\.tabBarHeight) private var bar
+    func body(content: Content) -> some View { content.padding(.bottom, bar + Space.s24) }
+}
+
+extension View {
+    /// Room at the end of a scrolling page, so its last row clears the tab bar.
+    /// A safe area inset set outside a NavigationStack doesn't reach the pages inside it.
+    func pageEnd() -> some View { modifier(PageEnd()) }
 }

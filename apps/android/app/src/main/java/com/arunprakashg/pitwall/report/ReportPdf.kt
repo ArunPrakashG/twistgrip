@@ -150,8 +150,10 @@ class ReportPdf(context: Context, h: BikeHistory, pick: ReportChoice, val made: 
         draw { it.drawLine(MARGIN, at, WIDTH - MARGIN, at, p) }
     }
 
-    private fun paint(size: Float, ink: Int, axes: String, tracking: Float = 0f) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    /** At a few points high, letters set to whole pixels run into each other. Joined letters can't be searched for in the PDF. */
+    private fun paint(size: Float, ink: Int, axes: String, tracking: Float = 0f) = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG or Paint.LINEAR_TEXT_FLAG).apply {
         typeface = face; textSize = size; color = ink; fontVariationSettings = axes; letterSpacing = tracking
+        hinting = Paint.HINTING_OFF; fontFeatureSettings = "'liga' 0"
     }
 
     private fun whole(km: Double) = String.format(Locale.US, "%,.0f", Units.dist(km))

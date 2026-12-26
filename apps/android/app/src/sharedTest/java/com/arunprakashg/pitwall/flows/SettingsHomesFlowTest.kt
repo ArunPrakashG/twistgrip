@@ -55,6 +55,16 @@ class SettingsHomesFlowTest {
         rule.assertTextFits("cluster", atLeast = 20)
     }
 
+    @Test @Config(qualifiers = "w360dp-h4000dp-xhdpi") @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theThemePageFitsANarrowPhoneWithVeryLargeText() {
+        RuntimeEnvironment.setFontScale(1.5f)
+        rule.activityRule.scenario.recreate()
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-personalize").scrollTap()
+        rule.onNodeWithTag("theme-Sunlight").performScrollTo()
+        rule.assertTextFits("personalize", atLeast = 10)
+    }
+
     /** At 360 dp, no line in Settings is cut off, runs past the screen, or breaks inside a word. */
     private fun settingsFitAt(scale: Float) {
         settings.bikeAddress = "02:00:00:31:00:01"   // made up, like every MAC in the tests

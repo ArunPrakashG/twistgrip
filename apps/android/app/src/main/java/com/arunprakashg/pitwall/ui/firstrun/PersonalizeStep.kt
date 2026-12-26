@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.ui.firstrun
 
 import com.arunprakashg.pitwall.account.RiderName
+import com.arunprakashg.pitwall.ui.common.largeText
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -136,7 +137,7 @@ internal fun PersonalizeStep(
                         textStyle = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text1, textAlign = TextAlign.End),
                         cursorBrush = SolidColor(c.accent),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                        modifier = Modifier.width(150.dp).height(40.dp).testTag("personalize-name"),
+                        modifier = Modifier.width(150.dp).heightIn(min = 40.dp).testTag("personalize-name"),
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterEnd) {
                                 if (name.isEmpty()) BasicText("Your name", style = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text4, textAlign = TextAlign.End))
@@ -146,10 +147,16 @@ internal fun PersonalizeStep(
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
-                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("Theme", Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
+                val themes = @Composable {
                     Segments(CockpitTheme.entries.map { it.name }, theme.ordinal, tagPrefix = "theme", width = 70) { onTheme(CockpitTheme.entries[it]) }
                 }
+                val stacked = largeText()
+                Row(Modifier.fillMaxWidth().heightIn(min = if (stacked) 48.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("Theme", Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
+                    if (!stacked) themes()
+                }
+                // With large text the three segments need the whole width.
+                if (stacked) Box(Modifier.align(Alignment.End).padding(bottom = 10.dp)) { themes() }
                 // What Auto does, under the row: beside the three segments there is no room on a narrow phone.
                 BasicText(
                     "Auto switches to Sunlight in bright light.",

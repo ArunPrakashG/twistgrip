@@ -24,8 +24,9 @@ fun ComposeTestRule.assertTextFits(tag: String, atLeast: Int) {
         val layout = layouts.single()
         val text = layout.layoutInput.text.text
         // hasVisualOverflow also flags text narrower than its paragraph, so check what would really be hidden.
+        // A line's own width, not its right edge: end-aligned text is laid out in the full width, then drawn in a narrower box.
         val cut = layout.didOverflowHeight || layout.multiParagraph.didExceedMaxLines ||
-            (0 until layout.lineCount).any { layout.getLineRight(it) > layout.size.width + 1f }
+            (0 until layout.lineCount).any { layout.getLineRight(it) - layout.getLineLeft(it) > layout.size.width + 1f }
         assertFalse("\"$text\" is cut off", cut)
         val b = node.boundsInRoot
         assertTrue("\"$text\" at $b runs past the screen $screen", b.left >= screen.left - 1f && b.right <= screen.right + 1f)

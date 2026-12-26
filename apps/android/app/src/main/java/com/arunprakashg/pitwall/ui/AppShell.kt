@@ -473,8 +473,8 @@ private fun DemoBanner(onStop: () -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(10.dp))
         BasicText(
             "Demo bike · invented data",
-            Modifier.weight(1f),
-            style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1),
+            Modifier.weight(1f).padding(vertical = 8.dp),
+            style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text1),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )

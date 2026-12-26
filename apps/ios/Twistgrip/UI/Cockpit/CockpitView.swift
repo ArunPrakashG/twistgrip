@@ -96,6 +96,7 @@ struct RevGauge: View {
     @Environment(\.pal) private var p
     static let maxRPM = 12_000.0
     static let redline = 10_000.0
+    private static let designSide: CGFloat = 360
     let rpm: Int
     let speed: Int?
     let gear: Int?
@@ -108,6 +109,9 @@ struct RevGauge: View {
         GeometryReader { geo in
             let side = min(geo.size.width, geo.size.height)
             let lw = side * 0.05
+            // The readouts are laid out for a gauge at least this wide and shrink with a smaller one, so the
+            // mode chip and the labels keep clear of the numbers round the arc.
+            let full = max(side, Self.designSide)
             let frac = min(1, Double(rpm) / Self.maxRPM)
             let redFrac = Self.redline / Self.maxRPM
             ZStack {
@@ -116,23 +120,26 @@ struct RevGauge: View {
                 arc(0, frac).stroke(frac >= redFrac ? p.danger : p.accent, style: StrokeStyle(lineWidth: lw, lineCap: .butt))
                     .shadow(color: p.accent.opacity(stale || !p.glows ? 0 : 0.35), radius: 10)
                 ticks(side: side)
-                VStack(spacing: side * 0.008) {
+                VStack(spacing: full * 0.008) {
                     if let mode { Chip(text: mode, color: p.tx2) }
                     Text(speed.map(String.init) ?? "–")
-                        .font(TGFont.archivo(side * 0.25, width: 66, weight: 700)).monospacedDigit()
+                        .font(TGFont.archivo(full * 0.25, width: 66, weight: 700)).monospacedDigit()
                         .foregroundStyle(stale ? p.tx4 : p.tx1)
                         .contentTransition(.numericText())
                     Text("KM/H").labelStyle()
                     Text(gear.map { $0 == 0 ? "N" : String($0) } ?? "–")
-                        .font(TGFont.archivo(side * 0.1, width: 66, weight: 700))
+                        .font(TGFont.archivo(full * 0.1, width: 66, weight: 700))
                         .foregroundStyle(gear == 0 ? p.accent : p.tx1)
-                        .frame(width: side * 0.14, height: side * 0.14)
+                        .frame(width: full * 0.14, height: full * 0.14)
                         .background(p.bg2, in: RoundedRectangle(cornerRadius: 12))
                         .overlay(RoundedRectangle(cornerRadius: 12).stroke(p.hairline))
                     Text("GEAR").labelStyle()
                 }
-                .padding(.top, side * 0.04)
-                Text("× 1000 RPM").font(TGFont.mono(9)).foregroundStyle(p.tx3)
+                .fixedSize()
+                .scaleEffect(side / full)
+                .frame(width: side, height: side)
+                .offset(y: side * 0.02)
+                Text("× 1000 RPM").font(TGFont.mono(9 * side / full)).foregroundStyle(p.tx3)
                     .position(x: side / 2, y: side * 0.9)
             }
             .frame(width: side, height: side)

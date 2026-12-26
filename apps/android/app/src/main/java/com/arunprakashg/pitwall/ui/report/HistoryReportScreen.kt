@@ -3,18 +3,20 @@ package com.arunprakashg.pitwall.ui.report
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -32,7 +34,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,10 +55,11 @@ import com.arunprakashg.pitwall.ui.common.SwitchRow
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
+import java.io.File
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
 
 /** What goes in the report, then the finished PDF to share or save. */
 @Composable
@@ -105,12 +110,21 @@ fun HistoryReportScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
 internal fun reportFile(context: Context, pdf: ReportPdf): File =
     File(File(context.cacheDir, "exports").apply { mkdirs() }, "twistgrip-history-${pdf.made}.pdf").also { f -> f.outputStream().use(pdf::write) }
 
+/** False when it couldn't be written whole; half a file is taken away again. */
+private fun saveTo(context: Context, uri: Uri, pdf: ReportPdf): Boolean = runCatching {
+    context.contentResolver.openOutputStream(uri)!!.use(pdf::write)
+}.onFailure { runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) } }.isSuccess
+
 @Composable
 private fun Ready(pdf: ReportPdf, onBack: () -> Unit, modifier: Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    var said by remember { mutableStateOf<String?>(null) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri != null) scope.launch(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use(pdf::write) }
+        if (uri != null) scope.launch {
+            said = "Saving…"
+            said = if (withContext(Dispatchers.IO + NonCancellable) { saveTo(context, uri, pdf) }) "Saved." else "Couldn't save it. Is there room on this phone?"
+        }
     }
     val pages by produceState(emptyList<Bitmap>(), pdf) { value = withContext(Dispatchers.Default) { (0 until pdf.pageCount).map { pdf.picture(it, PICTURE_PX) } } }
     DetailScaffold(
@@ -128,7 +142,8 @@ private fun Ready(pdf: ReportPdf, onBack: () -> Unit, modifier: Modifier) {
         Spacer(Modifier.height(18.dp))
         PillButton("Share", {
             scope.launch {
-                val file = withContext(Dispatchers.IO) { reportFile(context, pdf) }
+                val file = withContext(Dispatchers.IO) { runCatching { reportFile(context, pdf) }.getOrNull() }
+                if (file == null) { said = "Couldn't make the file. Is there room on this phone?"; return@launch }
                 val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
                 val send = Intent(Intent.ACTION_SEND).setType("application/pdf").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 context.startActivity(Intent.createChooser(send, "Share the report"))
@@ -136,6 +151,10 @@ private fun Ready(pdf: ReportPdf, onBack: () -> Unit, modifier: Modifier) {
         }, Modifier.fillMaxWidth().testTag("report-share"), minHeight = 56.dp)
         Spacer(Modifier.height(10.dp))
         PillButton("Save to this phone", { save.launch("twistgrip-history-${pdf.made}.pdf") }, Modifier.fillMaxWidth().testTag("report-save"), style = PillStyle.Secondary, minHeight = 56.dp)
+        said?.let {
+            Spacer(Modifier.height(14.dp))
+            BasicText(it, Modifier.padding(horizontal = 4.dp).testTag("report-said").semantics { liveRegion = LiveRegionMode.Polite }, style = rowTitle())
+        }
         Spacer(Modifier.height(14.dp))
         BasicText("A shared file is a copy. Changing the logbook later doesn't change it.", Modifier.padding(horizontal = 4.dp), style = rowSub())
     }

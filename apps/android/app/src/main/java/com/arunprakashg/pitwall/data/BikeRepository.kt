@@ -516,6 +516,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("voice_on", false)
         set(v) = p.edit().putBoolean("voice_on", v).apply()
 
+    /** Asks a weather service about rain at switch-on; see [com.arunprakashg.pitwall.alerts.RainCheck]. */
+    var rainCheck: Boolean
+        get() = p.getBoolean("rain_check", false)
+        set(v) = p.edit().putBoolean("rain_check", v).apply()
+
     /** Spoken only while a headset is connected, so nothing is said out loud at a traffic light. */
     var voiceHeadsetOnly: Boolean
         get() = p.getBoolean("voice_headset_only", true)

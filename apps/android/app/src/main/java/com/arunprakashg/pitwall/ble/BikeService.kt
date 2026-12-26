@@ -22,6 +22,7 @@ import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.live.Source
+import com.arunprakashg.pitwall.alerts.RainCheck
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.cameras.CameraRide
 import com.arunprakashg.pitwall.rides.Recorder
@@ -46,6 +47,7 @@ class BikeService : Service(), LocationFgs {
     private var fgsTypes = ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE
     private var lastNotifiedLink: LinkState? = null
     private var lastNotifiedRecording = false
+    private var switchedOn = false
 
     /** Presence left the service up for "Got your key?"; that wait is over. */
     private val keyWatchOver = Runnable { stopIfDone("key wait over") }
@@ -86,6 +88,14 @@ class BikeService : Service(), LocationFgs {
                 refreshNotification()
             }
         }
+        // Once for each time the key is turned: a link that drops and comes back mid-ride is not a new start.
+        scope.launch {
+            BikeRepository.link.collect {
+                if (it != LinkState.STREAMING || switchedOn) return@collect
+                switchedOn = true
+                RainCheck.onSwitchOn(this@BikeService)
+            }
+        }
         link = BikeLink(this, onDown = {
             com.arunprakashg.pitwall.live.LastKnown.flush()
             Recorder.onSourceEnded(Source.Bike)   // stale telemetry must not keep a ride open
@@ -93,6 +103,7 @@ class BikeService : Service(), LocationFgs {
             stopIfDone("link down")   // presence said the bike left while we were still linked
         }, onKeyOff = { atMs ->
             BikeLog.i(TAG, "key off")
+            switchedOn = false
             gps.parkFix(atMs)
             refreshNotification()
             main.removeCallbacks(keyWatchOver)

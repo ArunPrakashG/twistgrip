@@ -1,6 +1,6 @@
 # Group rides on the iPhone, December 2026
 
-Waiting for approval.
+Approved on 26 December 2026. Build to it.
 
 For #220: the same groups, on the same server, as on Android. One board (`IphoneGroups.html`, with `IphoneGroups.png` beside it):
 

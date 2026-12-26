@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.flows
 
 import android.graphics.Bitmap
+import android.os.Build
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -117,6 +118,8 @@ class HistoryReportFlowTest {
             assertEquals(842, page.height)
             System.getenv("REPORT_SHOTS")?.let { dir -> java.io.File(dir, "report-$i.png").outputStream().use { o -> pdf.picture(i, 1190).compress(Bitmap.CompressFormat.PNG, 100, o) } }
         }
+        // Robolectric has no PDF writer behind PdfDocument, so the file itself is only checked on a device.
+        if (Build.FINGERPRINT == "robolectric") return
         val out = ByteArrayOutputStream()
         pdf.write(out)
         assertTrue(out.toByteArray().decodeToString().startsWith("%PDF"))

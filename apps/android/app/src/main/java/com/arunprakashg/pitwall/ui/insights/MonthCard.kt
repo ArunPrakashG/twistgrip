@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Month
 import java.time.YearMonth
 import java.time.ZoneId
 import java.time.format.TextStyle
@@ -41,7 +42,11 @@ internal data class MonthFigures(
 )
 
 /** What goes on the card beyond the distance, the calendar and the four plain figures. Speed and money are the rider's to add. */
-internal data class MonthCardOptions(val style: CardStyle = CardStyle.Night, val mileage: Boolean = true, val top: Boolean = false, val fuel: Boolean = false)
+internal data class MonthCardOptions(
+    val style: CardStyle = CardStyle.Night, val mileage: Boolean = true, val top: Boolean = false, val fuel: Boolean = false,
+    /** Only a year has one. */
+    val best: Boolean = true,
+)
 
 /**
  * A month of riding as one picture. It carries no route, place or time of day, so it can't show where the rider
@@ -54,10 +59,11 @@ internal object MonthCard {
     /** The time now; a flow test sets it, to stand at the start of a month. */
     @Volatile var clock: () -> Long = System::currentTimeMillis
 
-    private fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
-    private fun startOf(m: YearMonth) = m.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
+    fun startOf(m: YearMonth) = m.atDay(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
-    fun thisMonth(): YearMonth = YearMonth.from(day(clock()))
+    fun today(): LocalDate = day(clock())
+    fun thisMonth(): YearMonth = YearMonth.from(today())
     fun name(m: YearMonth): String = m.month.getDisplayName(TextStyle.FULL, Locale.UK)
 
     /** The demo's rides never count: a shared card is about real riding. */
@@ -70,11 +76,7 @@ internal object MonthCard {
     suspend fun figures(context: Context, m: YearMonth, scope: BikeScope): MonthFigures? {
         val rides = rides(context, m, scope)
         if (rides.isEmpty()) return null
-        val db = PitwallDb.get(context)
-        val settings = Settings(context)
-        val fills = db.garage().fillUps().first().filter { scope.own(it.bikeId) }
-        val longRun = FuelCost.longRunKmpl(db.rides().finished().first().filter { counts(scope, it) }, fills)
-        val price = FuelPrice.current(settings, db.garage().lastPriced(settings.usualFuel).first())
+        val every = PitwallDb.get(context).rides().finished().first().filter { counts(scope, it) }
         return MonthFigures(
             month = m,
             km = rides.sumOf { it.distanceKm },
@@ -84,16 +86,24 @@ internal object MonthCard {
             seconds = rides.sumOf { it.durationS },
             kmpl = EconomyText.ofRides(rides),
             topKmh = rides.maxOf { it.maxSpeedKmh }.takeIf { it > 0 },
-            fuelRs = FuelCost.rupees(rides, longRun, price)?.takeIf { it >= 1 },
+            fuelRs = fuel(context, rides, every, scope),
         )
     }
 
-    /** Last month, in the first week of a new one, until its card has been opened. */
+    /** What [rides] cost in fuel at today's price, with the mileage of [every] ride the bike has for those the gauge says nothing about. */
+    suspend fun fuel(context: Context, rides: List<Ride>, every: List<Ride>, scope: BikeScope): Double? {
+        val garage = PitwallDb.get(context).garage()
+        val settings = Settings(context)
+        val longRun = FuelCost.longRunKmpl(every, garage.fillUps().first().filter { scope.own(it.bikeId) })
+        return FuelCost.rupees(rides, longRun, FuelPrice.current(settings, garage.lastPriced(settings.usualFuel).first()))?.takeIf { it >= 1 }
+    }
+
+    /** Last month, in the first week of a new one, until its card has been opened. December gives way to its year. */
     data class Ready(val month: YearMonth, val km: Double, val rides: Int)
 
     suspend fun ready(context: Context, scope: BikeScope): Ready? {
-        val today = day(clock())
-        if (today.dayOfMonth > OFFER_DAYS) return null
+        val today = today()
+        if (today.dayOfMonth > OFFER_DAYS || today.month == Month.JANUARY) return null
         val last = YearMonth.from(today).minusMonths(1)
         if (key(last, scope) in Settings(context).monthCardsOpened) return null
         val rides = rides(context, last, scope)
@@ -111,7 +121,7 @@ internal object MonthCard {
     /** A distance in the rider's unit: whole, or with one decimal while it is under ten. */
     fun distance(km: Double): String = Units.dist(km).let { d -> if (d < 9.95) String.format(Locale.US, "%.1f", d) else String.format(Locale.US, "%,.0f", d) }
 
-    private fun riding(s: Long): String = ((s + 30) / 60).let { m -> if (m < 60) "$m min" else "${m / 60} h %02d".format(Locale.US, m % 60) }
+    fun riding(s: Long): String = ((s + 30) / 60).let { m -> if (m < 60) "$m min" else "${m / 60} h %02d".format(Locale.US, m % 60) }
 
     /** The figures under the calendar, each with its label, in the order they are drawn. */
     fun tiles(f: MonthFigures, o: MonthCardOptions): List<Pair<String, String>> = buildList {
@@ -120,78 +130,103 @@ internal object MonthCard {
         add("${distance(f.longestKm)} ${Units.distUnit}" to "LONGEST")
         add(riding(f.seconds) to "RIDING")
         if (o.mileage) f.kmpl?.let { add(EconomyText.value(it) to EconomyText.unit.uppercase(Locale.UK)) }
-        if (o.top) f.topKmh?.let { add("${Units.speed(it)}" to "TOP ${Units.speedUnit.uppercase(Locale.UK)}") }
-        if (o.fuel) f.fuelRs?.let { add("≈ ₹ %,.0f".format(Locale.US, it) to "FUEL") }
+        addAll(extras(f.topKmh, f.fuelRs, o))
+    }
+
+    /** The two figures the rider has to ask for. */
+    fun extras(topKmh: Int?, fuelRs: Double?, o: MonthCardOptions): List<Pair<String, String>> = buildList {
+        if (o.top) topKmh?.let { add("${Units.speed(it)}" to "TOP ${Units.speedUnit.uppercase(Locale.UK)}") }
+        if (o.fuel) fuelRs?.let { add("≈ ₹ %,.0f".format(Locale.US, it) to "FUEL") }
     }
 
     /** The card as a PNG in the cache, ready for a share intent. */
-    fun file(context: Context, f: MonthFigures, o: MonthCardOptions): File {
-        val bmp = render(context, f, o)
-        val file = File(File(context.cacheDir, "exports").apply { mkdirs() }, "twistgrip-${f.month}.png")
-        file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        bmp.recycle()
+    fun file(context: Context, f: MonthFigures, o: MonthCardOptions): File = save(context, "${f.month}", render(context, f, o))
+
+    fun save(context: Context, name: String, card: Bitmap): File {
+        val file = File(File(context.cacheDir, "exports").apply { mkdirs() }, "twistgrip-$name.png")
+        file.outputStream().use { card.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        card.recycle()
         return file
     }
 
     /** A 1080×1350 card in the styles a shared ride has, drawn onto a bitmap so the preview is the picture that is shared. */
-    fun render(context: Context, f: MonthFigures, o: MonthCardOptions): Bitmap {
-        val w = 1080; val h = 1350; val edge = 80f
-        val st = o.style
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val cv = Canvas(bmp)
-        cv.drawColor(st.bg)
+    fun render(context: Context, f: MonthFigures, o: MonthCardOptions): Bitmap =
+        draw(context, o.style, name(f.month), "${f.month.year}", distance(f.km)) {
+            val gap = 12f
+            val bottom = calendar(f.month, edge, 496f, (width - gap * 6) / 7, 66f, gap, 16f) { it in f.days }
+            tiles(tiles(f, o), top = bottom + 38f, rowStep = 140f, size = 66f, labelSize = 26f)
+        }
+
+    /** What a month's card and a year's share: the head, the distance and the foot. [body] draws the calendar and the figures between them. */
+    fun draw(context: Context, style: CardStyle, title: String, corner: String?, distance: String, body: CardPen.() -> Unit): Bitmap {
+        val bmp = Bitmap.createBitmap(CardPen.W, CardPen.H, Bitmap.Config.ARGB_8888)
         val face = runCatching { ResourcesCompat.getFont(context, R.font.archivo) }.getOrNull() ?: Typeface.DEFAULT_BOLD
-        val accent = if (st == CardStyle.Night || st == CardStyle.Heat) st.line[0] else st.ink
-
-        fun paint(size: Float, color: Int, axes: String, tracking: Float = 0f) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            typeface = face; textSize = size; this.color = color; fontVariationSettings = axes; letterSpacing = tracking
+        CardPen(Canvas(bmp), style, face).apply {
+            canvas.drawColor(style.bg)
+            canvas.drawText("TWISTGRIP", edge, 104f, label(accent))
+            corner?.let { canvas.drawText(it, CardPen.W - edge, 104f, label(style.ink2).apply { textAlign = Paint.Align.RIGHT }) }
+            canvas.drawText(title, edge, 208f, paint(78f, style.ink, CardPen.HEADING, -0.015f))
+            val big = paint(250f, accent, CardPen.NUMERALS)
+            canvas.drawText(distance, edge - 4f, 430f, big)
+            canvas.drawText(Units.distUnit, edge + big.measureText(distance) + 14f, 430f, paint(60f, style.ink, CardPen.STRONG))
+            body()
+            canvas.drawText("TWISTGRIP.ARUNPRAKASHG.COM", edge, 1308f, label(style.ink2))
         }
-        fun label(color: Int, size: Float = 26f) = paint(size, color, LABEL, 0.1f)
-
-        cv.drawText("TWISTGRIP", edge, 104f, label(accent))
-        cv.drawText("${f.month.year}", w - edge, 104f, label(st.ink2).apply { textAlign = Paint.Align.RIGHT })
-        cv.drawText(name(f.month), edge, 208f, paint(78f, st.ink, HEADING, -0.015f))
-        val big = distance(f.km)
-        val bigPaint = paint(250f, accent, NUMERALS)
-        cv.drawText(big, edge - 4f, 430f, bigPaint)
-        cv.drawText(Units.distUnit, edge + bigPaint.measureText(big) + 14f, 430f, paint(60f, st.ink, STRONG))
-
-        // The month as a calendar, Monday first, with the ridden days filled.
-        val gap = 12f; val cellH = 66f
-        val cellW = (w - edge * 2 - gap * 6) / 7
-        val lead = f.month.atDay(1).dayOfWeek.value - 1
-        val ridden = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
-        val idle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = st.ink; alpha = 23 }
-        var bottom = GRID_TOP
-        for (d in 1..f.month.lengthOfMonth()) {
-            val at = lead + d - 1
-            val x = edge + (at % 7) * (cellW + gap)
-            val y = GRID_TOP + (at / 7) * (cellH + gap)
-            cv.drawRoundRect(x, y, x + cellW, y + cellH, 16f, 16f, if (d in f.days) ridden else idle)
-            bottom = y + cellH
-        }
-
-        val colW = (w - edge * 2 - gap * 3) / 4
-        val tiles = tiles(f, o)
-        tiles.forEachIndexed { i, (value, name) ->
-            val x = edge + (i % 4) * (colW + gap)
-            val y = bottom + 38f + (i / 4) * 140f
-            // The last figure of a row may run on over the empty columns beside it; the others shrink to their own.
-            val room = if (i == tiles.lastIndex) w - edge - x else colW
-            val p = paint(66f, st.ink, NUMERALS)
-            p.measureText(value).let { if (it > room) p.textSize = 66f * room / it }
-            cv.drawText(value, x, y + 58f, p)
-            cv.drawText(name, x, y + 98f, label(st.ink2))
-        }
-        cv.drawText("TWISTGRIP.ARUNPRAKASHG.COM", edge, 1308f, label(st.ink2))
         return bmp
     }
+}
 
-    private const val GRID_TOP = 496f
+/** Draws the parts of a shared card in one style, with the app's font. */
+internal class CardPen(val canvas: Canvas, val style: CardStyle, private val face: Typeface) {
+    val edge = 80f
+    /** Between the two edges. */
+    val width = W - edge * 2
+    val accent = if (style == CardStyle.Night || style == CardStyle.Heat) style.line[0] else style.ink
+    private val ridden = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+    private val idle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = this@CardPen.style.ink; alpha = 23 }
+
+    fun paint(size: Float, color: Int, axes: String, tracking: Float = 0f) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = face; textSize = size; this.color = color; fontVariationSettings = axes; letterSpacing = tracking
+    }
+    fun label(color: Int, size: Float = 26f) = paint(size, color, LABEL, 0.1f)
+
+    /** A month of day cells, Monday first, with the ridden ones filled. Returns where it ends. */
+    fun calendar(month: YearMonth, left: Float, top: Float, cellW: Float, cellH: Float, gap: Float, corner: Float, rode: (Int) -> Boolean): Float {
+        val lead = month.atDay(1).dayOfWeek.value - 1
+        var bottom = top
+        for (d in 1..month.lengthOfMonth()) {
+            val at = lead + d - 1
+            val x = left + (at % 7) * (cellW + gap)
+            val y = top + (at / 7) * (cellH + gap)
+            canvas.drawRoundRect(x, y, x + cellW, y + cellH, corner, corner, if (rode(d)) ridden else idle)
+            bottom = y + cellH
+        }
+        return bottom
+    }
+
+    /** Figures in rows of four, each over its label. */
+    fun tiles(tiles: List<Pair<String, String>>, top: Float, rowStep: Float, size: Float, labelSize: Float) {
+        val gap = 12f
+        val colW = (width - gap * 3) / 4
+        tiles.forEachIndexed { i, (value, name) ->
+            val x = edge + (i % 4) * (colW + gap)
+            val y = top + (i / 4) * rowStep
+            // The last figure of a row may run on over the empty columns beside it; the others shrink to their own.
+            val room = if (i == tiles.lastIndex) W - edge - x else colW
+            val p = paint(size, style.ink, NUMERALS)
+            p.measureText(value).let { if (it > room) p.textSize = size * room / it }
+            canvas.drawText(value, x, y + size * 0.88f, p)
+            canvas.drawText(name, x, y + size * 0.88f + labelSize * 1.54f, label(style.ink2, labelSize))
+        }
+    }
 
     // The app's own type roles, as axes of its one font.
-    private const val LABEL = "'wdth' 87, 'wght' 600"
-    private const val HEADING = "'wdth' 112, 'wght' 700"
-    private const val NUMERALS = "'wdth' 66, 'wght' 700"
-    private const val STRONG = "'wdth' 100, 'wght' 700"
+    companion object {
+        const val W = 1080
+        const val H = 1350
+        const val LABEL = "'wdth' 87, 'wght' 600"
+        const val HEADING = "'wdth' 112, 'wght' 700"
+        const val NUMERALS = "'wdth' 66, 'wght' 700"
+        const val STRONG = "'wdth' 100, 'wght' 700"
+    }
 }

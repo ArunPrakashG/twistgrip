@@ -265,7 +265,7 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
                             }
                             PillButton("Remove", { confirm = "kick:$user" }, Modifier.weight(1f).testTag("member-remove"), style = PillStyle.Danger)
                         }
-                        if (confirm == "block:$user") Confirm("You won't see each other's rides or scores in any group. They aren't told.", "Block", "member-block-yes", onCancel = { confirm = null }) {
+                        if (confirm == "block:$user") Confirm("You won't see each other's rides or scores in any group. They aren't told. You can unblock them on the Groups page.", "Block", "member-block-yes", onCancel = { confirm = null }) {
                             confirm = null; selected = null
                             act("Blocked") { api.block(user) }
                         }

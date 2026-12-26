@@ -6,6 +6,7 @@ struct GroupsView: View {
     @Environment(BikeModel.self) private var bike
     @Environment(GroupUploads.self) private var uploads
     @State private var groups: [GroupAPI.Summary]?
+    @State private var blocked: [GroupAPI.Blocked] = []
     @State private var pictures: [String: UIImage] = [:]
     @State private var invite: GroupAPI.Invite?
     @State private var error: String?
@@ -31,7 +32,7 @@ struct GroupsView: View {
         .task(id: [account.exists ? "in" : "out", account.invite ?? ""]) { await loadInvite() }
         .refreshable { await load() }
         .confirmationDialog("Delete your group account?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { act { try await account.delete(); groups = nil } }
+            Button("Delete", role: .destructive) { act { try await account.delete(); groups = nil; blocked = [] } }
         } message: { Text("You leave every group, and your group rides go from them.") }
     }
 
@@ -170,6 +171,21 @@ struct GroupsView: View {
                 .foregroundStyle(Pal.red)
             }
         }
+        if !blocked.isEmpty {
+            GroupSection(title: "Blocked riders") {
+                ForEach(blocked) { b in
+                    HStack(spacing: Space.s12) {
+                        Text(b.name).font(TGFont.body).foregroundStyle(Pal.tx1).frame(maxWidth: .infinity, alignment: .leading)
+                        Button { act { try await account.api.unblock(b.id); blocked.removeAll { $0.id == b.id } } } label: {
+                            Text("Unblock").padding(.horizontal, Space.s20)
+                        }
+                            .buttonStyle(SecondaryButtonStyle()).fixedSize().disabled(busy)
+                            .accessibilityLabel("Unblock \(b.name)")
+                    }
+                }
+                GroupNote("You and a blocked rider don't see each other's rides or scores in any group.")
+            }
+        }
     }
 
     private func formButtons(_ go: String, ready: Bool, _ work: @escaping () async throws -> Void) -> some View {
@@ -214,6 +230,7 @@ struct GroupsView: View {
         do {
             let list = try await account.api.groups()
             groups = list
+            blocked = try await account.api.blocked()
             for g in list where g.hasAvatar {
                 if let d = try? await account.api.avatar(g.id) { pictures[g.id] = UIImage(data: d) }
             }

@@ -176,7 +176,7 @@ struct GroupView: View {
         if reporting == m.id { reportBox(user: m.id) } else {
             HStack(spacing: Space.s8) {
                 Button("Block") {
-                    ask("Block \(m.name)?", "You won't see each other's rides or scores in any group. They aren't told.", "Block") {
+                    ask("Block \(m.name)?", "You won't see each other's rides or scores in any group. They aren't told. You can unblock them on the Groups page.", "Block") {
                         try await account.api.block(m.id); said = "Blocked"; selected = nil
                     }
                 }

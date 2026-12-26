@@ -1263,6 +1263,107 @@ async fn lead_changes_and_blocks_reach_the_room() {
     assert!(s["ended_ms"].is_i64());
 }
 
+fn signal(kind: u8, id: u32, age_s: u16) -> Vec<u8> {
+    let mut out = vec![0x04, kind];
+    out.extend(id.to_be_bytes());
+    out.extend(age_s.to_be_bytes());
+    out
+}
+
+/// The number to answer with, and per signal: short id, kind, id, age, phones that have it, other riders.
+async fn signals(ws: &mut Ws) -> (u32, Vec<(u8, u8, u32, u16, u8, u8)>) {
+    let f = frame(ws, 0x15).await;
+    let u32_at = |b: &[u8]| u32::from_be_bytes([b[0], b[1], b[2], b[3]]);
+    assert_eq!(f.len(), 6 + usize::from(f[5]) * 10);
+    (u32_at(&f[1..]), f[6..].chunks_exact(10).map(|r| (r[0], r[1], u32_at(&r[2..]), u16::from_be_bytes([r[6], r[7]]), r[8], r[9])).collect())
+}
+
+fn got(upto: u32) -> Vec<u8> {
+    let mut out = vec![0x05];
+    out.extend(upto.to_be_bytes());
+    out
+}
+
+#[tokio::test]
+async fn a_signal_reaches_the_group_and_says_how_many_phones_have_it() {
+    let a = app().await;
+    let (t_a, id_a) = a.rider("s-a").await;
+    let (t_b, _) = a.rider("s-b").await;
+    let (t_c, _) = a.rider("s-c").await;
+    let group = a.group_of(&t_a, &[&t_b, &t_c]).await;
+    let session = a.start_session(&group, &t_a).await;
+    a.ok(Method::PUT, &format!("/blocks/{id_a}"), &t_c, None).await;
+    for t in [&t_b, &t_c] {
+        a.ok(Method::POST, &format!("/sessions/{session}/join"), t, None).await;
+    }
+    let mut wa = dial(&a.url, &session, &t_a).await.unwrap();
+    let short_a = frame(&mut wa, 0x10).await[5];
+    let mut wb = dial(&a.url, &session, &t_b).await.unwrap();
+    // The empty list is what tells the app it can send one.
+    assert_eq!(signals(&mut wa).await, (0, vec![]));
+    assert_eq!(signals(&mut wb).await, (0, vec![]));
+
+    // A wants a break. C, who blocked A, is not among the riders it could reach.
+    send(&mut wa, signal(2, 7, 0)).await;
+    let (_, mine) = signals(&mut wa).await;
+    assert_eq!((mine[0].0, mine[0].1, mine[0].2, mine[0].4, mine[0].5), (short_a, 2, 7, 0, 1));
+    let (upto, theirs) = signals(&mut wb).await;
+    assert_eq!((theirs[0].0, theirs[0].1, theirs[0].2, theirs[0].4, theirs[0].5), (short_a, 2, 7, 0, 0), "the count is the sender's");
+    send(&mut wb, got(upto)).await;
+    assert_eq!(signals(&mut wa).await.1[0].4, 1, "B's phone has it");
+    let mut wc = dial(&a.url, &session, &t_c).await.unwrap();
+    assert_eq!(signals(&mut wc).await.1, vec![]);
+
+    // Back after a lost connection: it still stands, and sending it again doesn't make it new.
+    let mut wa = dial(&a.url, &session, &t_a).await.unwrap();
+    let back = signals(&mut wa).await;
+    assert_eq!((back.0, back.1[0].2, back.1[0].4), (upto, 7, 1));
+    send(&mut wa, signal(2, 7, 30)).await;
+    // Only its own id takes it back.
+    send(&mut wa, signal(0, 6, 0)).await;
+    frame(&mut wa, 0x13).await;
+    send(&mut wa, signal(0, 7, 0)).await;
+    assert_eq!(signals(&mut wa).await, (upto, vec![]));
+    assert_eq!(signals(&mut wb).await.1, vec![]);
+
+    // Kept offline for five minutes, "Fuel" is no longer worth saying. A call for help is, however late.
+    send(&mut wa, signal(1, 8, 300)).await;
+    send(&mut wa, signal(4, 9, 1_000)).await;
+    let (_, help) = signals(&mut wb).await;
+    assert_eq!((help.len(), help[0].1, help[0].2), (1, 4, 9));
+    assert!(help[0].3 >= 1_000);
+    // A new one takes its place.
+    send(&mut wa, signal(3, 10, 0)).await;
+    assert_eq!(signals(&mut wb).await.1.iter().map(|s| (s.1, s.2)).collect::<Vec<_>>(), vec![(3, 10)]);
+    // Leaving takes it along.
+    a.ok(Method::POST, &format!("/sessions/{session}/leave"), &t_a, None).await;
+    assert_eq!(signals(&mut wb).await.1, vec![]);
+
+    send(&mut wb, signal(5, 1, 0)).await;
+    assert!(closes(&mut wb).await, "a kind there isn't");
+}
+
+#[tokio::test]
+async fn a_signal_clears_by_itself_but_a_call_for_help_stays() {
+    let a = app().await;
+    let (t_a, _) = a.rider("t-a").await;
+    let (t_b, _) = a.rider("t-b").await;
+    let group = a.group_of(&t_a, &[&t_b]).await;
+    let session = a.start_session(&group, &t_a).await;
+    a.ok(Method::POST, &format!("/sessions/{session}/join"), &t_b, None).await;
+    let mut wa = dial(&a.url, &session, &t_a).await.unwrap();
+    let mut wb = dial(&a.url, &session, &t_b).await.unwrap();
+    signals(&mut wa).await;
+    signals(&mut wb).await;
+    // Sent four seconds short of the five minutes, so the end of it comes while the test watches.
+    send(&mut wa, signal(3, 1, 296)).await;
+    send(&mut wb, signal(4, 2, 296)).await;
+    let mut kinds = vec![];
+    while kinds != [4] {
+        kinds = signals(&mut wa).await.1.iter().map(|s| s.1).collect::<Vec<_>>();
+    }
+}
+
 #[tokio::test]
 async fn a_block_hides_group_riders_from_each_other_both_ways() {
     let a = app().await;

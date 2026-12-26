@@ -1,0 +1,19 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": [
+          "6HL7G42V8V.com.arunprakashg.twistgrip"
+        ],
+        "components": [
+          {
+            "/": "/join"
+          },
+          {
+            "/": "/join/*"
+          }
+        ]
+      }
+    ]
+  }
+}

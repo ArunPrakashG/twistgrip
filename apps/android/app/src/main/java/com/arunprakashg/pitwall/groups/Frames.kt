@@ -6,11 +6,14 @@ import java.nio.ByteBuffer
 object Frames {
     const val STATE = 0x02
     const val TRAIL = 0x03
+    const val SIGNAL = 0x04
+    const val GOT = 0x05
     const val WELCOME = 0x10
     const val ACK = 0x11
     const val ROSTER = 0x12
     const val ROOM = 0x13
     const val ENDED = 0x14
+    const val SIGNALS = 0x15
     const val MAX_TRAIL_BATCH = 64
 
     const val STATUS_MOVING = 0
@@ -43,6 +46,32 @@ object Frames {
         b.put(TRAIL.toByte()).put(points.size.toByte())
         for (p in points) b.putInt(p.seq.toInt()).putInt(e7(p.lat)).putInt(e7(p.lon))
         return b.array()
+    }
+
+    /** What the rider tells the group. A null [kind] takes the signal with this id back. */
+    fun signal(kind: SignalKind?, id: Int, ageS: Int): ByteArray =
+        ByteBuffer.allocate(8).put(SIGNAL.toByte()).put((kind?.code ?: 0).toByte()).putInt(id).putShort(ageS.coerceIn(0, 0xFFFF).toShort()).array()
+
+    /** This phone has the signals up to this number. */
+    fun got(upto: Long): ByteArray = ByteBuffer.allocate(5).put(GOT.toByte()).putInt(upto.toInt()).array()
+
+    /** A rider's standing signal. [gotBy] and [outOf] count phones, and are only sent about the viewer's own. */
+    class Signal(val short: Int, val kind: SignalKind, val id: Int, val ageS: Int, val gotBy: Int, val outOf: Int)
+    class Signals(val upto: Long, val list: List<Signal>)
+
+    fun signals(f: ByteBuffer): Signals {
+        val upto = f.int.toLong() and 0xFFFFFFFFL
+        val list = List(f.get().toInt() and 0xFF) {
+            val short = f.get().toInt() and 0xFF
+            val kind = SignalKind.of(f.get().toInt() and 0xFF)
+            val id = f.int
+            val age = f.short.toInt() and 0xFFFF
+            val gotBy = f.get().toInt() and 0xFF
+            val outOf = f.get().toInt() and 0xFF
+            // A kind from a newer server is one this version has no words for.
+            kind?.let { Signal(short, it, id, age, gotBy, outOf) }
+        }
+        return Signals(upto, list.filterNotNull())
     }
 
     class Welcome(val acked: Long, val you: Int)

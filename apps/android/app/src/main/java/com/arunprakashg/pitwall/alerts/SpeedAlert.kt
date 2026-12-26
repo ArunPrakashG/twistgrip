@@ -30,7 +30,7 @@ object SpeedAlert {
     private var tone: ToneGenerator? = null
 
     /** Called by [Watch] (synchronised) on each frame. [limit] 0 means off. */
-    internal fun onFrame(speed: Int, limit: Int, chime: Boolean) {
+    internal fun onFrame(speed: Int, limit: Int, chime: Boolean, onFired: () -> Unit = {}) {
         if (limit <= 0) { armed = true; return }
         if (armed && speed >= limit) {
             armed = false
@@ -39,6 +39,7 @@ object SpeedAlert {
             fired.intValue++
             BikeLog.i(TAG, "$speed km/h, alert at $limit")
             if (chime) chime()
+            onFired()
         } else if (!armed && speed < limit - REARM_KMH) {
             armed = true
         }

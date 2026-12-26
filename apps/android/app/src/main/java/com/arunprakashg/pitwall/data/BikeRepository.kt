@@ -369,6 +369,11 @@ class Settings(context: Context) {
         get() = p.getStringSet("month_cards_opened", null)?.toSet() ?: emptySet()
         set(v) = p.edit().putStringSet("month_cards_opened", v).apply()
 
+    /** Year cards that have been opened, "2026/3" for bike 3, or "2026 so far/3" before the year was over. */
+    var yearCardsOpened: Set<String>
+        get() = p.getStringSet("year_cards_opened", null)?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("year_cards_opened", v).apply()
+
     /** Cockpit layout name: Full or Focus. */
     var cockpitLayout: String
         get() = p.getString("cockpit_layout", "Full") ?: "Full"
@@ -505,6 +510,16 @@ class Settings(context: Context) {
     var breakReminderMin: Int
         get() = p.getInt(KEY_BREAK_MIN, 90)
         set(v) = p.edit().putInt(KEY_BREAK_MIN, v).apply()
+
+    /** Alerts read out in the phone's own voice; see [com.arunprakashg.pitwall.alerts.Voice]. */
+    var voiceOn: Boolean
+        get() = p.getBoolean("voice_on", false)
+        set(v) = p.edit().putBoolean("voice_on", v).apply()
+
+    /** Spoken only while a headset is connected, so nothing is said out loud at a traffic light. */
+    var voiceHeadsetOnly: Boolean
+        get() = p.getBoolean("voice_headset_only", true)
+        set(v) = p.edit().putBoolean("voice_headset_only", v).apply()
 
     /** The engine-temperature offset the rider confirmed with a cold-start check; null until then. */
     var engineTempOffset: Int?

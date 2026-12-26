@@ -98,7 +98,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (YearMonth) -> Unit = {}) {
+fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (month: YearMonth, year: Boolean) -> Unit = { _, _ -> }) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val dao = remember { PitwallDb.get(context).rides() }
@@ -132,9 +132,16 @@ fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (YearMonth) -> U
         }
         lastPrevious = bikeScope.active to previous
     }
-    // Last month's card, offered in the first week of a new one until it is opened.
+    // Last month's card, offered in the first week of a new one until it is opened, or around New Year the year's.
     var ready by remember { mutableStateOf<MonthCard.Ready?>(null) }
-    LaunchedEffect(bikes) { ready = bikes?.let { withContext(Dispatchers.IO) { MonthCard.ready(context, it) } } }
+    var yearReady by remember { mutableStateOf<YearCard.Ready?>(null) }
+    // In January, the year that just ended: the share button leads to it until this month has a ride.
+    var yearOver by remember { mutableStateOf<Int?>(null) }
+    LaunchedEffect(bikes) {
+        ready = bikes?.let { withContext(Dispatchers.IO) { MonthCard.ready(context, it) } }
+        yearReady = bikes?.let { withContext(Dispatchers.IO) { YearCard.ready(context, it) } }
+        yearOver = bikes?.let { withContext(Dispatchers.IO) { YearCard.current(context, it) } }?.takeIf { it < MonthCard.thisMonth().year }
+    }
     // The efficiency score looks back 90 days, so it shows even in a month with no riding yet.
     var efficiency by remember { mutableStateOf(lastEfficiency) }
     LaunchedEffect(rides) { if (rides != null) efficiency = withContext(Dispatchers.IO) { EfficiencyStore.load(context) }.also { lastEfficiency = it } }
@@ -150,11 +157,14 @@ fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (YearMonth) -> U
     var info by rememberSaveable { mutableStateOf(false) }
     DetailScaffold("Insights", "insights", onBack = null, modifier = modifier, subtitle = sub, leading = { DataLabel(SimpleDateFormat("EEE d MMM", Locale.UK).format(Date())) }, trailing = {
         // This month's card so far. The demo's rides never go on one, so it needs a real ride.
-        if (bikes != null && rides.orEmpty().any { MonthCard.counts(bikes, it) }) {
+        val thisMonth = bikes != null && rides.orEmpty().any { MonthCard.counts(bikes, it) }
+        val over = yearOver
+        if (thisMonth || over != null) {
+            val what = if (thisMonth) month else "$over"
             Box(
-                Modifier.size(Touch.standard).clip(CircleShape).background(c.bg2).clickable(onClickLabel = "Share $month") { onShareMonth(MonthCard.thisMonth()) }.testTag("share-month-button"),
+                Modifier.size(Touch.standard).clip(CircleShape).background(c.bg2).clickable(onClickLabel = "Share $what") { if (thisMonth) onShareMonth(MonthCard.thisMonth(), false) else onShareMonth(YearMonth.of(over!!, 12), true) }.testTag("share-month-button"),
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.IosShare, contentDescription = "Share $month", tint = c.accent, modifier = Modifier.size(20.dp)) }
+            ) { Icon(Icons.Outlined.IosShare, contentDescription = "Share $what", tint = c.accent, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(8.dp))
         }
         Box(
@@ -167,7 +177,17 @@ fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (YearMonth) -> U
             GroupCard {
                 NavRow(
                     "${MonthCard.name(r.month)} is ready to share", "${MonthCard.distance(r.km)} ${Units.distUnit} over ${r.rides} ${if (r.rides == 1) "ride" else "rides"}",
-                    Icons.Outlined.IosShare, "month-ready", onClick = { onShareMonth(r.month) }, first = true,
+                    Icons.Outlined.IosShare, "month-ready", onClick = { onShareMonth(r.month, false) }, first = true,
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        yearReady?.let { r ->
+            GroupCard {
+                NavRow(
+                    if (r.soFar) "Your ${r.year} so far" else "Your ${r.year} is ready to share",
+                    "${MonthCard.distance(r.km)} ${Units.distUnit} over ${if (r.rides == 1) "1 ride" else "${num.format(r.rides)} rides"}",
+                    Icons.Outlined.IosShare, "year-ready", onClick = { onShareMonth(YearMonth.of(r.year, 12), true) }, first = true,
                 )
             }
             Spacer(Modifier.height(12.dp))

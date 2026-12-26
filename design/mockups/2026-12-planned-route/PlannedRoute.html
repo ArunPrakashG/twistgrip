@@ -1,0 +1,72 @@
+<!doctype html><html><head><meta charset=utf-8>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:Archivo,sans-serif;color:#F4F5F8}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.ph{width:390px;min-height:860px;box-sizing:border-box;background:#07080B;border-radius:28px;padding:16px 16px 32px;position:relative}
+.cap{font-family:'Martian Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8E929B;margin:0 0 10px 4px;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;font-size:15px}
+h1{margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.lede{margin:6px 4px 16px;font-size:14px;line-height:20px;color:#BABEC6}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:28px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06)}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:16px}
+.pri{background:#D0FA40;color:#0B0C08}.sec{background:#18191D;color:#F4F5F8}
+.chev{color:#5B5F68}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:#000;border:1px solid #23252A;border-radius:14px;padding:10px 12px}
+.stat .v{font-size:26px;line-height:30px;margin-top:4px}
+.code{font-family:'Martian Mono',monospace;font-size:44px;letter-spacing:.18em;font-weight:600;color:#D0FA40;text-align:center;margin:10px 0 4px}
+.note{font-size:12px;line-height:17px;color:#8E929B;margin:14px 6px 0}
+.pill{font-size:13px;font-weight:600;background:#23252A;border-radius:18px;min-height:36px;padding:0 12px;display:flex;align-items:center;flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.off{color:#8E929B}
+.ph{min-height:0}
+.count{font-size:52px;line-height:54px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn.m{min-height:48px;font-size:15px}
+.nt{background:#18191D;border-radius:24px;padding:14px 16px;margin-top:10px}
+.nt .h{display:flex;align-items:center;gap:8px;font-size:12px;color:#8E929B;margin-bottom:6px}
+.nt .a{display:flex;gap:24px;margin-top:12px;font-size:14px;font-weight:600;color:#D0FA40}
+.mark{display:inline-flex;align-items:center;gap:7px;height:36px;border-radius:18px;background:#18191D;padding:0 12px 0 10px}
+.ring{width:8px;height:8px;box-sizing:border-box;border-radius:4px;border:1.5px solid #D0FA40}
+.mk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid rgba(244,245,248,.06)}
+.mk:first-child{border-top:0}
+
+.full{min-height:800px;display:flex;flex-direction:column}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:15px;border-top:1px solid rgba(244,245,248,.06)}
+.kv:first-child{border-top:0}.kv span:first-child{color:#8E929B;font-size:14px}.kv span:last-child{font-weight:600;text-align:right}
+.warn{color:#FFB02B}.bad{color:#FC4B44}.volt{color:#D0FA40}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;border-radius:22px;background:#18191D;padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#BABEC6}
+.chip.on{background:#D0FA40;color:#0B0C08}
+.field{background:#0F1014;border-radius:16px;padding:12px 16px;min-height:56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.hold{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:15px;color:#FC4B44;border:1px solid rgba(252,75,68,.4)}
+.sig{border-radius:24px;background:#18191D;min-height:112px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;box-sizing:border-box;font-weight:700;font-size:19px}
+.sig svg{width:28px;height:28px}.g4{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;align-items:center;gap:8px}.rnd{width:56px;height:56px;border-radius:28px;background:#18191D;display:flex;align-items:center;justify-content:center;position:relative}
+.ban{display:flex;align-items:center;gap:14px;border-radius:20px;padding:14px 16px;background:#18191D;margin-top:12px}
+.ban .t{font-size:20px;line-height:25px}
+.clu{background:#000;border:8px solid #15161A;border-radius:20px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.sw{width:52px;height:32px;border-radius:16px;padding:3px;box-sizing:border-box;flex:none;display:flex;background:#24262B}.sw i{width:26px;height:26px;border-radius:13px;background:#8E929B}
+.sw.on{background:#D0FA40;justify-content:flex-end}.sw.on i{background:#07080A}.say{color:#D0FA40;font-size:13px;line-height:18px;margin-top:3px}
+.big{font-weight:800;font-stretch:66%;font-size:76px;line-height:76px}.sp{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:3px;margin:18px 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:48px;padding:0 16px;border-radius:24px;background:#18191D;display:flex;align-items:center;font-weight:600;font-size:15px}.chip.on{background:#D0FA40;color:#07080A}
+.fld{background:#18191D;border-radius:18px;padding:14px 16px;margin-top:10px}.fld .v{font-size:20px;font-weight:600;margin-top:4px}
+.step{display:flex;gap:14px;padding:12px 0}.step b{flex:none;width:56px;color:#8E929B;font-weight:600;font-size:13px;padding-top:3px}
+.map{border-radius:24px;background:#0E0F12;height:210px;overflow:hidden;position:relative}
+.pdf{background:#fff;color:#14161A;border-radius:6px;padding:26px 22px;font-size:12px;line-height:17px}.pdf h2{font-size:22px;line-height:26px;margin:0 0 2px;font-stretch:112%;font-weight:800;color:#14161A}
+.pdf h3{font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#5B616B;margin:18px 0 6px;font-weight:700}.pdf .l{display:flex;gap:8px;padding:6px 0;border-top:1px solid #E4E6EA}.pdf .l span:first-child{flex:1}
+.pdf i{font-style:normal;font-size:10px;font-weight:700;border-radius:4px;padding:1px 5px;background:#E9F6C0;color:#33420A}.pdf i.o{background:#ECEDF0;color:#454A54}
+.ph{overflow:hidden}</style></head><body><div class="board"><div><p class="cap">1 · Open a file</p><div class="ph"><h1>Planned route</h1><p class="s" style="margin:6px 0 18px">Follow a GPX file, with its turns on the bike’s display. Works without internet.</p><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:14px;border-radius:28px">Open a GPX file</div><p class="sh">RECENT</p><div class="card"><div class="row f"><span class="tx"><span class="t">Ghat loop</span><span class="s">86 km · 41 turns</span></span><span class="s">›</span></div><div class="row"><span class="tx"><span class="t">Sunday breakfast</span><span class="s">32 km · no turns in the file</span></span><span class="s">›</span></div></div><p class="note">A file can also be opened from a chat or the file manager. Twistgrip doesn’t plan routes. It follows ones made elsewhere.</p></div></div><div><p class="cap">2 · A file with turns</p><div class="ph"><h1>Ghat loop</h1><div style="height:14px"></div><div class="map" style="height:210px"><svg width="358" height="210" viewBox="0 0 358 210" fill="none" stroke-linecap="round" stroke-width="5"><path d="M24 176C60 150 40 110 84 104S130 140 168 118 190 60 232 66 282 96 334 34" stroke="#D0FA40"/><circle cx="24" cy="176" r="6" fill="#F4F5F8"/><circle cx="334" cy="34" r="6" fill="#F4F5F8"/></svg></div><div class="stats" style="grid-template-columns:1fr 1fr;margin-top:10px"><div class="stat"><div class="lb">Distance</div><div class="num v">86 <span style="font-size:14px;color:#8E929B">km</span></div></div><div class="stat"><div class="lb">Turns</div><div class="num v">41 <span style="font-size:14px;color:#8E929B"></span></div></div></div><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:14px;border-radius:28px">Follow this route</div><div class="btn sec" style="margin-top:10px;border-radius:28px">Start from the other end</div><p class="note">The turns are the ones written in the file.</p></div></div><div><p class="cap">3 · A file without turns</p><div class="ph"><h1>Sunday breakfast</h1><div style="height:14px"></div><div class="map" style="height:210px"><svg width="358" height="210" viewBox="0 0 358 210" fill="none" stroke-linecap="round" stroke-width="5"><path d="M24 176C60 150 40 110 84 104S130 140 168 118 190 60 232 66 282 96 334 34" stroke="#D0FA40"/><circle cx="24" cy="176" r="6" fill="#F4F5F8"/><circle cx="334" cy="34" r="6" fill="#F4F5F8"/></svg></div><div class="card" style="margin-top:12px"><div class="row f"><span class="tx"><span class="t">This file has no turns in it</span><span class="s">It’s only a line. You’ll get the distance left and a warning when you leave it, but no turn arrows.</span></span></div></div><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:14px;border-radius:28px">Follow this route</div><p class="note">Working turns out from the line would call every hairpin a turn, so it doesn’t guess.</p></div></div><div><p class="cap">4 · Riding</p><div class="ph"><div class="map" style="height:170px"><svg width="358" height="170" viewBox="0 0 358 210" fill="none" stroke-linecap="round" stroke-width="5"><path d="M24 176C60 150 40 110 84 104S130 140 168 118 190 60 232 66 282 96 334 34" stroke="#F4F5F8"/><path d="M24 176C60 150 40 110 84 104S130 140 168 118 190 60 232 66 282 96 334 34" pathLength="100" stroke="#D0FA40" stroke-dasharray="38 200"/><circle cx="128" cy="121" r="9" fill="#D0FA40" stroke="#07080A" stroke-width="3"/><circle cx="24" cy="176" r="6" fill="#F4F5F8"/><circle cx="334" cy="34" r="6" fill="#F4F5F8"/></svg></div><div style="display:flex;align-items:center;gap:18px;border-radius:24px;background:#18191D;padding:18px;margin-top:12px"><span style="color:#D0FA40"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 21V11a3 3 0 00-3-3H5M9 4L5 8l4 4"/></svg></span><span><span class="num" style="font-size:44px;line-height:46px;display:block">240 m</span><span class="s">Left, then 6.2 km straight</span></span></div><div class="stats" style="grid-template-columns:1fr 1fr;margin-top:10px"><div class="stat"><div class="lb">Left to go</div><div class="num v">53.4 <span style="font-size:14px;color:#8E929B">km</span></div></div><div class="stat"><div class="lb">Speed</div><div class="num v">62 <span style="font-size:14px;color:#8E929B">km/h</span></div></div></div><p class="cap" style="margin:18px 0 10px 4px">On the bike’s display</p><div style="background:#000;border:8px solid #15161A;border-radius:20px;height:120px;display:flex;align-items:center;justify-content:center;gap:22px"><svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 21V11a3 3 0 00-3-3H5M9 4L5 8l4 4"/></svg><span><span style="font-size:32px;font-weight:800;display:block;line-height:36px">240 m</span><span class="s">53 km left</span></span></div><p class="note">The display part starts on the Experimental page. It uses the navigation frames the app already sends, and stays there until it’s been seen to work on a real bike with a route file.</p></div></div><div><p class="cap">5 · Off the route</p><div class="ph"><div class="map" style="height:170px"><svg width="358" height="170" viewBox="0 0 358 210" fill="none" stroke-linecap="round" stroke-width="5"><path d="M24 176C60 150 40 110 84 104S130 140 168 118 190 60 232 66 282 96 334 34" stroke="#F4F5F8"/><path d="M24 176C60 150 40 110 84 104S130 140 168 118 190 60 232 66 282 96 334 34" pathLength="100" stroke="#D0FA40" stroke-dasharray="38 200"/><path d="M168 118L196 160" stroke="#FFB02B" stroke-width="3" stroke-dasharray="2 8"/><circle cx="196" cy="160" r="9" fill="#FFB02B"/><circle cx="24" cy="176" r="6" fill="#F4F5F8"/><circle cx="334" cy="34" r="6" fill="#F4F5F8"/></svg></div><div style="display:flex;align-items:center;gap:18px;border-radius:24px;background:#18191D;padding:18px;margin-top:12px"><span style="color:#FFB02B"><svg width="52" height="52" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l9 16H3zM12 10v5M12 17.5v.01"/></svg></span><span><span class="num" style="font-size:44px;line-height:46px;display:block">340 m</span><span class="s">Off the route. It’s to your left</span></span></div><div class="stats" style="grid-template-columns:1fr 1fr;margin-top:10px"><div class="stat"><div class="lb">Left to go</div><div class="num v">-- <span style="font-size:14px;color:#8E929B"></span></div></div><div class="stat"><div class="lb">Speed</div><div class="num v">41 <span style="font-size:14px;color:#8E929B">km/h</span></div></div></div><div class="btn sec" style="margin-top:10px;border-radius:28px">Stop following</div><p class="note">Arrows stop on the phone and the bike until you’re back on the line. It doesn’t work out a new way. With no GPS fix for 10 seconds it says so and also stops the arrows.</p></div></div></div></body></html>

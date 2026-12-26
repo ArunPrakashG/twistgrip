@@ -1,0 +1,72 @@
+<!doctype html><html><head><meta charset=utf-8>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:Archivo,sans-serif;color:#F4F5F8}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.ph{width:390px;min-height:860px;box-sizing:border-box;background:#07080B;border-radius:28px;padding:16px 16px 32px;position:relative}
+.cap{font-family:'Martian Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8E929B;margin:0 0 10px 4px;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;font-size:15px}
+h1{margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.lede{margin:6px 4px 16px;font-size:14px;line-height:20px;color:#BABEC6}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:28px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06)}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:16px}
+.pri{background:#D0FA40;color:#0B0C08}.sec{background:#18191D;color:#F4F5F8}
+.chev{color:#5B5F68}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:#000;border:1px solid #23252A;border-radius:14px;padding:10px 12px}
+.stat .v{font-size:26px;line-height:30px;margin-top:4px}
+.code{font-family:'Martian Mono',monospace;font-size:44px;letter-spacing:.18em;font-weight:600;color:#D0FA40;text-align:center;margin:10px 0 4px}
+.note{font-size:12px;line-height:17px;color:#8E929B;margin:14px 6px 0}
+.pill{font-size:13px;font-weight:600;background:#23252A;border-radius:18px;min-height:36px;padding:0 12px;display:flex;align-items:center;flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.off{color:#8E929B}
+.ph{min-height:0}
+.count{font-size:52px;line-height:54px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn.m{min-height:48px;font-size:15px}
+.nt{background:#18191D;border-radius:24px;padding:14px 16px;margin-top:10px}
+.nt .h{display:flex;align-items:center;gap:8px;font-size:12px;color:#8E929B;margin-bottom:6px}
+.nt .a{display:flex;gap:24px;margin-top:12px;font-size:14px;font-weight:600;color:#D0FA40}
+.mark{display:inline-flex;align-items:center;gap:7px;height:36px;border-radius:18px;background:#18191D;padding:0 12px 0 10px}
+.ring{width:8px;height:8px;box-sizing:border-box;border-radius:4px;border:1.5px solid #D0FA40}
+.mk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid rgba(244,245,248,.06)}
+.mk:first-child{border-top:0}
+
+.full{min-height:800px;display:flex;flex-direction:column}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:15px;border-top:1px solid rgba(244,245,248,.06)}
+.kv:first-child{border-top:0}.kv span:first-child{color:#8E929B;font-size:14px}.kv span:last-child{font-weight:600;text-align:right}
+.warn{color:#FFB02B}.bad{color:#FC4B44}.volt{color:#D0FA40}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;border-radius:22px;background:#18191D;padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#BABEC6}
+.chip.on{background:#D0FA40;color:#0B0C08}
+.field{background:#0F1014;border-radius:16px;padding:12px 16px;min-height:56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.hold{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:15px;color:#FC4B44;border:1px solid rgba(252,75,68,.4)}
+.sig{border-radius:24px;background:#18191D;min-height:112px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;box-sizing:border-box;font-weight:700;font-size:19px}
+.sig svg{width:28px;height:28px}.g4{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;align-items:center;gap:8px}.rnd{width:56px;height:56px;border-radius:28px;background:#18191D;display:flex;align-items:center;justify-content:center;position:relative}
+.ban{display:flex;align-items:center;gap:14px;border-radius:20px;padding:14px 16px;background:#18191D;margin-top:12px}
+.ban .t{font-size:20px;line-height:25px}
+.clu{background:#000;border:8px solid #15161A;border-radius:20px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.sw{width:52px;height:32px;border-radius:16px;padding:3px;box-sizing:border-box;flex:none;display:flex;background:#24262B}.sw i{width:26px;height:26px;border-radius:13px;background:#8E929B}
+.sw.on{background:#D0FA40;justify-content:flex-end}.sw.on i{background:#07080A}.say{color:#D0FA40;font-size:13px;line-height:18px;margin-top:3px}
+.big{font-weight:800;font-stretch:66%;font-size:76px;line-height:76px}.sp{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:3px;margin:18px 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:48px;padding:0 16px;border-radius:24px;background:#18191D;display:flex;align-items:center;font-weight:600;font-size:15px}.chip.on{background:#D0FA40;color:#07080A}
+.fld{background:#18191D;border-radius:18px;padding:14px 16px;margin-top:10px}.fld .v{font-size:20px;font-weight:600;margin-top:4px}
+.step{display:flex;gap:14px;padding:12px 0}.step b{flex:none;width:56px;color:#8E929B;font-weight:600;font-size:13px;padding-top:3px}
+.map{border-radius:24px;background:#0E0F12;height:210px;overflow:hidden;position:relative}
+.pdf{background:#fff;color:#14161A;border-radius:6px;padding:26px 22px;font-size:12px;line-height:17px}.pdf h2{font-size:22px;line-height:26px;margin:0 0 2px;font-stretch:112%;font-weight:800;color:#14161A}
+.pdf h3{font-size:10px;letter-spacing:.8px;text-transform:uppercase;color:#5B616B;margin:18px 0 6px;font-weight:700}.pdf .l{display:flex;gap:8px;padding:6px 0;border-top:1px solid #E4E6EA}.pdf .l span:first-child{flex:1}
+.pdf i{font-style:normal;font-size:10px;font-weight:700;border-radius:4px;padding:1px 5px;background:#E9F6C0;color:#33420A}.pdf i.o{background:#ECEDF0;color:#454A54}
+.ph{overflow:hidden}</style></head><body><div class="board"><div><p class="cap">1 · Off until asked for</p><div class="ph"><h1>Rain check</h1><p class="s" style="margin:6px 0 18px">A heads-up when you switch the bike on and rain is likely in the next few hours.</p><div class="card"><div class="row f"><span class="tx"><span class="t">Check for rain</span><span class="s">Off</span></span><span class="sw"><i></i></span></div></div><p class="sh">WHAT IT SENDS</p><div class="card"><div class="row f"><span class="tx"><span class="t">A rough area, about 10 km wide</span><span class="s">Where your last ride ended, rounded. Never your exact place</span></span></div><div class="row"><span class="tx"><span class="t">To a weather service</span><span class="s">Not to us. No name, no account, no bike</span></span></div><div class="row"><span class="tx"><span class="t">Once each time you switch the bike on</span><span class="s">At most once an hour</span></span></div></div><p class="note">It never reads your location before a ride. The point it rounds is already saved with your last ride.</p></div></div><div><p class="cap">2 · Turning it on</p><div class="ph"><h1>Rain check</h1><div style="height:60px"></div><div class="card" style="padding:22px"><div class="t" style="font-size:21px;line-height:27px;font-weight:700">Send a rough area to a weather service?</div><p class="s" style="margin:12px 0 4px;font-size:15px;line-height:22px">Each time you switch the bike on, Twistgrip sends an area about 10 km wide to a weather service and gets the forecast back. The service also sees your internet address, as any website does. You can turn this off any time.</p><div class="btn" style="background:#D0FA40;color:#07080A;margin-top:14px;border-radius:28px">Turn on</div><div class="btn sec" style="margin-top:10px;border-radius:28px">Not now</div></div><p class="note">The service is named here and on the privacy page once it is picked.</p></div></div><div><p class="cap">3 · At switch-on</p><div class="ph"><h1>Garage</h1><div style="height:14px"></div><div class="ban" style="display:flex;gap:14px;align-items:center;border-radius:20px;padding:16px;background:#18191D"><span style="color:#62E6FF"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 15a4 4 0 010-8 5 5 0 019.500 1A3.500 3.500 0 0117 15M8 18l-1 3M12 18l-1 3M16 18l-1 3"/></svg></span><span class="tx"><span class="t" style="font-size:19px">Rain likely from 5 pm</span><span class="s">70% · around where your last ride ended</span></span></div><div class="card" style="padding:18px;margin-top:12px"><div class="lb">Chance of rain, %</div><div style="display:flex;gap:8px;margin-top:10px"><div style="flex:1;text-align:center"><div style="height:84px;display:flex;align-items:flex-end"><span style="width:100%;height:10%;border-radius:8px;background:#24262B"></span></div><div class="num" style="font-size:16px;margin-top:8px">10</div><div class="s" style="font-size:11px">2 pm</div></div><div style="flex:1;text-align:center"><div style="height:84px;display:flex;align-items:flex-end"><span style="width:100%;height:20%;border-radius:8px;background:#24262B"></span></div><div class="num" style="font-size:16px;margin-top:8px">20</div><div class="s" style="font-size:11px">3 pm</div></div><div style="flex:1;text-align:center"><div style="height:84px;display:flex;align-items:flex-end"><span style="width:100%;height:40%;border-radius:8px;background:#24262B"></span></div><div class="num" style="font-size:16px;margin-top:8px">40</div><div class="s" style="font-size:11px">4 pm</div></div><div style="flex:1;text-align:center"><div style="height:84px;display:flex;align-items:flex-end"><span style="width:100%;height:70%;border-radius:8px;background:#62E6FF"></span></div><div class="num" style="font-size:16px;margin-top:8px">70</div><div class="s" style="font-size:11px">5 pm</div></div><div style="flex:1;text-align:center"><div style="height:84px;display:flex;align-items:flex-end"><span style="width:100%;height:80%;border-radius:8px;background:#62E6FF"></span></div><div class="num" style="font-size:16px;margin-top:8px">80</div><div class="s" style="font-size:11px">6 pm</div></div><div style="flex:1;text-align:center"><div style="height:84px;display:flex;align-items:flex-end"><span style="width:100%;height:60%;border-radius:8px;background:#62E6FF"></span></div><div class="num" style="font-size:16px;margin-top:8px">60</div><div class="s" style="font-size:11px">7 pm</div></div></div><p class="s" style="margin:14px 0 0">Forecast from 1:40 pm</p></div><p class="note">Also a quiet notification. It shows only when the chance is 50% or more in the next six hours. Blue, because it’s a forecast and not a fault.</p></div></div><div><p class="cap">4 · When it can’t tell</p><div class="ph"><h1>Rain check</h1><div style="height:14px"></div><div class="card"><div class="row f"><span class="tx"><span class="t">Check for rain</span><span class="s">On</span></span><span class="sw on"><i></i></span></div><div class="row"><span class="tx"><span class="t">Last check</span><span class="s">Today 8:12 am. No internet since, so there’s no forecast now</span></span></div></div><p class="sh">AFTER A LONG TRIP</p><div class="card"><div class="row f"><span class="tx"><span class="t">Checked around your last ride</span><span class="s">If the bike has moved without the phone, this is the wrong area</span></span></div></div><p class="note">With no answer it says nothing at switch-on, rather than showing an old forecast.</p></div></div></div></body></html>

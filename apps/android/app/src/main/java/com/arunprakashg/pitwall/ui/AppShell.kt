@@ -82,6 +82,8 @@ import com.arunprakashg.pitwall.ui.cockpit.CockpitLayout
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import com.arunprakashg.pitwall.ui.cockpit.CockpitScreen
 import com.arunprakashg.pitwall.ui.alerts.AlertSettingsScreen
+import com.arunprakashg.pitwall.ui.alerts.RainCheckScreen
+import com.arunprakashg.pitwall.ui.alerts.SpokenAlertsScreen
 import com.arunprakashg.pitwall.ui.alerts.AlertsScreen
 import com.arunprakashg.pitwall.ui.findbike.FindBikeScreen
 import com.arunprakashg.pitwall.ui.fuel.FuelScreen
@@ -144,6 +146,10 @@ sealed interface Route {
     data object SpeedAlert : Route
     /** What raises an alert, behind the gear on Alerts. */
     data object AlertSettings : Route
+    /** Which of them are read out in the headset. */
+    data object SpokenAlerts : Route
+    /** The forecast looked up when the bike comes on, off by default. */
+    data object RainCheck : Route
     data object YourData : Route
     data object Automations : Route
     data object ActionCamera : Route
@@ -218,7 +224,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, PlannedRoutes, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, SpokenAlerts, RainCheck, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -442,7 +448,9 @@ fun AppShell(
                         Route.Experimental -> com.arunprakashg.pitwall.ui.cluster.ExperimentalScreen(
                             onBack = { back() }, onOpenDiagnostics = { go(Route.Diagnostics) }, modifier = pushed,
                         )
-                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed)
+                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed, onOpenSpoken = { go(Route.SpokenAlerts) }, onOpenRain = { go(Route.RainCheck) })
+                        Route.SpokenAlerts -> SpokenAlertsScreen(onBack = { back() }, modifier = pushed)
+                        Route.RainCheck -> RainCheckScreen(onBack = { back() }, modifier = pushed)
                         Route.YourData -> YourDataScreen(onBack = { back() }, modifier = pushed)
                         Route.Automations -> AutomationsScreen(onBack = { back() }, modifier = pushed)
                         Route.Integrations -> IntegrationsScreen(

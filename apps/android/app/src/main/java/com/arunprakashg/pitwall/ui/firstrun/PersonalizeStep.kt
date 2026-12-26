@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.ui.firstrun
 
 import com.arunprakashg.pitwall.account.RiderName
+import com.arunprakashg.pitwall.ui.common.largeText
 import com.arunprakashg.pitwall.ui.cockpit.CockpitTheme
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -135,7 +137,7 @@ internal fun PersonalizeStep(
                         textStyle = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text1, textAlign = TextAlign.End),
                         cursorBrush = SolidColor(c.accent),
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, autoCorrectEnabled = false, imeAction = ImeAction.Done),
-                        modifier = Modifier.width(150.dp).height(40.dp).testTag("personalize-name"),
+                        modifier = Modifier.width(150.dp).heightIn(min = 40.dp).testTag("personalize-name"),
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterEnd) {
                                 if (name.isEmpty()) BasicText("Your name", style = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text4, textAlign = TextAlign.End))
@@ -145,10 +147,16 @@ internal fun PersonalizeStep(
                     )
                 }
                 Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.06f)))
-                Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
-                    BasicText("Theme", Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
+                val themes = @Composable {
                     Segments(CockpitTheme.entries.map { it.name }, theme.ordinal, tagPrefix = "theme", width = 70) { onTheme(CockpitTheme.entries[it]) }
                 }
+                val stacked = largeText()
+                Row(Modifier.fillMaxWidth().heightIn(min = if (stacked) 48.dp else 64.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BasicText("Theme", Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
+                    if (!stacked) themes()
+                }
+                // With large text the three segments need the whole width.
+                if (stacked) Box(Modifier.align(Alignment.End).padding(bottom = 10.dp)) { themes() }
                 // What Auto does, under the row: beside the three segments there is no room on a narrow phone.
                 BasicText(
                     "Auto switches to Sunlight in bright light.",
@@ -168,16 +176,16 @@ internal fun PersonalizeStep(
 @Composable
 internal fun Segments(options: List<String>, selected: Int, tagPrefix: String, width: Int = 74, onSelect: (Int) -> Unit) {
     val c = Pitwall.colors
-    Row(Modifier.height(44.dp).clip(RoundedCornerShape(50)).background(c.bg2).padding(4.dp).selectableGroup()) {
+    Row(Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(50)).background(c.bg2).padding(4.dp).selectableGroup()) {
         options.forEachIndexed { i, label ->
             val on = i == selected
             val bg by animateColorAsState(if (on) c.bg4 else Color.Transparent, tween(Motion.MEDIUM, easing = Motion.Standard), label = "seg")
             Box(
-                Modifier.width(width.dp).height(36.dp).clip(RoundedCornerShape(50)).background(bg)
-                    .selectable(on, role = Role.RadioButton) { onSelect(i) }.testTag("$tagPrefix-$label"),
+                Modifier.widthIn(min = width.dp).heightIn(min = 36.dp).clip(RoundedCornerShape(50)).background(bg)
+                    .selectable(on, role = Role.RadioButton) { onSelect(i) }.testTag("$tagPrefix-$label").padding(horizontal = 10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                BasicText(label, style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = if (on) c.text1 else c.text3))
+                BasicText(label, style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = if (on) c.text1 else c.text3), maxLines = 1, softWrap = false)
             }
         }
     }

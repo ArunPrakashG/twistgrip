@@ -72,6 +72,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -228,7 +229,7 @@ private fun TopBar(
     onLayoutChange: (CockpitLayout) -> Unit,
     onSunlightChange: (Boolean) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("cockpit-bar"), verticalAlignment = Alignment.CenterVertically) {
         val cam = cameraMark()
         // The pills share what the two buttons leave, so a long one never squeezes them.
         Row(Modifier.weight(1f).padding(end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -361,12 +362,11 @@ private fun SessionPill(showRate: Boolean = true, showClock: Boolean = true) {
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
             DataLabel(label, color = c.text2)
-            if (showClock) BasicText(clock(sec), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"))
+            if (showClock) BasicText(clock(sec), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1, fontFeatureSettings = "tnum"), maxLines = 1, softWrap = false)
         }
         if (showRate && Live.source != Source.None) {
-            Spacer(Modifier.width(10.dp))
             Row(
-                Modifier.semantics(mergeDescendants = true) { contentDescription = "%.1f frames a second".format(Locale.US, rate) },
+                Modifier.onlyIfItFits().padding(start = 10.dp).semantics(mergeDescendants = true) { contentDescription = "%.1f frames a second".format(Locale.US, rate) },
                 verticalAlignment = Alignment.Bottom,
             ) {
                 // Four signal bars: lit by how close the link is to its usual rate.
@@ -379,6 +379,12 @@ private fun SessionPill(showRate: Boolean = true, showClock: Boolean = true) {
             }
         }
     }
+}
+
+/** Leaves the content out, rather than cutting it, when the row has no room left for all of it. */
+private fun Modifier.onlyIfItFits() = layout { measurable, constraints ->
+    if (measurable.maxIntrinsicWidth(constraints.maxHeight) > constraints.maxWidth) layout(0, 0) {}
+    else measurable.measure(constraints).let { layout(it.width, it.height) { it.place(0, 0) } }
 }
 
 private fun clock(sec: Long): String {

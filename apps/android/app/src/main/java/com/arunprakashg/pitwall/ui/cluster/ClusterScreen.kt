@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -51,12 +52,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.account.RiderName
@@ -81,6 +85,7 @@ import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.ClusterFrames
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
+import com.arunprakashg.pitwall.ui.common.largeText
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -126,24 +131,30 @@ fun ClusterScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mod
         }
         StatusRow(link, settings, version, pending)
         Spacer(Modifier.height(16.dp))
-        ClusterPreview(
-            name = ClusterFrames.clusterText(name).uppercase(),
-            showMissed = missed, showVoice = voice,
-            slot = when {
-                nav -> Slot.Nav
-                music -> Slot.Music
-                message -> Slot.Message(ClusterFrames.clusterText(messageText).uppercase())
-                else -> null
-            },
-            caller = if (who) "HOME" else "CALLING",
-            callHint = if (handlebar) "ANSWER OR REJECT ON THE SWITCH" else "ANSWER ON YOUR PHONE",
-            callPreview = callPreview,
-            replay = replay,
-        )
+        // A drawing of the bike's own screen, which the phone's text size doesn't change. TalkBack reads it out in words.
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 1f)) {
+            ClusterPreview(
+                name = ClusterFrames.clusterText(name).uppercase(),
+                showMissed = missed, showVoice = voice,
+                slot = when {
+                    nav -> Slot.Nav
+                    music -> Slot.Music
+                    message -> Slot.Message(ClusterFrames.clusterText(messageText).uppercase())
+                    else -> null
+                },
+                caller = if (who) "HOME" else "CALLING",
+                callHint = if (handlebar) "ANSWER OR REJECT ON THE SWITCH" else "ANSWER ON YOUR PHONE",
+                callPreview = callPreview,
+                replay = replay,
+            )
+        }
         Spacer(Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton("Preview a call", Icons.Outlined.Call, Modifier.weight(1f).testTag("preview-call")) { callPreview++ }
-            GhostButton("Replay switch-on", Icons.Outlined.PowerSettingsNew, Modifier.weight(1f).testTag("replay-switch-on")) { replay++ }
+        val call: @Composable (Modifier) -> Unit = { m -> GhostButton("Preview a call", Icons.Outlined.Call, m.testTag("preview-call")) { callPreview++ } }
+        val switchOn: @Composable (Modifier) -> Unit = { m -> GhostButton("Replay switch-on", Icons.Outlined.PowerSettingsNew, m.testTag("replay-switch-on")) { replay++ } }
+        if (largeText()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { call(Modifier.fillMaxWidth()); switchOn(Modifier.fillMaxWidth()) }
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { call(Modifier.weight(1f)); switchOn(Modifier.weight(1f)) }
         }
 
         SectionHeader("ON THE DISPLAY")
@@ -229,7 +240,7 @@ private fun StatusRow(link: LinkState, settings: Settings, version: Int, pending
         BasicText(words, Modifier.weight(1f), style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2), maxLines = 1, overflow = TextOverflow.Ellipsis)
         Spacer(Modifier.width(8.dp))
         Box(
-            Modifier.height(28.dp).clip(Shapes.pill)
+            Modifier.heightIn(min = 28.dp).clip(Shapes.pill)
                 .background(if (pending > 0) c.accent.copy(alpha = 0.14f) else c.bg2)
                 .padding(horizontal = 12.dp)
                 .testTag("cluster-pending"),
@@ -416,7 +427,7 @@ private fun LinkCard(link: LinkState, settings: Settings, version: Int, pending:
         Row(
             Modifier.fillMaxWidth().padding(bottom = 8.dp).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp))
                 .background(c.bg2).clickable(role = Role.Button, onClick = onOpenInspector)
-                .padding(horizontal = 12.dp).testTag("open-inspector"),
+                .padding(horizontal = 12.dp, vertical = 10.dp).testTag("open-inspector"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(32.dp).clip(RoundedCornerShape(10.dp)).background(c.bg3), contentAlignment = Alignment.Center) {
@@ -439,11 +450,13 @@ private fun Fact(label: String, value: String, first: Boolean = false, color: Co
     val c = Pitwall.colors
     if (!first) RowDivider()
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics(mergeDescendants = true) {},
+        Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(vertical = 8.dp).semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        BasicText(label, Modifier.weight(1f), style = Pitwall.type.callout.copy(color = c.text2))
-        BasicText(value, style = Pitwall.type.callout.copy(fontWeight = FontWeight.SemiBold, color = color))
+        // The label takes the room it needs and the value wraps in the rest, so neither breaks in the middle of a word.
+        BasicText(label, style = Pitwall.type.callout.copy(color = c.text2))
+        Spacer(Modifier.width(12.dp))
+        BasicText(value, Modifier.weight(1f), style = Pitwall.type.callout.copy(fontWeight = FontWeight.SemiBold, color = color, textAlign = TextAlign.End))
     }
 }
 
@@ -451,7 +464,8 @@ private fun Fact(label: String, value: String, first: Boolean = false, color: Co
 private fun GhostButton(text: String, icon: ImageVector, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val c = Pitwall.colors
     Row(
-        modifier.height(44.dp).clip(Shapes.pill).background(c.bg2).clickable(role = Role.Button, onClick = onClick),
+        modifier.heightIn(min = 44.dp).clip(Shapes.pill).background(c.bg2).clickable(role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

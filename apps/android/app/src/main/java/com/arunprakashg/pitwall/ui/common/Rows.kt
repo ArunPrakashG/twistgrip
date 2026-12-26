@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,6 +49,9 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 
 // Grouped-list pieces shared by the Cluster and Settings screens, shaped like the canvas boards.
+
+/** From this text size, words that sit side by side at the usual size go under each other. */
+@Composable internal fun largeText() = LocalDensity.current.fontScale >= 1.3f
 
 @Composable internal fun rowTitle() = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = Pitwall.colors.text1)
 @Composable internal fun rowSub() = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = Pitwall.colors.text3)
@@ -190,6 +194,9 @@ internal fun NavRow(
     trailingColor: Color = Pitwall.colors.text3, status: Status? = null, iconTint: Color = Pitwall.colors.text2,
 ) {
     val c = Pitwall.colors
+    // With large text the words at the end go under the title, which would otherwise break in the middle of a word.
+    val large = largeText()
+    val trailingStyle = Pitwall.type.label.copy(fontSize = 10.sp, color = trailingColor)
     if (!first) RowDivider()
     Row(
         Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(role = Role.Button, onClick = onClick)
@@ -201,8 +208,9 @@ internal fun NavRow(
         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
             BasicText(title, style = rowTitle().copy(color = titleColor))
             if (subtitle != null) BasicText(subtitle, style = rowSub())
+            if (trailing != null && large) BasicText(trailing, Modifier.padding(top = 2.dp), style = trailingStyle)
         }
-        if (trailing != null) BasicText(trailing, Modifier.padding(start = 8.dp), style = Pitwall.type.label.copy(fontSize = 10.sp, color = trailingColor))
+        if (trailing != null && !large) BasicText(trailing, Modifier.padding(start = 8.dp), style = trailingStyle)
         if (chevron) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.text4)
     }
 }

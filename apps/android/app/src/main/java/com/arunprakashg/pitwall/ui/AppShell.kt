@@ -473,8 +473,8 @@ private fun DemoBanner(onStop: () -> Unit, modifier: Modifier = Modifier) {
         Spacer(Modifier.width(10.dp))
         BasicText(
             "Demo bike · invented data",
-            Modifier.weight(1f),
-            style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, color = c.text1),
+            Modifier.weight(1f).padding(vertical = 8.dp),
+            style = Pitwall.type.bodyStrong.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text1),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
@@ -555,6 +555,8 @@ private fun androidx.compose.foundation.layout.RowScope.Tab(label: String, icon:
         CompositionLocalProvider(LocalDensity provides Density(density.density, minOf(density.fontScale, MAX_LABEL_SCALE))) {
             BasicText(
                 label,
+                // Clear of the tab's rounded corners, which would trim the first and last letter.
+                Modifier.padding(horizontal = 4.dp),
                 style = Pitwall.type.bodyStrong.copy(fontSize = 11.sp, lineHeight = 13.sp, letterSpacing = 0.sp, color = tint),
                 maxLines = 1,
                 autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 11.sp, stepSize = 0.5.sp),

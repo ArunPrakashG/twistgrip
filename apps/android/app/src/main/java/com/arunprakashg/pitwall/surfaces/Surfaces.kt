@@ -73,6 +73,7 @@ object Surfaces {
                 if (rec == null) {
                     // Muting lasts until the ride ends.
                     Watch.muted = false
+                    com.arunprakashg.pitwall.alerts.Voice.release(app)
                     WearBridge.rideEnded(app)
                 }
                 refresh(app)

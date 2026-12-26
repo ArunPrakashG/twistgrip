@@ -183,7 +183,7 @@ object Watch {
     @Synchronized
     fun onFrame(from: Source, t: Telemetry, now: Long) {
         val s = settings ?: return
-        if (from != source) { reset(); source = from }
+        if (from != source) { reset(); source = from; if (from == Source.Bike) app?.let(Voice::warm) }
         val v = t.values
         val speed = v[Field.SPEED_KMH].coerceAtLeast(0)
         val rpm = v[Field.RPM].coerceAtLeast(0)
@@ -206,7 +206,7 @@ object Watch {
             if (!indicatorFired && now - indicatorSince >= after * 1000L) {
                 indicatorFired = true
                 val side = if (ind == Indicator.LEFT) "Left" else "Right"
-                fire(from, now, AlertKind.INDICATOR, AlertSource.PITWALL, "$side indicator on for $after s", "Still blinking at ${Units.speedText(speed, " ")}, so Twistgrip pinged you.")
+                fire(from, now, AlertKind.INDICATOR, AlertSource.PITWALL, "$side indicator on for $after s", "Still blinking at ${Units.speedText(speed, " ")}, so Twistgrip pinged you.", say = "Your indicator is still on.")
             }
         } else if (ind == Indicator.OFF) {
             indicatorSince = 0; indicatorFired = false
@@ -216,7 +216,7 @@ object Watch {
         val stand = v[Field.SIDE_STAND_DOWN]
         if (s.alertStand && stand == 1 && speed >= STAND_KMH && !standFired) {
             standFired = true
-            fire(from, now, AlertKind.STAND, AlertSource.PITWALL, "Side stand down", "Still down at ${Units.speedText(speed, " ")}")
+            fire(from, now, AlertKind.STAND, AlertSource.PITWALL, "Side stand down", "Still down at ${Units.speedText(speed, " ")}", say = "The side stand is down.")
         } else if (stand == 0) standFired = false
 
         val volts = v[Field.BATTERY_V]
@@ -226,7 +226,7 @@ object Watch {
                 if (notChargingSince == 0L) notChargingSince = now
                 if (!notChargingFired && now - notChargingSince >= NOT_CHARGING_MS) {
                     notChargingFired = true
-                    fire(from, now, AlertKind.NOT_CHARGING, AlertSource.PITWALL, "Battery not charging", "$volts V with the engine running")
+                    fire(from, now, AlertKind.NOT_CHARGING, AlertSource.PITWALL, "Battery not charging", "$volts V with the engine running", say = "The battery is not charging.")
                 }
             } else notChargingSince = 0
             // The self-start dips the voltage with the engine not yet turning, so wait out the dip.
@@ -234,7 +234,7 @@ object Watch {
                 if (lowBatterySince == 0L) lowBatterySince = now
                 if (!lowBatteryFired && now - lowBatterySince >= WEAK_BATTERY_MS) {
                     lowBatteryFired = true
-                    fire(from, now, AlertKind.BATTERY_LOW, AlertSource.PITWALL, "Battery low", "$volts V with the engine off")
+                    fire(from, now, AlertKind.BATTERY_LOW, AlertSource.PITWALL, "Battery low", "$volts V with the engine off", say = "The battery is low.")
                 }
             } else lowBatterySince = 0
         }
@@ -246,7 +246,7 @@ object Watch {
                 if (hotSince == 0L) hotSince = now
                 if (!hotFired && now - hotSince >= ENGINE_HOT_MS) {
                     hotFired = true
-                    fire(from, now, AlertKind.ENGINE_HOT, AlertSource.PITWALL, "Engine hot: $temp °C", if (speed < 15) "Crawling or stopped. Find some airflow, or switch off for a few minutes." else "Ease off for a while and let it cool.")
+                    fire(from, now, AlertKind.ENGINE_HOT, AlertSource.PITWALL, "Engine hot: $temp °C", if (speed < 15) "Crawling or stopped. Find some airflow, or switch off for a few minutes." else "Ease off for a while and let it cool.", say = "The engine is hot.")
                 }
             } else {
                 hotSince = 0
@@ -263,7 +263,7 @@ object Watch {
                 if (tyreSince == 0L) tyreSince = now
                 if (!tyreFired && now - tyreSince >= TYRE_LOW_MS) {
                     tyreFired = true
-                    fire(from, now, AlertKind.TYRE_LOW, AlertSource.PITWALL, "${low.first} tyre low: ${low.second} psi", "Below your ${s.tyreLowPsi} psi alert level. Check it at the next stop.")
+                    fire(from, now, AlertKind.TYRE_LOW, AlertSource.PITWALL, "${low.first} tyre low: ${low.second} psi", "Below your ${s.tyreLowPsi} psi alert level. Check it at the next stop.", say = "The ${low.first.lowercase()} tyre is low.")
                 }
             } else {
                 tyreSince = 0; tyreFired = false
@@ -288,7 +288,7 @@ object Watch {
         val running = runningSince != 0L && now - runningSince >= MIL_GRACE_MS
         if (s.alertMil && v[Field.MIL] == 1 && running && !milFired) {
             milFired = true
-            fire(from, now, AlertKind.MIL, AlertSource.CLUSTER, "Engine warning light", "The cluster turned on the MIL")
+            fire(from, now, AlertKind.MIL, AlertSource.CLUSTER, "Engine warning light", "The cluster turned on the MIL", say = "The engine light is on.")
         }
 
         // Fuel reads high on the side stand, so only trust it upright and moving.
@@ -296,7 +296,7 @@ object Watch {
         if (s.alertFuel && fuel != Telemetry.UNKNOWN && speed > 0 && v[Field.SIDE_STAND_DOWN] == 0 && fuel <= s.lowFuelAlertPct && !fuelFired) {
             fuelFired = true
             val range = v[Field.RANGE_KM]
-            fire(from, now, AlertKind.FUEL_LOW, AlertSource.PITWALL, "Fuel at $fuel%", if (range > 0) "About ${Units.distText(range, " ")} of range left" else "Range unknown")
+            fire(from, now, AlertKind.FUEL_LOW, AlertSource.PITWALL, "Fuel at $fuel%", if (range > 0) "About ${Units.distText(range, " ")} of range left" else "Range unknown", say = "Fuel is at $fuel percent.")
         }
 
         // Service: once per logged service, when the next one is close.
@@ -324,11 +324,13 @@ object Watch {
         val faults = v[Field.SENSOR_FAULTS]
         if (faults > 0 && !faultsFired) {
             faultsFired = true
-            fire(from, now, AlertKind.SENSOR, AlertSource.CLUSTER, "Sensor fault", "The cluster reports a fault: ${SensorFaults.words(faults)}")
+            fire(from, now, AlertKind.SENSOR, AlertSource.CLUSTER, "Sensor fault", "The cluster reports a fault: ${SensorFaults.words(faults)}", say = "The bike reports a sensor fault.")
         } else if (faults == 0) faultsFired = false
 
         // Pitwall's own speed alert. It chimes only for the real bike, like the notifications.
-        SpeedAlert.onFrame(speed, s.speedAlertKmh, chime = from == Source.Bike && !muted)
+        SpeedAlert.onFrame(speed, s.speedAlertKmh, chime = from == Source.Bike && !muted) {
+            if (from == Source.Bike && !muted) app?.let { Voice.alert(it, Voice.SPEED, "Over ${Units.speed(s.speedAlertKmh)}.") }
+        }
 
         // Keep the cluster's own limit for Settings, which shows it beside the speed alert.
         val clusterLimit = v[Field.OVERSPEED_LIMIT]
@@ -503,8 +505,8 @@ object Watch {
 
     private fun duration(secs: Long) = if (secs < 60) "$secs s" else "${secs / 60} min ${secs % 60} s"
 
-    /** Keep an alert in the history and tell automations. Unless it is [quiet], also notify and buzz the watch. */
-    private fun fire(from: Source, now: Long, kind: String, src: String, title: String, detail: String, quiet: Boolean = false, onSaved: ((Long) -> Unit)? = null) {
+    /** Keep an alert in the history and tell automations. Unless it is [quiet], also notify, buzz the watch and [say] it. */
+    private fun fire(from: Source, now: Long, kind: String, src: String, title: String, detail: String, quiet: Boolean = false, say: String? = null, onSaved: ((Long) -> Unit)? = null) {
         val a = app ?: return
         val origin = if (from == Source.Demo) RideOrigin.DEMO else RideOrigin.BIKE
         val rideId = Recorder.currentRideId
@@ -516,7 +518,10 @@ object Watch {
         }
         Automations.alert(a, from == Source.Demo, kind, title, detail)
         if (muted || quiet) return
-        if (from == Source.Bike) notify(a, kind.hashCode(), title, detail)
+        if (from == Source.Bike) {
+            notify(a, kind.hashCode(), title, detail)
+            if (say != null) Voice.alert(a, kind, say)
+        }
         WearBridge.alert(a, kind)
     }
 

@@ -151,7 +151,7 @@ fun YourDataScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             GroupCard {
                 NavRow(
                     "Delete ride history",
-                    "Removes every ride from this phone, and from any group it was shared with." +
+                    "Removes every ride and long trip from this phone, and the rides from any group they were shared with." +
                         " You get $UNDO_S seconds to undo.",
                     null, "delete-history",
                     { if (shown.isNotEmpty()) confirmWipe = !confirmWipe }, first = true, titleColor = c.danger, chevron = false,

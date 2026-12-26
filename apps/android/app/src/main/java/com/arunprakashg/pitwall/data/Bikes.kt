@@ -205,6 +205,7 @@ object Bikes {
             dao.claimAlerts(all[0].id)
             dao.claimSpots(all[0].id)
             PitwallDb.get(context).expenses().claim(all[0].id)
+            PitwallDb.get(context).longTrips().claim(all[0].id)
         }
     }
 }

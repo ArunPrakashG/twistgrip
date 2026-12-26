@@ -104,8 +104,19 @@ data class Sample(
 /** What the odometer read at the start and end of one ride, and whose bike it was. */
 data class RideOdo(val bikeId: Long?, val startMs: Long, val endMs: Long, val firstKm: Double, val lastKm: Double)
 
+/** One GPS fix of a ride, without the rest of its reading. */
+data class Fix(val lat: Double, val lon: Double)
+
 @Dao
 interface RideDao {
+    /** Where the ride went, in order. */
+    @Query("SELECT lat, lon FROM sample WHERE rideId = :id AND lat IS NOT NULL AND lon IS NOT NULL AND (lat != 0 OR lon != 0) ORDER BY tMs")
+    suspend fun line(id: Long): List<Fix>
+
+    /** When the bike was moving at [kmh] or more, in order. */
+    @Query("SELECT tMs FROM sample WHERE rideId = :id AND speedKmh >= :kmh ORDER BY tMs")
+    suspend fun movingAt(id: Long, kmh: Int): List<Long>
+
     /** The odometer over every real ride, oldest first. It reads the whole sample table, so only for a page that asks for it. */
     @Query(
         "SELECT r.bikeId AS bikeId, r.startMs AS startMs, r.endMs AS endMs, MIN(s.odoKm) AS firstKm, MAX(s.odoKm) AS lastKm " +
@@ -181,9 +192,9 @@ interface RideDao {
 }
 
 @Database(
-    entities = [Bike::class, Ride::class, Sample::class, FillUp::class, AlertEvent::class, ParkingSpot::class, SyncTombstone::class, LiveSession::class, LiveTrailPoint::class, Expense::class],
-    version = 11,
-    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11)],
+    entities = [Bike::class, Ride::class, Sample::class, FillUp::class, AlertEvent::class, ParkingSpot::class, SyncTombstone::class, LiveSession::class, LiveTrailPoint::class, Expense::class, LongTrip::class, TripCost::class],
+    version = 12,
+    autoMigrations = [AutoMigration(from = 1, to = 2), AutoMigration(from = 2, to = 3), AutoMigration(from = 3, to = 4), AutoMigration(from = 4, to = 5), AutoMigration(from = 6, to = 7), AutoMigration(from = 7, to = 8), AutoMigration(from = 8, to = 9), AutoMigration(from = 9, to = 10), AutoMigration(from = 10, to = 11), AutoMigration(from = 11, to = 12)],
 )
 abstract class PitwallDb : RoomDatabase() {
     abstract fun rides(): RideDao
@@ -192,6 +203,7 @@ abstract class PitwallDb : RoomDatabase() {
     abstract fun live(): LiveDao
     abstract fun bikes(): BikeDao
     abstract fun expenses(): ExpenseDao
+    abstract fun longTrips(): LongTripDao
 
     companion object {
         @Volatile private var instance: PitwallDb? = null

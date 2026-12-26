@@ -168,7 +168,8 @@ sealed interface Route {
     /** A record in the record book, by its key. */
     data class RecordDetail(val kind: String) : Route
     /** The card for a month of riding, "2026-12". */
-    data class ShareMonth(val month: String) : Route
+    /** A month's card, or with [year] the year's; the screen switches between the two. */
+    data class ShareMonth(val month: String, val year: Boolean = false) : Route
     /** The record a ride just set, opened as it is saved or from the notification. */
     data class NewRecord(val rideId: Long) : Route
     /** "Did you come off?", and what the rider adds once they said yes. */
@@ -189,7 +190,7 @@ sealed interface Route {
             is EditLongTrip -> "EditLongTrip:${r.id}"
             is RecordDetail -> "Record:${r.kind}"
             is TripDetail -> "Trip:${r.key}"
-            is ShareMonth -> "ShareMonth:${r.month}"
+            is ShareMonth -> "ShareMonth:${r.month}${if (r.year) ":year" else ""}"
             is NewRecord -> "NewRecord:${r.rideId}"
             is Crash -> "Crash:${r.uuid}"
             is AddDocument -> "AddDocument:${r.bikeId}"
@@ -215,7 +216,7 @@ sealed interface Route {
             s.startsWith("EditLongTrip:") -> EditLongTrip(s.substringAfter(':').toLong())
             s.startsWith("Record:") -> RecordDetail(s.substringAfter(':'))
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
-            s.startsWith("ShareMonth:") -> ShareMonth(s.substringAfter(':'))
+            s.startsWith("ShareMonth:") -> s.split(':').let { ShareMonth(it[1], year = it.size > 2) }
             s.startsWith("NewRecord:") -> NewRecord(s.substringAfter(':').toLong())
             s.startsWith("Crash:") -> Crash(s.substringAfter(':'))
             s.startsWith("AddDocument:") -> AddDocument(s.substringAfter(':').toLong())
@@ -352,9 +353,9 @@ fun AppShell(
                             onOpenLearn = { go(Route.Learn) },
                             onOpenCamera = { go(Route.ActionCamera) },
                         )
-                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding(), onShareMonth = { go(Route.ShareMonth(it.toString())) })
+                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding(), onShareMonth = { month, year -> go(Route.ShareMonth(month.toString(), year)) })
                         is Route.ShareMonth -> com.arunprakashg.pitwall.ui.insights.ShareMonthScreen(
-                            java.time.YearMonth.parse(route.month), onBack = { back() }, modifier = pushed,
+                            java.time.YearMonth.parse(route.month), startWithYear = route.year, onBack = { back() }, modifier = pushed,
                         )
                         Route.Records -> com.arunprakashg.pitwall.ui.records.RecordsScreen(
                             onBack = { back() }, modifier = pushed,

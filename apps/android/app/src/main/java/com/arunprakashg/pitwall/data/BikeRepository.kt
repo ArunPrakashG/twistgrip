@@ -374,6 +374,11 @@ class Settings(context: Context) {
         get() = p.getStringSet("month_cards_opened", null)?.toSet() ?: emptySet()
         set(v) = p.edit().putStringSet("month_cards_opened", v).apply()
 
+    /** Year cards that have been opened, "2026/3" for bike 3, or "2026 so far/3" before the year was over. */
+    var yearCardsOpened: Set<String>
+        get() = p.getStringSet("year_cards_opened", null)?.toSet() ?: emptySet()
+        set(v) = p.edit().putStringSet("year_cards_opened", v).apply()
+
     /** Cockpit layout name: Full or Focus. */
     var cockpitLayout: String
         get() = p.getString("cockpit_layout", "Full") ?: "Full"

@@ -96,6 +96,7 @@ fun LiveRideScreen(session: String, onBack: () -> Unit, modifier: Modifier = Mod
 
         val moving = Live.source != Source.None && Live.speed.intValue >= 3
         val others = v.riders.filter { !it.me }
+        val now = rememberElapsed()
         if (moving) {
             // A glance at most while riding: nothing that invites keeping up with someone else's speed.
             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("live-compact")) {
@@ -104,6 +105,9 @@ fun LiveRideScreen(session: String, onBack: () -> Unit, modifier: Modifier = Mod
                 others.firstOrNull { it.sweep }?.let { BasicText("Sweep: ${gapText(it)}", Modifier.padding(top = 4.dp), style = rowTitle()) }
                 val quiet = others.count { it.status == Frames.STATUS_NO_SIGNAL }
                 if (quiet > 0) BasicText("$quiet with no signal", Modifier.padding(top = 4.dp), style = rowSub())
+                v.signals.filterValues { it.stands(now) }.forEach { (short, s) ->
+                    SignalLine(s, now, Modifier.padding(top = 8.dp), name = others.firstOrNull { it.short == short }?.name ?: "A rider")
+                }
             }
             return@DetailScaffold
         }
@@ -124,6 +128,7 @@ fun LiveRideScreen(session: String, onBack: () -> Unit, modifier: Modifier = Mod
                             val role = listOfNotNull("lead".takeIf { r.lead }, "sweep".takeIf { r.sweep }, "fuel low".takeIf { r.fuelLow }).joinToString()
                             BasicText(r.name + (if (r.me) " (you)" else "") + if (role.isNotEmpty()) ", $role" else "", style = rowTitle())
                             if (!r.me) BasicText(gapText(r), Modifier.testTag("gap-${r.name}"), style = rowSub())
+                            v.signals[r.short]?.takeIf { it.stands(now) }?.let { SignalLine(it, now, Modifier.padding(top = 6.dp).testTag("signal-${r.name}")) }
                         }
                         BasicText(statusText(r), Modifier.testTag("status-${r.name}"), style = rowSub())
                     }
@@ -137,6 +142,15 @@ fun LiveRideScreen(session: String, onBack: () -> Unit, modifier: Modifier = Mod
                     }
                 }
             }
+        }
+        if (v.takesSignals) {
+            SectionHeader("TELL THE GROUP")
+            v.mine?.let { SentCard(it, GroupRide::takeBack, Modifier.padding(bottom = 10.dp)) }
+            SignalTiles(GroupRide::tell)
+            BasicText(
+                "Fuel, Break and Wait clear after five minutes, or when you take them back. \"Need help\" stays until you take it back or the ride ends. It tells this group only. It doesn't call anyone.",
+                Modifier.padding(horizontal = 8.dp, vertical = 12.dp), style = rowSub(),
+            )
         }
         Spacer(Modifier.height(14.dp))
         if (confirm == "leave") Confirm("You can come back while the ride is going. Your ride keeps recording until you stop it.", "Leave", "live-leave-yes", onCancel = { confirm = null }) {

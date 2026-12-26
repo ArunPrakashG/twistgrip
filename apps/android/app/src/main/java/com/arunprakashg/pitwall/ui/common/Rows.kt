@@ -97,18 +97,18 @@ internal fun TextEntry(value: String, onChange: (String) -> Unit, placeholder: S
 internal fun SwitchRow(
     title: String, subtitle: String?, checked: Boolean, tag: String,
     first: Boolean = false, enabled: Boolean = true, icon: ImageVector? = null, badge: String? = null,
-    value: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit,
+    value: (@Composable () -> Unit)? = null, quote: String? = null, onChange: (Boolean) -> Unit,
 ) {
     if (!first) RowDivider()
-    Switchable(title, subtitle, checked, tag, enabled = enabled, icon = icon, badge = badge, modifier = Modifier.heightIn(min = 64.dp), value = value, onChange = onChange)
+    Switchable(title, subtitle, checked, tag, enabled = enabled, icon = icon, badge = badge, modifier = Modifier.heightIn(min = 64.dp), value = value, quote = quote, onChange = onChange)
 }
 
-/** Title, optional line under it, and a switch; the whole row toggles, but for a [value] with a tap of its own. */
+/** Title, optional line under it, and a switch; the whole row toggles, but for a [value] with a tap of its own. [quote] is what it says out loud. */
 @Composable
 internal fun Switchable(
     title: String, subtitle: String?, checked: Boolean, tag: String,
     modifier: Modifier = Modifier, enabled: Boolean = true, track: Color = Pitwall.colors.accentFill,
-    icon: ImageVector? = null, badge: String? = null, value: (@Composable () -> Unit)? = null, onChange: (Boolean) -> Unit,
+    icon: ImageVector? = null, badge: String? = null, value: (@Composable () -> Unit)? = null, quote: String? = null, onChange: (Boolean) -> Unit,
 ) {
     val c = Pitwall.colors
     val x by animateFloatAsState(if (checked) 20f else 0f, tween(160), label = "knob")
@@ -123,6 +123,7 @@ internal fun Switchable(
             // Its own line, so a long title and the badge never squeeze each other into a column of letters.
             if (badge != null) BasicText(badge, style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.warn), maxLines = 1, softWrap = false)
             if (subtitle != null) BasicText(subtitle, style = rowSub())
+            if (quote != null) BasicText(quote, Modifier.padding(top = 4.dp), style = rowSub().copy(color = c.accent))
         }
         if (value != null) { Spacer(Modifier.width(8.dp)); value() }
         Spacer(Modifier.width(12.dp))

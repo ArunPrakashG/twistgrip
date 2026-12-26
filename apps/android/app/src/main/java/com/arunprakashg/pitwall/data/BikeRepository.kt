@@ -506,6 +506,16 @@ class Settings(context: Context) {
         get() = p.getInt(KEY_BREAK_MIN, 90)
         set(v) = p.edit().putInt(KEY_BREAK_MIN, v).apply()
 
+    /** Alerts read out in the phone's own voice; see [com.arunprakashg.pitwall.alerts.Voice]. */
+    var voiceOn: Boolean
+        get() = p.getBoolean("voice_on", false)
+        set(v) = p.edit().putBoolean("voice_on", v).apply()
+
+    /** Spoken only while a headset is connected, so nothing is said out loud at a traffic light. */
+    var voiceHeadsetOnly: Boolean
+        get() = p.getBoolean("voice_headset_only", true)
+        set(v) = p.edit().putBoolean("voice_headset_only", v).apply()
+
     /** The engine-temperature offset the rider confirmed with a cold-start check; null until then. */
     var engineTempOffset: Int?
         get() = p.getInt(own("engine_temp_offset"), -1).takeIf { it > 0 }

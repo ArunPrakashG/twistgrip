@@ -5,6 +5,8 @@ import com.arunprakashg.pitwall.protocol.Indicator
 import com.arunprakashg.pitwall.live.Live
 import android.content.Context
 import android.os.SystemClock
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
@@ -101,7 +103,7 @@ class RidingAidsFlowTest {
         rule.onNodeWithTag("speed-alert-value").assertTextEquals("60")
         rule.onNodeWithTag("speed-alert-lower").tap()
         rule.onNodeWithTag("speed-alert-value").assertTextEquals("OFF")
-        rule.onNodeWithText("Off").assertExists()
+        rule.onNode(hasText("Off") and hasTestTag("open-spoken-alerts").not()).assertExists()
         rule.onNodeWithTag("speed-alert-lower").assertIsNotEnabled()
         assertEquals(0, settings.speedAlertKmh)
         rule.onNodeWithTag("speed-alert-raise").tap()

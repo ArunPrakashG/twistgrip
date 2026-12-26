@@ -21,7 +21,9 @@ targets:
     platform: iOS
     sources:
       - path: Twistgrip
+      - path: Shared
     dependencies:
+      - target: RideWidget
       - package: TwistgripKit
         product: TwistgripProtocol
       - package: TwistgripKit
@@ -39,6 +41,7 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
+        NSSupportsLiveActivities: true
         LSApplicationCategoryType: public.app-category.navigation
         UILaunchScreen:
           UIColorName: LaunchBackground
@@ -54,3 +57,27 @@ targets:
         NSBluetoothAlwaysUsageDescription: Twistgrip reads your bike's cluster over Bluetooth to show speed, revs, gear and fuel, and sends it the time.
         NSLocationWhenInUseUsageDescription: Twistgrip saves the route of a ride while it records, and where you parked. Your location stays on your phone.
         NSLocationAlwaysAndWhenInUseUsageDescription: With background location on, a ride that starts while Twistgrip is closed still gets its route. Location is read only while a ride records, and stays on your phone.
+  # The ride on the lock screen and in the Dynamic Island.
+  RideWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: RideWidget
+      - path: Shared
+      - path: Twistgrip/UI/Theme
+      - path: Twistgrip/Resources/Fonts/archivo.ttf
+        buildPhase: resources
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.arunprakashg.twistgrip.ride
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: RideWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Twistgrip
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UIAppFonts:
+          - archivo.ttf
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

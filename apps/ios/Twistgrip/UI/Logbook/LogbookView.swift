@@ -3,6 +3,8 @@ import SwiftUI
 
 /// The month at a glance, a calendar of riding days, and every ride.
 struct LogbookView: View {
+    /// Set by a tap on the lock screen: opens the ride that started then.
+    @Binding var rideToOpen: Date?
     @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
     @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
     @Environment(BikeModel.self) private var bike
@@ -51,6 +53,13 @@ struct LogbookView: View {
         .navigationDestination(isPresented: $openNewest) {
             if let r = rides.first(where: { $0 !== recorder.current }) { RideDetailView(ride: r) }
         }
+        .navigationDestination(isPresented: Binding(get: { asked != nil }, set: { if !$0 { rideToOpen = nil } })) {
+            if let asked { RideDetailView(ride: asked) }
+        }
+    }
+
+    private var asked: Ride? {
+        rideToOpen.flatMap { d in rides.first { $0 !== recorder.current && abs($0.start.timeIntervalSince(d)) < 1 } }
     }
 
     private func link<D: View>(_ title: String, _ detail: String, _ icon: String, @ViewBuilder _ dest: @escaping () -> D) -> some View {

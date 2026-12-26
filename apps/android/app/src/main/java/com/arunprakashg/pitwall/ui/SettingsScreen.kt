@@ -701,6 +701,7 @@ internal object HistoryWipe {
             // Where those rides began and ended goes with them.
             RidePlaces.clear(app)
             RegularRoutes.clear(app)
+            PitwallDb.get(app).longTrips().deleteAll()
             com.arunprakashg.pitwall.alerts.CrashChecks.historyDeleted(app)
             pending.value = false
         }

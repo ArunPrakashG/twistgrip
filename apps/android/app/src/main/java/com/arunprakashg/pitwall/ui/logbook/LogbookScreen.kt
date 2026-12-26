@@ -1,6 +1,8 @@
 package com.arunprakashg.pitwall.ui.logbook
 
 import com.arunprakashg.pitwall.data.Clock
+import com.arunprakashg.pitwall.ui.longtrip.LongTripsList
+import com.arunprakashg.pitwall.ui.longtrip.rememberLongTrips
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableIntStateOf
@@ -101,6 +103,8 @@ fun LogbookScreen(
     onOpenRecord: (Kind) -> Unit = {},
     onOpenLaunch: () -> Unit = {},
     onOpenRoute: (Long) -> Unit = {},
+    onOpenTrip: (Long) -> Unit = {},
+    onMakeTrip: () -> Unit = {},
 ) {
     val c = Pitwall.colors
     val context = LocalContext.current
@@ -112,6 +116,7 @@ fun LogbookScreen(
     LaunchedEffect(rides) { rides?.let { com.arunprakashg.pitwall.rides.RidePlaces.fill(context, it) } }
     val book = rememberBook(own)
     val routes = rememberRegularRoutes(every, bikes?.active)
+    val trips = rememberLongTrips(own)
     var shown by rememberSaveable { mutableIntStateOf(PAGE) }
     val everyFill = rememberLast(Reads.FILLS) { PitwallDb.get(context).garage().fillUps() }
     val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.orEmpty().filter { b.own(it.bikeId) } }.orEmpty() }
@@ -167,6 +172,7 @@ fun LogbookScreen(
         val newest = list.first()
         if (book != null && book.anyRides) item(key = "records") { RecordsGrid(book, onOpenRecord, onOpenLaunch, Modifier.animateItem().padding(top = 20.dp)) }
         if (!routes.isNullOrEmpty()) item(key = "routes") { RegularRoutesList(routes, { onOpenRoute(it.latest.id) }, Modifier.animateItem().padding(top = 20.dp)) }
+        if (trips != null) item(key = "long-trips") { LongTripsList(trips, onOpenTrip, onMakeTrip, Modifier.animateItem().padding(top = 20.dp)) }
 
         // A fill-up made at one of a ride's stops is drawn on that ride; one made while parked has a row of its own.
         // Each goes with one ride: the one it was made in, else the one it was made just after.

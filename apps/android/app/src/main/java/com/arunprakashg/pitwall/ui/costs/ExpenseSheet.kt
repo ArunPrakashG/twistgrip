@@ -133,7 +133,7 @@ internal fun ExpenseSheet(expense: Expense, since: LocalDate?, onDismiss: () -> 
 }
 
 @Composable
-private fun TypedField(
+internal fun TypedField(
     label: String, value: String, onValue: (String) -> Unit, empty: String, words: String, tag: String, keyboard: KeyboardType,
     before: String = "", after: String = "",
 ) {
@@ -161,7 +161,7 @@ private fun TypedField(
 }
 
 @Composable
-private fun DayField(label: String, day: LocalDate, tag: String, onOpen: () -> Unit) {
+internal fun DayField(label: String, day: LocalDate, tag: String, format: (LocalDate) -> String = DocumentReminders::date, onOpen: () -> Unit) {
     val c = Pitwall.colors
     Column(
         Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(c.bg2)
@@ -169,7 +169,7 @@ private fun DayField(label: String, day: LocalDate, tag: String, onOpen: () -> U
     ) {
         DataLabel(label)
         Spacer(Modifier.height(4.dp))
-        BasicText(DocumentReminders.date(day), style = Pitwall.type.bodyStrong.copy(fontSize = 18.sp, lineHeight = 24.sp, color = c.text1))
+        BasicText(format(day), style = Pitwall.type.bodyStrong.copy(fontSize = 18.sp, lineHeight = 24.sp, color = c.text1))
     }
 }
 

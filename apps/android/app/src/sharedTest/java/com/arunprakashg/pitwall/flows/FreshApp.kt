@@ -15,7 +15,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
@@ -123,7 +122,7 @@ fun ComposeTestRule.awaitNode(matcher: androidx.compose.ui.test.SemanticsMatcher
 }
 
 /** Press and keep holding until a hold-to-confirm button fires. */
-fun AndroidComposeTestRule<*, *>.hold(node: SemanticsNodeInteraction) {
+fun ComposeTestRule.hold(node: SemanticsNodeInteraction) {
     node.performTouchInput { down(center) }
     mainClock.advanceTimeBy(1_500)
     waitForIdle()

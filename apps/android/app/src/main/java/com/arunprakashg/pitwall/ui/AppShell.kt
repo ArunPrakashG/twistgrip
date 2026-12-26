@@ -155,6 +155,9 @@ sealed interface Route {
     data class RideDetail(val id: Long, val share: Boolean = false) : Route
     /** A route ridden again and again, by any ride on it. */
     data class RegularRoute(val rideId: Long) : Route
+    /** Several days' rides as one; [EditLongTrip] with 0 makes a new one. */
+    data class LongTrip(val id: Long) : Route
+    data class EditLongTrip(val id: Long) : Route
     /** The regular routes the rider left out. */
     data object LeftOutRoutes : Route
     /** One worked-out trip, by its first ride's uuid. */
@@ -180,6 +183,8 @@ sealed interface Route {
         fun save(r: Route): String = when (r) {
             is RideDetail -> "RideDetail:${r.id}"
             is RegularRoute -> "RegularRoute:${r.rideId}"
+            is LongTrip -> "LongTrip:${r.id}"
+            is EditLongTrip -> "EditLongTrip:${r.id}"
             is RecordDetail -> "Record:${r.kind}"
             is TripDetail -> "Trip:${r.key}"
             is ShareMonth -> "ShareMonth:${r.month}${if (r.year) ":year" else ""}"
@@ -204,6 +209,8 @@ sealed interface Route {
             s.startsWith("RideDetail:") -> RideDetail(s.substringAfter(':').toLong())
             s.startsWith("Share:") -> RideDetail(s.substringAfter(':').toLong(), share = true)
             s.startsWith("RegularRoute:") -> RegularRoute(s.substringAfter(':').toLong())
+            s.startsWith("LongTrip:") -> LongTrip(s.substringAfter(':').toLong())
+            s.startsWith("EditLongTrip:") -> EditLongTrip(s.substringAfter(':').toLong())
             s.startsWith("Record:") -> RecordDetail(s.substringAfter(':'))
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
             s.startsWith("ShareMonth:") -> s.split(':').let { ShareMonth(it[1], year = it.size > 2) }
@@ -392,10 +399,18 @@ fun AppShell(
                             onOpenRecord = { go(Route.RecordDetail(it.key)) },
                             onOpenLaunch = { go(Route.LaunchTimer) },
                             onOpenRoute = { go(Route.RegularRoute(it)) },
+                            onOpenTrip = { go(Route.LongTrip(it)) },
+                            onMakeTrip = { go(Route.EditLongTrip(0)) },
                             modifier = Modifier.statusBarsPadding(),
                         )
                         is Route.RideDetail -> RideDetailScreen(route.id, onBack = { back() }, modifier = Modifier.statusBarsPadding().navigationBarsPadding(), autoShare = route.share, onOpenRoute = { go(Route.RegularRoute(it)) }, onOpenCrash = { go(Route.Crash(it)) })
                         is Route.RegularRoute -> com.arunprakashg.pitwall.ui.logbook.RegularRouteScreen(route.rideId, onBack = { back() }, modifier = pushed)
+                        is Route.LongTrip -> com.arunprakashg.pitwall.ui.longtrip.LongTripScreen(
+                            route.id, onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, onEdit = { go(Route.EditLongTrip(route.id)) }, modifier = pushed,
+                        )
+                        is Route.EditLongTrip -> com.arunprakashg.pitwall.ui.longtrip.EditLongTripScreen(
+                            route.id, onBack = { back() }, onSaved = { id -> back(); if (route.id == 0L) go(Route.LongTrip(id)) }, modifier = pushed,
+                        )
                         Route.LeftOutRoutes -> com.arunprakashg.pitwall.ui.logbook.LeftOutRoutesScreen(onBack = { back() }, modifier = pushed)
                         Route.Settings -> SettingsScreen(
                             bikeName = state.bikeName, bikeAddress = state.bikeAddress, link = state.link,

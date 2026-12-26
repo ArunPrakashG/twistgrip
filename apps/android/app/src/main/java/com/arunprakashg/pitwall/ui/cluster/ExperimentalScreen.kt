@@ -21,6 +21,7 @@ import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Navigation
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.TurnLeft
 import androidx.compose.material.icons.outlined.TurnRight
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -79,6 +80,7 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
     val context = LocalContext.current
     val settings = remember { Settings(context) }
     var nav by remember { mutableStateOf(settings.labsNav) }
+    var route by remember { mutableStateOf(settings.labsRoute) }
     var music by remember { mutableStateOf(settings.labsMusic) }
     var message by remember { mutableStateOf(settings.labsMessage) }
     var messageText by remember { mutableStateOf(settings.customMessage) }
@@ -123,7 +125,7 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
         // The rest is for a cluster that can show it.
         if (!model.clusterFeatures) return@DetailScaffold
         Spacer(Modifier.height(32.dp))
-        SentNow(nav, music, message, access)
+        SentNow(nav, route, music, message, access)
 
         // The fix comes up to the top while something that is on can't work without it.
         if (blocked) NotificationAccess(access, needed = true) { showDisclosure = true }
@@ -137,6 +139,10 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
                 nav = it; settings.labsNav = it
                 if (!it) Guidance.stop()
                 if (it && !access) showDisclosure = true
+            }
+            SwitchRow("Planned route", "The next turn of a route file you follow shows on the cluster", route, "labs-route", icon = Icons.Outlined.Route) {
+                route = it; settings.labsRoute = it
+                if (!it) Guidance.onRoute(null)
             }
             SwitchRow("Now playing", "Song and artist", music, "labs-music", icon = Icons.Outlined.MusicNote) {
                 music = it; settings.labsMusic = it
@@ -222,11 +228,11 @@ private fun NotificationAccess(access: Boolean, needed: Boolean, onAsk: () -> Un
 
 /** What is going to the cluster this moment, or why nothing is. */
 @Composable
-private fun SentNow(nav: Boolean, music: Boolean, message: Boolean, access: Boolean) {
+private fun SentNow(nav: Boolean, route: Boolean, music: Boolean, message: Boolean, access: Boolean) {
     val c = Pitwall.colors
     val link by BikeRepository.link.collectAsState()
     val guiding by Guidance.step.collectAsState()
-    val step = guiding?.takeIf { nav }
+    val step = guiding?.takeIf { nav || route }
     val track = Labs.nowPlaying.value?.takeIf { music }
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.bg1).padding(16.dp)) {
         DataLabel("SENT TO THE CLUSTER NOW")
@@ -260,6 +266,7 @@ private fun SentNow(nav: Boolean, music: Boolean, message: Boolean, access: Bool
                             music && !access -> "Twistgrip can’t see what’s playing yet. Allow notification access."
                             nav && music -> "Start a route in Google Maps, or play a song."
                             nav -> "Start a route in Google Maps."
+                            route -> "Follow a route file that has turns in it. It's under Trips."
                             music -> "Play a song."
                             message -> "Your message goes when the bike switches on."
                             else -> "Everything below is off."

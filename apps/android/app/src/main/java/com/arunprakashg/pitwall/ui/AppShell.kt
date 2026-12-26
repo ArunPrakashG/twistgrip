@@ -111,6 +111,11 @@ sealed interface Route {
     data object Cockpit : Route
     data object LiveData : Route
     data object Trips : Route
+    /** Route files to follow, the ones opened before first. */
+    data object PlannedRoutes : Route
+    data class PlannedRoute(val id: Long) : Route
+    /** A GPX file another app handed over. Not kept over a restart: the permission to read it is gone by then. */
+    data class OpenGpx(val uri: String) : Route
     /** The trip meters the rider starts and resets by hand. */
     data object TripMeters : Route
     data object Records : Route
@@ -178,6 +183,8 @@ sealed interface Route {
             is Crash -> "Crash:${r.uuid}"
             is AddDocument -> "AddDocument:${r.bikeId}"
             is Document -> "Document:${r.id}"
+            is PlannedRoute -> "PlannedRoute:${r.id}"
+            is OpenGpx -> PlannedRoutes.toString()
             is Join -> "Join:${r.token}"
             is Group -> "Group:${r.id}"
             is LiveRide -> "LiveRide:${r.session}"
@@ -200,9 +207,10 @@ sealed interface Route {
             s.startsWith("Crash:") -> Crash(s.substringAfter(':'))
             s.startsWith("AddDocument:") -> AddDocument(s.substringAfter(':').toLong())
             s.startsWith("Document:") -> Document(s.substringAfter(':'))
+            s.startsWith("PlannedRoute:") -> PlannedRoute(s.substringAfter(':').toLong())
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
-                Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, Alerts, LaunchTimer, FindBike,
+                Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, PlannedRoutes, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, Alerts, LaunchTimer, FindBike,
                 Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
@@ -349,8 +357,14 @@ fun AppShell(
                             onShare = { go(Route.RideDetail(route.rideId, share = true)) }, onOpenRide = { go(Route.RideDetail(route.rideId)) }, modifier = pushed,
                         )
                         Route.Trips -> com.arunprakashg.pitwall.ui.trips.AutoTripsScreen(
-                            onBack = { back() }, onOpenTrip = { go(Route.TripDetail(it)) }, onOpenMeters = { go(Route.TripMeters) }, modifier = pushed,
+                            onBack = { back() }, onOpenTrip = { go(Route.TripDetail(it)) }, onOpenMeters = { go(Route.TripMeters) },
+                            onOpenPlanned = { go(com.arunprakashg.pitwall.routes.PlannedRide.following.value?.let { Route.PlannedRoute(it.id) } ?: Route.PlannedRoutes) }, modifier = pushed,
                         )
+                        Route.PlannedRoutes -> com.arunprakashg.pitwall.ui.routes.PlannedRoutesScreen(null, onBack = { back() }, onOpen = { go(Route.PlannedRoute(it)) }, modifier = pushed)
+                        is Route.OpenGpx -> com.arunprakashg.pitwall.ui.routes.PlannedRoutesScreen(
+                            route.uri, onBack = { back() }, onOpen = { id -> if (backStack.lastOrNull() == route) { back(); go(Route.PlannedRoutes) }; go(Route.PlannedRoute(id)) }, modifier = pushed,
+                        )
+                        is Route.PlannedRoute -> com.arunprakashg.pitwall.ui.routes.PlannedRouteScreen(route.id, onBack = { back() }, modifier = pushed)
                         Route.TripMeters -> com.arunprakashg.pitwall.ui.trips.TripsScreen(onBack = { back() }, modifier = pushed)
                         is Route.TripDetail -> com.arunprakashg.pitwall.ui.trips.TripDetailScreen(
                             route.key, onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, modifier = pushed,

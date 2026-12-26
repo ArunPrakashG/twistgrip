@@ -348,6 +348,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("nav_on_cluster", oldLabsOn && p.getBoolean("labs_nav", false))
         set(v) = p.edit().putBoolean("nav_on_cluster", v).apply()
 
+    /** The next turn of the route file being followed, on the cluster. Needs no notification access. */
+    var labsRoute: Boolean
+        get() = p.getBoolean("route_on_cluster", false)
+        set(v) = p.edit().putBoolean("route_on_cluster", v).apply()
+
     /** The playing track on the cluster. Needs notification access. */
     var labsMusic: Boolean
         get() = p.getBoolean("music_on_cluster", oldLabsOn && p.getBoolean("labs_music", false))
@@ -362,7 +367,7 @@ class Settings(context: Context) {
     val wantsNotificationAccess: Boolean get() = labsNav || labsMusic
 
     /** How many of the Experimental page's switches are on. */
-    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsMusic, labsMessage).count { it }
+    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsRoute, labsMusic, labsMessage).count { it }
 
     /** Last month's cards that have been opened, "2026-11/3" for bike 3, so Insights stops offering them. */
     var monthCardsOpened: Set<String>

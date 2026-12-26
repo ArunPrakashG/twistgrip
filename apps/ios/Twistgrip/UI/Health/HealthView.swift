@@ -29,7 +29,7 @@ struct HealthView: View {
                     tyres(bike.telemetry, live: live)
                 }
                 .padding(.horizontal, Space.s20)
-                .padding(.bottom, Space.s24)
+                .pageEnd()
             }
             .scrollIndicators(.hidden)
         }

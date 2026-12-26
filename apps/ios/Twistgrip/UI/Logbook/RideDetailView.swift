@@ -31,7 +31,7 @@ struct RideDetailView: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
             }
             .padding(.horizontal, Space.s20)
-            .padding(.bottom, Space.s24)
+            .pageEnd()
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)

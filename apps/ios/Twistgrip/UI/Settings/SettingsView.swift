@@ -131,6 +131,7 @@ struct SettingsView: View {
                     } label: {
                         ListRow(title: "Temperature offset", detail: "If a cold engine reads 15 °C too warm, pick +40", systemImage: "thermometer.medium")
                     }
+                    .pickerStyle(.navigationLink)
                     .onChange(of: tempOffset) { _, v in EngineTemp.offset = v }
                 }
 
@@ -159,7 +160,7 @@ struct SettingsView: View {
                     .font(TGFont.caption).foregroundStyle(Pal.tx4)
             }
             .padding(.horizontal, Space.s20)
-            .padding(.bottom, Space.s24)
+            .pageEnd()
         }
         .scrollIndicators(.hidden)
         .background(Pal.bg0)

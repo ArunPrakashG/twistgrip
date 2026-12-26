@@ -16,6 +16,8 @@ final class Recorder {
     static let sampleEvery: TimeInterval = 1
 
     private(set) var current: Ride?
+    /// Called when a ride ends, with the ride, or nil when it was too short to keep.
+    var onFinished: ((Ride?) -> Void)?
     private let context: ModelContext
     private let bike: BikeModel
     private let location: LocationKeeper
@@ -111,9 +113,9 @@ final class Recorder {
         if let moving = r.sortedSamples.last(where: { $0.speedKmh > 0 }) {
             r.end = r.start.addingTimeInterval(moving.t + 1)
         }
-        if r.duration < Ride.minDuration || r.distanceKm < Ride.minDistanceKm {
-            context.delete(r)
-        }
+        let keep = r.duration >= Ride.minDuration && r.distanceKm >= Ride.minDistanceKm
+        if !keep { context.delete(r) }
         try? context.save()
+        onFinished?(keep ? r : nil)
     }
 }

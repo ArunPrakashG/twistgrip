@@ -6,6 +6,8 @@ struct RootView: View {
     @AppStorage(Prefs.firstRunDone) private var firstRunDone = false
     @State private var tab: Tab = .garage
     @State private var cockpit = false
+    /// The ride a tap on the lock screen asked for, by its start.
+    @State private var rideToOpen: Date?
     @Environment(BikeModel.self) private var bike
 
     var body: some View {
@@ -19,6 +21,16 @@ struct RootView: View {
             }
         }
         .fullScreenCover(isPresented: $cockpit) { CockpitView() }
+        .onOpenURL { url in
+            guard firstRunDone, let link = RideLink(url) else { return }
+            switch link {
+            case .cockpit: cockpit = true
+            case .ride(let start):
+                cockpit = false
+                tab = .logbook
+                rideToOpen = start
+            }
+        }
         .onAppear {
             if LaunchArgs.has("-openCockpit") { cockpit = true }
             if let t = LaunchArgs.value("-tab") {
@@ -30,7 +42,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch tab {
         case .garage: NavigationStack { GarageView() }
-        case .logbook: NavigationStack { LogbookView() }
+        case .logbook: NavigationStack { LogbookView(rideToOpen: $rideToOpen) }
         case .fuel: NavigationStack { FuelView() }
         case .settings: NavigationStack { SettingsView() }
         }

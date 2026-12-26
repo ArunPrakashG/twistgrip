@@ -154,4 +154,6 @@ enum Prefs {
     static let cockpitTheme = "cockpitTheme"
     /// Keep the phone awake while the cockpit is open. On by default, as on Android.
     static let keepScreenOn = "keepScreenOn"
+    /// The ride in progress on the lock screen. On by default: it shows no route, place or name.
+    static let rideOnLockScreen = "rideOnLockScreen"
 }

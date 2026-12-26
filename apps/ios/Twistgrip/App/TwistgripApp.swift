@@ -12,6 +12,7 @@ struct TwistgripApp: App {
                 .environment(app.recorder)
                 .environment(app.location)
                 .environment(app.alerts)
+                .environment(app.lockScreen)
                 .modelContainer(app.container)
                 .preferredColorScheme(.dark)
         }
@@ -27,6 +28,7 @@ final class AppServices {
     let location = LocationKeeper()
     let recorder: Recorder
     let alerts: AlertCenter
+    let lockScreen: LockScreenRide
 
     init() {
         let inMemory = LaunchArgs.has("-uiPreview")
@@ -38,6 +40,7 @@ final class AppServices {
         }
         recorder = Recorder(context: container.mainContext, bike: bike, location: location)
         alerts = AlertCenter(context: container.mainContext, bike: bike, recorder: recorder)
+        lockScreen = LockScreenRide(bike: bike, recorder: recorder)
         bike.ble.configure(profile: bike.profile)
 
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.

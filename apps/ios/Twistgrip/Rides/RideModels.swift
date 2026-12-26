@@ -50,6 +50,13 @@ final class Ride {
         return kept ?? startFuelPct.flatMap { a in endFuelPct.map { max(0, a - $0) } }
     }
 
+    /// Economy by the gauge, once it has dropped enough to say anything. The same floor as Android's
+    /// `FuelCost.MIN_GAUGE_PCT`. Reads every sample.
+    var kmPerLitre: Double? {
+        guard let used = fuelUsedPct(sortedSamples), used >= 3 else { return nil }
+        return distanceKm / (Tank.litres * Double(used) / 100)
+    }
+
     var title: String {
         let h = Calendar.current.component(.hour, from: start)
         switch h {

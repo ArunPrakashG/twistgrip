@@ -12,6 +12,9 @@ struct SettingsView: View {
     @AppStorage("engineTempOffset") private var tempOffset = EngineTemp.offsetA
     @AppStorage(Prefs.cockpitTheme) private var cockpitTheme = CockpitTheme.night
     @AppStorage(Prefs.keepScreenOn) private var keepScreenOn = true
+    @AppStorage(Prefs.rideOnLockScreen) private var rideOnLockScreen = true
+    @Environment(LockScreenRide.self) private var lockScreen
+    @Environment(\.openURL) private var openURL
     @State private var disclosure = false
     @State private var confirmForget = false
     @State private var confirmWipe = false
@@ -81,6 +84,20 @@ struct SettingsView: View {
                         ListRow(title: "Keep screen on", detail: "While the cockpit is open", systemImage: "iphone")
                     }
                     .tint(Pal.volt)
+                    divider
+                    if lockScreen.allowed {
+                        Toggle(isOn: $rideOnLockScreen) {
+                            ListRow(title: "Ride on the lock screen", detail: "Time, distance and fuel. No route or place is shown.",
+                                    systemImage: "lock.iphone")
+                        }
+                        .tint(Pal.volt)
+                        .onChange(of: rideOnLockScreen) { _, on in lockScreen.switched(on: on) }
+                    } else {
+                        ListRow(title: "Ride on the lock screen", detail: "Live Activities are off for Twistgrip in iOS Settings",
+                                systemImage: "lock.iphone") {
+                            Button("Open") { openURL(URL(string: UIApplication.openSettingsURLString)!) }.foregroundStyle(Pal.volt)
+                        }
+                    }
                 }
 
                 section("Alerts") {

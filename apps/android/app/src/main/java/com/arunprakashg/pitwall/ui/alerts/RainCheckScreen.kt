@@ -225,7 +225,7 @@ private fun Hours(f: RainCheck.Forecast) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.bg1).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp).testTag("rain-hours")) {
         DataLabel("CHANCE OF RAIN, %")
         Spacer(Modifier.height(12.dp))
-        Row(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = spoken }.testTag("rain-chart"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(Modifier.fillMaxWidth().testTag("rain-chart").clearAndSetSemantics { contentDescription = spoken }, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             f.hours.forEach { h ->
                 val likely = (h.pct ?: 0) >= RainCheck.LIKELY
                 Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {

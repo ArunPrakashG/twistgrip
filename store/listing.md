@@ -75,13 +75,13 @@ The App Store images come from the iPhone app instead: Debug-build captures from
 
 ## App Store
 
-The iOS listing in App Store Connect. The app is in a public TestFlight beta. Version 1.0 went to App Review on 19 Dec 2026, and App Review asked for more information under guideline 2.1. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
+The iOS listing in App Store Connect. The app is also in a public TestFlight beta. The text below is for version 1.1.0, the first with group rides and the lock screen. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
 
 | Field | Limit | Text |
 |---|---|---|
 | Name | 30 | Twistgrip |
 | Subtitle | 30 | Live cockpit for your bike |
-| Promotional text | 170 | Your bike's speed, revs, gear and fuel, live on your phone. Every ride recorded and replayable, with what it cost. Free, no account, no ads. |
+| Promotional text | 170 | Your bike's speed, revs, gear and fuel, live on your phone. Every ride recorded and replayable, with what it cost. Free, no account needed, no ads. |
 | Keywords | 100 | motorcycle,bike,dashboard,speedometer,rpm,tachometer,ride log,fuel,mileage,trip,gps,bluetooth,rider |
 | Category | | Utilities, then Navigation |
 | Age rating | | 4+ |
@@ -107,6 +107,15 @@ FUEL THAT MAKES SENSE
 • What each ride burned and what it cost, priced from your own fill-ups
 • Economy by speed, so you know where your mileage goes
 
+ON YOUR LOCK SCREEN
+• The ride in progress on the lock screen and in the Dynamic Island
+
+RIDE WITH A GROUP
+• Start a group, or join one with a link. All you pick is a name
+• On a group ride, see how far away everyone is, who has stopped and who is low on fuel
+• Compare efficiency afterwards. Never top speed
+• Riders on iPhone and Android can be in the same group
+
 HEALTH BEFORE YOU RIDE
 • Battery, engine temperature and fault lights from the cluster
 • Alerts for an indicator left on, low fuel, or the key left on
@@ -115,7 +124,7 @@ MORE THAN ONE BIKE
 • Each bike keeps its own rides, fuel log and figures
 
 PRIVATE BY DESIGN
-• No sign-in and no ads. Rides stay on your phone
+• No sign-in and no ads. Your rides stay on your phone. Only the ones you take on a group ride go to that group
 
 Try it without a bike: the demo bike invents a ride so you can explore every screen.
 
@@ -123,21 +132,38 @@ Built and tested first on the Apache RTR 310. Other TVS bikes with the same Blue
 
 Twistgrip is an independent app. It is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache" and "RTR" are trademarks of their owners.
 
+### What's new in 1.1.0
+
+• Ride with a group: start one or join with a link, then see how far away everyone is, who has stopped and who is low on fuel.
+• Compare efficiency after a group ride.
+• The ride in progress on your lock screen and in the Dynamic Island.
+• The end of a page no longer hides behind the tab bar.
+
 ### Review notes
 
-Answers to App Review's guideline 2.1 questions (19 Dec 2026), kept in the Notes field. The reply also needs a screen recording from a real iPhone, starting at launch.
+Kept in the Notes field. They answer App Review's guideline 2.1 questions (19 Dec 2026) and, since 1.1.0, explain groups.
+
+New in 1.1.0: optional group rides, and a Live Activity that shows the ride being recorded.
 
 Purpose and audience: Twistgrip is for people who own a TVS motorcycle with a Bluetooth instrument cluster, such as the Apache RTR 310. It connects to the rider's own bike over Bluetooth LE and shows what the bike reports (speed, revs, gear, fuel, range and warnings) as a live cockpit on the phone. It records each ride with its route, keeps a logbook, and works out fuel use and cost from the rider's own fill-ups. Without it these figures are only on the bike's small cluster and are not kept anywhere.
 
-How to review it: no sign-in, account or sample files are needed. Without a motorcycle, open the app and tap "Explore with a demo bike" on the first screen. The demo bike plays an invented ride, so every screen (cockpit, Garage, logbook, ride replay, fuel, insights) has data. Tap Stop in the banner to end the demo. With a real bike, tap "Pair my bike", turn the bike's key on and follow the steps on screen.
+How to review it: no sign-in or sample files are needed. Without a motorcycle, open the app and tap "Explore with a demo bike" on the first screen. The demo bike plays an invented ride, so every screen (cockpit, Garage, logbook, ride replay, fuel, insights) has data. Tap Stop in the banner to end the demo. With a real bike, tap "Pair my bike", turn the bike's key on and follow the steps on screen.
 
-External services: none. The app has no server, no sign-in service, no analytics, no ads, no payments and no AI. It uses Apple frameworks on the phone: Core Bluetooth to talk to the bike, Core Location and MapKit for ride routes and where the bike was parked, and on-device storage for rides. Location is used only while a ride records, and to remember where the bike was parked. The only links out are the privacy policy and the project's source code page, which open in Safari.
+Groups (Settings, then Groups) are optional and the rest of the app works without them. To try them, type any name and tap Continue. That makes the account: there is no email, password or sign-in. Tap New group, give it a title and create it. "Share a link" and "QR code" make an invite that a second iPhone can join with. Live positions and scores need a real motorcycle, because the demo bike's invented ride is never sent to a group. The attached video shows joining a group, reporting and blocking a rider, unblocking them, and deleting the account. It was recorded in the iOS Simulator with made-up riders.
 
-Regions: the app works the same in every region. The bikes it supports are sold mainly in India, but nothing in the app changes by region.
+User-generated content: a rider's name, and a group's title, description and picture. Only the members of a group can see them, and a group can only be joined with a link from one of its members. There is no public list, search or chat. Tap a rider in a group for Report and Block. "Report this group" is at the end of the group's page. Reports come to the developer, who can remove a group or an account. A blocked rider and the person who blocked them no longer see each other in any group. The list of blocked riders, with Unblock, is on the Groups page. A group's owner and admins can remove a rider. Terms of use and the privacy policy are linked where the account is made.
 
-Regulation and third-party material: the app is not in a regulated industry. It is an independent app and is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache" and "RTR" appear only to say which bikes it works with, and the app uses no TVS logos, artwork or assets. It talks only to the rider's own motorcycle.
+Account deletion: Settings, Groups, "Delete group account". It removes the account and everything in it from the server straight away.
 
-In-App Purchase: none. The app is free and has nothing to buy. There are no accounts, no user-generated content and no paid features.
+Location in the background: a ride keeps recording its route while the iPhone is locked. During a group ride the rider joined, their position also goes to the server so the others can see how far away they are. They see a distance, not a place. Afterwards the group sees the route without its first and last km. Buttons to tell the group "fuel", "break" or "help" show once the server offers them.
+
+External services: one, and only for groups. Twistgrip's own server holds the group account, the group and the rides taken on group rides. Without a group, nothing is sent to it. There is no third-party sign-in service, no analytics, no ads, no payments and no AI. The app also uses Apple frameworks on the phone: Core Bluetooth to talk to the bike, Core Location and MapKit for ride routes and where the bike was parked, and on-device storage for rides. Location is used only while a ride records, and to remember where the bike was parked. The links out are the privacy policy, the terms of use and the project's source code page, which open in Safari.
+
+Regions: the app works the same in every region. The bikes it supports are sold mainly in India.
+
+Regulation and third-party material: the app is not in a regulated industry. It is an independent app and is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache" and "RTR" appear only to say which bikes it works with, and the app uses no TVS logos, artwork or assets.
+
+In-App Purchase: none. The app is free and has nothing to buy.
 
 ## Wear OS
 

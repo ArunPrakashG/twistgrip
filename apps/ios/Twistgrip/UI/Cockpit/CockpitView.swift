@@ -1,4 +1,5 @@
 import SwiftUI
+import TwistgripGroups
 import TwistgripProtocol
 
 /// The live cockpit: rev gauge, speed and gear in the middle, the throttle trace and the ride's numbers below.
@@ -6,26 +7,41 @@ struct CockpitView: View {
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
     @AppStorage(Prefs.keepScreenOn) private var keepScreenOn = true
     @AppStorage(Prefs.cockpitTheme) private var theme = CockpitTheme.night
+    @Environment(GroupRide.self) private var group
+    /// When the group's signals close by themselves. Nil while they're closed.
+    @State private var panelUntil: Date?
+    /// When this rider's own signal got through, so its card can make way.
+    @State private var sentAt: Date?
     private var p: Palette { theme.palette }
+    private var grouped: Bool { group.on && group.takesSignals }
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 20)) { ctx in
             let live = bike.isLive(at: ctx.date)
             let t = bike.telemetry
             GeometryReader { geo in
+                let panel = grouped && panelUntil != nil
+                let note = panel ? nil : note(ctx.date)
                 VStack(spacing: Space.s12) {
                     topBar(ctx.date, live: live)
-                    IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
-                    RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
-                             gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
-                        // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
-                        .frame(height: min(geo.size.width - Space.s32, max(180, geo.size.height - 450)))
-                    ThrottleTrace(samples: bike.throttleTrace, now: ctx.date, current: live ? t.value(Field.throttlePct) : nil)
-                    tiles(t, live: live)
-                    Spacer(minLength: 0)
-                    HoldToLeave { dismiss() }
+                    if panel {
+                        signalPanel(ctx.date, speed: live ? t.value(Field.speedKmh) : nil)
+                    } else {
+                        note
+                        IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
+                        RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
+                                 gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
+                            // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
+                            .frame(height: min(geo.size.width - Space.s32, max(180, geo.size.height - (grouped ? 462 : 450))))
+                        // Whatever the group says takes the trace's place for a few seconds, so nothing else moves.
+                        if note == nil { ThrottleTrace(samples: bike.throttleTrace, now: ctx.date, current: live ? t.value(Field.throttlePct) : nil) }
+                        tiles(t, live: live)
+                        Spacer(minLength: 0)
+                        HoldToLeave { dismiss() }
+                    }
                 }
                 .padding(.horizontal, Space.s16)
                 .padding(.bottom, Space.s8)
@@ -37,11 +53,82 @@ struct CockpitView: View {
         .animation(.easeInOut(duration: 0.3), value: theme)
         .onAppear { UIApplication.shared.isIdleTimerDisabled = keepScreenOn }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onChange(of: phase, initial: true) { _, now in group.cockpitShowing = now == .active }
+        .onDisappear { group.cockpitShowing = false }
+        .onChange(of: group.mine?.sent, initial: true) { _, sent in sentAt = sent == true ? .now : nil }
+        .task(id: panelUntil) {
+            guard let until = panelUntil else { return }
+            try? await Task.sleep(for: .seconds(until.timeIntervalSinceNow))
+            if !Task.isCancelled { panelUntil = nil }
+        }
         .statusBarHidden()
     }
 
     private func modeName(_ t: Telemetry) -> String? {
         t.value(Field.rideMode).map { "Mode \($0)" }
+    }
+
+    // MARK: The group
+
+    /// What has just come in from the group, or how this rider's own signal is doing. Nil when neither is new.
+    private func note(_ now: Date) -> AnyView? {
+        guard grouped else { return nil }
+        if let n = group.signals.news, n.fresh(now) {
+            return AnyView(SignalCard(kind: n.kind, title: "\(n.name) \(n.kind.says)", detail: group.rider(n.short)?.whereText) { EmptyView() }
+                .accessibilityElement(children: .combine).accessibilityIdentifier("signal-news"))
+        }
+        // One that's still waiting for a connection stays until it's gone. A sent one makes way.
+        if let mine = group.mine, sentAt.map({ now.timeIntervalSince($0) < SignalNews.shownS }) ?? true {
+            return AnyView(SentCard(mine: mine) { group.takeBack() })
+        }
+        return nil
+    }
+
+    /// The four signals in place of the gauges, with the speed still there. It closes by itself.
+    private func signalPanel(_ now: Date, speed: Int?) -> some View {
+        let left = max(0, Int((panelUntil ?? now).timeIntervalSince(now).rounded(.up)))
+        return ScrollView {
+            VStack(alignment: .leading, spacing: Space.s12) {
+                ForEach(group.standing(now).prefix(3), id: \.signal.id) { SignalLine(signal: $0.signal, now: now, name: $0.name) }
+                if let mine = group.mine { SentCard(mine: mine) { group.takeBack() } }
+                SignalTiles { group.tell($0); panelUntil = nil }
+                HStack(alignment: .firstTextBaseline, spacing: Space.s4) {
+                    Text(speed.map(String.init) ?? "–").font(TGFont.archivo(44, width: 66, weight: 700)).monospacedDigit().foregroundStyle(p.tx1)
+                    Text("km/h").font(TGFont.bodyS).foregroundStyle(p.tx3)
+                    Spacer()
+                    if left <= 60 { Text("Closes by itself in \(left) s").font(TGFont.archivo(13)).monospacedDigit().foregroundStyle(p.tx3) }
+                }
+                Button { panelUntil = nil } label: {
+                    Text("Close").font(TGFont.button).foregroundStyle(p.tx1).frame(maxWidth: .infinity, minHeight: 56).background(p.bg2, in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .accessibilityIdentifier("signal-panel")
+    }
+
+    private func groupButton(_ now: Date) -> some View {
+        let open = panelUntil != nil
+        let standing = group.standing(now)
+        return Button {
+            // Long enough to hear all of it.
+            panelUntil = open ? nil : .now.addingTimeInterval(UIAccessibility.isVoiceOverRunning ? 120 : 10)
+        } label: {
+            Image(systemName: "person.2").font(.system(size: 20, weight: .medium))
+                .foregroundStyle(open ? p.accent : p.tx1)
+                .frame(width: 56, height: 56).background(p.bg2, in: Circle())
+                .overlay { if open { Circle().strokeBorder(p.accent, lineWidth: 2) } }
+                .overlay(alignment: .topTrailing) {
+                    if !standing.isEmpty {
+                        Circle().fill(standing.contains { $0.signal.kind == .help } ? p.danger : p.warn).frame(width: 12, height: 12).padding(Space.s8)
+                    }
+                }
+        }
+        .accessibilityLabel(open ? "Close" : "Tell the group")
+        .accessibilityValue(standing.map { "\($0.name) \($0.signal.kind.says)" }.joined(separator: ", "))
+        .accessibilityIdentifier("cockpit-group")
     }
 
     private func topBar(_ now: Date, live: Bool) -> some View {
@@ -61,13 +148,22 @@ struct CockpitView: View {
                 Text(bike.lastFrameAt == nil ? "NO DATA" : "STALE").font(TGFont.label).tracking(1).foregroundStyle(p.warn)
             }
             Spacer()
-            Button { theme = theme == .sunlight ? .night : .sunlight } label: {
-                Image(systemName: theme == .sunlight ? "sun.max.fill" : "sun.max")
-                    .frame(width: 44, height: 44).background(p.bg2, in: Circle())
+            if grouped { groupButton(now) }
+            if grouped, panelUntil != nil {
+                Button { panelUntil = nil } label: {
+                    Image(systemName: "xmark").font(.system(size: 18, weight: .semibold)).foregroundStyle(p.tx1)
+                        .frame(width: 56, height: 56).background(p.bg2, in: Circle())
+                }
+                .accessibilityLabel("Close")
+            } else {
+                Button { theme = theme == .sunlight ? .night : .sunlight } label: {
+                    Image(systemName: theme == .sunlight ? "sun.max.fill" : "sun.max")
+                        .frame(width: 44, height: 44).background(p.bg2, in: Circle())
+                }
+                .foregroundStyle(theme == .sunlight ? p.accent : p.tx2)
+                .accessibilityLabel("Sunlight colours")
+                .accessibilityValue(theme == .sunlight ? "On" : "Off")
             }
-            .foregroundStyle(theme == .sunlight ? p.accent : p.tx2)
-            .accessibilityLabel("Sunlight colours")
-            .accessibilityValue(theme == .sunlight ? "On" : "Off")
         }
         .padding(.top, Space.s8)
     }

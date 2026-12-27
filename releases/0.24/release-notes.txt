@@ -1,0 +1,12 @@
+<en-US>
+What's new in 0.24
+• Hear low fuel, speed and fault alerts in your headset.
+• Get told when rain is likely before you set off.
+• Open a GPX route and follow its turns.
+• On a group ride, tell the others you need fuel, a break or help.
+• See what the bike costs per kilometre.
+• Put a few days' rides together as one trip.
+• Make a PDF history for a buyer or a workshop.
+• Share a picture of your year.
+• A break reminder for long rides, and group invites as a QR code.
+</en-US>

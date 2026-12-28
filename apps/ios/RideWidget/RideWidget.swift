@@ -21,9 +21,9 @@ struct RideLiveActivity: Widget {
             let ride = context.state
             let stale = context.isStale
             return DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { RideStatus(ride: ride, stale: stale, short: true).padding(.leading, Space.s8) }
-                DynamicIslandExpandedRegion(.trailing) { RideNote(ride: ride, stale: stale).padding(.trailing, Space.s8) }
-                DynamicIslandExpandedRegion(.bottom) { RideValues(ride: ride, stale: stale).padding(.horizontal, Space.s8).padding(.vertical, Space.s8) }
+                DynamicIslandExpandedRegion(.leading) { RideStatus(ride: ride, stale: stale, short: true).padding(.leading, Space.s8).dynamicTypeSize(.large) }
+                DynamicIslandExpandedRegion(.trailing) { RideNote(ride: ride, stale: stale).padding(.trailing, Space.s8).dynamicTypeSize(.large) }
+                DynamicIslandExpandedRegion(.bottom) { RideValues(ride: ride, stale: stale).padding(.horizontal, Space.s8).padding(.vertical, Space.s8).dynamicTypeSize(.large) }
             } compactLeading: {
                 HStack(spacing: 6) {
                     LinkDot(stale: stale, off: Pal.tx3)
@@ -35,10 +35,12 @@ struct RideLiveActivity: Widget {
                     }
                 }
                 .padding(.leading, Space.s4)
+                .dynamicTypeSize(.large)
             } compactTrailing: {
                 Reading(value: Fmt.km(ride.distanceKm), unit: "km", font: TGFont.archivo(17, width: 66, weight: 700),
                         color: stale ? Pal.tx3 : nil)
                     .padding(.trailing, Space.s4)
+                    .dynamicTypeSize(.large)
             } minimal: {
                 Image(systemName: "gauge.with.needle").foregroundStyle(stale ? Pal.tx3 : Pal.volt)
                     .accessibilityLabel(stale ? "Ride, no link to the bike" : "Ride recording")
@@ -66,6 +68,8 @@ private struct RideCard: View {
             }
             RideValues(ride: ride, stale: stale)
         }
+        // iOS gives the card a set height.
+        .dynamicTypeSize(.large)
     }
 }
 

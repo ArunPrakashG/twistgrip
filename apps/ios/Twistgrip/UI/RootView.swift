@@ -111,12 +111,14 @@ struct TabBar: View {
         Button { tab = t } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(height: 22)
-                Text(title).font(TGFont.archivo(11, weight: 600))
+                Text(title).font(TGFont.archivo(11, weight: 600).fixed)
             }
             .foregroundStyle(tab == t ? Pal.volt : Pal.tx3)
             .frame(maxWidth: .infinity, minHeight: 48)
         }
         .accessibilityAddTraits(tab == t ? .isSelected : [])
+        // The bar stays small, as Apple's own does: with large text, holding a tab shows it large.
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: icon) }
     }
 }
 

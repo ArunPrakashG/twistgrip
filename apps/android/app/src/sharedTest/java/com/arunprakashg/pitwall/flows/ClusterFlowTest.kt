@@ -144,8 +144,10 @@ class ClusterFlowTest {
         phone(TelephonyManager.EXTRA_STATE_OFFHOOK)
         waitForSent("Status · call in call · missed 0")
         phone(TelephonyManager.EXTRA_STATE_IDLE)
-        waitForSent("Status · call ended · missed 0")
+        // The state that stops the cluster's call timer; it ignores "ended".
+        waitForSent("Status · call rejected · missed 0")
         waitForSent("Status · call idle · missed 0")
+        assertTrue(sent().toString(), sent().none { it.startsWith("Status · call ended") })
 
         // Missed calls off: an unanswered call is still rejected on the cluster but not counted.
         Cluster.clearLog()

@@ -15,6 +15,7 @@ import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.protocol.CallStatus
 import com.arunprakashg.pitwall.protocol.ClusterFrames
 import com.arunprakashg.pitwall.protocol.Handlebar
+import com.arunprakashg.pitwall.protocol.ModelProfile.StatusLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -137,8 +138,9 @@ object Calls {
                 answered = false
                 if (!wasOn) return
                 if (missed) Cluster.setCall(CallStatus.REJECTED, if (countMissed) Cluster.missedCalls + 1 else Cluster.missedCalls)
-                // Not ENDED: the RTR 310 ignores it and keeps its call timer running. TVS's app sends 2 here too.
-                else Cluster.setCall(CallStatus.REJECTED)
+                // Not ENDED: the RTR 310 ignores it and keeps its call timer running. The newer Apaches carry the call
+                // elsewhere and are documented to take ENDED; nobody has tried either value on one.
+                else Cluster.setCall(if (Cluster.statusLayout == StatusLayout.CALL_STATE_AT_18) CallStatus.ENDED else CallStatus.REJECTED)
                 settleJob?.cancel()
                 settleJob = scope.launch {
                     delay(SETTLE_MS)

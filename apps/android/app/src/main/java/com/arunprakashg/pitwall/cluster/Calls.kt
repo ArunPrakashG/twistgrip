@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.cluster
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -24,9 +25,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Calls on the cluster, the way the stock app does them: "Call" repeats every 500 ms
- * while the phone rings (the number is not read, so it never says who), the keep-alive carries the call state and missed-call count, and the
- * handlebar answers or rejects.
+ * Calls on the cluster, the way the stock app does them: the caller repeats every 500 ms while the phone rings, the
+ * keep-alive carries the call state and missed-call count, and the handlebar answers or rejects. The caller is "Call",
+ * or a name from [CallerName] if the rider turned that on. A WhatsApp call ([WhatsAppCall]) goes the same way.
  *
  * All state is touched only from [scope], which runs one task at a time.
  */
@@ -35,6 +36,15 @@ object Calls {
     private const val CALLER_EVERY_MS = 500L
     private const val RING_MAX_MS = 60_000L
     private const val SETTLE_MS = 3_000L
+
+    /** The cluster keeps the first caller it hears in a call [live, RTR 310], so that one waits this long for a name. */
+    private const val NAME_WAIT_MS = 1_500L
+    /** The phone app can show the number or the network's name just before the saved one, so a name has to stand this long. */
+    private const val NAME_STANDS_MS = 500L
+    /** The notification can come before the ringing does. Older than this, it was another call's. */
+    private const val NAME_FRESH_MS = 3_000L
+    /** WhatsApp takes the ringing notification down before the answered call's goes up. Gone for longer, the call is over. */
+    private const val APP_GONE_MS = 1_500L
 
     /** Permissions the feature asks for together. Only READ_PHONE_STATE is required. */
     val PERMISSIONS = arrayOf(
@@ -48,8 +58,16 @@ object Calls {
     private var ringing = false
     private var offHook = false
     private var answered = false
-    private var callerText = ""
+    private var callerName: String? = null
+    private var callerNameAtMs = 0L
     private var ringStartMs = 0L
+
+    // The phone and WhatsApp each have calls of their own. The cluster has room for one, so it gets the two together: see [merged].
+    @Volatile private var phoneState = TelephonyManager.EXTRA_STATE_IDLE
+    @Volatile private var appState = TelephonyManager.EXTRA_STATE_IDLE
+    @Volatile private var appCall: WhatsAppCall? = null
+    private var appKey: String? = null
+    private var appGone: Job? = null
     private var testing = false
     @Volatile private var lastHandlebar = Handlebar.NONE
 
@@ -58,7 +76,54 @@ object Calls {
 
     /** A phone state change from the broadcast, the service's own listener, or a test call from Diagnostics. */
     fun onState(context: Context, state: String?) {
-        scope.launch { apply(context.applicationContext, state) }
+        if (state == null) return
+        scope.launch { phoneState = state; apply(context.applicationContext, merged()) }
+    }
+
+    /** What the cluster hears of both calls: one that rings comes before one that is up. */
+    private fun merged() = when {
+        phoneState == TelephonyManager.EXTRA_STATE_RINGING || appState == TelephonyManager.EXTRA_STATE_RINGING -> TelephonyManager.EXTRA_STATE_RINGING
+        phoneState == TelephonyManager.EXTRA_STATE_OFFHOOK || appState == TelephonyManager.EXTRA_STATE_OFFHOOK -> TelephonyManager.EXTRA_STATE_OFFHOOK
+        else -> TelephonyManager.EXTRA_STATE_IDLE
+    }
+
+    private fun appRings() = appState == TelephonyManager.EXTRA_STATE_RINGING && phoneState != TelephonyManager.EXTRA_STATE_RINGING
+
+    /** A notification from WhatsApp, by [LabsListener]: a call that rings or is up, or anything else, which only matters if it took a call's place. */
+    fun onWhatsApp(context: Context, key: String, n: Notification) {
+        val app = context.applicationContext
+        val call = if (Settings(app).labsWhatsApp) WhatsAppCall.read(n) else null
+        if (call == null) return onWhatsAppGone(app, key)
+        scope.launch {
+            // A second one while the first is up would leave the cluster showing no call once it stops ringing.
+            if (call.ringing && appState == TelephonyManager.EXTRA_STATE_OFFHOOK) return@launch
+            appGone?.cancel()
+            val state = if (call.ringing) TelephonyManager.EXTRA_STATE_RINGING else TelephonyManager.EXTRA_STATE_OFFHOOK
+            val changed = state != appState
+            appKey = key
+            appCall = call
+            appState = state
+            if (!changed) return@launch
+            BikeLog.i(TAG, "WhatsApp call ${if (call.ringing) "rings" else "is up"}")
+            apply(app, merged())
+        }
+    }
+
+    /** WhatsApp's notification [key] went away; null for all of them, when notification access was lost. */
+    fun onWhatsAppGone(context: Context, key: String?) {
+        val app = context.applicationContext
+        scope.launch {
+            if (appKey == null || (key != null && key != appKey)) return@launch
+            appGone?.cancel()
+            appGone = scope.launch {
+                delay(APP_GONE_MS)
+                appKey = null
+                appCall = null
+                appState = TelephonyManager.EXTRA_STATE_IDLE
+                BikeLog.i(TAG, "WhatsApp call over")
+                apply(app, merged())
+            }
+        }
     }
 
     private var callback: TelephonyCallback? = null
@@ -99,10 +164,10 @@ object Calls {
         runCatching { context.applicationContext.getSystemService(TelephonyManager::class.java)?.unregisterTelephonyCallback(cb) }
     }
 
-    private fun apply(context: Context, state: String?) {
+    private fun apply(context: Context, state: String) {
         val s = Settings(context)
         // The cluster only learns that the phone is ringing from the caller frame, so answering from the handlebar needs it too.
-        val showCaller = testing || s.callsOnCluster || s.clusterHandlebar
+        val showCaller = testing || s.callsOnCluster || s.clusterHandlebar || appRings()
         val countMissed = testing || s.clusterMissed
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
@@ -110,13 +175,17 @@ object Calls {
                     ringing = true
                     answered = false
                     ringStartMs = System.currentTimeMillis()
-                    callerText = ""
+                    if (ringStartMs - callerNameAtMs > NAME_FRESH_MS) callerName = null
                 }
-                callerText = if (testing) "Twistgrip test" else "Call"
                 if (showCaller && ringJob?.isActive != true) {
                     ringJob = scope.launch {
+                        val caller = when {
+                            testing -> "Twistgrip test"
+                            appRings() -> appCall?.name ?: "WhatsApp"
+                            else -> awaitName(context) ?: "Call"
+                        }
                         while (ringing && System.currentTimeMillis() - ringStartMs < RING_MAX_MS) {
-                            Cluster.send(ClusterFrames.caller(callerText))
+                            Cluster.send(ClusterFrames.caller(caller))
                             delay(CALLER_EVERY_MS)
                         }
                     }
@@ -150,6 +219,32 @@ object Calls {
         }
     }
 
+    /** A call notification, from [LabsListener]. The name is held until the call is answered or ends, and never logged. */
+    fun onNotification(context: Context, from: String, n: Notification) {
+        val app = context.applicationContext
+        if (!Settings(app).labsCaller) return
+        val heard = CallerName.read(app, from, n) ?: return
+        scope.launch {
+            // One that doesn't say it is coming in counts only while the phone rings with no other call up: it may be that call's.
+            if (!heard.ringing && (!ringing || offHook)) return@launch
+            if (heard.name == callerName) return@launch
+            callerName = heard.name
+            callerNameAtMs = System.currentTimeMillis()
+            BikeLog.i(TAG, "caller's name heard ${if (ringing) "${callerNameAtMs - ringStartMs} ms into the ringing" else "before the ringing"}")
+        }
+    }
+
+    /** The caller's name once it has stood a moment, or null when there is none in time. At once when the rider hasn't asked for names. */
+    private suspend fun awaitName(context: Context): String? {
+        if (!Settings(context).labsCaller || !Labs.isListenerEnabled(context)) return null
+        while (ringing) {
+            val now = System.currentTimeMillis()
+            if (now - ringStartMs >= NAME_WAIT_MS || (callerName != null && now - callerNameAtMs >= NAME_STANDS_MS)) break
+            delay(50)
+        }
+        return callerName
+    }
+
     /** Diagnostics: ring for [ringMs] as "Twistgrip test", then hang up unanswered (one missed call). */
     fun testCall(context: Context, ringMs: Long = 3_000L) {
         val app = context.applicationContext
@@ -174,8 +269,34 @@ object Calls {
         if (code == last) return
         val app = context.applicationContext
         when (code) {
-            Handlebar.VOICE_ASSIST -> if (Settings(app).clusterVoice) voice(app)
-            in Handlebar.ANSWER..Handlebar.REJECT_WITH_SMS -> if (Settings(app).clusterHandlebar) scope.launch { press(app, code) }
+            Handlebar.VOICE_ASSIST -> {
+                val on = Settings(app).clusterVoice
+                LastButton.heard(app, "Voice", if (on) "" else "Voice button is off.")
+                if (on) voice(app)
+            }
+            in Handlebar.ANSWER..Handlebar.REJECT_WITH_SMS -> {
+                val on = Settings(app).clusterHandlebar
+                val answering = code == Handlebar.ANSWER
+                // The phone's own call first, if it has one: a WhatsApp call takes the press while it rings, or is the only one up.
+                val whatsApp = appCall?.takeIf {
+                    appRings() || (!answering && appState != TelephonyManager.EXTRA_STATE_IDLE && phoneState == TelephonyManager.EXTRA_STATE_IDLE)
+                }
+                if (whatsApp != null) {
+                    val button = whatsApp.button(answering)
+                    LastButton.heard(
+                        app, if (answering) "Answer the call" else "Reject the call",
+                        when { !on -> "Answer from the handlebar is off."; button == null -> "WhatsApp gave no button for it."; else -> "" },
+                    )
+                    if (on && button != null) WhatsAppCall.press(app, button)
+                    return
+                }
+                val allowed = ContextCompat.checkSelfPermission(app, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+                LastButton.heard(
+                    app, if (answering) "Answer the call" else "Reject the call",
+                    when { !on -> "Answer from the handlebar is off."; !allowed -> "The Phone permission is missing."; else -> "" },
+                )
+                if (on) scope.launch { press(app, code) }
+            }
         }
     }
 
@@ -207,6 +328,7 @@ object Calls {
 
     private fun stopRinging() {
         ringing = false
+        callerName = null
         ringJob?.cancel()
     }
 }

@@ -203,7 +203,7 @@ private fun Story(days: List<TripDay>, tracks: Map<Long, DayTrack>?, fuel: TripF
 
 /** Every day's rides on one drawing, with no map tiles, so nothing about the trip leaves the phone. */
 @Composable
-private fun TripMap(days: List<Pair<List<List<Fix>>, Color>>) {
+internal fun TripMap(days: List<Pair<List<List<Fix>>, Color>>, says: String = "Where the trip went, one colour a day", tag: String = "long-trip-map") {
     val c = Pitwall.colors
     val all = remember(days) { days.flatMap { it.first.flatten() } }
     Box(Modifier.fillMaxWidth().height(210.dp).clip(Shapes.card).background(c.bg1), contentAlignment = Alignment.Center) {
@@ -212,7 +212,7 @@ private fun TripMap(days: List<Pair<List<List<Fix>>, Color>>) {
         val kx = 111_320.0 * cos((north + south) / 2 * PI / 180)
         val w = ((all.maxOf { it.lon } - west) * kx).toFloat().coerceAtLeast(1f)
         val h = ((north - south) * 111_320.0).toFloat().coerceAtLeast(1f)
-        Canvas(Modifier.fillMaxWidth().height(210.dp).testTag("long-trip-map").semantics { contentDescription = "Where the trip went, one colour a day" }) {
+        Canvas(Modifier.fillMaxWidth().height(210.dp).testTag(tag).semantics { contentDescription = says }) {
             val pad = 24.dp.toPx()
             val scale = minOf((size.width - pad * 2) / w, (size.height - pad * 2) / h)
             val left = (size.width - w * scale) / 2; val top = (size.height - h * scale) / 2
@@ -262,7 +262,7 @@ private fun CostRow(title: String, sub: String?, value: String, tag: String, onO
 }
 
 @Composable
-private fun Tile(label: String, value: String, unit: String?, tag: String, modifier: Modifier) {
+internal fun Tile(label: String, value: String, unit: String?, tag: String, modifier: Modifier) {
     val c = Pitwall.colors
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(c.bg0).border(1.dp, c.bg3, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 10.dp).semantics(mergeDescendants = true) {}.testTag(tag)) {
         DataLabel(label)

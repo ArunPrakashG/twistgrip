@@ -23,8 +23,8 @@
     <uses-permission android:name="android.permission.REQUEST_COMPANION_RUN_IN_BACKGROUND" />
     <uses-permission android:name="android.permission.REQUEST_COMPANION_START_FOREGROUND_SERVICES_FROM_BACKGROUND" />
     <!-- Calls on the cluster (off until the rider turns it on): ringing state, and the handlebar answer
-         and reject buttons. No call log or contacts: Play restricts the call log, so the cluster says "Call"
-         rather than who is calling. -->
+         and reject buttons. No call log or contacts: Play restricts the call log, so the cluster says "Call",
+         or the name in the phone's call notification if the rider turns that on. -->
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
 
@@ -129,7 +129,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Google Maps guidance and the playing track, once the rider grants access. -->
+        <!-- Google Maps guidance, the playing track and the caller's name, once the rider grants access. -->
         <service
             android:name=".cluster.LabsListener"
             android:exported="true"
@@ -156,6 +156,11 @@
         <!-- "Did you come off?": the notification's two buttons. -->
         <receiver
             android:name=".alerts.CrashActions"
+            android:exported="false" />
+
+        <!-- The chain reminder's buttons. -->
+        <receiver
+            android:name=".alerts.ChainActions"
             android:exported="false" />
 
         <!-- Says when a document under Your bike is about to run out. -->

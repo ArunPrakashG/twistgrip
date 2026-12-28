@@ -87,6 +87,8 @@ object Bikes {
     /** Makes [bike] the one the app links to and shows. */
     fun activate(context: Context, bike: Bike) {
         val s = Settings(context)
+        // The chain reminder's buttons are about the bike that raised it.
+        if (s.bikeId != bike.id) com.arunprakashg.pitwall.alerts.Watch.clearNotice(context, com.arunprakashg.pitwall.data.garage.AlertKind.CHAIN_LUBE)
         s.bikeId = bike.id
         s.bikeAddress = bike.address.takeIf { bike.paired }
         s.bikeName = bike.pairedAs

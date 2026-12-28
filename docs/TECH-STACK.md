@@ -383,7 +383,7 @@ The flows on the JVM and the emulator cover:
 These get settled during implementation.
 
 - **Background location.** For Play, `ACCESS_BACKGROUND_LOCATION` needs a declaration and a prominent disclosure. The disclosure is built (phase 6); the declaration is drafted in PLAY-POLICY.md. The alternative is to record routes only for rides started from the app, a widget or the notification.
-- **Calls on the cluster.** Play refused the call-log declaration on 2026-11-05, so `READ_CALL_LOG` and `READ_CONTACTS` are gone and the cluster shows "Call" instead of the caller. See PLAY-POLICY.md.
+- **Calls on the cluster.** Play refused the call-log declaration on 2026-11-05, so `READ_CALL_LOG` and `READ_CONTACTS` are gone and the cluster shows "Call" instead of the caller, or the name in the phone's call notification if the rider turns that on. See PLAY-POLICY.md.
 - **Keep-alive interval.** Is 4–5 s enough instead of 2 s? (§7)
 - **OEM battery killers.** CDM presence is the right mechanism, but test it on Xiaomi, Oppo/Realme and Vivo.
 - **Maps.** Do we need turn-by-turn walking steps in the app? Every routing API with a free tier needs a key, so the plan hands off to the maps app.

@@ -127,6 +127,8 @@ sealed interface Route {
     /** What 1% of the fuel gauge holds, and the fill-ups that say so. */
     data object Gauge : Route
     data object Health : Route
+    /** Every chain lube the rider logged. */
+    data object PastLubes : Route
     data object Alerts : Route
     data object LaunchTimer : Route
     data object FindBike : Route
@@ -158,6 +160,8 @@ sealed interface Route {
     data class RideDetail(val id: Long, val share: Boolean = false) : Route
     /** A route ridden again and again, by any ride on it. */
     data class RegularRoute(val rideId: Long) : Route
+    /** One day from the logbook's calendar, as days since 1970. */
+    data class LogDay(val day: Long) : Route
     /** Several days' rides as one; [EditLongTrip] with 0 makes a new one. */
     data class LongTrip(val id: Long) : Route
     data class EditLongTrip(val id: Long) : Route
@@ -186,6 +190,7 @@ sealed interface Route {
         fun save(r: Route): String = when (r) {
             is RideDetail -> "RideDetail:${r.id}"
             is RegularRoute -> "RegularRoute:${r.rideId}"
+            is LogDay -> "LogDay:${r.day}"
             is LongTrip -> "LongTrip:${r.id}"
             is EditLongTrip -> "EditLongTrip:${r.id}"
             is RecordDetail -> "Record:${r.kind}"
@@ -212,6 +217,7 @@ sealed interface Route {
             s.startsWith("RideDetail:") -> RideDetail(s.substringAfter(':').toLong())
             s.startsWith("Share:") -> RideDetail(s.substringAfter(':').toLong(), share = true)
             s.startsWith("RegularRoute:") -> RegularRoute(s.substringAfter(':').toLong())
+            s.startsWith("LogDay:") -> LogDay(s.substringAfter(':').toLong())
             s.startsWith("LongTrip:") -> LongTrip(s.substringAfter(':').toLong())
             s.startsWith("EditLongTrip:") -> EditLongTrip(s.substringAfter(':').toLong())
             s.startsWith("Record:") -> RecordDetail(s.substringAfter(':'))
@@ -224,7 +230,7 @@ sealed interface Route {
             s.startsWith("PlannedRoute:") -> PlannedRoute(s.substringAfter(':').toLong())
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
-                Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, PlannedRoutes, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, Alerts, LaunchTimer, FindBike,
+                Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, PlannedRoutes, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, PastLubes, Alerts, LaunchTimer, FindBike,
                 Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, SpokenAlerts, RainCheck, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
@@ -353,7 +359,10 @@ fun AppShell(
                             onOpenLearn = { go(Route.Learn) },
                             onOpenCamera = { go(Route.ActionCamera) },
                         )
-                        Route.Insights -> InsightsScreen(Modifier.statusBarsPadding(), onShareMonth = { month, year -> go(Route.ShareMonth(month.toString(), year)) })
+                        Route.Insights -> InsightsScreen(
+                            Modifier.statusBarsPadding(), onShareMonth = { month, year -> go(Route.ShareMonth(month.toString(), year)) },
+                            onOpenHealth = { go(Route.Health) },
+                        )
                         is Route.ShareMonth -> com.arunprakashg.pitwall.ui.insights.ShareMonthScreen(
                             java.time.YearMonth.parse(route.month), startWithYear = route.year, onBack = { back() }, modifier = pushed,
                         )
@@ -387,7 +396,11 @@ fun AppShell(
                         Route.RunningCosts -> com.arunprakashg.pitwall.ui.costs.RunningCostsScreen(onBack = { back() }, modifier = pushed)
                         Route.Gauge -> com.arunprakashg.pitwall.ui.fuel.GaugeScreen(onBack = { back() }, modifier = pushed)
                         Route.FuelPrices -> com.arunprakashg.pitwall.ui.fuel.FuelPricesScreen(onBack = { back() }, modifier = pushed)
-                        Route.Health -> HealthScreen(onBack = { back() }, modifier = pushed)
+                        Route.Health -> HealthScreen(
+                            onBack = { back() }, modifier = pushed, onOpenPastLubes = { go(Route.PastLubes) },
+                            onAddDocument = { go(Route.AddDocument(it)) }, onOpenDocument = { go(Route.Document(it)) },
+                        )
+                        Route.PastLubes -> com.arunprakashg.pitwall.ui.health.PastLubesScreen(onBack = { back() }, modifier = pushed)
                         Route.Alerts -> AlertsScreen(
                             onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, onOpenSettings = { go(Route.AlertSettings) }, onOpenCrash = { go(Route.Crash(it)) }, modifier = pushed,
                         )
@@ -404,10 +417,12 @@ fun AppShell(
                             onOpenRoute = { go(Route.RegularRoute(it)) },
                             onOpenTrip = { go(Route.LongTrip(it)) },
                             onMakeTrip = { go(Route.EditLongTrip(0)) },
+                            onOpenDay = { go(Route.LogDay(it)) },
                             modifier = Modifier.statusBarsPadding(),
                         )
                         is Route.RideDetail -> RideDetailScreen(route.id, onBack = { back() }, modifier = Modifier.statusBarsPadding().navigationBarsPadding(), autoShare = route.share, onOpenRoute = { go(Route.RegularRoute(it)) }, onOpenCrash = { go(Route.Crash(it)) })
                         is Route.RegularRoute -> com.arunprakashg.pitwall.ui.logbook.RegularRouteScreen(route.rideId, onBack = { back() }, modifier = pushed)
+                        is Route.LogDay -> com.arunprakashg.pitwall.ui.logbook.LogDayScreen(route.day, onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, modifier = pushed)
                         is Route.LongTrip -> com.arunprakashg.pitwall.ui.longtrip.LongTripScreen(
                             route.id, onBack = { back() }, onOpenRide = { go(Route.RideDetail(it)) }, onEdit = { go(Route.EditLongTrip(route.id)) }, modifier = pushed,
                         )

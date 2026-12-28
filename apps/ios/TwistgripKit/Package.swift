@@ -17,7 +17,7 @@ let package = Package(
         .target(name: "TwistgripRides", dependencies: ["TwistgripProtocol"]),
         .target(name: "TwistgripGroups"),
         .testTarget(name: "TwistgripProtocolTests", dependencies: ["TwistgripProtocol"]),
-        .testTarget(name: "TwistgripRidesTests", dependencies: ["TwistgripRides", "TwistgripProtocol"]),
+        .testTarget(name: "TwistgripRidesTests", dependencies: ["TwistgripRides", "TwistgripProtocol", "TwistgripGroups"]),
         .testTarget(name: "TwistgripGroupsTests", dependencies: ["TwistgripGroups"]),
     ]
 )

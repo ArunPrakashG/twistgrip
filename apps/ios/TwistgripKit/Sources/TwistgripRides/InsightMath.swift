@@ -9,8 +9,11 @@ public struct InsightSample: Sendable {
     public let gear: Int?
     public let throttlePct: Int?
     public let brake: Bool?
-    public init(t: Double, speedKmh: Int?, rpm: Int?, gear: Int?, throttlePct: Int?, brake: Bool?) {
+    public let fuelPct: Int?
+    public let odoKm: Double?
+    public init(t: Double, speedKmh: Int?, rpm: Int?, gear: Int?, throttlePct: Int?, brake: Bool?, fuelPct: Int? = nil, odoKm: Double? = nil) {
         self.t = t; self.speedKmh = speedKmh; self.rpm = rpm; self.gear = gear; self.throttlePct = throttlePct; self.brake = brake
+        self.fuelPct = fuelPct; self.odoKm = odoKm
     }
 }
 
@@ -18,6 +21,14 @@ public struct RevBand: Sendable, Equatable {
     public let label: String
     public let seconds: Int
     public let pct: Int
+}
+
+/// Economy over riding between `fromKmh` and 10 km/h more, with the distance and stretches it rests on.
+public struct EconBand: Sendable, Equatable {
+    public let fromKmh: Int
+    public let km: Double
+    public let kmPerLitre: Double
+    public let stretches: Int
 }
 
 /// What a month of rides says about how you ride. Samples are one a second, so one sample is one second.
@@ -42,10 +53,22 @@ public struct Insights: Sendable {
     public let hourS: [Double]
     /// Share of moving time at 90 km/h or more.
     public let fastPct: Int?
+    /// Every firm, hard or panic stop.
+    public let hardStops: [HardBrake]
+    /// Every stop to a standstill from 30 km/h or more with the brake on.
+    public let stops: [Stop]
+    /// Seconds from closing the throttle to pressing the brake, on average.
+    public let rollOffS: Double?
+    /// Economy by cruising speed, from stretches where the gauge stepped down, slowest first.
+    public let econBands: [EconBand]
+    /// The band that returns the most; nil until there is enough riding.
+    public let sweet: EconBand?
+    /// How the month was ridden; nil without samples.
+    public let rider: RiderMetrics?
 }
 
-/// Android's `insights/InsightMath.kt`: the parts that rest on speed, rpm, gear and brake alone. Economy bands,
-/// braking levels, roll-off and the rider score wait for their own ports.
+/// Android's `insights/InsightMath.kt`, without the breaks within a ride: the iPhone app doesn't join stops into one
+/// ride yet.
 public enum InsightMath {
     /// At or under this the throttle is shut.
     static let throttleClosedPct = 8
@@ -60,7 +83,8 @@ public enum InsightMath {
         ("Over 8,000 rpm", 8_000..<Int.max),
     ]
 
-    public static func of<ID>(_ rides: [(facts: RideFacts<ID>, samples: [InsightSample])], calendar: Calendar = .current) -> Insights {
+    public static func of<ID>(_ rides: [(facts: RideFacts<ID>, samples: [InsightSample])],
+                              litresPerPoint: Double = 0.11, calendar: Calendar = .current) -> Insights {
         var shiftRpms: [Int: [Int]] = [:]
         var brakeLoss = 0, engineLoss = 0, otherLoss = 0
         var bandS = [Int](repeating: 0, count: bands.count)
@@ -96,6 +120,18 @@ public enum InsightMath {
             }
         }
         let all = shiftRpms.values.flatMap { $0 }
+
+        // Cut at each long silence: speed before a stop against speed after it is not slowing down.
+        let parts = rides.flatMap { r in
+            RideMath.segments(r.samples, at: \.t).map { (list: $0, km: Double($0.count) / Double(r.samples.count) * r.facts.km) }
+        }.map { part -> (list: [InsightSample], km: Double) in
+            let odo = part.list.compactMap(\.odoKm)
+            return odo.isEmpty ? part : (part.list, max(0, odo[odo.count - 1] - odo[0]))
+        }
+        let econ = economy(parts.map(\.list), litresPerPoint: litresPerPoint)
+        let sweet = econ.filter { $0.km >= sweetMinKm && $0.stretches >= sweetMinStretches }.max { $0.kmPerLitre < $1.kmPerLitre }
+        let sweetKmh = sweet.map { $0.fromKmh + 5 } ?? Eco.defaultSweetKmh
+        let rollOffs = parts.flatMap { Self.rollOffs($0.list) }
         let totalBand = bandS.reduce(0, +)
 
         var hourS = [Double](repeating: 0, count: 24)
@@ -127,8 +163,66 @@ public enum InsightMath {
             earliestStart: earliest,
             ratios: perGear.filter { $0.value.count >= 5 }.mapValues { xs in xs.sorted()[xs.count / 2] },
             hourS: hourS,
-            fastPct: movingS > 0 ? Int((Double(fastS) * 100 / Double(movingS)).rounded()) : nil
+            fastPct: movingS > 0 ? Int((Double(fastS) * 100 / Double(movingS)).rounded()) : nil,
+            hardStops: parts.flatMap { Braking.detect($0.list) },
+            stops: parts.flatMap { Braking.stops($0.list) },
+            rollOffS: rollOffs.isEmpty ? nil : rollOffs.reduce(0, +) / Double(rollOffs.count),
+            econBands: econ,
+            sweet: sweet,
+            rider: RiderMetrics.combine(parts.map { RiderMetrics.of($0.list, km: $0.km, sweetKmh: sweetKmh) })
         )
+    }
+
+    /// Readings looked back over for where the throttle shut before a press.
+    private static let rollOffLookBack = 10
+    private static let sweetMinKm = 8.0, sweetMinStretches = 2
+    /// A stretch has to burn at least this much of the gauge and cover this far for its economy to mean anything.
+    private static let stretchMinPoints = 2, stretchMinKm = 3.0, stretchMinMoving = 60
+
+    /// For each brake press while moving, the seconds since the throttle shut. Straight from throttle to brake is 0;
+    /// shut for the whole look back counts as the look back.
+    static func rollOffs(_ list: [InsightSample]) -> [Double] {
+        list.indices.dropFirst().filter { list[$0].brake == true && list[$0 - 1].brake != true && (list[$0].speedKmh ?? 0) > 15 }.map { i in
+            let first = max(0, i - rollOffLookBack)
+            guard let open = (first..<i).last(where: { (list[$0].throttlePct ?? 0) > throttleClosedPct }) else { return list[i].t - list[first].t }
+            return open == i - 1 ? 0 : list[i].t - list[open + 1].t
+        }
+    }
+
+    /// Economy by speed. The gauge steps down in whole points, so one step says little: a stretch runs from one step to
+    /// a later one at least `stretchMinPoints` lower, and counts under its average moving speed. Only a reading below the
+    /// lowest so far is a step, so a wobbling sender adds nothing. The first reading is somewhere inside a step, so the
+    /// first stretch waits for the first step down.
+    static func economy(_ rides: [[InsightSample]], litresPerPoint: Double) -> [EconBand] {
+        var bands: [Int: (km: Double, points: Int, stretches: Int)] = [:]
+        for ride in rides {
+            var at = 0
+            for stretch in RideMath.fuelStretches(ride.map { FuelReading(t: $0.t, speedKmh: $0.speedKmh, fuelPct: $0.fuelPct) }) {
+                let list = Array(ride[at..<(at + stretch.count)])
+                at += stretch.count
+                var low: Int?, from: Int?
+                for (i, s) in list.enumerated() {
+                    // Parked, the sender reads the tank at a lean.
+                    guard (s.speedKmh ?? 0) > 0, let f = s.fuelPct else { continue }
+                    guard let l = low else { low = f; continue }
+                    guard f < l else { continue }
+                    low = f
+                    guard let a = from else { from = i; continue }
+                    let points = list[a].fuelPct! - f
+                    guard points >= stretchMinPoints, let end = s.odoKm, let start = list[a].odoKm else { continue }
+                    let moving = list[a...i].compactMap(\.speedKmh).filter { $0 > 0 }
+                    if end - start >= stretchMinKm, moving.count >= stretchMinMoving {
+                        var b = bands[moving.reduce(0, +) / moving.count / 10 * 10] ?? (0, 0, 0)
+                        b = (b.km + end - start, b.points + points, b.stretches + 1)
+                        bands[moving.reduce(0, +) / moving.count / 10 * 10] = b
+                    }
+                    from = i
+                }
+            }
+        }
+        return bands.sorted { $0.key < $1.key }.map { band, e in
+            EconBand(fromKmh: band, km: e.km, kmPerLitre: e.km / (Double(e.points) * litresPerPoint), stretches: e.stretches)
+        }
     }
 
     /// Adds the time from `from` to `to` to the hours of the day it covers.

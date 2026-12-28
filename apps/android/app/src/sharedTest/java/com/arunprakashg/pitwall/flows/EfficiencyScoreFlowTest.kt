@@ -33,7 +33,7 @@ import java.util.Calendar
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
-abstract class EfficiencyScoreFlowBase(private val count: Int) {
+abstract class EfficiencyScoreFlowBase(private val count: Int, private val readings: Boolean = true) {
 
     private fun daysAgo(n: Int) = Calendar.getInstance().apply {
         set(Calendar.DAY_OF_MONTH, 1); add(Calendar.DAY_OF_MONTH, -n); set(Calendar.HOUR_OF_DAY, 8)
@@ -49,7 +49,7 @@ abstract class EfficiencyScoreFlowBase(private val count: Int) {
                 dao.insertWithSamples(
                     Ride(origin = RideOrigin.BIKE, startMs = start, endMs = start + 1_800_000L, durationS = 1_800, distanceKm = 70.0,
                         maxSpeedKmh = 95, avgSpeedKmh = 45, maxRpm = 9_000, brakeCount = 30, hasRoute = false, modelId = "rtr310"),
-                    samples,
+                    if (readings) samples else emptyList(),
                 )
             }
             // A demo ride never counts.
@@ -92,5 +92,12 @@ class EfficiencyScoreFlowTest : EfficiencyScoreFlowBase(5) {
 class EfficiencyScoreProgressFlowTest : EfficiencyScoreFlowBase(2) {
     @Test fun twoRidesSayHowFarToGo() {
         card("140 of 300 km and 2 of 5 rides so far")
+    }
+}
+
+class EfficiencyScoreNoReadingsFlowTest : EfficiencyScoreFlowBase(5, readings = false) {
+    @Test fun enoughRidingWithoutReadingsSaysWhatIsMissing() {
+        card("There's enough riding, but too few of the readings")
+        rule.onNodeWithText("rides so far", substring = true).assertDoesNotExist()
     }
 }

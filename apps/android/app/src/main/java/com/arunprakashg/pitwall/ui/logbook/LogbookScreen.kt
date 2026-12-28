@@ -93,6 +93,7 @@ import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
 import com.arunprakashg.pitwall.ui.common.Reads
+import com.arunprakashg.pitwall.ui.common.largeText
 import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.ui.records.Kind
 import com.arunprakashg.pitwall.ui.records.RecordsGrid
@@ -286,8 +287,8 @@ internal fun FillRow(f: FillUp, onClick: () -> Unit) {
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            BasicText("Fill-up · ${Clock.format("EEE d MMM, ${Clock.hm}", f.atMs)}", style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1), maxLines = 1)
-            BasicText(fillWords(f), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3), maxLines = 1)
+            BasicText("Fill-up · ${Clock.format("EEE d MMM, ${Clock.hm}", f.atMs)}", style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1), maxLines = if (largeText()) 3 else 1)
+            BasicText(fillWords(f), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3), maxLines = if (largeText()) 3 else 1)
         }
         if (paid != null) {
             Spacer(Modifier.width(8.dp))

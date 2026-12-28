@@ -110,7 +110,7 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 |---|---|---|---|
 | `5B 4A` | Phone status: signal/battery, overspeed limit, 12h clock, AM/PM, missed calls, network type, date, call state, voice assist. **This is the keep-alive.** | Low. It sets the cluster clock. Sending 120 did not change the stored overspeed limit (stayed 110) | [live] |
 | `5B 52` | Rider name, up to 17 chars `[A-Za-z0-9 ]` | Low | [code] |
-| `5B 43` | Incoming caller name/number (the app repeats it every 500 ms during a call) | Low | [code] |
+| `5B 43` | Incoming caller name/number (the app repeats it every 500 ms during a call). The cluster keeps the first one of a call and ignores a different one after it | Low | [live] |
 | `5B 4C` | Custom text line (`5B 4C 00 <feedbackId> <text>`) | Low | [code] |
 | `5B 62/63/61` | Music title / artist / album | Low | [code] |
 | `5B 60` | Music state: [3] 0 play / 1 pause / 254 stop, [5..6] current m:s, [7] volume, [12..13] total m:s | Low | [code] |

@@ -2,9 +2,13 @@ package com.arunprakashg.pitwall.flows
 
 import android.Manifest
 import android.app.Notification
+import android.app.PendingIntent
+import android.app.Person
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -12,6 +16,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -29,6 +34,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
+import com.arunprakashg.pitwall.cluster.Calls
 import com.arunprakashg.pitwall.cluster.Cluster
 import com.arunprakashg.pitwall.cluster.ClusterSetup
 import com.arunprakashg.pitwall.cluster.FrameTap
@@ -53,6 +59,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
@@ -248,6 +255,149 @@ class ClusterFlowTest {
         } finally {
             allowNotificationAccess(false)
         }
+    }
+
+    /** What a phone app keeps up while the phone rings, or during a call. */
+    private fun callNotification(name: String, from: String = DIALER, ringing: Boolean = true) {
+        val tap = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val who = Person.Builder().setName(name).build()
+        val style = if (ringing) Notification.CallStyle.forIncomingCall(who, tap, tap) else Notification.CallStyle.forOngoingCall(who, tap)
+        Calls.onNotification(context, from, Notification.Builder(context, "test").setCategory(Notification.CATEGORY_CALL).setStyle(style).build())
+    }
+
+    private fun callers() = sent().filter { it.startsWith("Caller") }.distinct()
+
+    private fun hangUp() {
+        phone(TelephonyManager.EXTRA_STATE_IDLE)
+        waitForSent("Status · call idle")
+        Cluster.clearLog()
+    }
+
+    private fun installPhoneApps() {
+        org.robolectric.Shadows.shadowOf(context.getSystemService(TelecomManager::class.java)).setDefaultDialer(DIALER)
+        for ((name, system) in listOf(CALL_SCREEN to true, CHAT_APP to false)) {
+            org.robolectric.Shadows.shadowOf(context.packageManager).installPackage(PackageInfo().apply {
+                packageName = name
+                applicationInfo = ApplicationInfo().apply { packageName = name; flags = if (system) ApplicationInfo.FLAG_SYSTEM else 0 }
+            })
+        }
+    }
+
+    @Test fun theCallersNameIsSentOnceTheRiderAsksForIt() {
+        assumeTrue("only the system can change notification access on a device", Build.FINGERPRINT == "robolectric")
+        installPhoneApps()
+        try {
+            // Found from Calls and music. Without access the disclosure comes first, and says calls are read.
+            rule.tab("Settings").performClick()
+            rule.onNodeWithTag("open-calls-music").scrollTap()
+            rule.onNodeWithTag("calls-name-experimental").scrollTap()
+            rule.onNodeWithTag("labs-caller").scrollTap()
+            rule.waitUntil(5_000) { Settings(context).labsCaller }
+            rule.onNodeWithText("call notification", substring = true).assertExists()
+            rule.onNodeWithText("Not now").performClick()
+            rule.onNodeWithTag("cluster-now").assert(hasText("can’t see who’s calling", substring = true))
+            rule.onNodeWithTag("labs-caller").performScrollTo().assert(hasText("Turn on Call alert", substring = true))
+            back()
+            rule.onNodeWithTag("calls-toggle").scrollTap()
+            rule.waitUntil(5_000) { Settings(context).callsOnCluster }
+
+            // Still no access: "Call", without waiting for a name that can't come.
+            phone(TelephonyManager.EXTRA_STATE_RINGING)
+            waitForSent("Caller · Call", timeoutMs = 1_000)
+            hangUp()
+
+            allowNotificationAccess(true)
+            // The network's name comes just before the saved one. The cluster keeps what it hears first, so only the saved one goes.
+            phone(TelephonyManager.EXTRA_STATE_RINGING)
+            callNotification("ASHA RAO")
+            callNotification("*Asha")
+            waitForSent("Caller")
+            Thread.sleep(700)
+            assertEquals(listOf("Caller · Asha"), callers())
+            hangUp()
+
+            // The notification can beat the ringing.
+            callNotification("+91 90000 00000")
+            phone(TelephonyManager.EXTRA_STATE_RINGING)
+            waitForSent("Caller")
+            assertEquals(listOf("Caller · 90000 00000"), callers())
+            hangUp()
+
+            // The last call's name isn't left for the next, which has none.
+            phone(TelephonyManager.EXTRA_STATE_RINGING)
+            waitForSent("Caller")
+            assertEquals(listOf("Caller · Call"), callers())
+            hangUp()
+        } finally {
+            allowNotificationAccess(false)
+        }
+    }
+
+    @Test fun onlyThePhonesOwnRingingCallNamesTheCaller() {
+        assumeTrue("only the system can change notification access on a device", Build.FINGERPRINT == "robolectric")
+        installPhoneApps()
+        Settings(context).run { callsOnCluster = true; labsCaller = true }
+        fun ring(post: () -> Unit): List<String> {
+            phone(TelephonyManager.EXTRA_STATE_RINGING)
+            Thread.sleep(100)   // some of these count only once the phone rings
+            post()
+            waitForSent("Caller")
+            return callers()
+        }
+        try {
+            allowNotificationAccess(true)
+            // Samsung's way: a call screen that is part of the system, and a ringing call marked as ongoing.
+            assertEquals(listOf("Caller · Asha"), ring { callNotification("Asha", CALL_SCREEN, ringing = false) })
+            hangUp()
+            // Another app's call is not the one ringing here.
+            assertEquals(listOf("Caller · Call"), ring { callNotification("Ravi", CHAT_APP) })
+            hangUp()
+            // Nothing the cluster can draw but a stray digit.
+            assertEquals(listOf("Caller · Call"), ring { callNotification("\u0D05\u0D2E\u0D4D\u0D2E 2") })
+            // A second call while the first is up: the first one's notification doesn't name it.
+            phone(TelephonyManager.EXTRA_STATE_OFFHOOK)
+            waitForSent("Status · call in call")
+            Cluster.clearLog()
+            assertEquals(listOf("Caller · Call"), ring { callNotification("Asha", ringing = false) })
+            hangUp()
+            // Switched off, nothing is read.
+            Settings(context).labsCaller = false
+            assertEquals(listOf("Caller · Call"), ring { callNotification("Asha") })
+            hangUp()
+        } finally {
+            allowNotificationAccess(false)
+        }
+    }
+
+    /** The caller is read another way before Android 13. */
+    @Test @Config(sdk = [31]) fun theCallersNameIsReadOnAndroid12() {
+        assumeTrue("only the system can change notification access on a device", Build.FINGERPRINT == "robolectric")
+        assumeTrue(Build.VERSION.SDK_INT < 33)
+        installPhoneApps()
+        Settings(context).run { callsOnCluster = true; labsCaller = true }
+        try {
+            allowNotificationAccess(true)
+            phone(TelephonyManager.EXTRA_STATE_RINGING)
+            callNotification("Asha")
+            waitForSent("Caller")
+            assertEquals(listOf("Caller · Asha"), callers())
+            hangUp()
+        } finally {
+            allowNotificationAccess(false)
+        }
+    }
+
+    @Test fun theExportedLogLeavesTheCallerOut() {
+        assumeTrue("reads the share sheet's intent", Build.FINGERPRINT == "robolectric")
+        FrameTap.clear()
+        FrameTap.add(true, ClusterFrames.caller("Asha"), Source.Bike)
+        openDiagnostics()
+        rule.onNodeWithTag("diag-export").scrollTap()
+        val app = org.robolectric.Shadows.shadowOf(context.applicationContext as android.app.Application)
+        val text = app.nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!.getStringExtra(Intent.EXTRA_TEXT)!!
+        assertTrue(text, "OUT 5B 43 (caller left out)" in text)
+        assertFalse(text, "41 73 68 61" in text)
+        FrameTap.clear()
     }
 
     @Test fun callsAndMusicPointsToExperimentalAndArrowsAreTriedFromThere() {
@@ -447,5 +597,11 @@ class ClusterFlowTest {
             rule.runOnUiThread { Live.switchTo(Source.None) }
             Cluster.clearQueue()
         }
+    }
+
+    private companion object {
+        const val DIALER = "com.example.phone"
+        const val CALL_SCREEN = "com.example.callscreen"
+        const val CHAT_APP = "com.example.chat"
     }
 }

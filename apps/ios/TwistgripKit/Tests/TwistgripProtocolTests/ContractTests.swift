@@ -80,6 +80,16 @@ final class ContractTests: XCTestCase {
         }
     }
 
+    /// The Ronin keeps some values in other places than the Apaches.
+    func testRoninMatchesKotlin() throws {
+        var t = Telemetry()
+        for line in try lines("shared/protocol-fixtures/ronin.txt") {
+            let p = line.split(separator: " ", maxSplits: 1)
+            XCTAssertTrue(FrameDecoder.decode(hex(p[1]), into: &t, at: Date(), model: Models.ronin))
+            XCTAssertEqual(t.values.map(String.init).joined(separator: ","), String(p[0]), String(line))
+        }
+    }
+
     /// The keep-alive is the frame Twistgrip writes most; it must match Android byte for byte.
     func testKeepAliveMatchesKotlin() throws {
         for line in try lines("shared/protocol-fixtures/keep-alive.txt") {

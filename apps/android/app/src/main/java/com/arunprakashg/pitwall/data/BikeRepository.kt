@@ -243,7 +243,7 @@ class Settings(context: Context) {
         get() = p.getBoolean("automation_events", false)
         set(v) = p.edit().putBoolean("automation_events", v).apply()
 
-    /** Calls: the caller's name or number on the cluster while the phone rings. */
+    /** Calls: an incoming call on the cluster while the phone rings. [labsCaller] adds who it is. */
     var callsOnCluster: Boolean
         get() = p.getBoolean("calls_on_cluster", false)
         set(v) = p.edit().putBoolean("calls_on_cluster", v).apply()
@@ -358,16 +358,21 @@ class Settings(context: Context) {
         get() = p.getBoolean("music_on_cluster", oldLabsOn && p.getBoolean("labs_music", false))
         set(v) = p.edit().putBoolean("music_on_cluster", v).apply()
 
+    /** The caller's name on the cluster instead of "Call". Needs notification access, and a call switch that shows calls. */
+    var labsCaller: Boolean
+        get() = p.getBoolean("caller_name_on_cluster", false)
+        set(v) = p.edit().putBoolean("caller_name_on_cluster", v).apply()
+
     /** Asks after a hard knock and a sudden stop. See [com.arunprakashg.pitwall.alerts.CrashCheck]. */
     var crashCheck: Boolean
         get() = p.getBoolean("crash_check", false)
         set(v) = p.edit().putBoolean("crash_check", v).apply()
 
     /** Something on the Experimental page reads notifications. */
-    val wantsNotificationAccess: Boolean get() = labsNav || labsMusic
+    val wantsNotificationAccess: Boolean get() = labsNav || labsMusic || labsCaller
 
     /** How many of the Experimental page's switches are on. */
-    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsRoute, labsMusic, labsMessage).count { it }
+    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsRoute, labsMusic, labsCaller, labsMessage).count { it }
 
     /** Last month's cards that have been opened, "2026-11/3" for bike 3, so Insights stops offering them. */
     var monthCardsOpened: Set<String>

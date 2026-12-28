@@ -135,6 +135,7 @@ private fun CallsAndMediaCard(settings: Settings, onOpenExperimental: () -> Unit
             if (Cluster.missedCalls > 0) "${Cluster.missedCalls} right now" else null,
             missed, "missed-toggle", icon = Icons.AutoMirrored.Outlined.PhoneMissed,
         ) { toggleCall(CallSwitch.Missed, it) }
+        NavRow("Caller’s name on the cluster", "In Experimental", Icons.Outlined.Science, "calls-name-experimental", onOpenExperimental)
         SwitchRow("Voice button", "Opens your phone’s assistant", voice, "voice-toggle", icon = Icons.Outlined.Mic) { voice = it; settings.clusterVoice = it }
     }
 

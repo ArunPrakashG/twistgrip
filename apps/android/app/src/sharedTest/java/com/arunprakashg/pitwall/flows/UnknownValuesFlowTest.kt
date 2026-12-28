@@ -86,6 +86,12 @@ class UnknownValuesFlowTest {
         publish()
     }
 
+    private fun tyre(rear: Boolean, psi: Int, id: ByteArray = ByteArray(6)) = rule.runOnUiThread {
+        connect()
+        FrameBuilder.tpms(bytes, id, rear = rear, psi = psi, tempC = 30, battDeciV = 30)
+        publish()
+    }
+
     private fun back() {
         rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()
@@ -173,6 +179,30 @@ class UnknownValuesFlowTest {
         status(volts = 14, gear = 0)
         rule.waitForIdle()
         rule.onNode(hasContentDescription("Neutral")).assertExists()
+    }
+
+    @Test fun tyrePressureShowsWithOrWithoutASensorId() {
+        live(rpm = 1_450)
+        rule.onNodeWithTag("chip-battery").scrollTap()
+        rule.onNodeWithText("Tyre pressure").performScrollTo().assertExists()
+        rule.onNodeWithText("The bike sends none").assertDoesNotExist()
+        // Both wheels empty: the bike has said it has nothing to give.
+        tyre(rear = false, psi = 0)
+        tyre(rear = true, psi = 0)
+        rule.waitForIdle()
+        rule.onNodeWithText("The bike sends none").performScrollTo().assertExists()
+        // A pressure counts without a sensor id. One under the alert level isn't counted among the sensors that are fine.
+        tyre(rear = false, psi = 18)
+        rule.waitForIdle()
+        rule.onNodeWithText("18 psi · 30 °C").performScrollTo().assertExists()
+        rule.onNodeWithText("No reading").performScrollTo().assertExists()
+        tyre(rear = true, psi = 33, id = byteArrayOf(1, 2, 3, 4, 5, 6))
+        tyre(rear = false, psi = 30)
+        rule.waitForIdle()
+        rule.onNodeWithText("18 psi · 30 °C").assertDoesNotExist()
+        rule.onNodeWithTag("sensors-ok").scrollTap()
+        rule.onNodeWithText("30 psi · 30 °C").performScrollTo().assertExists()
+        rule.onNodeWithText("33 psi · 30 °C").performScrollTo().assertExists()
     }
 
     @Test fun nothingToCountFromIsNotOnTrack() {

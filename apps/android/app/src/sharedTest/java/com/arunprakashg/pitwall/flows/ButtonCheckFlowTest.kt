@@ -38,8 +38,8 @@ class ButtonCheckFlowTest {
         rule.tab("Settings").performClick()
         rule.onNodeWithTag("open-calls-music").scrollTap()
         rule.onNodeWithText("Music: press twice").performScrollTo().assertIsDisplayed()
-        rule.assertTextFits("button-guide", atLeast = 5)
         says("No button heard yet")
+        rule.assertTextFits("button-guide", atLeast = 5)
 
         rule.runOnUiThread { MusicButtons.onPress(app, MusicButton.NEXT) }
         says("Music: next")

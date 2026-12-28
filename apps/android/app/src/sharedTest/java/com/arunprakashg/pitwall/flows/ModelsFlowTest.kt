@@ -133,6 +133,31 @@ class ModelsFlowTest {
         assertEquals(6, Models.RTR_310.gears)
     }
 
+    /** The Ronin's own places for the indicators, battery and engine temperature; what it doesn't send stays unknown. */
+    @Test fun theRoninIsReadItsOwnWay() {
+        val f = com.arunprakashg.pitwall.protocol.Field
+        fun frame(id: Int, vararg at: Pair<Int, Int>) = ByteArray(Frame.SIZE).also { b ->
+            b[0] = 0x5A; b[1] = id.toByte(); b[19] = 0xFF.toByte()
+            at.forEach { (i, v) -> b[i] = v.toByte() }
+            b[18] = (0xFF - (0 until 18).sumOf { b[it].toInt() and 0xFF }).toByte()
+        }
+        val t = Telemetry()
+        fun read(b: ByteArray) = FrameDecoder.decode(b, t, 0L, Models.RONIN)
+        assertTrue(read(frame(0x10, 2 to 42, 6 to 60, 10 to 50, 16 to 0x0F, 17 to 0xA0)))
+        assertEquals(listOf(42, 60, 25, 4000), listOf(t[f.SPEED_KMH], t[f.FUEL_PCT], t[f.THROTTLE_PCT], t[f.RPM]))
+        assertTrue(read(frame(0x11, 2 to 0x10, 3 to 0x42, 5 to 0x13, 6 to 1, 13 to 0x02, 17 to 0x83)))
+        assertEquals(listOf(3, 1, 1, com.arunprakashg.pitwall.protocol.Indicator.LEFT, 3), listOf(t[f.GEAR], t[f.BRAKE], t[f.SIDE_STAND_DOWN], t[f.INDICATOR], t[f.RIDE_MODE]))
+        // Its status frame has no battery or temperature, and its kill switch and sensor faults aren't settled.
+        listOf(f.BATTERY_V, f.ENGINE_TEMP_RAW, f.KILL_SWITCH_OFF, f.SENSOR_FAULTS).forEach { assertEquals(Telemetry.UNKNOWN, t[it]) }
+        assertTrue(read(frame(0x11, 13 to 0x06)))
+        assertEquals(com.arunprakashg.pitwall.protocol.Indicator.HAZARD, t[f.INDICATOR])
+        assertTrue(read(frame(0x18, 8 to 128, 11 to 138)))
+        assertEquals(14, t[f.BATTERY_V])
+        assertEquals(88, t.engineTempC)
+        // Only the Ronin's 5A 18 is read.
+        assertTrue(!FrameDecoder.decode(frame(0x18, 8 to 128, 11 to 138), Telemetry(), 0L, Models.RTR_310))
+    }
+
     /**
      * The 5B 4A keep-alive is 20 bytes on every model, ending in FF with no checksum, and idle it is identical;
      * only the call state moves (byte 15, absent, or byte 18). Layouts read from the official app's sendApacheMobileData.

@@ -17,6 +17,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.data.BatteryLog
 import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.EngineHours
+import com.arunprakashg.pitwall.data.Lube
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.bikes.Bike
 import com.arunprakashg.pitwall.data.garage.AlertEvent
@@ -115,7 +116,7 @@ class PerBikeFlowTest {
         use(rtr)
         LastKnown.offer(123_450, 60, 200, 12, 0)
         settings.serviceLastKm = 12_000f
-        settings.chainLubeKm = 12_100f
+        settings.chainLubes = listOf(Lube(0, 12_100.0))
         runBlocking {
             garage.insert(ParkingSpot(atMs = hoursAgo(20), lat = 12.9716, lon = 77.5946, origin = RideOrigin.BIKE, bikeId = rtr.id))
             garage.insert(AlertEvent(atMs = hoursAgo(20), kind = AlertKind.BATTERY_LOW, source = AlertSource.PITWALL, origin = RideOrigin.BIKE, title = "Battery low", detail = "11 V", bikeId = rtr.id))
@@ -139,7 +140,7 @@ class PerBikeFlowTest {
             hear(20_000)
             waitFor("Log your last service")
             rule.onNodeWithText("Log your last service and Twistgrip counts down to the next one.").performScrollTo().assertExists()
-            rule.onNodeWithText("NOT LOGGED").performScrollTo().assertExists()
+            rule.onNodeWithText("NOT SET").performScrollTo().assertExists()
             gone()
             back()
 
@@ -158,7 +159,8 @@ class PerBikeFlowTest {
             waitFor("km to go")
             // 12,000 + 5,000 between services, 12,345 on the clock; 245 since the chain was lubed at 12,100.
             rule.onNode(hasTestTag("service-to-go") and hasText("4,655 km to go")).performScrollTo().assertExists()
-            rule.onNodeWithText("245 km of 500").performScrollTo().assertExists()
+            rule.onNode(hasContentDescription("255 kilometres to the next lube")).performScrollTo().assertExists()
+            rule.onNodeWithText("245\u00A0km since the last one").assertExists()
             back()
         }
     }

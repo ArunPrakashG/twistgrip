@@ -20,6 +20,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.data.Lube
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Trips
 import com.arunprakashg.pitwall.data.bikes.Bike
@@ -94,6 +95,9 @@ class DemoStaysOutFlowTest {
 
             rule.onNodeWithTag("chip-battery").scrollTap()
             rule.onNodeWithTag("chain-log").scrollTap()
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("lube-sheet").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("lube-save").scrollTap()
+            rule.waitUntil(5_000) { settings.chainLubeKm != null }
             assertEquals(26_900f, settings.chainLubeKm!!, 0.1f)
             rule.onNodeWithContentDescription("Back").scrollTap()
 
@@ -223,7 +227,7 @@ class DemoStaysOutFlowTest {
     }
 
     @Test fun theDemoDoesNotUseUpTheChainAndServiceReminders() {
-        settings.chainLubeKm = 10_000f
+        settings.chainLubes = listOf(Lube(0, 10_000.0))
         settings.serviceLastKm = 5_000f
         ActivityScenario.launch(MainActivity::class.java).use {
             val t = Telemetry()

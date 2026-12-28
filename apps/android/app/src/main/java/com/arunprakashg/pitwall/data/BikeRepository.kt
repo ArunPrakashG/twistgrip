@@ -137,10 +137,17 @@ class Settings(context: Context) {
         get() = p.getInt("tyre_low_psi", 25)
         set(v) = p.edit().putInt("tyre_low_psi", v).apply()
 
-    /** Odometer km when the chain was last lubed; null = never logged. */
-    var chainLubeKm: Float?
+    /** Odometer km when the chain was last lubed; null = never logged. Kept beside [chainLubes], as it is read on every frame. */
+    val chainLubeKm: Float?
         get() = p.getFloat(own("chain_lube_km"), -1f).takeIf { it >= 0 }
-        set(v) = p.edit().putFloat(own("chain_lube_km"), v ?: -1f).apply()
+
+    /** Every chain lube the rider logged, the latest first. A version before the list kept only the last one's odometer. */
+    var chainLubes: List<Lube>
+        get() = p.getString(own("chain_lubes"), null)?.let(Lube::parse) ?: listOfNotNull(chainLubeKm?.let { Lube(0, it.toDouble()) })
+        set(v) {
+            val all = v.sortedByDescending { it.km }
+            p.edit().putString(own("chain_lubes"), Lube.write(all)).putFloat(own("chain_lube_km"), all.firstOrNull()?.km?.toFloat() ?: -1f).apply()
+        }
 
     var chainLubeIntervalKm: Int
         get() = p.getInt(own("chain_lube_interval"), 500)
@@ -150,6 +157,11 @@ class Settings(context: Context) {
     var chainAlertedFor: Float
         get() = p.getFloat(own("chain_alerted_for"), -1f)
         set(v) = p.edit().putFloat(own("chain_alerted_for"), v).apply()
+
+    /** Odometer km to remind about the chain again, after "Remind me in 50 km"; -1 = not asked. */
+    var chainRemindAtKm: Float
+        get() = p.getFloat(own("chain_remind_at"), -1f)
+        set(v) = p.edit().putFloat(own("chain_remind_at"), v).apply()
 
     /** Engine hours at the last service; the Health card shows hours since. */
     var serviceEngineMs: Long
@@ -374,16 +386,21 @@ class Settings(context: Context) {
         get() = p.getBoolean("caller_name_on_cluster", false)
         set(v) = p.edit().putBoolean("caller_name_on_cluster", v).apply()
 
+    /** WhatsApp calls on the cluster, and the handlebar buttons for them. Needs notification access, and no call switch. */
+    var labsWhatsApp: Boolean
+        get() = p.getBoolean("whatsapp_on_cluster", false)
+        set(v) = p.edit().putBoolean("whatsapp_on_cluster", v).apply()
+
     /** Asks after a hard knock and a sudden stop. See [com.arunprakashg.pitwall.alerts.CrashCheck]. */
     var crashCheck: Boolean
         get() = p.getBoolean("crash_check", false)
         set(v) = p.edit().putBoolean("crash_check", v).apply()
 
     /** Something on the Experimental page reads notifications. */
-    val wantsNotificationAccess: Boolean get() = labsNav || labsMusic || labsCaller
+    val wantsNotificationAccess: Boolean get() = labsNav || labsMusic || labsCaller || labsWhatsApp
 
     /** How many of the Experimental page's switches are on. */
-    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsRoute, labsMusic, labsCaller, labsMessage).count { it }
+    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsRoute, labsMusic, labsCaller, labsWhatsApp, labsMessage).count { it }
 
     /** Last month's cards that have been opened, "2026-11/3" for bike 3, so Insights stops offering them. */
     var monthCardsOpened: Set<String>
@@ -590,7 +607,7 @@ class Settings(context: Context) {
         private const val SPLIT_BY_BIKE = "split_by_bike"
         /** Kept once for each bike, along with the launch timer's bests. */
         private val PER_BIKE = setOf(
-            "chain_lube_km", "chain_lube_interval", "chain_alerted_for", "service_engine_ms",
+            "chain_lube_km", "chain_lubes", "chain_lube_interval", "chain_alerted_for", "chain_remind_at", "service_engine_ms",
             "service_interval_hours", "service_hours_alerted_for", "service_alerted_for", "service_last_km",
             "service_last_ms", "service_interval_km", "cluster_speed_limit", "engine_temp_offset",
             "engine_temp_check", "fuel_scale", "fuel_scale_rides", "fuel_base_upright",

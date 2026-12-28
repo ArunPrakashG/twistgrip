@@ -71,6 +71,28 @@ class LearnFlowTest {
         assertNull(settings.learn("rr310")["brake-rear"])
     }
 
+    /** The Ronin has its indicators in another place, and the check listens there. */
+    @Test fun theRoninsIndicatorsAreHeardWhereItSendsThem() {
+        settings.modelId = "ronin"
+        open()
+        rule.onNodeWithTag("learn-start").tap()
+        waitForTag("learn-step-brake-front")
+        rule.onNodeWithTag("learn-close").tap()
+        waitForTag("learn-list")
+        rule.onNodeWithTag("learn-row-indicator-left").scrollTap()
+        waitForTag("learn-step-indicator-left")
+        rule.onNodeWithText("5A 11 · BYTE 13").assertExists()
+        fun lights(b13: Int) = bike(status().also { it[13] = b13.toByte() })
+        lights(0x00)
+        lights(0x06)   // hazard isn't left
+        lights(0x02)
+        waitForTag("learn-value")
+        rule.onNodeWithText("SEEN · 02").assertExists()
+        lights(0x00)
+        waitForTag("learn-step-indicator-right")
+        assertEquals(Outcome.SEEN, settings.learn("ronin")["indicator-left"])
+    }
+
     @Test fun silenceOffersNothingHappensAndKeepsTheAnswer() {
         open()
         rule.onNodeWithTag("learn-start").tap()

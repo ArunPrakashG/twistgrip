@@ -158,6 +158,11 @@
             android:name=".alerts.CrashActions"
             android:exported="false" />
 
+        <!-- The chain reminder's buttons. -->
+        <receiver
+            android:name=".alerts.ChainActions"
+            android:exported="false" />
+
         <!-- Says when a document under Your bike is about to run out. -->
         <receiver
             android:name=".documents.DocumentReminderReceiver"

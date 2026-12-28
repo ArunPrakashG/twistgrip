@@ -137,7 +137,9 @@ object ClusterFrames {
 object CallStatus {
     const val IDLE = 0
     const val IN_CALL = 1
+    /** Also ends an answered call: it stops the RTR 310's call timer [live]. */
     const val REJECTED = 2
+    /** The RTR 310 ignores this one [live]. */
     const val ENDED = 0xFF
 
     fun name(v: Int) = when (v) { IN_CALL -> "in call"; REJECTED -> "rejected"; ENDED -> "ended"; else -> "idle" }

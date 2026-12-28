@@ -137,7 +137,8 @@ object Calls {
                 answered = false
                 if (!wasOn) return
                 if (missed) Cluster.setCall(CallStatus.REJECTED, if (countMissed) Cluster.missedCalls + 1 else Cluster.missedCalls)
-                else Cluster.setCall(CallStatus.ENDED)
+                // Not ENDED: the RTR 310 ignores it and keeps its call timer running. TVS's app sends 2 here too.
+                else Cluster.setCall(CallStatus.REJECTED)
                 settleJob?.cancel()
                 settleJob = scope.launch {
                     delay(SETTLE_MS)

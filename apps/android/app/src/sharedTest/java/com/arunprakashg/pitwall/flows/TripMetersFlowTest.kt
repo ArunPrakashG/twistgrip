@@ -2,6 +2,9 @@ package com.arunprakashg.pitwall.flows
 
 import android.content.Context
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -58,7 +61,7 @@ class TripMetersFlowTest {
 
     @Test fun theOdometerCountsWithThePhoneAwayToo() {
         rule.onNodeWithTag("tool-trips").scrollTap()
-        rule.awaitNode(hasTestTag("trip-meters")).scrollTap()
+        rule.awaitNode(hasTestTag("trips-new")).tap()
         rule.onNodeWithTag("trip-name").performTextInput("Goa")
         rule.onNodeWithTag("trip-start").tap()
         val id = trip().id
@@ -92,6 +95,10 @@ class TripMetersFlowTest {
         ride(100_600)
         assertEquals(1.0, trip().km, 0.01)
         assertEquals(0.0, trip().unheardKm, 0.01)
+
+        // Back on the Trips page, a trip that is counting shows at the top.
+        rule.onNodeWithContentDescription("Back").tap()
+        rule.awaitNode(hasTestTag("trip-meters") and hasText("Goa · 1.0 km so far", substring = true)).assertIsDisplayed()
     }
 
     @Test fun anotherBikesOdometerIsNotAJump() {

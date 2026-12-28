@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.cluster
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Notification
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -15,6 +16,7 @@ import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.protocol.CallStatus
 import com.arunprakashg.pitwall.protocol.ClusterFrames
 import com.arunprakashg.pitwall.protocol.Handlebar
+import com.arunprakashg.pitwall.protocol.ModelProfile.StatusLayout
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,9 +25,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Calls on the cluster, the way the stock app does them: "Call" repeats every 500 ms
- * while the phone rings (the number is not read, so it never says who), the keep-alive carries the call state and missed-call count, and the
- * handlebar answers or rejects.
+ * Calls on the cluster, the way the stock app does them: the caller repeats every 500 ms while the phone rings, the
+ * keep-alive carries the call state and missed-call count, and the handlebar answers or rejects. The caller is "Call",
+ * or a name from [CallerName] if the rider turned that on.
  *
  * All state is touched only from [scope], which runs one task at a time.
  */
@@ -34,6 +36,13 @@ object Calls {
     private const val CALLER_EVERY_MS = 500L
     private const val RING_MAX_MS = 60_000L
     private const val SETTLE_MS = 3_000L
+
+    /** The cluster keeps the first caller it hears in a call [live, RTR 310], so that one waits this long for a name. */
+    private const val NAME_WAIT_MS = 1_500L
+    /** The phone app can show the number or the network's name just before the saved one, so a name has to stand this long. */
+    private const val NAME_STANDS_MS = 500L
+    /** The notification can come before the ringing does. Older than this, it was another call's. */
+    private const val NAME_FRESH_MS = 3_000L
 
     /** Permissions the feature asks for together. Only READ_PHONE_STATE is required. */
     val PERMISSIONS = arrayOf(
@@ -47,7 +56,8 @@ object Calls {
     private var ringing = false
     private var offHook = false
     private var answered = false
-    private var callerText = ""
+    private var callerName: String? = null
+    private var callerNameAtMs = 0L
     private var ringStartMs = 0L
     private var testing = false
     @Volatile private var lastHandlebar = Handlebar.NONE
@@ -109,13 +119,13 @@ object Calls {
                     ringing = true
                     answered = false
                     ringStartMs = System.currentTimeMillis()
-                    callerText = ""
+                    if (ringStartMs - callerNameAtMs > NAME_FRESH_MS) callerName = null
                 }
-                callerText = if (testing) "Twistgrip test" else "Call"
                 if (showCaller && ringJob?.isActive != true) {
                     ringJob = scope.launch {
+                        val caller = if (testing) "Twistgrip test" else awaitName(context) ?: "Call"
                         while (ringing && System.currentTimeMillis() - ringStartMs < RING_MAX_MS) {
-                            Cluster.send(ClusterFrames.caller(callerText))
+                            Cluster.send(ClusterFrames.caller(caller))
                             delay(CALLER_EVERY_MS)
                         }
                     }
@@ -137,8 +147,9 @@ object Calls {
                 answered = false
                 if (!wasOn) return
                 if (missed) Cluster.setCall(CallStatus.REJECTED, if (countMissed) Cluster.missedCalls + 1 else Cluster.missedCalls)
-                // Not ENDED: the RTR 310 ignores it and keeps its call timer running. TVS's app sends 2 here too.
-                else Cluster.setCall(CallStatus.REJECTED)
+                // Not ENDED: the RTR 310 ignores it and keeps its call timer running. The newer Apaches carry the call
+                // elsewhere and are documented to take ENDED; nobody has tried either value on one.
+                else Cluster.setCall(if (Cluster.statusLayout == StatusLayout.CALL_STATE_AT_18) CallStatus.ENDED else CallStatus.REJECTED)
                 settleJob?.cancel()
                 settleJob = scope.launch {
                     delay(SETTLE_MS)
@@ -146,6 +157,32 @@ object Calls {
                 }
             }
         }
+    }
+
+    /** A call notification, from [LabsListener]. The name is held until the call is answered or ends, and never logged. */
+    fun onNotification(context: Context, from: String, n: Notification) {
+        val app = context.applicationContext
+        if (!Settings(app).labsCaller) return
+        val heard = CallerName.read(app, from, n) ?: return
+        scope.launch {
+            // One that doesn't say it is coming in counts only while the phone rings with no other call up: it may be that call's.
+            if (!heard.ringing && (!ringing || offHook)) return@launch
+            if (heard.name == callerName) return@launch
+            callerName = heard.name
+            callerNameAtMs = System.currentTimeMillis()
+            BikeLog.i(TAG, "caller's name heard ${if (ringing) "${callerNameAtMs - ringStartMs} ms into the ringing" else "before the ringing"}")
+        }
+    }
+
+    /** The caller's name once it has stood a moment, or null when there is none in time. At once when the rider hasn't asked for names. */
+    private suspend fun awaitName(context: Context): String? {
+        if (!Settings(context).labsCaller || !Labs.isListenerEnabled(context)) return null
+        while (ringing) {
+            val now = System.currentTimeMillis()
+            if (now - ringStartMs >= NAME_WAIT_MS || (callerName != null && now - callerNameAtMs >= NAME_STANDS_MS)) break
+            delay(50)
+        }
+        return callerName
     }
 
     /** Diagnostics: ring for [ringMs] as "Twistgrip test", then hang up unanswered (one missed call). */
@@ -172,8 +209,20 @@ object Calls {
         if (code == last) return
         val app = context.applicationContext
         when (code) {
-            Handlebar.VOICE_ASSIST -> if (Settings(app).clusterVoice) voice(app)
-            in Handlebar.ANSWER..Handlebar.REJECT_WITH_SMS -> if (Settings(app).clusterHandlebar) scope.launch { press(app, code) }
+            Handlebar.VOICE_ASSIST -> {
+                val on = Settings(app).clusterVoice
+                LastButton.heard(app, "Voice", if (on) "" else "Voice button is off.")
+                if (on) voice(app)
+            }
+            in Handlebar.ANSWER..Handlebar.REJECT_WITH_SMS -> {
+                val on = Settings(app).clusterHandlebar
+                val allowed = ContextCompat.checkSelfPermission(app, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+                LastButton.heard(
+                    app, if (code == Handlebar.ANSWER) "Answer the call" else "Reject the call",
+                    when { !on -> "Answer from the handlebar is off."; !allowed -> "The Phone permission is missing."; else -> "" },
+                )
+                if (on) scope.launch { press(app, code) }
+            }
         }
     }
 
@@ -205,6 +254,7 @@ object Calls {
 
     private fun stopRinging() {
         ringing = false
+        callerName = null
         ringJob?.cancel()
     }
 }

@@ -98,7 +98,7 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 ### Other bike frames
 - **5A 16 lap timer** [code]: [2..4] lap m:s:ms, [5] lap number, [6..8] best lap, [9] best lap number, [10] 1 = new lap, 2 = reset.
 - **5A 18 engine data** [code]: [2] load, [3..4] fuel-injection time, [5] MAP, [6] baro, [7] IAT, [8] engine temp, [9..10] injection time, [11] battery, [13..14] run time, [15..16] distance. Not seen live, no request frame exists anywhere in the app, and the RTR 310's own legacy parser has an **empty** 5A 18 handler. The RTR 310 probably never sends it.
-- **5A 5F TPMS** [live, no sensors fitted]: [4..9] sensor MAC, [10] battery x0.1 V, [11] temp - 40 °C, [12] flags (0x20 = rear) plus a 12-bit pressure in the low nibble of [12] and all of [13]; for id 33 the value is round(raw/10) psi.
+- **5A 5F TPMS** [live, no sensors fitted]: [4..9] sensor MAC, [10] battery x0.1 V, [11] temp - 40 °C, [12] flags (0x20 = rear) plus a 12-bit pressure in the low nibble of [12] and all of [13]; for id 33 the value is round(raw/10) psi. A pressure counts even when the sensor MAC is all zero; a wheel with neither has no sensor.
 - **5A 7D VIN** [live]: [2..18] 17 ASCII characters, the bike's VIN. No checksum. The captures in `research/captures` carry a made-up VIN in its place.
 - **5B 42 cluster MAC** [live]: sent once after connect. Bytes [7..12], reversed, are the cluster's BLE MAC, which matches the GATT System ID. The captures carry a made-up MAC in its place. The Apache parser ignores it; older TVS parsers copy these bytes as a MAC.
 - **5A 6B music button** [code]: [2] 0 play, 1 pause, 2 play or pause, 3 next, 4 previous, 5 volume up, 6 volume down. **Byte 2 is not scrambled**: the app undoes the XOR twice on this frame, and its older U400 parser, which undoes it once, looks for 232, 233 and 238 (2, 3 and 4 XOR 0xEA). The N597 path undoes it once, so there it is scrambled. The app checks neither length nor checksum. It answers with a media key (previous goes twice, since once only restarts the track) or one step of the media volume. Whether the cluster sends it before it has been told that music is playing (`5B 60`) is unknown.
@@ -110,7 +110,7 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 |---|---|---|---|
 | `5B 4A` | Phone status: signal/battery, overspeed limit, 12h clock, AM/PM, missed calls, network type, date, call state, voice assist. **This is the keep-alive.** | Low. It sets the cluster clock. Sending 120 did not change the stored overspeed limit (stayed 110) | [live] |
 | `5B 52` | Rider name, up to 17 chars `[A-Za-z0-9 ]` | Low | [code] |
-| `5B 43` | Incoming caller name/number (the app repeats it every 500 ms during a call) | Low | [code] |
+| `5B 43` | Incoming caller name/number (the app repeats it every 500 ms during a call). The cluster keeps the first one of a call and ignores a different one after it | Low | [live] |
 | `5B 4C` | Custom text line (`5B 4C 00 <feedbackId> <text>`) | Low | [code] |
 | `5B 62/63/61` | Music title / artist / album: [2..17] up to 16 characters, checksum at [18]. The rider name, caller and custom text have no checksum and use [18] for text | Low | [code] |
 | `5B 60` | Music state: [3] 0 play / 1 pause / 254 stop, [5..6] current m:s, [7] volume 0 to 100, [12..13] total m:s; checksum at [18]. The app sends it right after linking and with every track change | Low | [code] |

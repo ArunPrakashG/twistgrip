@@ -255,7 +255,7 @@ private fun Lamp(label: String, state: Boolean?, color: Color, modifier: Modifie
 
 @Composable
 private fun Tyre(label: String, psi: Int?, tempC: Int?, modifier: Modifier = Modifier) {
-    MetricTile(label, psi?.let { "$it" } ?: "--", modifier, unit = if (psi != null) "psi${tempC?.let { " · $it °C" } ?: ""}" else "no sensor")
+    MetricTile(label, psi?.let { "$it" } ?: "--", modifier, unit = if (psi != null) "psi${tempC?.let { " · $it °C" } ?: ""}" else "no reading")
 }
 
 @Composable

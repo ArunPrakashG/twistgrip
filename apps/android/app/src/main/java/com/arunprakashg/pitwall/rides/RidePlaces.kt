@@ -205,6 +205,7 @@ object RidePlaces {
     /** Forgets every name, for a fresh start. */
     fun clear(context: Context) {
         names.clear()
+        loaded = false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
 

@@ -77,13 +77,13 @@ class RidePlacesFlowTest {
             dao.insertWithSamples(ride(c, 3.0, true), track(c, thrissur, thrissur.first - 0.01 to thrissur.second))
             dao.insertWithSamples(ride(daysAgo(1, 18), 12.0, false), emptyList())
             val e = daysAgo(6, 8)
-            dao.insertWithSamples(ride(e, 100.0, true), track(e, thrissur, hills, thrissur))
+            val far = dao.insertWithSamples(ride(e, 100.0, true), track(e, thrissur, hills, thrissur))
             val f = daysAgo(7, 8)
             dao.insertWithSamples(ride(f, 50.0, true), track(f, thrissur, hills))
             val g = daysAgo(8, 8)
             dao.insertWithSamples(ride(g, 30.0, true), track(g, munnar, hills, munnar))
             // Named by an older version, which had no name for places like that: worked out again.
-            ctx.getSharedPreferences("ride_places", Context.MODE_PRIVATE).edit().putString("5", "${dao.get(5)!!.endMs}:${dao.get(5)!!.samplesRev}=Around Thrissur").commit()
+            ctx.getSharedPreferences("ride_places", Context.MODE_PRIVATE).edit().putString("$far", dao.get(far)!!.run { "$endMs:$samplesRev=Around Thrissur" }).commit()
         }
     }
     @get:Rule(order = 2) val rule = createEmptyComposeRule()

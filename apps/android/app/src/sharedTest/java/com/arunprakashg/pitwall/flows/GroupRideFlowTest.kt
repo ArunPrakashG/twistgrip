@@ -13,6 +13,8 @@ import com.arunprakashg.pitwall.groups.Frames
 import com.arunprakashg.pitwall.groups.GroupRide
 import com.arunprakashg.pitwall.groups.RideAlerts
 import com.arunprakashg.pitwall.groups.RiderView
+import com.arunprakashg.pitwall.ui.groups.gapText
+import com.arunprakashg.pitwall.ui.groups.statusText
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -188,6 +190,22 @@ class GroupRideFlowTest {
         assertNull("finished means forgotten", PitwallDb.get(context).live().current())
         assertEquals(null, PitwallDb.get(context).live().lastPoint(session))
         me.endSession(session)
+    }
+
+    /** A rider without signal is where they were last heard from, and it says so (#25). */
+    @Test fun an_old_position_says_how_old_it_is() {
+        fun r(status: Int, age: Int?, gap: Int?, other: Boolean = false) = RiderView(1, "u", "Asha", true, false, false, 40, status, false, other, age, gap)
+        val live = r(Frames.STATUS_MOVING, 3, -1_200)
+        assertEquals("1.2 km behind" to "40 km/h", gapText(live) to statusText(live))
+        val quiet = r(Frames.STATUS_NO_SIGNAL, 190, -1_200)
+        assertEquals("Last seen 3 min ago, 1.2 km behind" to "No signal", gapText(quiet) to statusText(quiet))
+        assertEquals("Last seen 45 s ago, 300 m ahead", gapText(r(Frames.STATUS_NO_SIGNAL, 45, 300)))
+        assertEquals("Last seen 2 min ago, on another road, about 800 m away", gapText(r(Frames.STATUS_NO_SIGNAL, 120, 800, other = true)))
+        // Nothing to measure: the age stays beside it.
+        val lost = r(Frames.STATUS_NO_SIGNAL, 190, null)
+        assertEquals("Distance not known yet" to "No signal for 3 min", gapText(lost) to statusText(lost))
+        val never = r(Frames.STATUS_NO_SIGNAL, null, null)
+        assertEquals("Waiting for a position" to "Not connected yet", gapText(never) to statusText(never))
     }
 
     @Test fun alerts_say_each_thing_once_and_never_about_lost_signal() {

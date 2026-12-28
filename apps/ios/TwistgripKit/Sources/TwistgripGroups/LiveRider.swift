@@ -11,8 +11,16 @@ public struct LiveRider: Equatable, Identifiable, Sendable {
         user = m.user; name = m.name; lead = m.lead; sweep = m.sweep; self.me = me; place = p
     }
 
-    /// "1.2 km ahead". Another road gets no direction: there's no shared line to be ahead on.
+    /// "1.2 km ahead". Another road gets no direction: there's no shared line to be ahead on. With no signal the
+    /// distance is to where they were last heard from, so it says how long ago that was.
     public var gapText: String {
+        guard place.status == .noSignal, place.gapM != nil, let age = place.ageS else { return placeText }
+        return "Last seen \(Self.ageText(age)) ago, " + placeText.prefix(1).lowercased() + placeText.dropFirst()
+    }
+
+    private static func ageText(_ s: Int) -> String { s >= 60 ? "\(s / 60) min" : "\(s) s" }
+
+    private var placeText: String {
         guard let gap = place.gapM else { return place.ageS == nil ? "Waiting for a position" : "Distance not known yet" }
         let a = abs(gap)
         let size = a >= 1000 ? String(format: a >= 100_000 ? "%.0f km" : "%.1f km", Double(a) / 1000) : "\(a) m"
@@ -33,7 +41,10 @@ public struct LiveRider: Equatable, Identifiable, Sendable {
         case .moving: return "\(place.speedKmh) km/h"
         case .stopped: return "Stopped"
         case .engineOff: return "Engine off"
-        case .noSignal: return place.ageS.map { $0 >= 60 ? "No signal for \($0 / 60) min" : "No signal for \($0) s" } ?? "Not connected yet"
+        case .noSignal:
+            guard let age = place.ageS else { return "Not connected yet" }
+            // The line with the distance says since when.
+            return place.gapM == nil ? "No signal for \(Self.ageText(age))" : "No signal"
         }
     }
 }

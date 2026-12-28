@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Notes
+import androidx.compose.material.icons.outlined.Call
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.MonitorHeart
 import androidx.compose.material.icons.outlined.MusicNote
@@ -82,11 +83,13 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
     var nav by remember { mutableStateOf(settings.labsNav) }
     var route by remember { mutableStateOf(settings.labsRoute) }
     var music by remember { mutableStateOf(settings.labsMusic) }
+    var caller by remember { mutableStateOf(settings.labsCaller) }
+    val showsCalls = remember { settings.callsOnCluster || settings.clusterHandlebar }
     var message by remember { mutableStateOf(settings.labsMessage) }
     var messageText by remember { mutableStateOf(settings.customMessage) }
     var access by remember { mutableStateOf(Labs.isListenerEnabled(context)) }
     var showDisclosure by remember { mutableStateOf(false) }
-    val blocked = !access && (nav || music)
+    val blocked = !access && (nav || music || caller)
     var crash by remember { mutableStateOf(settings.crashCheck) }
     val notifications = rememberAccess(Access.Notifications)
     val feels = remember { CrashCheck.hasSensor(context) }
@@ -125,7 +128,7 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
         // The rest is for a cluster that can show it.
         if (!model.clusterFeatures) return@DetailScaffold
         Spacer(Modifier.height(32.dp))
-        SentNow(nav, route, music, message, access)
+        SentNow(nav, route, music, caller, message, access)
 
         // The fix comes up to the top while something that is on can't work without it.
         if (blocked) NotificationAccess(access, needed = true) { showDisclosure = true }
@@ -147,6 +150,14 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
             SwitchRow("Now playing", "Song and artist", music, "labs-music", icon = Icons.Outlined.MusicNote) {
                 music = it; settings.labsMusic = it
                 if (it) Labs.resend()
+                if (it && !access) showDisclosure = true
+            }
+            SwitchRow(
+                "Caller’s name",
+                if (caller && !showsCalls) "Turn on Call alert in Calls and music too" else "Who’s calling, instead of “Call”",
+                caller, "labs-caller", icon = Icons.Outlined.Call,
+            ) {
+                caller = it; settings.labsCaller = it
                 if (it && !access) showDisclosure = true
             }
             SwitchRow("Custom message", "A line of your own at switch-on", message, "labs-message", icon = Icons.AutoMirrored.Outlined.Notes) {
@@ -183,8 +194,8 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
             title = { Text("Notification access") },
             text = {
                 Text(
-                    "Twistgrip reads Google Maps’ navigation notification and the playing track so it can show them on the " +
-                        "cluster. It ignores your other notifications. Nothing is stored, and nothing leaves this phone except the line sent to your bike.",
+                    "Twistgrip reads Google Maps’ navigation notification, the playing track and the phone’s call notification, so it " +
+                        "can show directions, songs and who’s calling on the cluster. Each only while its switch is on. It ignores your other notifications. Nothing is stored, and nothing leaves this phone except the line sent to your bike.",
                 )
             },
             confirmButton = {
@@ -218,7 +229,7 @@ private fun NotificationAccess(access: Boolean, needed: Boolean, onAsk: () -> Un
     GroupCard {
         NavRow(
             "Notification access",
-            if (access) "Allowed. Reads Google Maps directions and the playing song" else "Needed for directions and now playing",
+            if (access) "Allowed. Reads Google Maps directions, the playing song and who’s calling" else "Needed for directions, now playing and the caller’s name",
             Icons.Outlined.Notifications, "media-permission",
             { if (!access) onAsk() }, first = true, trailing = if (access) "ON" else "ALLOW",
             trailingColor = when { access -> c.accent; needed -> c.warn; else -> c.text3 }, chevron = false,
@@ -228,7 +239,7 @@ private fun NotificationAccess(access: Boolean, needed: Boolean, onAsk: () -> Un
 
 /** What is going to the cluster this moment, or why nothing is. */
 @Composable
-private fun SentNow(nav: Boolean, route: Boolean, music: Boolean, message: Boolean, access: Boolean) {
+private fun SentNow(nav: Boolean, route: Boolean, music: Boolean, caller: Boolean, message: Boolean, access: Boolean) {
     val c = Pitwall.colors
     val link by BikeRepository.link.collectAsState()
     val guiding by Guidance.step.collectAsState()
@@ -264,10 +275,12 @@ private fun SentNow(nav: Boolean, route: Boolean, music: Boolean, message: Boole
                         when {
                             nav && !access -> "Twistgrip can’t see Google Maps yet. Allow notification access."
                             music && !access -> "Twistgrip can’t see what’s playing yet. Allow notification access."
+                            caller && !access -> "Twistgrip can’t see who’s calling yet. Allow notification access."
                             nav && music -> "Start a route in Google Maps, or play a song."
                             nav -> "Start a route in Google Maps."
                             route -> "Follow a route file that has turns in it. It's under Trips."
                             music -> "Play a song."
+                            caller -> "The caller’s name goes when the phone rings."
                             message -> "Your message goes when the bike switches on."
                             else -> "Everything below is off."
                         },

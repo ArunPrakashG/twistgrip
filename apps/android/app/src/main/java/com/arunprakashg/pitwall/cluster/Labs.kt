@@ -119,7 +119,7 @@ object Labs {
     }
 }
 
-/** Notification access, for Turn-by-turn directions and Now playing. Reads Google Maps guidance and nothing else. */
+/** Notification access, for Turn-by-turn directions, Now playing and the caller's name. Reads Google Maps guidance and the phone's call notification, nothing else. */
 class LabsListener : NotificationListenerService() {
     override fun onListenerConnected() {
         BikeLog.i("Labs", "notification access connected")
@@ -135,6 +135,7 @@ class LabsListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (CallerName.isCall(sbn.notification)) return Calls.onNotification(this, sbn.packageName, sbn.notification)
         if (sbn.packageName != Guidance.MAPS_PACKAGE || !sbn.isOngoing) return
         if (!Settings(this).labsNav) return Guidance.stop()
         Guidance.onPosted(this, sbn.key, sbn.notification)

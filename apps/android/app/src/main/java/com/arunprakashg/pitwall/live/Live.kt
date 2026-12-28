@@ -78,6 +78,8 @@ object Live {
     val tpmsRearPsi = mutableIntStateOf(Telemetry.UNKNOWN)
     val tpmsFrontTempC = mutableIntStateOf(Telemetry.UNKNOWN)
     val tpmsRearTempC = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** 1 once the bike has sent a tyre reading, 0 when its tyre message came with no sensor in it, unknown before either. */
+    val tpmsSensors = mutableIntStateOf(Telemetry.UNKNOWN)
     /** Fuel and range last read with the bike upright; the sender reads high on the side stand. */
     val uprightFuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
     val uprightRangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
@@ -181,6 +183,7 @@ object Live {
             tpmsRearPsi.intValue = if (v[Field.TPMS_REAR_PAIRED] == 0) Telemetry.UNKNOWN else v[Field.TPMS_REAR_PSI]
             tpmsFrontTempC.intValue = v[Field.TPMS_FRONT_TEMP_C]
             tpmsRearTempC.intValue = v[Field.TPMS_REAR_TEMP_C]
+            tpmsSensors.intValue = maxOf(v[Field.TPMS_FRONT_PAIRED], v[Field.TPMS_REAR_PAIRED])
         }
         if (t.changed and LIVE_MASK != 0L) avgKmpl.intValue = v[Field.AVG_KMPL]
         // Only trust fuel and range with the stand up. Before the stand has been reported they show, but nothing keeps them.
@@ -249,7 +252,7 @@ object Live {
         clusterMac = null
         for (st in listOf(
             gear, mil, rideMode, fuelPct, rangeKm, odoDeciKm, batteryV, engineTempC, engineTempRaw, serviceDueKm, sessionStartOdoDeciKm,
-            sideStand, sensorFaults, clusterSw, backlight, avgKmpl, tripKmpl, tpmsFrontPsi, tpmsRearPsi, tpmsFrontTempC, tpmsRearTempC,
+            sideStand, sensorFaults, clusterSw, backlight, avgKmpl, tripKmpl, tpmsFrontPsi, tpmsRearPsi, tpmsFrontTempC, tpmsRearTempC, tpmsSensors,
             uprightFuelPct, uprightRangeKm, standFuelPct, standRangeKm,
         )) {
             st.intValue = Telemetry.UNKNOWN

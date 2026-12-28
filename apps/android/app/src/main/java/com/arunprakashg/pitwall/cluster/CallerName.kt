@@ -26,11 +26,17 @@ object CallerName {
     /** Null when it isn't the phone's own call, or has no name the cluster can draw. */
     fun read(context: Context, from: String, n: Notification): Heard? {
         if (!isCall(n) || !isPhone(context, from)) return null
+        val name = drawn(n) ?: return null
+        return Heard(name, n.extras.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING)
+    }
+
+    /** The name on a call notification, or null when the cluster can't draw it. */
+    fun drawn(n: Notification): String? {
         val name = (person(n)?.name ?: n.extras.getCharSequence(Notification.EXTRA_TITLE))?.toString()?.trim().orEmpty()
         val drawn = ClusterFrames.clusterText(name)
         // A name in a script the cluster can't draw would leave only a stray digit of it, which says nothing.
         if (drawn.isEmpty() || (name.any { it.isLetter() } && drawn.none { it.isLetter() })) return null
-        return Heard(name, n.extras.getInt(Notification.EXTRA_CALL_TYPE) == Notification.CallStyle.CALL_TYPE_INCOMING)
+        return name
     }
 
     /** The default phone app, or part of the system: Samsung's call screen is an app apart from its phone app. */

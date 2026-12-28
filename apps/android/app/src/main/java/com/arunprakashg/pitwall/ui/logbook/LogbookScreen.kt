@@ -137,6 +137,9 @@ fun LogbookScreen(
     var shown by rememberSaveable { mutableIntStateOf(PAGE) }
     val everyFill = rememberLast(Reads.FILLS) { PitwallDb.get(context).garage().fillUps() }
     val fills = remember(everyFill, bikes) { bikes?.let { b -> everyFill.orEmpty().filter { b.own(it.bikeId) } }.orEmpty() }
+    // The demo's rides are in the list, marked; its kilometres are not the rider's.
+    val counted = remember(rides, bikes) { rides?.let { l -> bikes?.let { b -> l.filter(b::counts) } ?: l } }
+    val log = remember(rides, counted, fills) { rides?.let { Log.of(it, counted.orEmpty(), fills) } }
     val scope = rememberCoroutineScope()
     var fixing by remember { mutableStateOf<FillUp?>(null) }   // the fill-up open in the sheet
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
@@ -167,16 +170,14 @@ fun LogbookScreen(
                 BasicText("Rides log themselves when the engine starts.", style = Pitwall.type.callout.copy(fontSize = 15.sp, color = c.text2))
             }
         }
-        val list = rides ?: run {
+        if (rides == null || counted == null || log == null) {
             // The month card and the calendar hold their places until the rides are read.
             item(key = "loading") { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { LoadingBlock(120.dp); LoadingBlock(180.dp) } }
             return@LazyColumn
         }
-        // The demo's rides are in the list, marked; its kilometres are not the rider's.
-        val counted = bikes?.let { b -> list.filter(b::counts) } ?: list
         item { MonthSoFar(counted) }
         item(key = "calendar") { HeatMap(counted, fills, onOpenDay) }
-        if (list.isEmpty()) {
+        if (rides.isEmpty()) {
             item {
                 BasicText(
                     "No rides yet. Rides record themselves once the bike moves; the demo bike records too.",
@@ -186,51 +187,40 @@ fun LogbookScreen(
             }
             return@LazyColumn
         }
-        val newest = list.first()
+        val newest = rides.first()
         if (book != null && book.anyRides) item(key = "records") { RecordsGrid(book, onOpenRecord, onOpenLaunch, Modifier.animateItem().padding(top = 20.dp)) }
         if (!routes.isNullOrEmpty()) item(key = "routes") { RegularRoutesList(routes, { onOpenRoute(it.latest.id) }, Modifier.animateItem().padding(top = 20.dp)) }
         if (trips != null) item(key = "long-trips") { LongTripsList(trips, onOpenTrip, onMakeTrip, Modifier.animateItem().padding(top = 20.dp)) }
 
-        // A fill-up made at one of a ride's stops is drawn on that ride; one made while parked has a row of its own.
-        // Each goes with one ride: the one it was made in, else the one it was made just after.
-        val owner = fills.associateWith { f ->
-            list.firstOrNull { r -> r.endMs.let { end -> end != null && f.atMs in r.startMs..end } } ?: list.firstOrNull { RideMath.duringRide(it, f) }
-        }
-        val fillsOf = owner.entries.filter { it.value != null }.groupBy({ it.value!!.id }, { it.key })
-        val onRides = fillsOf.values.flatten().mapTo(HashSet()) { it.id }
-        val all = (list.map { Entry.OfRide(it) } + fills.filter { it.id !in onRides }.map { Entry.Parked(it) }).sortedByDescending { it.atMs }
         // A page at a time: the next comes in as the end of the list scrolls into view.
-        val entries = all.take(shown)
+        val entries = log.entries.take(shown)
 
         // Weeks run Monday to Sunday; a divider marks each earlier month.
         val thisMonth = monthKey(System.currentTimeMillis())
-        val weeks = entries.groupBy { weekStart(it.atMs) }
+        val weeks = entries.groupBy { it.week }
         var month = thisMonth
         val thisWeek = weekStart(System.currentTimeMillis())
         weeks.forEach { (start, inWeek) ->
-            // The week's total counts all its rides, even ones the next page has yet to show. Like the month's, it leaves out
-            // the demo's, and says nothing when there are only those.
-            val rides = counted.filter { weekStart(it.startMs) == start }
-            val m = monthKey(inWeek.first().atMs)
+            val m = inWeek.first().month
             if (m != month) {
                 month = m
                 val name = SimpleDateFormat("MMMM", Locale.UK).format(Date(inWeek.first().atMs))
-                val total = counted.filter { monthKey(it.startMs) == m }.takeIf { it.isNotEmpty() }?.let { r -> " · ${km(r.sumOf { it.distanceKm })} ${Units.distUnit}" }
+                val total = log.monthKm[m]?.let { " · ${km(it)} ${Units.distUnit}" }
                 item(key = "month-$m") { MonthDivider(Modifier.animateItem(), name + total.orEmpty()) }
             }
             item(key = "week-$start-$m") {
                 Row(Modifier.animateItem().fillMaxWidth().padding(top = 14.dp, bottom = 2.dp)) {
                     DataLabel(if (start == thisWeek) "THIS WEEK" else weekLabel(start))
                     Spacer(Modifier.weight(1f))
-                    if (rides.isNotEmpty()) {
-                        BasicText("${km(rides.sumOf { it.distanceKm })} ${Units.distUnit}", Modifier.testTag("week-total"), style = Pitwall.type.label.copy(fontSize = 12.sp, color = c.text2))
+                    log.weekKm[start]?.let {
+                        BasicText("${km(it)} ${Units.distUnit}", Modifier.testTag("week-total"), style = Pitwall.type.label.copy(fontSize = 12.sp, color = c.text2))
                     }
                 }
             }
             items(inWeek, key = { it.key }) { e ->
                 when (e) {
                     is Entry.OfRide -> Column(Modifier.animateItem()) {
-                        val own = fillsOf[e.ride.id].orEmpty()
+                        val own = log.fillsOf[e.ride.id].orEmpty()
                         RideRow(e.ride, fresh = e.ride.id == newest.id, onClick = { onOpenRide(e.ride.id) }, fills = own, record = book?.holders?.contains(e.ride.id) == true)
                         // One the ride's stops don't account for still gets a row, under the ride, once its legs are known.
                         val legs = if (own.isEmpty()) null else rememberRowFacts(e.ride)?.legs
@@ -246,10 +236,10 @@ fun LogbookScreen(
                 }
             }
         }
-        if (all.size > shown) item(key = "more") {
+        if (log.entries.size > shown) item(key = "more") {
             // Composed only once it nears the screen, so reaching it is what asks for the next page.
             LaunchedEffect(shown) { delay(MORE_DELAY_MS); shown += PAGE }
-            MoreRides(all.size - shown, Modifier.animateItem())
+            MoreRides(log.entries.size - shown, Modifier.animateItem())
         }
         item { Spacer(Modifier.height(8.dp)) }
     }
@@ -268,8 +258,50 @@ fun LogbookScreen(
 private sealed interface Entry {
     val atMs: Long
     val key: Any
-    class OfRide(val ride: Ride) : Entry { override val atMs get() = ride.startMs; override val key: Any get() = ride.id }
-    class Parked(val fill: FillUp) : Entry { override val atMs get() = fill.atMs; override val key: Any get() = "fill-${fill.id}" }
+    val week: Long
+    val month: Int
+    class OfRide(val ride: Ride) : Entry {
+        override val atMs get() = ride.startMs
+        override val key: Any get() = ride.id
+        override val week = weekStart(ride.startMs)
+        override val month = monthKey(ride.startMs)
+    }
+    class Parked(val fill: FillUp) : Entry {
+        override val atMs get() = fill.atMs
+        override val key: Any get() = "fill-${fill.id}"
+        override val week = weekStart(fill.atMs)
+        override val month = monthKey(fill.atMs)
+    }
+}
+
+/** The whole logbook in order, worked out once for a set of rides and fill-ups rather than each time more rows scroll in. */
+private class Log(
+    val entries: List<Entry>,
+    /** The fill-ups drawn on a ride, by its id. */
+    val fillsOf: Map<Long, List<FillUp>>,
+    /** Totals of all the rides in a week or month, even ones the next page has yet to show. No entry when only the demo rode. */
+    val weekKm: Map<Long, Double>,
+    val monthKm: Map<Int, Double>,
+) {
+    companion object {
+        fun of(rides: List<Ride>, counted: List<Ride>, fills: List<FillUp>): Log {
+            // A fill-up made at one of a ride's stops is drawn on that ride; one made while parked has a row of its own.
+            // Each goes with one ride: the one it was made in, else the one it was made just after.
+            val owner = fills.associateWith { f ->
+                rides.firstOrNull { r -> r.endMs.let { end -> end != null && f.atMs in r.startMs..end } } ?: rides.firstOrNull { RideMath.duringRide(it, f) }
+            }
+            val byRide = rides.map { Entry.OfRide(it) }
+            val parked = fills.filter { owner[it] == null }.map { Entry.Parked(it) }
+            val ids = counted.mapTo(HashSet()) { it.id }
+            val own = byRide.filter { it.ride.id in ids }
+            return Log(
+                (byRide + parked).sortedByDescending { it.atMs },
+                owner.entries.filter { it.value != null }.groupBy({ it.value!!.id }, { it.key }),
+                own.groupBy { it.week }.mapValues { (_, l) -> l.sumOf { it.ride.distanceKm } },
+                own.groupBy { it.month }.mapValues { (_, l) -> l.sumOf { it.ride.distanceKm } },
+            )
+        }
+    }
 }
 
 /** A fill-up made while parked, between rides: slimmer than a ride, and opens the fill-up to correct it. */
@@ -301,13 +333,12 @@ private fun dayStart(ms: Long) = Calendar.getInstance().apply {
     timeInMillis = ms; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
 }.timeInMillis
 
-private fun weekStart(ms: Long) = Calendar.getInstance().apply {
-    timeInMillis = dayStart(ms)
-    val back = (get(Calendar.DAY_OF_WEEK) + 5) % 7   // Monday = 0
-    add(Calendar.DAY_OF_MONTH, -back)
-}.timeInMillis
+private fun day(ms: Long): LocalDate = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate()
 
-private fun monthKey(ms: Long) = Calendar.getInstance().apply { timeInMillis = ms }.let { it.get(Calendar.YEAR) * 12 + it.get(Calendar.MONTH) }
+private fun weekStart(ms: Long): Long =
+    day(ms).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+private fun monthKey(ms: Long) = day(ms).let { it.year * 12 + it.monthValue }
 
 private fun weekLabel(start: Long): String {
     val end = start + 6 * DAY

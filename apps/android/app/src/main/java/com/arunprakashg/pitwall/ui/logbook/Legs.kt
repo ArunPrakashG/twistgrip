@@ -71,7 +71,7 @@ import java.util.Locale
 internal class RowFacts(val route: List<Offset>?, val legs: List<RideMath.Leg>)
 
 /** Keyed by id and revision, so a ride that was joined or split since is worked out again. */
-private val rowCache = android.util.LruCache<String, RowFacts>(96)
+private val rowCache = android.util.LruCache<String, RowFacts>(512)
 
 private fun rowKey(r: Ride) = "${r.id}:${r.rev}"
 
@@ -85,9 +85,16 @@ internal fun rememberRowFacts(r: Ride): RowFacts? {
     return facts
 }
 
-private suspend fun loadRowFacts(context: Context, r: Ride): RowFacts = withContext(Dispatchers.IO) {
-    val samples = PitwallDb.get(context).rides().samples(r.id)
-    RowFacts(if (r.hasRoute) routePoints(samples) else null, RideMath.legs(samples)).also { rowCache.put(rowKey(r), it) }
+/** Two at a time, so a fling past many rides leaves the phone room to draw. */
+private val rowLoads = Dispatchers.IO.limitedParallelism(2)
+
+/** Only a joined ride has more than one leg to draw, so only its readings are read whole. */
+private suspend fun loadRowFacts(context: Context, r: Ride): RowFacts = withContext(rowLoads) {
+    val dao = PitwallDb.get(context).rides()
+    RowFacts(
+        if (r.hasRoute) routePoints(dao.line(r.id)) else null,
+        if (RideMath.maybeJoined(r)) RideMath.legs(dao.samples(r.id)) else emptyList(),
+    ).also { rowCache.put(rowKey(r), it) }
 }
 
 internal fun stoppedSeconds(legs: List<RideMath.Leg>) = RideMath.between(legs).sumOf { it.seconds }

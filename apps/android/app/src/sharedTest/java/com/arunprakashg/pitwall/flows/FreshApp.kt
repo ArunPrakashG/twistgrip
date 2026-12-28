@@ -10,6 +10,7 @@ import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import android.Manifest
 import android.content.Context
+import android.os.Build
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -33,11 +34,13 @@ import kotlinx.coroutines.flow.first
 import org.junit.rules.ExternalResource
 import java.io.File
 
-/** Skip the first-run permission prompts. */
+/** Skip the first-run permission prompts. Android 12 has no notification permission, and asking for it there fails. */
 fun grantAppPermissions(): GrantPermissionRule = GrantPermissionRule.grant(
-    Manifest.permission.BLUETOOTH_CONNECT,
-    Manifest.permission.POST_NOTIFICATIONS,
-    Manifest.permission.ACCESS_FINE_LOCATION,
+    *listOfNotNull(
+        Manifest.permission.BLUETOOTH_CONNECT,
+        Manifest.permission.POST_NOTIFICATIONS.takeIf { Build.VERSION.SDK_INT >= 33 },
+        Manifest.permission.ACCESS_FINE_LOCATION,
+    ).toTypedArray(),
 )
 
 /**

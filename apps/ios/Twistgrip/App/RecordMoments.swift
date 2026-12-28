@@ -1,0 +1,39 @@
+import SwiftData
+import SwiftUI
+import TwistgripRides
+
+/// A ride that set a record, for the screen that says so.
+struct RecordMoment: Identifiable {
+    let ride: Ride
+    let record: NewRecord<PersistentIdentifier>
+    var id: Date { ride.start }
+}
+
+/// Looks at each ride as it's saved, and keeps the record it set until the rider has seen it. Demo rides set none.
+@MainActor
+@Observable
+final class RecordMoments {
+    var pending: RecordMoment?
+    private let context: ModelContext
+    private let alerts: AlertCenter
+
+    init(context: ModelContext, recorder: Recorder, alerts: AlertCenter) {
+        self.context = context
+        self.alerts = alerts
+        recorder.addFinishedListener { [weak self] ride in if let ride { self?.look(at: ride) } }
+    }
+
+    func look(at ride: Ride) {
+        guard !ride.demo else { return }
+        let store = context.container, id = ride.persistentModelID
+        Task {
+            let scores = await Task.detached { RideScores.all(except: nil, store: store) }.value
+            let rides = (try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { !$0.demo }))) ?? []
+            // The next ride can already be recording; it starts later, so it's never compared.
+            guard rides.contains(where: { $0.persistentModelID == id }),
+                  let new = RecordBook.setBy(id, in: rides.map { $0.facts(score: scores[$0.persistentModelID]) }) else { return }
+            pending = RecordMoment(ride: ride, record: new)
+            if UIApplication.shared.applicationState != .active { alerts.newRecord(new) }
+        }
+    }
+}

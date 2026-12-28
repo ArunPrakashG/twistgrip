@@ -38,7 +38,16 @@ data class ModelProfile(
      * TVS's other Apaches are sold with, taken for the profiles whose exact model isn't confirmed.
      */
     val tankLitres: Int = 12,
+    /** Where 5A 11 carries things, and whether 5A 18 is read. */
+    val frames: Frames = Frames.APACHE,
 ) {
+    enum class Frames {
+        /** Battery, indicators and engine temperature in 5A 11. */
+        APACHE,
+        /** The Ronin's: indicators among the tell-tales, battery and engine temperature in 5A 18, throttle in half percents. */
+        RONIN,
+    }
+
     /** The keep-alive is 20 bytes on every model, zero-padded and ending in FF; only the call state moves. */
     enum class StatusLayout {
         /** Byte 15 (the RTR 310 and RR 310). */
@@ -104,8 +113,17 @@ object Models {
         tpmsKpa = true, premiumRideModes = false, gears = 6, statusLayout = ModelProfile.StatusLayout.CALL_STATE_AT_18,
     )
 
+    /** Nearly the Apache frames with key 0xEB. It sends no tyre pressure. */
+    val RONIN = ModelProfile(
+        id = "ronin", name = "Ronin", shortName = "Ronin",
+        appCodes = listOf("U368"), key = 0xEB,
+        support = ModelProfile.Support.UNTESTED, clusterFeatures = false,
+        premiumRideModes = false, gears = 5, statusLayout = ModelProfile.StatusLayout.NO_CALL_STATE,
+        tankLitres = 14, frames = ModelProfile.Frames.RONIN,
+    )
+
     val DEFAULT = RTR_310
-    val all = listOf(RTR_310, RR_310, RTR_160_180, APACHE_NEWER, APACHE_N597)
+    val all = listOf(RTR_310, RR_310, RTR_160_180, APACHE_NEWER, APACHE_N597, RONIN)
 
     /** The profile for a saved id; an unknown or missing id means the RTR 310. */
     fun byId(id: String?): ModelProfile = all.firstOrNull { it.id == id } ?: DEFAULT

@@ -28,7 +28,6 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material3.Icon
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -89,6 +88,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.Bikes
+import com.arunprakashg.pitwall.data.bikes.Bike
+import com.arunprakashg.pitwall.ui.documents.DocumentsSection
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
@@ -145,11 +146,17 @@ private fun systems(): List<Part> {
 
 /** Everything the cluster says about the bike's condition, decoded and explained. */
 @Composable
-fun HealthScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
+fun HealthScreen(
+    onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPastLubes: () -> Unit = {},
+    onAddDocument: (Long) -> Unit = {}, onOpenDocument: (String) -> Unit = {},
+) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val live = Live.source != Source.None && Live.lastFrameMs.longValue != 0L
     val sys = if (live) systems() else emptyList()
+    val bike by produceState<Bike?>(null, Bikes.active.longValue) { value = Bikes.active(context) }
+    // Insurance and the rest run out like a service does, so they are here as well as under Your bike.
+    @Composable fun Papers() { bike?.let { b -> DocumentsSection(b, onAdd = { onAddDocument(b.id) }, onOpen = onOpenDocument) } }
     DetailScaffold("Bike health", "health", onBack, modifier, subtitle = "Decoded from what the cluster reports.", trailing = {
         if (live) Row(
             Modifier.height(44.dp).clip(Shapes.pill).background(c.bg2)
@@ -168,10 +175,21 @@ fun HealthScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                     style = Pitwall.type.body.copy(color = c.text2),
                 )
             }
+            // The chain needs only the odometer, so it can be logged with the bike off, as it usually is.
+            Spacer(Modifier.height(12.dp))
+            key(Bikes.active.longValue) { ChainCard(onOpenPastLubes) }
+            Papers()
             return@DetailScaffold
         }
+        // Due, it comes first: that is what its alert opens.
+        val care = rememberChainCare()
+        val chainDue = ownOdoKm()?.let(care::toGoKm)?.let { it <= 0 } == true
         Overview(sys)
         Spacer(Modifier.height(16.dp))
+        if (chainDue) {
+            key(Bikes.active.longValue) { ChainCard(onOpenPastLubes) }
+            Spacer(Modifier.height(12.dp))
+        }
         Battery()
         Spacer(Modifier.height(12.dp))
         EngineTemp()
@@ -179,9 +197,12 @@ fun HealthScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Sensors()
         Spacer(Modifier.height(12.dp))
         key(Bikes.active.longValue) { Service() }
-        Spacer(Modifier.height(12.dp))
-        key(Bikes.active.longValue) { Chain() }
+        if (!chainDue) {
+            Spacer(Modifier.height(12.dp))
+            key(Bikes.active.longValue) { ChainCard(onOpenPastLubes) }
+        }
         BatteryTrend()
+        Papers()
         // About this bike (VIN, cluster software, Bluetooth) lives on Your bike now; the demo marker stays here.
         if (Live.source == Source.Demo) Note("Demo bike: every value here is invented.")
     }
@@ -697,38 +718,10 @@ private fun NumberField(label: String, value: String, onChange: (String) -> Unit
 }
 
 /** A distance in the rider's units, to the whole one, without its label. */
-private fun shown(km: Double) = String.format(Locale.US, "%,.0f", Units.dist(km))
+internal fun shown(km: Double) = String.format(Locale.US, "%,.0f", Units.dist(km))
 
 /** The odometer while the rider's bike is connected. Service and chain are its own, so the demo's says nothing about them. */
 private fun bikeOdo(): Int = if (Live.source == Source.Bike) Live.odoDeciKm.intValue else UNKNOWN
-
-/** Chain lube: log it, see the distance since, get a reminder when the interval runs out. */
-@Composable
-private fun Chain() {
-    val c = Pitwall.colors
-    val context = LocalContext.current
-    val settings = remember { Settings(context) }
-    var lubed by remember { mutableStateOf(settings.chainLubeKm) }
-    val odo = bikeOdo().takeIf { it != UNKNOWN }?.let { it / 10.0 }
-    val since = lubed?.let { l -> odo?.let { it - l } }
-    val interval = settings.chainLubeIntervalKm
-    val chip = when {
-        lubed == null -> "NOT LOGGED" to c.text3
-        since == null -> "WAITING" to c.text3   // no odometer yet
-        since >= interval -> "DUE" to c.warn
-        since >= interval - 100 -> "SOON" to c.warn
-        else -> "ON TRACK" to c.ok
-    }
-    Panel("Chain", bold = true, trailing = { Chip(chip.first, chip.second) }) {
-        FactRow("Since last lube", since?.let { "${shown(it.coerceAtLeast(0.0))} ${Units.distUnit} of ${shown(interval.toDouble())}" } ?: "--")
-        Note("Log it when you lube the chain and Twistgrip reminds you every ${Units.distText(interval, " ")}.")
-        Spacer(Modifier.height(12.dp))
-        PillButton("Lubed it just now", onClick = {
-            val now = Live.ownOdoDeciKm().takeIf { it != UNKNOWN }?.let { it / 10.0 }
-            if (now != null) { settings.chainLubeKm = now.toFloat(); lubed = now.toFloat() }
-        }, Modifier.fillMaxWidth().testTag("chain-log"), style = PillStyle.Secondary, enabled = Live.ownOdoDeciKm() != UNKNOWN)
-    }
-}
 
 /** Resting and running volts day by day, so a battery on its way out shows weeks ahead. */
 @Composable

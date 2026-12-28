@@ -18,6 +18,7 @@ public enum Frame {
     public static let idLive: UInt8 = 0x10
     public static let idStatus: UInt8 = 0x11
     public static let idTrip: UInt8 = 0x12
+    public static let idEngine: UInt8 = 0x18
     public static let idTPMS: UInt8 = 0x5F
     public static let idVIN: UInt8 = 0x7D
     public static let idClusterMAC: UInt8 = 0x42

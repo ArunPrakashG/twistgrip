@@ -16,7 +16,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PhoneMissed
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Bluetooth
 import androidx.compose.material.icons.outlined.Call
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Headphones
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Science
@@ -24,8 +27,13 @@ import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
@@ -39,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
@@ -46,6 +55,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.arunprakashg.pitwall.audio.Helmet
 import com.arunprakashg.pitwall.ble.BikeService
 import com.arunprakashg.pitwall.cluster.Calls
 import com.arunprakashg.pitwall.cluster.Cluster
@@ -56,6 +66,7 @@ import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.NavRow
+import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.SwitchRow
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
@@ -149,7 +160,10 @@ private fun CallsAndMediaCard(settings: Settings, onOpenExperimental: () -> Unit
             helmet = it; settings.helmetVolume = it
             BikeService.syncHelmetVolume(context)
         }
-        if (helmet) HelmetVolumeRanges(settings)
+        if (helmet) {
+            HeadsetPicker(settings)
+            HelmetVolumeRanges(settings)
+        }
         NavRow("Now playing on the cluster", "In Experimental", Icons.Outlined.Science, "calls-music-experimental", onOpenExperimental)
     }
 
@@ -204,6 +218,46 @@ fun CallsMusicScreen(onBack: () -> Unit, onOpenExperimental: () -> Unit, modifie
         subtitle = "What reaches the cluster and your helmet while you ride.",
     ) {
         CallsAndMediaCard(settings, onOpenExperimental)
+    }
+}
+
+/** Which headset it is: the one row says, and opens the list of what is paired with the phone. */
+@Composable
+private fun HeadsetPicker(settings: Settings) {
+    val context = LocalContext.current
+    val c = Pitwall.colors
+    var chosen by remember { mutableStateOf(settings.helmetHeadset) }
+    var paired by remember { mutableStateOf(Helmet.paired(context)) }
+    var open by remember { mutableStateOf(false) }
+    // Back from Android's Bluetooth page, or after a ride picked one.
+    LifecycleResumeEffect(Unit) {
+        chosen = settings.helmetHeadset
+        paired = Helmet.paired(context)
+        onPauseOrDispose { }
+    }
+    NavRow(
+        "Headset", chosen?.name ?: "The first one you ride with", Icons.Outlined.Headphones, "helmet-headset", { open = !open },
+        trailing = if (open) "CLOSE" else if (chosen == null) "CHOOSE" else "CHANGE", chevron = false,
+    )
+    if (!open) return
+    Column(Modifier.selectableGroup()) {
+        paired.forEach { h ->
+            val on = chosen?.same(h) == true
+            RowDivider()
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).selectable(on, role = Role.RadioButton) {
+                    settings.helmetHeadset = h; chosen = h; open = false
+                }.testTag("helmet-headset-option"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(h.name, Modifier.weight(1f).padding(vertical = 10.dp), style = rowTitle())
+                if (on) Icon(Icons.Outlined.Check, contentDescription = null, tint = c.accent, modifier = Modifier.size(20.dp))
+            }
+        }
+        NavRow(
+            "Pair another", if (paired.isEmpty()) "No headset is paired with this phone yet" else null, Icons.Outlined.Bluetooth, "helmet-headset-pair",
+            { runCatching { context.startActivity(Intent(android.provider.Settings.ACTION_BLUETOOTH_SETTINGS)) } },
+        )
     }
 }
 

@@ -209,8 +209,20 @@ object Calls {
         if (code == last) return
         val app = context.applicationContext
         when (code) {
-            Handlebar.VOICE_ASSIST -> if (Settings(app).clusterVoice) voice(app)
-            in Handlebar.ANSWER..Handlebar.REJECT_WITH_SMS -> if (Settings(app).clusterHandlebar) scope.launch { press(app, code) }
+            Handlebar.VOICE_ASSIST -> {
+                val on = Settings(app).clusterVoice
+                LastButton.heard(app, "Voice", if (on) "" else "Voice button is off.")
+                if (on) voice(app)
+            }
+            in Handlebar.ANSWER..Handlebar.REJECT_WITH_SMS -> {
+                val on = Settings(app).clusterHandlebar
+                val allowed = ContextCompat.checkSelfPermission(app, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+                LastButton.heard(
+                    app, if (code == Handlebar.ANSWER) "Answer the call" else "Reject the call",
+                    when { !on -> "Answer from the handlebar is off."; !allowed -> "The Phone permission is missing."; else -> "" },
+                )
+                if (on) scope.launch { press(app, code) }
+            }
         }
     }
 

@@ -88,8 +88,15 @@ object FrameFields {
                 Field("Call", 15, 15, CallStatus.name(u8(f, 15))),
                 Field("Voice assistant", 16, 16, if (u8(f, 16) != 0) "active" else "idle"),
             )
-            start == Frame.START_CLUSTER && id in TEXT_IDS -> listOf(
-                Field(TEXT_IDS.getValue(id), 2, 18, "\"" + String(f, 2, ClusterFrames.TEXT_MAX, Charsets.US_ASCII).trimEnd('\u0000') + "\""),
+            start == Frame.START_CLUSTER && id in TEXT_IDS -> {
+                val max = if (id == ClusterFrames.ID_MUSIC_TITLE || id == ClusterFrames.ID_MUSIC_ARTIST) ClusterFrames.MUSIC_TEXT_MAX else ClusterFrames.TEXT_MAX
+                listOf(Field(TEXT_IDS.getValue(id), 2, 1 + max, "\"" + String(f, 2, max, Charsets.US_ASCII).trimEnd('\u0000') + "\""))
+            }
+            start == Frame.START_CLUSTER && id == ClusterFrames.ID_MUSIC_STATE -> listOf(
+                Field("State", 3, 3, when (u8(f, 3)) { 0 -> "playing"; 1 -> "paused"; else -> "stopped" }),
+                Field("Position", 5, 6, "%d:%02d".format(u8(f, 5), u8(f, 6))),
+                Field("Volume", 7, 7, "${u8(f, 7)} %"),
+                Field("Length", 12, 13, "%d:%02d".format(u8(f, 12), u8(f, 13))),
             )
             start == Frame.START_BIKE && id == ClusterFrames.ID_NAV -> listOf(
                 Field("To the turn", 2, 3, "${u16(f, 2)} m"),

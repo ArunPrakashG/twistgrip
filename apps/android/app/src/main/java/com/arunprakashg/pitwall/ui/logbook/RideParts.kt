@@ -2,7 +2,6 @@ package com.arunprakashg.pitwall.ui.logbook
 
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.Units
-import androidx.compose.foundation.Canvas
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Science
 import androidx.compose.material3.Icon
@@ -31,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -45,7 +45,7 @@ import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.RideOrigin
-import com.arunprakashg.pitwall.data.rides.Sample
+import com.arunprakashg.pitwall.data.rides.Fix
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -173,28 +173,33 @@ fun RouteThumb(line: List<Offset>?, color: Color, modifier: Modifier = Modifier)
         if (line == null || line.size < 2) {
             Box(Modifier.size(6.dp).clip(CircleShape).background(color))
         } else {
-            Canvas(Modifier.fillMaxSize().padding(9.dp)) {
-                val pt = { o: Offset -> Offset(o.x * size.width, o.y * size.height) }
-                val path = Path().apply { line.forEachIndexed { i, o -> val q = pt(o); if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y) } }
-                drawPath(path, color, style = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawCircle(c.bg2, 2.6.dp.toPx(), pt(line.first()))
-                drawCircle(color, 2.6.dp.toPx(), pt(line.first()), style = Stroke(1.2.dp.toPx()))
-                drawCircle(color, 2.4.dp.toPx(), pt(line.last()))
-            }
+            Spacer(
+                Modifier.fillMaxSize().padding(9.dp).drawWithCache {
+                    val pt = { o: Offset -> Offset(o.x * size.width, o.y * size.height) }
+                    val path = Path().apply { line.forEachIndexed { i, o -> val q = pt(o); if (i == 0) moveTo(q.x, q.y) else lineTo(q.x, q.y) } }
+                    val stroke = Stroke(1.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    val ring = Stroke(1.2.dp.toPx())
+                    onDrawBehind {
+                        drawPath(path, color, style = stroke)
+                        drawCircle(c.bg2, 2.6.dp.toPx(), pt(line.first()))
+                        drawCircle(color, 2.6.dp.toPx(), pt(line.first()), style = ring)
+                        drawCircle(color, 2.4.dp.toPx(), pt(line.last()))
+                    }
+                },
+            )
         }
     }
 }
 
 /** Up to 60 points, north up, fitted into a unit square with the aspect kept. */
-internal fun routePoints(samples: List<Sample>): List<Offset>? {
-    val geo = samples.filter { it.lat != null && it.lon != null }
+internal fun routePoints(geo: List<Fix>): List<Offset>? {
     if (geo.size < 2) return null
     val step = (geo.size / 60).coerceAtLeast(1)
     val picked = geo.filterIndexed { i, _ -> i % step == 0 || i == geo.lastIndex }
-    val lat0 = picked.sumOf { it.lat!! } / picked.size
+    val lat0 = picked.sumOf { it.lat } / picked.size
     val k = kotlin.math.cos(Math.toRadians(lat0))
-    val xs = picked.map { it.lon!! * k }
-    val ys = picked.map { -it.lat!! }
+    val xs = picked.map { it.lon * k }
+    val ys = picked.map { -it.lat }
     val w = (xs.max() - xs.min()).coerceAtLeast(1e-9)
     val h = (ys.max() - ys.min()).coerceAtLeast(1e-9)
     val span = maxOf(w, h)

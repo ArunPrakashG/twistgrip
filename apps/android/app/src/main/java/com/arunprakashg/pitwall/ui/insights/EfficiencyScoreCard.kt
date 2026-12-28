@@ -112,12 +112,15 @@ internal fun EfficiencyScoreCard(bikes: List<BikeEfficiency>) {
         ) {
             val score = bike.score
             if (score == null) {
-                BasicText(
+                // Past both marks and still no score: the rides are there, the readings in them aren't.
+                val text = if (EfficiencyScore.enoughRiding(bike.km, bike.rides)) {
+                    "No score yet. There's enough riding, but too few of the readings a score needs, like revs, gear and throttle, were recorded with it."
+                } else {
                     "%.0f of %.0f %s and %d of %d rides so far. Your score starts once you've ridden that much in %d days.".format(
                         Locale.UK, Units.dist(bike.km), Units.dist(EfficiencyScore.MIN_KM), Units.distUnit, bike.rides, EfficiencyScore.MIN_RIDES, EfficiencyScore.WINDOW_DAYS,
-                    ),
-                    style = Pitwall.type.callout.copy(color = c.text2),
-                )
+                    )
+                }
+                BasicText(text, style = Pitwall.type.callout.copy(color = c.text2))
             } else {
                 // The rider score above already lists most of these for the month; the breakdown waits to be asked for.
                 Fold(if (i == 0) "efficiency-breakdown" else "efficiency-breakdown-$i", "what the score is made of", summary = {

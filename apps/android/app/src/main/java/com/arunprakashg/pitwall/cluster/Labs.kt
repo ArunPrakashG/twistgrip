@@ -28,11 +28,14 @@ object Labs {
     }
 
     private var controller: MediaController? = null
-    private var lastTitle = ""
-    private var lastArtist = ""
+    private var lastTitle: String? = null
+    private var lastArtist: String? = null
 
     private val mediaCallback = object : MediaController.Callback() {
-        override fun onMetadataChanged(metadata: MediaMetadata?) { pushTrack(metadata) }
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            pushTrack(metadata)
+            pushState(controller?.playbackState)   // the state frame carries the track's length
+        }
         override fun onPlaybackStateChanged(state: PlaybackState?) { pushState(state) }
     }
 
@@ -56,9 +59,14 @@ object Labs {
 
     private var appContext: Context? = null
 
-    /** Now playing was just switched on: send the track that is already playing, not only the next one. */
+    /**
+     * Sends the track that is already playing again. The cluster forgets it at every switch-on, and a track that began
+     * before the bike linked was never sent at all. Also when Now playing is switched on. Call on the main thread.
+     */
     fun resend() {
         val c = controller ?: return
+        lastTitle = null
+        lastArtist = null
         pushTrack(c.metadata)
         pushState(c.playbackState)
     }
@@ -103,11 +111,11 @@ object Labs {
         return s.position + (since * s.playbackSpeed).toLong()
     }
 
-    /** Music volume on the cluster's 0-15 scale. */
+    /** Music volume as the cluster takes it, 0-100. */
     fun volume(context: Context): Int {
         val am = context.getSystemService(AudioManager::class.java)
         val max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1)
-        return am.getStreamVolume(AudioManager.STREAM_MUSIC) * 15 / max
+        return am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100 / max
     }
 }
 

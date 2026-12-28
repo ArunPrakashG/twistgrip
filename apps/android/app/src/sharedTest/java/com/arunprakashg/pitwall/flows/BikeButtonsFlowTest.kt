@@ -5,9 +5,14 @@ import android.app.Application
 import android.bluetooth.BluetoothGatt
 import android.bluetooth.BluetoothGattCallback
 import android.bluetooth.BluetoothGattCharacteristic
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.os.Looper
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
@@ -17,13 +22,19 @@ import androidx.test.rule.GrantPermissionRule
 import com.arunprakashg.pitwall.ble.BikeLink
 import com.arunprakashg.pitwall.cluster.Calls
 import com.arunprakashg.pitwall.cluster.Cluster
+import com.arunprakashg.pitwall.cluster.ClusterSetup
 import com.arunprakashg.pitwall.cluster.FrameTap
+import com.arunprakashg.pitwall.cluster.Labs
+import com.arunprakashg.pitwall.cluster.LabsListener
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.protocol.ClusterFrames
 import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.FrameBuilder
 import com.arunprakashg.pitwall.protocol.FrameFields
 import com.arunprakashg.pitwall.protocol.Frames
 import com.arunprakashg.pitwall.protocol.MusicButton
+import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -38,8 +49,6 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowBluetoothDevice
 import org.robolectric.shadows.ShadowTelecomManager
-import java.time.Duration
-import java.util.concurrent.CopyOnWriteArrayList
 
 /** The phone's call controls, writing down what they were asked to do. */
 @Implements(TelecomManager::class)
@@ -145,6 +154,37 @@ class BikeButtonsFlowTest {
         music(MusicButton.PAUSE, scrambled = true)
         assertEquals("the scrambled form works too", listOf(KeyEvent.KEYCODE_MEDIA_PAUSE), keys())
         assertEquals("music button · pause", FrameFields.summary(FrameTap.snapshot().last().bytes))
+    }
+
+    /** The track was playing before the bike switched on, and it hasn't changed since. The cluster still has to hear of it. */
+    @Test fun theBikeIsToldWhatIsPlayingAtEverySwitchOn() {
+        Settings(context).labsMusic = true
+        audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0)
+        val player = MediaSession(context, "player").controller
+        shadowOf(player).setMetadata(
+            MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, "Café song with a long name")
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "Test band").putLong(MediaMetadata.METADATA_KEY_DURATION, 200_000).build(),
+        )
+        shadowOf(player).setPlaybackState(PlaybackState.Builder().setState(PlaybackState.STATE_PLAYING, 65_000, 1f).build())
+        shadowOf(context.getSystemService(MediaSessionManager::class.java)).addController(player)
+        Labs.watchMedia(context, ComponentName(context, LabsListener::class.java))
+        try {
+            repeat(2) {
+                Cluster.clearLog()
+                ClusterSetup.onSwitchOn(context)
+                waitFor("title, artist and state were sent") {
+                    shadowOf(Looper.getMainLooper()).idle()
+                    Cluster.sent.value.map { it.text }.containsAll(listOf("Title · Cafe song with a", "Artist · Test band", "Music · playing"))
+                }
+            }
+        } finally {
+            Labs.stopMedia()
+        }
+        // Music frames carry a checksum, like the ones the bike sends. The caller's doesn't.
+        val state = ClusterFrames.musicState(0, 65, 200, Labs.volume(context))
+        for (f in listOf(state, ClusterFrames.musicTitle("Cafe song with a long name"), ClusterFrames.musicArtist("Test band")))
+            assertTrue(ClusterFrames.describe(f), Frame.checksumOk(f))
+        assertEquals("the volume is a percentage", 100, state[7].toInt())
     }
 
     @Test fun volumeButtonsStepTheMediaVolume() {

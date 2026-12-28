@@ -102,12 +102,13 @@ public enum FrameDecoder {
     private static func tpms(_ f: [UInt8], _ t: inout Telemetry, _ model: ModelProfile) -> Bool {
         let flags = Frame.u8(f, 12)
         let rear = flags & 0x20 != 0
-        // An all-zero sensor id means that wheel has no paired sensor.
         var id = 0
         for i in 4...9 { id |= Frame.u8(f, i) }
-        t.set(rear ? Field.tpmsRearPaired : Field.tpmsFrontPaired, id == 0 ? 0 : 1)
-        if id == 0 { return true }
         let word = (flags & 0x0F) << 8 | Frame.u8(f, 13)
+        // No sensor id and no pressure: that wheel has no sensor. A pressure counts without an id, as in the stock app.
+        let sensor = id != 0 || (word != 0 && word != 0xFFF)
+        t.set(rear ? Field.tpmsRearPaired : Field.tpmsFrontPaired, sensor ? 1 : 0)
+        if !sensor { return true }
         // The RTR 310 sends 0.1 psi; the other Apaches send kPa.
         let psi = model.tpmsKPa ? Int((Double(word) * 0.145038).rounded()) : (word + 5) / 10
         let temp = Frame.u8(f, 11) - 40

@@ -491,6 +491,8 @@ private fun Sensors() {
     val last = lastRide()
     val front = Live.tpmsFrontPsi.intValue
     val rear = Live.tpmsRearPsi.intValue
+    val context = LocalContext.current
+    val lowPsi = remember { Settings(context).tyreLowPsi }
     val fault = mil == 1 || faults > 0
     val presses = last?.first?.brakeCount ?: 0
     val code = SensorFaults.code(faults)
@@ -508,10 +510,10 @@ private fun Sensors() {
             Live.brakeSeen -> SensorRow("Brake switch", "OK", true)
             else -> SensorRow("Brake switch", "Not pressed yet", null)
         })
-        if (front == UNKNOWN && rear == UNKNOWN) add(SensorRow("Tyre pressure", "No sensors fitted", null))
+        if (front == UNKNOWN && rear == UNKNOWN) add(SensorRow("Tyre pressure", if (Live.tpmsSensors.intValue == UNKNOWN) "--" else "The bike sends none", null))
         else {
-            add(SensorRow("Front tyre", tyre(front, Live.tpmsFrontTempC.intValue), if (front == UNKNOWN) null else true))
-            add(SensorRow("Rear tyre", tyre(rear, Live.tpmsRearTempC.intValue), if (rear == UNKNOWN) null else true))
+            add(SensorRow("Front tyre", tyre(front, Live.tpmsFrontTempC.intValue), if (front == UNKNOWN) null else front >= lowPsi))
+            add(SensorRow("Rear tyre", tyre(rear, Live.tpmsRearTempC.intValue), if (rear == UNKNOWN) null else rear >= lowPsi))
         }
     }
     val ok = rows.filter { it.ok == true }
@@ -564,7 +566,7 @@ private fun CheckRow(label: String, value: String, ok: Boolean?) {
 }
 
 private fun tyre(psi: Int, tempC: Int): String = when {
-    psi == UNKNOWN -> "No sensor"
+    psi == UNKNOWN -> "No reading"
     tempC == UNKNOWN -> "$psi psi"
     else -> "$psi psi · $tempC °C"
 }

@@ -263,6 +263,17 @@ class Settings(context: Context) {
         get() = p.getBoolean("cluster_voice", false)
         set(v) = p.edit().putBoolean("cluster_voice", v).apply()
 
+    /** The last button the bike sent, when, and why it did nothing (empty when it was passed on). See LastButton. */
+    var lastButton: String
+        get() = p.getString("last_button", "") ?: ""
+        set(v) = p.edit().putString("last_button", v).apply()
+    var lastButtonMs: Long
+        get() = p.getLong("last_button_ms", 0L)
+        set(v) = p.edit().putLong("last_button_ms", v).apply()
+    var lastButtonProblem: String
+        get() = p.getString("last_button_problem", "") ?: ""
+        set(v) = p.edit().putString("last_button_problem", v).apply()
+
     /** Media volume in a Bluetooth helmet follows the bike's speed. */
     var helmetVolume: Boolean
         get() = p.getBoolean("helmet_volume", false)

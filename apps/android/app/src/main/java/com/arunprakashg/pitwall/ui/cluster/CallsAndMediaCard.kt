@@ -9,6 +9,7 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -28,6 +29,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.RangeSlider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +49,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arunprakashg.pitwall.ble.BikeService
 import com.arunprakashg.pitwall.cluster.Calls
 import com.arunprakashg.pitwall.cluster.Cluster
+import com.arunprakashg.pitwall.cluster.LastButton
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
@@ -149,6 +153,9 @@ private fun CallsAndMediaCard(settings: Settings, onOpenExperimental: () -> Unit
         NavRow("Now playing on the cluster", "In Experimental", Icons.Outlined.Science, "calls-music-experimental", onOpenExperimental)
     }
 
+    SectionHeader("BUTTON CHECK")
+    GroupCard { ButtonCheck() }
+
     // Says whether it is on; when it is missing it is one tap from the fix, and the switches keep the rider's choice.
     SectionHeader("PERMISSIONS")
     GroupCard {
@@ -158,6 +165,29 @@ private fun CallsAndMediaCard(settings: Settings, onOpenExperimental: () -> Unit
             { if (!phoneOk) askPhone() }, first = true, trailing = if (phoneOk) "ON" else "ALLOW",
             trailingColor = when { phoneOk -> c.accent; needPhone -> c.warn; else -> c.text3 }, chevron = false,
         )
+    }
+}
+
+/** The last button the bike sent and what came of it, so a rider can tell a bike that sends nothing from a switch that is off. */
+@Composable
+private fun ButtonCheck() {
+    val context = LocalContext.current
+    val c = Pitwall.colors
+    LaunchedEffect(Unit) { LastButton.load(context) }
+    val p = LastButton.press
+    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp).semantics(mergeDescendants = true) {}.testTag("button-check")) {
+        if (p == null) {
+            BasicText("No button heard yet", style = rowTitle())
+            BasicText(
+                "With the bike linked, press a music or call button on it. If a music button does nothing, turn on Now playing, start a song and try again: the bike may need to show a song first.",
+                style = rowSub(),
+            )
+        } else {
+            val at = if (DateUtils.isToday(p.atMs)) Clock.time(p.atMs) else Clock.format("d MMM, ${Clock.hm}", p.atMs)
+            BasicText(p.name, style = rowTitle())
+            BasicText("Heard from the bike, $at", style = rowSub())
+            BasicText(p.problem.ifEmpty { "Passed on to your phone." }, style = rowSub().copy(color = if (p.problem.isEmpty()) c.text2 else c.warn))
+        }
     }
 }
 

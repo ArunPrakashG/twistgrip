@@ -96,12 +96,13 @@ object FrameDecoder {
     private fun tpms(f: ByteArray, t: Telemetry, model: ModelProfile): Boolean {
         val flags = u8(f, 12)
         val rear = flags and 0x20 != 0
-        // An all-zero sensor id means that wheel has no paired sensor.
         var id = 0
         for (i in 4..9) id = id or u8(f, i)
-        t.set(if (rear) Field.TPMS_REAR_PAIRED else Field.TPMS_FRONT_PAIRED, if (id == 0) 0 else 1)
-        if (id == 0) return true
         val word = ((flags and 0x0F) shl 8) or u8(f, 13)
+        // No sensor id and no pressure: that wheel has no sensor. A pressure counts without an id, as in the stock app.
+        val sensor = id != 0 || (word != 0 && word != 0xFFF)
+        t.set(if (rear) Field.TPMS_REAR_PAIRED else Field.TPMS_FRONT_PAIRED, if (sensor) 1 else 0)
+        if (!sensor) return true
         // The RTR 310 sends 0.1 psi; the other Apaches send kPa (x 0.145038 to psi).
         val psi = if (model.tpmsKpa) Math.round(word * 0.145038).toInt() else (word + 5) / 10
         val temp = u8(f, 11) - 40

@@ -111,6 +111,18 @@ class ModelsFlowTest {
         assertEquals(32, tyrePsi(Models.RTR_160_180))
         assertEquals(32, tyrePsi(Models.APACHE_NEWER))
 
+        // A wheel counts as having a sensor when it sends an id or a pressure, and not when both are empty.
+        fun paired(id: ByteArray, psi: Int): Int {
+            val t = Telemetry()
+            FrameBuilder.tpms(frame, id, rear = true, psi = psi, tempC = 30, battDeciV = 30)
+            assertTrue(FrameDecoder.decode(frame, t, 0L, Models.RTR_310))
+            if (psi > 0) assertEquals(psi, t.values[com.arunprakashg.pitwall.protocol.Field.TPMS_REAR_PSI])
+            return t.values[com.arunprakashg.pitwall.protocol.Field.TPMS_REAR_PAIRED]
+        }
+        assertEquals(1, paired(ByteArray(6), 33))
+        assertEquals(1, paired(sensor, 0))
+        assertEquals(0, paired(ByteArray(6), 0))
+
         assertEquals(4, mode(Models.RTR_310, 10))
         assertEquals(0, mode(Models.RTR_310, 7))
         assertEquals(3, mode(Models.RTR_160_180, 10))

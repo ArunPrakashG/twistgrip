@@ -162,7 +162,7 @@ class ChainCareFlowTest {
         // Due, the chain is the first card on Bike health.
         rule.waitForIdle()
         openHealth()
-        rule.onNodeWithText("Due now").performScrollTo().assertExists()
+        rule.onNode(hasContentDescription("0 kilometres past the lube")).performScrollTo().assertExists()
     }
 
     @Test fun aPastLubeIsChangedAndRemoved() {

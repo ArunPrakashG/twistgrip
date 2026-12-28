@@ -18,10 +18,11 @@ import java.util.Calendar
 /** Where a ride set off and where it ended: the first and last GPS fix, and the nearest town to each. */
 class RideEnds(val from: Place?, val to: Place?)
 
-class Place(val name: String?, val lat: Double, val lon: Double)
-
 /** A stop between two rides of a trip, and the fill-up made there, if any. */
-class TripStop(val before: Ride, val after: Ride, val place: String?, val fill: FillUp?) {
+class TripStop(val before: Ride, val after: Ride, val at: Place?, val fill: FillUp?) {
+    /** The town, or how far it is from the nearest one ([Place.off]). */
+    val place get() = at?.name
+    val off get() = at?.off
     val fromMs get() = before.endMs ?: before.startMs
     val toMs get() = after.startMs
     val seconds get() = ((toMs - fromMs) / 1000).coerceAtLeast(0)
@@ -158,9 +159,9 @@ object AutoTrips {
             val rideFills = rs.associate { r -> r.id to fills.filter { f -> f !in used && RideMath.duringRide(r, f) }.also { used += it } }
                 .filterValues { it.isNotEmpty() }
             val stops = rs.zipWithNext { a, b ->
-                val stop = TripStop(a, b, ends[a.id]?.to?.name ?: ends[b.id]?.from?.name, null)
+                val stop = TripStop(a, b, listOfNotNull(ends[a.id]?.to, ends[b.id]?.from).let { at -> at.firstOrNull { it.name != null } ?: at.firstOrNull { it.off != null } }, null)
                 val fill = fills.firstOrNull { f -> f !in used && f.atMs in stop.fromMs..stop.toMs }?.also { used += it }
-                TripStop(a, b, stop.place, fill)
+                TripStop(a, b, stop.at, fill)
             }
             AutoTrip(rs, ends, rideFills, stops, given[rs.first().uuid], rs.first().uuid in cuts)
         }.reversed()
@@ -187,19 +188,10 @@ object AutoTrips {
     fun title(t: AutoTrip, rideName: (Ride) -> String?, fallback: (Long) -> String): String {
         t.givenName?.let { return it }
         if (t.rides.size == 1) return rideName(t.rides.first()) ?: fallback(t.startMs)
-        val a = t.from; val b = t.to
-        return when {
-            a?.name != null && b?.name != null && a.name != b.name -> "${a.name} → ${b.name}"
-            a?.name != null && b?.name == a.name -> {
-                // Out and back: named by the stop furthest from home.
-                val far = t.stops.mapNotNull { s -> t.ends[s.before.id]?.to }.filter { it.name != null && it.name != a.name }
-                    .maxByOrNull { Places.km(a.lat, a.lon, it.lat, it.lon) }
-                if (far != null) "${a.name} to ${far.name} and back" else "Around ${a.name}"
-            }
-            a?.name != null -> "From ${a.name}"
-            b?.name != null -> "To ${b.name}"
-            else -> fallback(t.startMs)
-        }
+        val a = t.from
+        // Out and back: named by the stop furthest from home.
+        val far = if (a == null) null else t.stops.mapNotNull { s -> t.ends[s.before.id]?.to }.maxByOrNull { Places.km(a.lat, a.lon, it.lat, it.lon) }
+        return Place.between(a, t.to, far) ?: fallback(t.startMs)
     }
 
     /** "2 rides · 1 h 30 min at Chalakudy", "3 rides · stops at Thrissur and Chalakudy · 1 fuel stop". */
@@ -208,7 +200,7 @@ object AutoTrips {
         parts += if (t.rides.size == 1) "1 ride" else "${t.rides.size} rides"
         when (t.stops.size) {
             0 -> Unit
-            1 -> t.stops[0].let { s -> parts += if (s.place != null) "${duration(s.seconds)} at ${s.place}" else "stopped ${duration(s.seconds)}" }
+            1 -> t.stops[0].let { s -> parts += if (s.place != null) "${duration(s.seconds)} at ${s.place}" else "stopped ${duration(s.seconds)}${s.off?.let { ", $it" } ?: ""}" }
             else -> {
                 val named = t.stops.mapNotNull { it.place }.distinct()
                 parts += if (named.isEmpty()) "${t.stops.size} stops" else "stops at ${and(named)}"
@@ -235,7 +227,7 @@ object AutoTrips {
             val key = "${r.id}:${r.endMs}:${r.samplesRev}"
             r.id to synchronized(endsCache) { endsCache[key] }.let { kept ->
                 kept ?: run {
-                    fun place(lat: Double?, lon: Double?) = if (lat == null || lon == null) null else Place(Places.nearest(context, lat, lon), lat, lon)
+                    fun place(lat: Double?, lon: Double?) = if (lat == null || lon == null) null else Places.at(context, lat, lon)
                     val a = dao.firstFix(r.id); val b = dao.lastFix(r.id)
                     RideEnds(place(a?.lat, a?.lon), place(b?.lat, b?.lon)).also { synchronized(endsCache) { endsCache[key] = it } }
                 }

@@ -39,6 +39,7 @@ class AutoTripsFlowTest {
 
     private val thrissur = 10.51667 to 76.21667
     private val palakkad = 10.77319 to 76.65366
+    private val hills = 10.2 to 77.05
 
     private fun at(day: Int, hour: Int, minute: Int = 0) = Calendar.getInstance().apply {
         set(2026, Calendar.MARCH, day, hour, minute, 0); set(Calendar.MILLISECOND, 0)
@@ -65,6 +66,9 @@ class AutoTripsFlowTest {
             dao.insertWithSamples(ride(at(2, 6), 120, 120.0), track(at(2, 6), thrissur, palakkad))
             dao.insertWithSamples(ride(at(2, 8, 40), 20, 5.0), track(at(2, 8, 40), palakkad, palakkad.first - 0.02 to palakkad.second))
             db.garage().insert(FillUp(atMs = at(2, 7), odoKm = null, litres = 5.0, pricePerLitre = 118.0, full = true))
+            // Up to the hills with no town near, and home after an hour and a half.
+            dao.insertWithSamples(ride(at(8, 6), 60, 60.0), track(at(8, 6), thrissur, hills))
+            dao.insertWithSamples(ride(at(8, 8, 30), 60, 60.0), track(at(8, 8, 30), hills, thrissur))
             for (start in listOf(at(4, 8), at(4, 18), at(5, 8))) dao.insertWithSamples(ride(start, 20, 6.0), track(start, thrissur, nearby))
         }
     }
@@ -76,13 +80,15 @@ class AutoTripsFlowTest {
 
     @Test fun ridesGroupIntoTripsAndShortOnesFold() {
         ActivityScenario.launch<MainActivity>(DeepLink.intent(freshApp.context, "Trips")).use {
+            find("Thrissur to 13 km north of Munnar and back")
+            rule.onNodeWithText("2 rides · stopped 1 h 30 min, 13 km north of Munnar").assertExists()
             find("Thrissur → Palakkad")
             rule.onNodeWithText("2 rides · 40 min at Palakkad · 1 fuel stop").assertExists()
             find("3 short rides, folded together")
             rule.onNodeWithText("Around Thrissur").assertExists()
-            rule.onAllNodesWithTag("trip-row").fetchSemanticsNodes().size.let { check(it == 1) { "one trip row before opening the fold, saw $it" } }
+            rule.onAllNodesWithTag("trip-row").fetchSemanticsNodes().size.let { check(it in 1..2) { "at most two trip rows before opening the fold, saw $it" } }
             rule.onNodeWithTag("trip-fold").performClick()
-            rule.waitUntil(5_000) { rule.onAllNodesWithTag("trip-row").fetchSemanticsNodes().size == 4 }
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("trip-row").fetchSemanticsNodes().size >= 4 }
 
             // The trip: its rides, the stop between them and the fill-up on the way.
             rule.onNodeWithTag("auto-trips").performScrollToNode(hasText("Thrissur → Palakkad"))

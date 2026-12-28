@@ -81,7 +81,7 @@ class AutoTripsFlowTest {
     @Test fun ridesGroupIntoTripsAndShortOnesFold() {
         ActivityScenario.launch<MainActivity>(DeepLink.intent(freshApp.context, "Trips")).use {
             find("Thrissur to 13 km north of Munnar and back")
-            rule.onNodeWithText("2 rides · stopped 1 h 30 min, 13 km north of Munnar").assertExists()
+            rule.onNodeWithText("2 rides · stopped 1 h 30, 13 km north of Munnar").assertExists()
             find("Thrissur → Palakkad")
             rule.onNodeWithText("2 rides · 40 min at Palakkad · 1 fuel stop").assertExists()
             find("3 short rides, folded together")

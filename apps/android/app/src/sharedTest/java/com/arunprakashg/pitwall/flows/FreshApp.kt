@@ -75,6 +75,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         com.arunprakashg.pitwall.live.LastKnown.clear(context)
         com.arunprakashg.pitwall.data.EngineHours.clear(context)
         com.arunprakashg.pitwall.data.BatteryLog.clear(context)
+        com.arunprakashg.pitwall.data.ChainCare.changes.intValue++
         com.arunprakashg.pitwall.data.Trips.close()
         context.getSharedPreferences("trips", Context.MODE_PRIVATE).edit().clear().commit()
         runBlocking(Dispatchers.IO) {

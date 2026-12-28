@@ -14,8 +14,9 @@ public enum FrameDecoder {
         case Frame.startBike:
             switch f[1] {
             case Frame.idLive: handled = Frame.checksumOK(f) && live(f, &next, model)
-            case Frame.idStatus: handled = Frame.checksumOK(f) && status(f, &next, model)
-            case Frame.idTrip: handled = Frame.checksumOK(f) && trip(f, &next)
+            case Frame.idStatus: handled = Frame.checksumOK(f) && (model.frames == .ronin ? roninStatus(f, &next, model) : status(f, &next, model))
+            case Frame.idTrip: handled = Frame.checksumOK(f) && trip(f, &next, model)
+            case Frame.idEngine: handled = model.frames == .ronin && Frame.checksumOK(f) && engine(f, &next)
             case Frame.idTPMS: handled = Frame.checksumOK(f) && tpms(f, &next, model)
             case Frame.idVIN: handled = vin(f, &next)             // no checksum on this frame
             default: handled = false
@@ -37,7 +38,7 @@ public enum FrameDecoder {
         t.set(Field.odoDeciKm, Frame.u24(f, 3))
         t.set(Field.fuelPct, Frame.u8(f, 6))
         t.set(Field.topSpeedKmh, Frame.u8(f, 9))
-        t.set(Field.throttlePct, Frame.u8(f, 10))
+        t.set(Field.throttlePct, model.frames == .ronin ? Frame.u8(f, 10) / 2 : Frame.u8(f, 10))
         t.set(Field.handlebar, handlebar(Frame.u8(f, 11), model))
         let z = Frame.u8(f, 12)
         t.set(Field.zeroTo60DeciS, z == 0xFF ? Telemetry.unknown : z)
@@ -66,6 +67,34 @@ public enum FrameDecoder {
         return true
     }
 
+    /// The Ronin's 5A 11. The kill switch and the sensor faults are left unknown: which way round the switch reads, and
+    /// the order of the fault bits, need a real bike.
+    private static func roninStatus(_ f: [UInt8], _ t: inout Telemetry, _ model: ModelProfile) -> Bool {
+        let sw = Frame.u8(f, 3)
+        let telltales = Frame.u8(f, 13)
+        let lights = Frame.u8(f, 17)
+        let left = telltales & 0x02 != 0
+        let right = telltales & 0x04 != 0
+        t.set(Field.brake, sw & 0x02 != 0 ? 1 : 0)
+        t.set(Field.sideStandDown, sw & 0x40 != 0 ? 1 : 0)
+        t.set(Field.serviceDue, Frame.u8(f, 4))
+        t.set(Field.gear, gear(Frame.u8(f, 5) & 0x0F, model))   // the high half is a shift hint
+        t.set(Field.clusterSW, Frame.u8(f, 7))
+        t.set(Field.mil, Frame.u8(f, 10) & 0x20 != 0 ? 1 : 0)
+        t.set(Field.indicator, left && right ? Indicator.hazard : left ? Indicator.left : right ? Indicator.right : Indicator.off)
+        let mode = lights & 0x0F
+        if mode <= 3 { t.set(Field.rideMode, mode) }
+        t.set(Field.backlightPct, (lights >> 4) * 10)
+        return true
+    }
+
+    /// The Ronin's 5A 18: battery in 0.1 V and engine temperature as °C + 40, kept here the way the other bikes send them.
+    private static func engine(_ f: [UInt8], _ t: inout Telemetry) -> Bool {
+        t.set(Field.batteryV, (Frame.u8(f, 11) + 5) / 10)
+        t.set(Field.engineTempRaw, max(Frame.u8(f, 8) - EngineTemp.offsetB + EngineTemp.offset, 0))
+        return true
+    }
+
     /// 5A 11 byte 5: 0 or 8 is neutral. A number above the bike's top gear is no reading at all.
     static func gear(_ raw: Int, _ model: ModelProfile) -> Int {
         if raw == 0 || raw == 8 { return 0 }
@@ -86,7 +115,7 @@ public enum FrameDecoder {
         switch raw { case 0...3: return raw; case 9...12: return 3; default: return 0 }
     }
 
-    private static func trip(_ f: [UInt8], _ t: inout Telemetry) -> Bool {
+    private static func trip(_ f: [UInt8], _ t: inout Telemetry, _ model: ModelProfile) -> Bool {
         let range = Frame.u16(f, 3)
         t.set(Field.rangeKm, range == 0xFFFF ? Telemetry.unknown : range)
         t.set(Field.tripDeciKm, Frame.u16(f, 8))
@@ -94,6 +123,7 @@ public enum FrameDecoder {
         t.set(Field.tripMinutes, Frame.u8(f, 11))
         t.set(Field.tripKmpl, Frame.u8(f, 12))
         t.set(Field.fuelCounter, Frame.u16(f, 13))
+        if model.frames == .ronin { return true }   // no overspeed setting in the Ronin's
         t.set(Field.overspeedLimit, Frame.u8(f, 15))
         t.set(Field.overspeedOn, Frame.u8(f, 16) & 1)
         return true

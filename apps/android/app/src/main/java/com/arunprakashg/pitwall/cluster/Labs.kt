@@ -119,7 +119,7 @@ object Labs {
     }
 }
 
-/** Notification access, for Turn-by-turn directions, Now playing and the caller's name. Reads Google Maps guidance and the phone's call notification, nothing else. */
+/** Notification access, for Turn-by-turn directions, Now playing, the caller's name and WhatsApp calls. Reads Google Maps guidance, the phone's call notification and WhatsApp's, nothing else. */
 class LabsListener : NotificationListenerService() {
     override fun onListenerConnected() {
         BikeLog.i("Labs", "notification access connected")
@@ -132,9 +132,11 @@ class LabsListener : NotificationListenerService() {
         BikeLog.i("Labs", "notification access disconnected")
         Labs.stopMedia()
         Guidance.stop()
+        Calls.onWhatsAppGone(this, null)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
+        if (sbn.packageName in WhatsAppCall.PACKAGES) return Calls.onWhatsApp(this, sbn.key, sbn.notification)
         if (CallerName.isCall(sbn.notification)) return Calls.onNotification(this, sbn.packageName, sbn.notification)
         if (sbn.packageName != Guidance.MAPS_PACKAGE || !sbn.isOngoing) return
         if (!Settings(this).labsNav) return Guidance.stop()
@@ -143,5 +145,6 @@ class LabsListener : NotificationListenerService() {
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
         if (sbn.packageName == Guidance.MAPS_PACKAGE) Guidance.onRemoved(sbn.key)
+        if (sbn.packageName in WhatsAppCall.PACKAGES) Calls.onWhatsAppGone(this, sbn.key)
     }
 }

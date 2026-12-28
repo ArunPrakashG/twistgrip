@@ -310,7 +310,7 @@ class ClusterFlowTest {
             rule.onNodeWithTag("calls-name-experimental").scrollTap()
             rule.onNodeWithTag("labs-caller").scrollTap()
             rule.waitUntil(5_000) { Settings(context).labsCaller }
-            rule.onNodeWithText("call notification", substring = true).assertExists()
+            rule.onNodeWithText("call notifications", substring = true).assertExists()
             rule.onNodeWithText("Not now").performClick()
             rule.onNodeWithTag("cluster-now").assert(hasText("can’t see who’s calling", substring = true))
             rule.onNodeWithTag("labs-caller").performScrollTo().assert(hasText("Turn on Call alert", substring = true))

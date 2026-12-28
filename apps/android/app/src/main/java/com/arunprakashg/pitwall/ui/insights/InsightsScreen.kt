@@ -98,7 +98,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
-fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (month: YearMonth, year: Boolean) -> Unit = { _, _ -> }) {
+fun InsightsScreen(
+    modifier: Modifier = Modifier, onShareMonth: (month: YearMonth, year: Boolean) -> Unit = { _, _ -> },
+    onOpenHealth: () -> Unit = {},
+) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val dao = remember { PitwallDb.get(context).rides() }
@@ -194,9 +197,10 @@ fun InsightsScreen(modifier: Modifier = Modifier, onShareMonth: (month: YearMont
         }
         // Until the month is worked out, the first two cards hold their places rather than the page filling in from the top.
         if (d == null) { LoadingBlock(220.dp); Spacer(Modifier.height(12.dp)); LoadingBlock(160.dp); return@DetailScaffold }
-        if (d.rides == 0) { EfficiencyScoreCard(efficiency); return@DetailScaffold }
+        if (d.rides == 0) { EfficiencyScoreCard(efficiency); Upkeep(onOpenHealth); return@DetailScaffold }
         RiderScore(d, previous, lastMonth)
         EfficiencyScoreCard(efficiency)
+        Upkeep(onOpenHealth)
         Economy(rides.orEmpty(), month)
         EconomySpeed(d)
         Shifts(d)

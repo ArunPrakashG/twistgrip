@@ -1,5 +1,20 @@
 package com.arunprakashg.pitwall.ui.logbook
 
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.testTag
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.time.temporal.TemporalAdjusters
 import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.ui.longtrip.LongTripsList
 import com.arunprakashg.pitwall.ui.longtrip.rememberLongTrips
@@ -105,6 +120,7 @@ fun LogbookScreen(
     onOpenRoute: (Long) -> Unit = {},
     onOpenTrip: (Long) -> Unit = {},
     onMakeTrip: () -> Unit = {},
+    onOpenDay: (Long) -> Unit = {},
 ) {
     val c = Pitwall.colors
     val context = LocalContext.current
@@ -158,7 +174,7 @@ fun LogbookScreen(
         // The demo's rides are in the list, marked; its kilometres are not the rider's.
         val counted = bikes?.let { b -> list.filter(b::counts) } ?: list
         item { MonthSoFar(counted) }
-        item { HeatMap(counted, fills) }
+        item(key = "calendar") { HeatMap(counted, fills, onOpenDay) }
         if (list.isEmpty()) {
             item {
                 BasicText(
@@ -257,7 +273,7 @@ private sealed interface Entry {
 
 /** A fill-up made while parked, between rides: slimmer than a ride, and opens the fill-up to correct it. */
 @Composable
-private fun FillRow(f: FillUp, onClick: () -> Unit) {
+internal fun FillRow(f: FillUp, onClick: () -> Unit) {
     val c = Pitwall.colors
     val paid = CostText.of(f)
     Row(
@@ -343,23 +359,42 @@ private fun MonthSoFar(rides: List<Ride>) {
     }
 }
 
-/** This month by day: brighter for more kilometres, a drop on days with a fill-up, today outlined. */
+/** The day a moment belongs to, as days since 1970. */
+internal fun epochDay(ms: Long): Long = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDate().toEpochDay()
+
+/**
+ * A month by day: brighter for more kilometres, a drop on days with a fill-up, today outlined. A day opens its rides;
+ * the arrows go back as far as the logbook does.
+ */
 @Composable
-private fun HeatMap(rides: List<Ride>, fills: List<FillUp>) {
+private fun HeatMap(rides: List<Ride>, fills: List<FillUp>, onOpenDay: (Long) -> Unit) {
     val c = Pitwall.colors
-    val now = System.currentTimeMillis()
-    val today = dayStart(now)
-    val first = monthStart(now)
-    val gridStart = weekStart(first)
-    val cal = Calendar.getInstance().apply { timeInMillis = first }
-    val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
-    val lastDay = first + (daysInMonth - 1) * DAY
-    val weeks = ((lastDay - gridStart) / DAY / 7 + 1).toInt()
-    val perDay = remember(rides) { rides.groupBy { dayStart(it.startMs) }.mapValues { (_, v) -> v.sumOf { it.distanceKm } } }
-    val fillDays = remember(fills) { fills.map { dayStart(it.atMs) }.toSet() }
-    val max = perDay.filterKeys { it >= first }.values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
+    val today = LocalDate.now()
+    var back by rememberSaveable { mutableIntStateOf(0) }
+    val month = YearMonth.from(today).minusMonths(back.toLong())
+    val gridStart = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val weeks = (ChronoUnit.DAYS.between(gridStart, month.atEndOfMonth()) / 7 + 1).toInt()
+    val perDay = remember(rides) { rides.groupBy { epochDay(it.startMs) }.mapValues { (_, v) -> v.sumOf { it.distanceKm } } }
+    val fillDays = remember(fills) { fills.map { epochDay(it.atMs) }.toSet() }
+    val oldest = remember(perDay, fillDays) { (perDay.keys + fillDays).minOrNull()?.let { YearMonth.from(LocalDate.ofEpochDay(it)) } }
+    val inMonth = perDay.filterKeys { YearMonth.from(LocalDate.ofEpochDay(it)) == month }
+    val max = inMonth.values.maxOrNull()?.coerceAtLeast(1.0) ?: 1.0
     val shades = listOf(c.accent.copy(alpha = 0.32f), c.accent.copy(alpha = 0.5f), c.accent.copy(alpha = 0.72f), c.accent)
     Column(Modifier.fillMaxWidth().padding(top = 16.dp).testTag("heat-map")) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                BasicText(
+                    month.format(DateTimeFormatter.ofPattern(if (month.year == today.year) "MMMM" else "MMMM yyyy", Locale.UK)),
+                    Modifier.testTag("calendar-month"), style = Pitwall.type.bodyStrong.copy(fontSize = 17.sp, color = c.text1),
+                )
+                // This month's distance is right above; an earlier one's is only here.
+                if (back > 0) BasicText("${km(inMonth.values.sum())} ${Units.distUnit}", Modifier.testTag("calendar-total"), style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
+            }
+            Step(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Earlier month", "calendar-earlier", (back + 1L).takeIf { oldest != null && oldest < month }) { back = it.toInt() }
+            Spacer(Modifier.width(8.dp))
+            Step(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Later month", "calendar-later", (back - 1L).takeIf { back > 0 }) { back = it.toInt() }
+        }
+        Spacer(Modifier.height(10.dp))
         Row(Modifier.fillMaxWidth()) {
             listOf("M", "T", "W", "T", "F", "S", "S").forEach { d ->
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { DataLabel(d) }
@@ -369,28 +404,38 @@ private fun HeatMap(rides: List<Ride>, fills: List<FillUp>) {
         for (w in 0 until weeks) {
             Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 for (d in 0 until 7) {
-                    val day = Calendar.getInstance().apply { timeInMillis = gridStart; add(Calendar.DAY_OF_MONTH, w * 7 + d) }.timeInMillis
-                    val inMonth = day in first..lastDay
+                    val date = gridStart.plusDays(w * 7L + d)
+                    val day = date.toEpochDay()
+                    val here = YearMonth.from(date) == month
                     val dist = perDay[day] ?: 0.0
                     val level = if (dist <= 0) -1 else ((dist / max) * 4).toInt().coerceIn(0, 3)
-                    val future = day > today
-                    val num = Calendar.getInstance().apply { timeInMillis = day }.get(Calendar.DAY_OF_MONTH)
+                    val future = date > today
+                    val num = date.dayOfMonth
+                    val filled = day in fillDays
                     Box(
                         Modifier.weight(1f).aspectRatio(1.1f).clip(RoundedCornerShape(8.dp))
-                            .background(if (!inMonth || (future && level < 0)) Color.Transparent else if (level >= 0) shades[level] else c.bg1)
-                            .let { if (inMonth && future) it.border(1.dp, c.text1.copy(alpha = 0.08f), RoundedCornerShape(8.dp)) else it }
-                            .let { if (day == today) it.border(2.dp, c.text1, RoundedCornerShape(8.dp)) else it }
-                            .semantics { if (inMonth && dist > 0) contentDescription = "$num: ${km(dist)} ${Units.distUnit}" }
+                            .background(if (!here || (future && level < 0)) Color.Transparent else if (level >= 0) shades[level] else c.bg1)
+                            .let { if (here && future) it.border(1.dp, c.text1.copy(alpha = 0.08f), RoundedCornerShape(8.dp)) else it }
+                            .let { if (date == today) it.border(2.dp, c.text1, RoundedCornerShape(8.dp)) else it }
+                            .let {
+                                if (!here || future) it
+                                else it.clickable(role = Role.Button, onClickLabel = "Open the day") { onOpenDay(day) }.clearAndSetSemantics {
+                                    contentDescription = "$num: " + (if (dist > 0) "${km(dist)} ${Units.distUnit}" else "no rides") + if (filled) ", fill-up" else ""
+                                    role = Role.Button
+                                    onClick("Open the day") { onOpenDay(day); true }
+                                    testTag = "calendar-day-$num"
+                                }
+                            }
                             .padding(5.dp),
                     ) {
                         BasicText(
                             "$num",
                             style = Pitwall.type.label.copy(
                                 fontSize = 11.sp,
-                                color = when { !inMonth -> c.text4; level >= 2 -> c.onAccent; level >= 0 -> c.text1; else -> c.text3 },
+                                color = when { !here -> c.text4; level >= 2 -> c.onAccent; level >= 0 -> c.text1; else -> c.text3 },
                             ),
                         )
-                        if (inMonth && day in fillDays) Drop(Modifier.align(Alignment.BottomEnd).size(7.dp, 9.dp))
+                        if (here && filled) Drop(Modifier.align(Alignment.BottomEnd).size(7.dp, 9.dp))
                     }
                 }
             }

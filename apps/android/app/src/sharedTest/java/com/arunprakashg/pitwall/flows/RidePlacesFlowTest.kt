@@ -28,7 +28,7 @@ import java.util.Calendar
 /**
  * Rides named by where they went, from the town list on the phone. Three rides with a route:
  * Thrissur to Palakkad, Thrissur out to Palakkad and back, and one that stays in Thrissur.
- * One with no route keeps its time-of-day name.
+ * One with no route keeps its time-of-day name. Three reach a spot in the hills with no town near.
  */
 @OptIn(ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -36,6 +36,8 @@ class RidePlacesFlowTest {
 
     private val thrissur = 10.51667 to 76.21667
     private val palakkad = 10.77319 to 76.65366
+    private val munnar = 10.08818 to 77.06239
+    private val hills = 10.2 to 77.05
 
     private fun daysAgo(n: Int, hour: Int) = Calendar.getInstance().apply {
         add(Calendar.DAY_OF_MONTH, -n); set(Calendar.HOUR_OF_DAY, hour); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -74,13 +76,21 @@ class RidePlacesFlowTest {
             val c = daysAgo(2, 8)
             dao.insertWithSamples(ride(c, 3.0, true), track(c, thrissur, thrissur.first - 0.01 to thrissur.second))
             dao.insertWithSamples(ride(daysAgo(1, 18), 12.0, false), emptyList())
+            val e = daysAgo(6, 8)
+            val far = dao.insertWithSamples(ride(e, 100.0, true), track(e, thrissur, hills, thrissur))
+            val f = daysAgo(7, 8)
+            dao.insertWithSamples(ride(f, 50.0, true), track(f, thrissur, hills))
+            val g = daysAgo(8, 8)
+            dao.insertWithSamples(ride(g, 30.0, true), track(g, munnar, hills, munnar))
+            // Named by an older version, which had no name for places like that: worked out again.
+            ctx.getSharedPreferences("ride_places", Context.MODE_PRIVATE).edit().putString("$far", dao.get(far)!!.run { "$endMs:$samplesRev=Around Thrissur" }).commit()
         }
     }
     @get:Rule(order = 2) val rule = createEmptyComposeRule()
 
-    private fun find(text: String) {
+    private fun find(text: String, whole: Boolean = false) {
         // Names arrive once the routes are read, so keep looking until the row is there.
-        rule.waitUntil(15_000) { runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row") and hasText(text, substring = true)) }.isSuccess }
+        rule.waitUntil(15_000) { runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row") and hasText(text, substring = !whole)) }.isSuccess }
     }
 
     @Test fun ridesAreNamedByWhereTheyWent() {
@@ -89,7 +99,18 @@ class RidePlacesFlowTest {
             find("Thrissur to Palakkad and back")
             find("Around Thrissur")
             find("Evening ride")
+            find("Thrissur to 13 km north of Munnar and back")
+            find("Thrissur → 13 km north of Munnar")
+            find("13 km north of Munnar and back", whole = true)
+
+            // In miles, the distance in a name follows.
+            rule.tab("Settings").performClick()
+            rule.onNodeWithTag("units-miles").scrollTap()
+            rule.tab("Logbook").performClick()
+            find("8 mi north of Munnar and back", whole = true)
+
             // The ride page carries the same name.
+            find("Thrissur → Palakkad")
             rule.onNode(hasTestTag("ride-row") and hasText("Thrissur → Palakkad", substring = true)).performClick()
             rule.waitUntil(10_000) { rule.onAllNodesWithTag("ride-hero").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("Thrissur → Palakkad").assertExists()

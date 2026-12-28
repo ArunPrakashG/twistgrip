@@ -304,6 +304,7 @@ fun SettingsScreen(
             GroupCard {
                 SwitchRow("Miles and mph", null, Units.miles, "units-miles", first = true, icon = Icons.Outlined.Straighten) {
                     settings.miles = it
+                    RidePlaces.unitsChanged(context)
                     Surfaces.refreshNow(context)
                 }
                 SwitchRow("24-hour time", null, Clock.twentyFour, "clock-24h", icon = Icons.Outlined.Schedule) {

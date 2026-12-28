@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset=utf-8>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:Archivo,sans-serif;color:#F4F5F8}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.ph{width:390px;min-height:860px;box-sizing:border-box;background:#07080B;border-radius:28px;padding:16px 16px 32px;position:relative}
+.cap{font-family:'Martian Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8E929B;margin:0 0 10px 4px;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;font-size:15px}
+h1{margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.lede{margin:6px 4px 16px;font-size:14px;line-height:20px;color:#BABEC6}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:28px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06)}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:16px}
+.pri{background:#D0FA40;color:#0B0C08}.sec{background:#18191D;color:#F4F5F8}
+.chev{color:#5B5F68}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:#000;border:1px solid #23252A;border-radius:14px;padding:10px 12px}
+.stat .v{font-size:26px;line-height:30px;margin-top:4px}
+.code{font-family:'Martian Mono',monospace;font-size:44px;letter-spacing:.18em;font-weight:600;color:#D0FA40;text-align:center;margin:10px 0 4px}
+.note{font-size:12px;line-height:17px;color:#8E929B;margin:14px 6px 0}
+.pill{font-size:13px;font-weight:600;background:#23252A;border-radius:18px;min-height:36px;padding:0 12px;display:flex;align-items:center;flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.off{color:#8E929B}
+.ph{min-height:0}
+.count{font-size:52px;line-height:54px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn.m{min-height:48px;font-size:15px}
+.nt{background:#18191D;border-radius:24px;padding:14px 16px;margin-top:10px}
+.nt .h{display:flex;align-items:center;gap:8px;font-size:12px;color:#8E929B;margin-bottom:6px}
+.nt .a{display:flex;gap:24px;margin-top:12px;font-size:14px;font-weight:600;color:#D0FA40}
+.mark{display:inline-flex;align-items:center;gap:7px;height:36px;border-radius:18px;background:#18191D;padding:0 12px 0 10px}
+.ring{width:8px;height:8px;box-sizing:border-box;border-radius:4px;border:1.5px solid #D0FA40}
+.mk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid rgba(244,245,248,.06)}
+.mk:first-child{border-top:0}
+
+.full{min-height:800px;display:flex;flex-direction:column}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:15px;border-top:1px solid rgba(244,245,248,.06)}
+.kv:first-child{border-top:0}.kv span:first-child{color:#8E929B;font-size:14px}.kv span:last-child{font-weight:600;text-align:right}
+.warn{color:#FFB02B}.bad{color:#FC4B44}.volt{color:#D0FA40}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;border-radius:22px;background:#18191D;padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#BABEC6}
+.chip.on{background:#D0FA40;color:#0B0C08}
+.field{background:#0F1014;border-radius:16px;padding:12px 16px;min-height:56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.hold{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:15px;color:#FC4B44;border:1px solid rgba(252,75,68,.4)}
+.sig{border-radius:24px;background:#18191D;min-height:112px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;box-sizing:border-box;font-weight:700;font-size:19px}
+.sig svg{width:28px;height:28px}.g4{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;align-items:center;gap:8px}.rnd{width:56px;height:56px;border-radius:28px;background:#18191D;display:flex;align-items:center;justify-content:center;position:relative}
+.ban{display:flex;align-items:center;gap:14px;border-radius:20px;padding:14px 16px;background:#18191D;margin-top:12px}
+.ban .t{font-size:20px;line-height:25px}
+.clu{background:#000;border:8px solid #15161A;border-radius:20px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.sw{width:52px;height:32px;border-radius:16px;padding:3px;box-sizing:border-box;flex:none;display:flex;background:#24262B}.sw i{width:26px;height:26px;border-radius:13px;background:#8E929B}
+.sw.on{background:#D0FA40;justify-content:flex-end}.sw.on i{background:#07080A}.say{color:#D0FA40;font-size:13px;line-height:18px;margin-top:3px}
+.big{font-weight:800;font-stretch:66%;font-size:76px;line-height:76px}.sp{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:3px;margin:18px 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:48px;padding:0 16px;border-radius:24px;background:#18191D;display:flex;align-items:center;font-weight:600;font-size:15px}.chip.on{background:#D0FA40;color:#07080A}
+.fld{background:#18191D;border-radius:18px;padding:14px 16px;margin-top:10px}.fld .v{font-size:20px;font-weight:600;margin-top:4px}
+.step{display:flex;gap:14px;padding:12px 0}.step b{flex:none;width:56px;color:#8E929B;font-weight:600;font-size:13px;padding-top:3px}
+
+.gauge{height:14px;border-radius:7px;background:#23252A;overflow:hidden;margin:16px 0 8px}.gauge i{display:block;height:100%;border-radius:7px;background:#D0FA40}
+.tag{font-stretch:87%;font-weight:700;font-size:11px;letter-spacing:.08em;border-radius:10px;padding:5px 9px;background:rgba(208,250,64,.14);color:#D0FA40}
+.tag.w{background:rgba(255,176,43,.16);color:#FFB02B}
+.ttl{display:flex;align-items:center;justify-content:space-between}.h2{font-size:17px;font-weight:650}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#0F1014;border-radius:28px 28px 28px 28px;padding:20px 16px 24px}
+.bars{display:flex;align-items:flex-end;gap:10px;height:120px;position:relative;margin:18px 0 6px}
+.bars span{flex:1;background:#D0FA40;border-radius:8px 8px 4px 4px}.bars span.l{background:#FFB02B}.bars span.n{background:#3A3D44}
+.bars em{position:absolute;left:0;right:0;border-top:2px dashed #8E929B}
+.xs{display:flex;gap:10px}.xs b{flex:1;text-align:center;font-size:11px;font-weight:600;color:#8E929B}
+.ph{min-height:800px;overflow:hidden}
+</style></head><body><div class="board"><div><p class="cap">1 · Before the first one</p><div class="ph"><h1 style="font-size:24px;line-height:30px;margin-bottom:16px">Bike health</h1><div class="card pad"><div class="ttl"><span class="h2">Chain</span><span class="tag" style="background:#23252A;color:#8E929B">NOT SET</span></div><div class="s" style="color:#BABEC6;font-size:15px;line-height:21px;margin-top:12px">Log the next time you lube the chain, and Twistgrip counts the distance and tells you when it’s time again.</div><div class="btn pri" style="margin-top:18px">Lubed it</div><div class="row" style="margin-top:14px"><span class="tx"><span class="t">Lube every</span><span class="s">You get an alert when this is up</span></span><span class="pill">500 km</span></div></div></div></div><div><p class="cap">2 · On track</p><div class="ph"><h1 style="font-size:24px;line-height:30px;margin-bottom:16px">Bike health</h1><div class="card pad"><div class="ttl"><span class="h2">Chain</span><span class="tag ">ON TRACK</span></div><div style="margin-top:14px"><span class="num" style="font-size:56px;line-height:56px">180</span> <span style="font-size:16px;color:#BABEC6">km to the next lube</span></div><div class="gauge"><i style="width:64%"></i></div><div class="s" style="display:flex;justify-content:space-between"><span>320 km since 14 Dec</span><span>500 km</span></div><div class="btn pri" style="margin-top:18px">Lubed it</div><div class="row" style="margin-top:14px"><span class="tx"><span class="t">Lube every</span><span class="s">You get an alert when this is up</span></span><span class="pill">500 km</span></div><div class="row"><span class="tx"><span class="t">Past lubes</span><span class="s">5 of the last 6 on time</span></span><span class="chev">›</span></div></div><p class="note">With the bike switched off, the distance is from the last time it was connected: today, 6:42 pm.</p></div></div><div><p class="cap">3 · Due, and the alert</p><div class="ph"><h1 style="font-size:24px;line-height:30px;margin-bottom:16px">Bike health</h1><div class="card pad"><div class="ttl"><span class="h2">Chain</span><span class="tag w">DUE</span></div><div style="margin-top:14px"><span class="num warn" style="font-size:56px;line-height:56px">40</span> <span style="font-size:16px;color:#BABEC6">km past the lube</span></div><div class="gauge"><i style="width:100%;background:#FFB02B"></i></div><div class="s" style="display:flex;justify-content:space-between"><span>540 km since 14 Dec</span><span>500 km</span></div><div class="btn pri" style="margin-top:18px">Lubed it</div></div><p class="sh">THE ALERT, ON THE PHONE AND WATCH</p><div class="nt"><div class="h"><span class="dot" style="background:#D0FA40"></span>Twistgrip · now</div><div class="t">Chain lube due</div><div class="s" style="color:#BABEC6;margin-top:3px">500 km since the last one on 14 Dec.</div><div class="a"><span>Lubed it</span><span>Remind me in 50 km</span></div></div></div></div><div><p class="cap">4 · Logging and the distance</p><div class="ph"><h1 style="font-size:24px;line-height:30px">Bike health</h1><div class="sheet"><div class="h2" style="font-size:20px;margin:0 4px 4px">Log a chain lube</div><div class="fld"><div class="lb">When</div><div class="v">Today, 7:10 pm</div></div><div class="fld"><div class="lb">Odometer</div><div class="v">8,412 km</div><div class="s" style="margin-top:3px">Last read today at 6:42 pm. Change it if it isn’t right.</div></div><div class="btn pri" style="margin-top:16px">Save</div><p class="sh" style="padding-left:4px">LUBE EVERY</p><div class="chips"><span class="chip">300 km</span><span class="chip">400 km</span><span class="chip on">500 km</span><span class="chip">600 km</span><span class="chip">800 km</span><span class="chip">Other</span></div><p class="note" style="margin-left:4px">Your bike’s handbook has the distance for your chain. Rain, dust and washing call for one sooner.</p></div></div></div><div><p class="cap">5 · Past lubes</p><div class="ph"><h1 style="font-size:24px;line-height:30px;margin-bottom:4px">Past lubes</h1><p class="lede" style="margin-left:0">Every 509 km on average since 22 Aug.</p><div class="card"><div class="row f"><span class="tx"><span class="t">14 Dec</span><span class="s">8,092 km</span></span><b class="num" style="font-size:19px">474 <span style="font-size:13px;color:#8E929B">km</span></b></div><div class="row "><span class="tx"><span class="t">28 Nov</span><span class="s">7,618 km</span></span><b class="num" style="font-size:19px">495 <span style="font-size:13px;color:#8E929B">km</span></b></div><div class="row "><span class="tx"><span class="t">11 Nov</span><span class="s">7,123 km</span></span><b class="num" style="font-size:19px">441 <span style="font-size:13px;color:#8E929B">km</span></b></div><div class="row "><span class="tx"><span class="t">26 Oct</span><span class="s">6,682 km</span></span><b class="num warn" style="font-size:19px">690 km</b></div><div class="row "><span class="tx"><span class="t">1 Oct</span><span class="s">5,992 km</span></span><b class="num" style="font-size:19px">488 <span style="font-size:13px;color:#8E929B">km</span></b></div><div class="row "><span class="tx"><span class="t">14 Sep</span><span class="s">5,504 km</span></span><b class="num" style="font-size:19px">467 <span style="font-size:13px;color:#8E929B">km</span></b></div><div class="row "><span class="tx"><span class="t">22 Aug</span><span class="s">5,037 km</span></span><span class="s">First one</span></div></div><p class="note">Tap one to change or remove it.</p></div></div><div><p class="cap">6 · Upkeep in Insights</p><div class="ph"><h1 style="font-size:24px;line-height:30px;margin-bottom:16px">Insights</h1><p class="sh" style="padding-top:4px">UPKEEP</p><div class="card pad"><div style="font-size:26px;line-height:31px;font-weight:700">Well looked after</div><div class="s" style="color:#BABEC6;font-size:14px;line-height:20px;margin-top:4px">Chain lubed on time 5 of the last 6 times. Next up: chain in 180 km.</div><div class="bars"><em style="bottom:75px"></em><span style="height:70px"></span><span style="height:73px"></span><span class="l" style="height:104px"></span><span style="height:66px"></span><span style="height:74px"></span><span style="height:71px"></span><span class="n" style="height:48px"></span></div><div class="xs"><b>467</b><b>488</b><b>690</b><b>441</b><b>495</b><b>474</b><b>320</b></div><div class="s" style="margin-top:8px">Kilometres between lubes. The line is your 500 km; the grey one is still going.</div></div><div class="card" style="margin-top:10px"><div class="row f"><span class="tx"><span class="t">Chain</span><span class="s">Every 500 km</span></span><span class="volt t">On track</span></div><div class="row "><span class="tx"><span class="t">Service</span><span class="s">Last at 6,020 km</span></span><span class="volt t">2,608 km to go</span></div><div class="row "><span class="tx"><span class="t">Battery</span><span class="s">Resting voltage, last 14 days</span></span><span class="volt t">Steady</span></div><div class="row "><span class="tx"><span class="t">Papers</span><span class="s">Insurance ends 9 Jan</span></span><span class="warn t">12 days left</span></div></div></div></div></div></body></html>

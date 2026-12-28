@@ -22,6 +22,7 @@ object Frame {
     const val ID_LIVE = 0x10
     const val ID_STATUS = 0x11
     const val ID_TRIP = 0x12
+    const val ID_ENGINE = 0x18
     const val ID_TPMS = 0x5F
     const val ID_MUSIC_BUTTON = 0x6B
     const val ID_VIN = 0x7D

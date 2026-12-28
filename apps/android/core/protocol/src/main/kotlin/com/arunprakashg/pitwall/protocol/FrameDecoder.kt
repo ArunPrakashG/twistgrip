@@ -18,8 +18,9 @@ object FrameDecoder {
         val handled = when (u8(f, 0)) {
             Frame.START_BIKE -> when (u8(f, 1)) {
                 Frame.ID_LIVE -> Frame.checksumOk(f) && live(f, t, model)
-                Frame.ID_STATUS -> Frame.checksumOk(f) && status(f, t, model)
-                Frame.ID_TRIP -> Frame.checksumOk(f) && trip(f, t)
+                Frame.ID_STATUS -> Frame.checksumOk(f) && if (model.frames == ModelProfile.Frames.RONIN) roninStatus(f, t, model) else status(f, t, model)
+                Frame.ID_TRIP -> Frame.checksumOk(f) && trip(f, t, model)
+                Frame.ID_ENGINE -> model.frames == ModelProfile.Frames.RONIN && Frame.checksumOk(f) && engine(f, t)
                 Frame.ID_TPMS -> Frame.checksumOk(f) && tpms(f, t, model)
                 Frame.ID_VIN -> vin(f, t)            // no checksum on this frame
                 else -> false
@@ -42,7 +43,7 @@ object FrameDecoder {
         t.set(Field.ODO_DECI_KM, u24(f, 3))
         t.set(Field.FUEL_PCT, u8(f, 6))
         t.set(Field.TOP_SPEED_KMH, u8(f, 9))
-        t.set(Field.THROTTLE_PCT, u8(f, 10))
+        t.set(Field.THROTTLE_PCT, if (model.frames == ModelProfile.Frames.RONIN) u8(f, 10) / 2 else u8(f, 10))
         t.set(Field.HANDLEBAR, Handlebar.of(u8(f, 11), model))
         t.set(Field.ZERO_TO_60_DECI_S, u8(f, 12).let { if (it == 0xFF) UNKNOWN else it })
         t.set(Field.AVG_KMPL, u8(f, 13))
@@ -69,6 +70,36 @@ object FrameDecoder {
         return true
     }
 
+    /**
+     * The Ronin's 5A 11. The kill switch and the sensor faults are left unknown: which way round the switch reads, and the
+     * order of the fault bits, need a real bike.
+     */
+    private fun roninStatus(f: ByteArray, t: Telemetry, model: ModelProfile): Boolean {
+        val sw = u8(f, 3)
+        val telltales = u8(f, 13)
+        val lights = u8(f, 17)
+        val left = telltales and 0x02 != 0
+        val right = telltales and 0x04 != 0
+        t.set(Field.BRAKE, if (sw and 0x02 != 0) 1 else 0)
+        t.set(Field.SIDE_STAND_DOWN, if (sw and 0x40 != 0) 1 else 0)
+        t.set(Field.SERVICE_DUE, u8(f, 4))
+        t.set(Field.GEAR, gear(u8(f, 5) and 0x0F, model))   // the high half is a shift hint
+        t.set(Field.CLUSTER_SW, u8(f, 7))
+        t.set(Field.MIL, if (u8(f, 10) and 0x20 != 0) 1 else 0)
+        t.set(Field.INDICATOR, if (left && right) Indicator.HAZARD else if (left) Indicator.LEFT else if (right) Indicator.RIGHT else Indicator.OFF)
+        val mode = lights and 0x0F
+        if (mode <= 3) t.set(Field.RIDE_MODE, mode)
+        t.set(Field.BACKLIGHT_PCT, (lights shr 4) * 10)
+        return true
+    }
+
+    /** The Ronin's 5A 18: battery in 0.1 V and engine temperature as °C + 40, kept here the way the other bikes send them. */
+    private fun engine(f: ByteArray, t: Telemetry): Boolean {
+        t.set(Field.BATTERY_V, (u8(f, 11) + 5) / 10)
+        t.set(Field.ENGINE_TEMP_RAW, (u8(f, 8) - EngineTemp.OFFSET_B + EngineTemp.offset).coerceAtLeast(0))
+        return true
+    }
+
     /** 5A 11 byte 5: 0 or 8 is neutral. A number above the bike's top gear is no reading at all. */
     internal fun gear(raw: Int, model: ModelProfile): Int = when (raw) {
         0, 8 -> 0
@@ -81,13 +112,14 @@ object FrameDecoder {
         if (model.premiumRideModes) when (raw) { in 0..4 -> raw; 10 -> 4; else -> 0 }
         else when (raw) { in 0..3 -> raw; in 9..12 -> 3; else -> 0 }
 
-    private fun trip(f: ByteArray, t: Telemetry): Boolean {
+    private fun trip(f: ByteArray, t: Telemetry, model: ModelProfile): Boolean {
         t.set(Field.RANGE_KM, u16(f, 3).let { if (it == 0xFFFF) UNKNOWN else it })
         t.set(Field.TRIP_DECI_KM, u16(f, 8))
         t.set(Field.TRIP_HOURS, u8(f, 10))
         t.set(Field.TRIP_MINUTES, u8(f, 11))
         t.set(Field.TRIP_KMPL, u8(f, 12))
         t.set(Field.FUEL_COUNTER, u16(f, 13))
+        if (model.frames == ModelProfile.Frames.RONIN) return true   // no overspeed setting in the Ronin's
         t.set(Field.OVERSPEED_LIMIT, u8(f, 15))
         t.set(Field.OVERSPEED_ON, u8(f, 16) and 1)
         return true

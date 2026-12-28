@@ -126,6 +126,7 @@ object DeepLink {
     const val FUEL = "Fuel"
     const val FIND_BIKE = "FindBike"
     const val GARAGE = "Garage"
+    const val HEALTH = "Health"
     const val CAMERA = "ActionCamera"
     fun ride(id: Long) = "RideDetail:$id"
     fun share(id: Long) = "Share:$id"

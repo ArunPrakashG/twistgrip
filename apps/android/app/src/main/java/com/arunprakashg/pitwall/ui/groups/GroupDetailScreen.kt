@@ -51,6 +51,7 @@ import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.PillStyle
 import com.arunprakashg.pitwall.groups.GroupRide
 import com.arunprakashg.pitwall.groups.QrCode
+import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.ui.Confirm
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
@@ -201,7 +202,11 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
                     Row(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("board-${r.getString("name")}"), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             BasicText(r.getString("name"), style = rowTitle())
-                            BasicText("${rode(r)}, ${r.optInt("rides")} rides, ${r.optString("model")}${if (r.optBoolean("provisional")) " (provisional)" else ""}", style = rowSub())
+                            // The server keeps the bike by its id. One this version doesn't know is left out, never shown as another bike.
+                            val bike = Models.all.firstOrNull { it.id == r.optString("model") }?.shortName
+                            val rides = r.optInt("rides")
+                            val said = listOfNotNull(rode(r), "$rides ${if (rides == 1) "ride" else "rides"}", bike).joinToString()
+                            BasicText("$said${if (r.optBoolean("provisional")) " (provisional)" else ""}", style = rowSub())
                         }
                         BasicText(score, style = Pitwall.type.bodyStrong.copy(color = Pitwall.colors.text1))
                     }

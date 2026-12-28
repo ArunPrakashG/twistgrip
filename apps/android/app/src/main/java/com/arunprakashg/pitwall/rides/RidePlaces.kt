@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.rides
 
 import android.content.Context
 import androidx.compose.runtime.mutableStateMapOf
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
@@ -9,8 +10,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /**
  * Town names on the phone, from GeoNames (assets/places, built by tools/build-places.py): every place of
@@ -18,8 +21,11 @@ import kotlin.math.hypot
  * never leave the phone to get a name.
  */
 object Places {
-    /** Further than this from any town, a point has no name. */
+    /** Further than this from any town, a point isn't called by its name. */
     const val NEAR_KM = 10.0
+    /** Up to here it's still told by its distance from one: "25 km north of Thrissur". */
+    private const val FAR_KM = 60.0
+    private val WAYS = listOf("north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west")
 
     private class Table(val names: Array<String>, val lat: IntArray, val lon: IntArray)
 
@@ -53,22 +59,68 @@ object Places {
         return 6371.0 * hypot(x, y)
     }
 
-    /** The nearest town to a point, or null when none is within [NEAR_KM]. */
-    fun nearest(context: Context, lat: Double, lon: Double): String? {
+    /** What a point can be called: the town it's at, or how far it is from the nearest one. */
+    fun at(context: Context, lat: Double, lon: Double): Place {
+        nearest(context, lat, lon, NEAR_KM)?.let { (town, _) -> return Place(town.name, lat, lon) }
+        val (town, km) = nearest(context, lat, lon, FAR_KM) ?: return Place(null, lat, lon)
+        val angle = Math.toDegrees(atan2((lon - town.lon) * cos(Math.toRadians(lat)), lat - town.lat))
+        val way = WAYS[((angle + 360 + 22.5) / 45).toInt() % 8]
+        return Place(null, lat, lon, "${Units.distText(km.roundToInt(), " ")} $way of ${town.name}", town.name)
+    }
+
+    private class Town(val name: String, val lat: Double, val lon: Double)
+
+    /** The nearest town to a point and how far it is, or null when none is within [within] km. */
+    private fun nearest(context: Context, lat: Double, lon: Double, within: Double): Pair<Town, Double>? {
         val t = table(context)
-        val band = (NEAR_KM / 111.0 * 1e5).toInt() + 1
+        val band = (within / 111.0 * 1e5).toInt() + 1
         val target = (lat * 1e5).toInt()
         var lo = 0; var hi = t.lat.size
         while (lo < hi) { val mid = (lo + hi) ushr 1; if (t.lat[mid] < target - band) lo = mid + 1 else hi = mid }
-        var best: String? = null
-        var bestKm = NEAR_KM
+        var best = -1
+        var bestKm = within
         var i = lo
         while (i < t.lat.size && t.lat[i] <= target + band) {
             val d = km(lat, lon, t.lat[i] / 1e5, t.lon[i] / 1e5)
-            if (d <= bestKm) { bestKm = d; best = t.names[i] }
+            if (d <= bestKm) { bestKm = d; best = i }
             i++
         }
-        return best
+        return if (best < 0) null else Town(t.names[best], t.lat[best] / 1e5, t.lon[best] / 1e5) to bestKm
+    }
+}
+
+/**
+ * Somewhere a ride started, stopped or turned. [name] is the town it's at. Too far from one for that, [off] says how
+ * far and which way: "25 km north of Thrissur", where Thrissur is [offTown].
+ */
+class Place(val name: String?, val lat: Double, val lon: Double, val off: String? = null, val offTown: String? = null) {
+    val label: String? get() = name ?: off
+
+    companion object {
+        /**
+         * "Thrissur → Palakkad", "Thrissur to Palakkad and back", "25 km north of Thrissur and back", "Around Thrissur".
+         * [turn] is the furthest it got from [from]. Null when there's nothing to name it by.
+         */
+        fun between(from: Place?, to: Place?, turn: Place?): String? {
+            val a = from?.label; val b = to?.label
+            val back = from != null && to != null && if (from.name != null) from.name == to.name else a != null && to.name == null && km(from, to) < Places.NEAR_KM
+            return when {
+                back -> {
+                    val out = turn?.takeIf { if (it.name != null) it.name != from!!.name else it.off != null && km(from!!, it) >= Places.NEAR_KM }
+                    when {
+                        out == null -> if (from!!.name != null) "Around $a" else a
+                        out.name == null && out.offTown == from!!.name -> "${out.off} and back"
+                        else -> "$a to ${out.label} and back"
+                    }
+                }
+                a != null && b != null -> "$a → $b"
+                a != null -> "From $a"
+                b != null -> "To $b"
+                else -> null
+            }
+        }
+
+        private fun km(a: Place, b: Place) = Places.km(a.lat, a.lon, b.lat, b.lon)
     }
 }
 
@@ -79,6 +131,10 @@ object Places {
  */
 object RidePlaces {
     private const val PREFS = "ride_places"
+    private const val RULES = "rules"
+    /** Names an older version may have given to a ride that went far from any town. */
+    private val OLD = Regex("^(Around|From|To) ")
+    private val DISTANCE = Regex("\\d (km|mi) \\S+ of ")
 
     /** Ride id to (stamp, name). The name is empty when the ride has nowhere to name it by. */
     private val names = mutableStateMapOf<Long, Pair<String, String>>()
@@ -93,13 +149,28 @@ object RidePlaces {
         synchronized(this) {
             if (loaded) return
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            // Names from before far-off places had one are worked out again, once.
+            val same = p.getInt(RULES, 1) == 2
             for ((k, v) in p.all) {
                 val id = k.toLongOrNull() ?: continue
                 val s = v as? String ?: continue
-                names[id] = s.substringBefore('=') to s.substringAfter('=', "")
+                val name = s.substringAfter('=', "")
+                if (!same && (name.isEmpty() || OLD.containsMatchIn(name))) continue
+                names[id] = s.substringBefore('=') to name
             }
+            if (!same) p.edit().putInt(RULES, 2).apply()
             loaded = true
         }
+    }
+
+    /** Forgets the names that say a distance, after a change between km and miles. The next [fill] words them again. */
+    fun unitsChanged(context: Context) {
+        load(context)
+        val off = names.filterValues { DISTANCE.containsMatchIn(it.second) }.keys.toList()
+        if (off.isEmpty()) return
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        for (id in off) { names.remove(id); edit.remove(id.toString()) }
+        edit.apply()
     }
 
     /** The ride's place name, or null when it has none yet or never will. */
@@ -134,6 +205,7 @@ object RidePlaces {
     /** Forgets every name, for a fresh start. */
     fun clear(context: Context) {
         names.clear()
+        loaded = false
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
 
@@ -141,19 +213,7 @@ object RidePlaces {
     internal fun name(context: Context, points: List<Pair<Double, Double>>): String? {
         if (points.isEmpty()) return null
         val first = points.first(); val last = points.last()
-        val start = Places.nearest(context, first.first, first.second)
-        val end = Places.nearest(context, last.first, last.second)
-        return when {
-            start != null && end != null && start != end -> "$start → $end"
-            start != null && end == start -> {
-                // Out and back: named by the furthest it got.
-                val far = points.maxBy { Places.km(first.first, first.second, it.first, it.second) }
-                val turn = Places.nearest(context, far.first, far.second)
-                if (turn != null && turn != start) "$start to $turn and back" else "Around $start"
-            }
-            start != null -> "From $start"
-            end != null -> "To $end"
-            else -> null
-        }
+        val far = points.maxBy { Places.km(first.first, first.second, it.first, it.second) }
+        return Place.between(Places.at(context, first.first, first.second), Places.at(context, last.first, last.second), Places.at(context, far.first, far.second))
     }
 }

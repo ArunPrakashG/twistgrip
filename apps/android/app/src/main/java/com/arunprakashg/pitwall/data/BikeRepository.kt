@@ -279,6 +279,11 @@ class Settings(context: Context) {
         get() = p.getBoolean("helmet_volume", false)
         set(v) = p.edit().putBoolean("helmet_volume", v).apply()
 
+    /** The headset whose volume follows the speed. Null until the rider picks one, or rides with one. */
+    var helmetHeadset: com.arunprakashg.pitwall.audio.Headset?
+        get() = p.getString("helmet_name", null)?.let { com.arunprakashg.pitwall.audio.Headset(it, p.getString("helmet_address", null).orEmpty()) }
+        set(v) = p.edit().putString("helmet_name", v?.name).putString("helmet_address", v?.address).apply()
+
     /** Media volume in percent at or below [helmetSpeedLow]. */
     var helmetVolumeMin: Int
         get() = p.getInt("helmet_volume_min", 40)

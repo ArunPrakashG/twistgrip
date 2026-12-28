@@ -18,7 +18,7 @@ import kotlin.math.sign
 
 /**
  * Raises the music in a Bluetooth helmet with the bike's speed. Runs only while the bike service does,
- * only with the switch on, and only with the real bike live and a helmet connected. One volume step at
+ * only with the switch on, and only with the real bike live and the rider's own headset connected. One volume step at
  * most per tick, so it's never a jump. A change the rider makes by hand holds for [HOLD_MS] and is
  * then the volume left behind; otherwise the volume from before the ride comes back when it ends.
  */
@@ -67,7 +67,9 @@ object HelmetVolume {
 
     /** One look at the speed and the volume. */
     internal fun tick(context: Context, nowMs: Long = System.currentTimeMillis()) {
-        if (Live.source != Source.Bike || !Helmet.connected(context)) { release(context); return }
+        if (Live.source != Source.Bike) { release(context); return }
+        Helmet.chooseIfNone(context)
+        if (!Helmet.chosenConnected(context)) { release(context); return }
         val am = context.getSystemService(AudioManager::class.java)
         val current = am.getStreamVolume(AudioManager.STREAM_MUSIC)
         if (before == null) before = current
@@ -89,7 +91,7 @@ object HelmetVolume {
     /** Back to where the rider had it, unless they've since set their own or the helmet has gone (the volume would land on the speaker). */
     private fun release(context: Context) {
         val was = before
-        if (was != null && !touched && Helmet.connected(context)) {
+        if (was != null && !touched && Helmet.chosenConnected(context)) {
             context.getSystemService(AudioManager::class.java).setStreamVolume(AudioManager.STREAM_MUSIC, was, 0)
         }
         before = null

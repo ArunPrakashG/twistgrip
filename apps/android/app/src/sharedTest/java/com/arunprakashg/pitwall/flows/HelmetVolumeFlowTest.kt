@@ -6,9 +6,13 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.arunprakashg.pitwall.audio.Headset
 import com.arunprakashg.pitwall.audio.HelmetVolume
 import com.arunprakashg.pitwall.audio.Helmet
 import com.arunprakashg.pitwall.data.Settings
@@ -34,14 +38,17 @@ class HelmetVolumeFlowTest {
 
     private val context: Context get() = freshApp.context
     private val am get() = context.getSystemService(AudioManager::class.java)
-    private val realHelmet = Helmet.connected
+    private val realOutputs = Helmet.outputs
+    private val realPaired = Helmet.paired
+    private val mine = Headset("Helmet intercom", "AA:BB:CC:00:12:34")
+    private val speaker = Headset("Kitchen speaker", "AA:BB:CC:00:56:78")
     private var volume: Int
         get() = am.getStreamVolume(AudioManager.STREAM_MUSIC)
         set(v) = am.setStreamVolume(AudioManager.STREAM_MUSIC, v, 0)
     private val max get() = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
 
     @Before fun aHelmetIsOn() {
-        Helmet.connected = { true }
+        Helmet.outputs = { listOf(mine) }
         Settings(context).helmetVolume = true
         Live.switchTo(Source.Bike)
         volume = max / 2
@@ -50,7 +57,8 @@ class HelmetVolumeFlowTest {
     @After fun restore() {
         HelmetVolume.stop(context)
         Thread.sleep(200)
-        Helmet.connected = realHelmet
+        Helmet.outputs = realOutputs
+        Helmet.paired = realPaired
     }
 
     /** Enough ticks to settle, from the rider's own clock so a hold can be stepped past. */
@@ -122,11 +130,11 @@ class HelmetVolumeFlowTest {
 
     @Test fun nothingMovesWithoutAHelmetOrWithTheDemo() {
         val before = volume
-        Helmet.connected = { false }
+        Helmet.outputs = { emptyList() }
         settle(120)
         assertEquals(before, volume)
 
-        Helmet.connected = { true }
+        Helmet.outputs = { listOf(mine) }
         Live.switchTo(Source.Demo)
         settle(120)
         assertEquals(before, volume)
@@ -143,5 +151,44 @@ class HelmetVolumeFlowTest {
         rule.waitUntil(5_000) { Settings(context).helmetVolume }
         rule.onNodeWithTag("helmet-volume-range-value").performScrollTo().assertIsDisplayed().assertTextEquals("40–80%")
         rule.onNodeWithTag("helmet-speed-range-value").performScrollTo().assertIsDisplayed().assertTextEquals("30–90 km/h")
+    }
+
+    @Test fun onlyTheHeadsetTheyRideWithFollows() {
+        settle(120)
+        assertEquals("the one connected on the first ride", mine, Settings(context).helmetHeadset)
+
+        // Another speaker is left alone.
+        Live.switchTo(Source.None)
+        HelmetVolume.tick(context)
+        Live.switchTo(Source.Bike)
+        Helmet.outputs = { listOf(speaker) }
+        val before = volume
+        settle(0)
+        settle(120)
+        assertEquals(before, volume)
+
+        // Theirs is known again when Android hides part of its address, or all of it.
+        for (seen in listOf(mine.copy(address = "XX:XX:XX:XX:12:34"), mine.copy(address = ""))) {
+            volume = 1
+            Helmet.outputs = { listOf(speaker, seen) }
+            settle(120, System.currentTimeMillis() + 600_000)
+            assertTrue("follows with $seen", volume > 1)
+            Live.switchTo(Source.None)
+            HelmetVolume.tick(context)
+            Live.switchTo(Source.Bike)
+        }
+    }
+
+    @Test fun theHeadsetIsPickedFromThePairedOnes() {
+        Live.switchTo(Source.None)
+        Helmet.paired = { listOf(mine, speaker) }
+        rule.tab("Settings").performClick()
+        rule.onNodeWithTag("open-calls-music").scrollTap()
+        rule.onNodeWithTag("helmet-headset").assertTextContains("The first one you ride with")
+        rule.onNodeWithTag("helmet-headset").scrollTap()
+        rule.onNode(hasTestTag("helmet-headset-option") and hasText("Helmet intercom")).scrollTap()
+        rule.waitUntil(5_000) { Settings(context).helmetHeadset == mine }
+        rule.onNodeWithTag("helmet-headset").assertTextContains("Helmet intercom")
+        rule.onNodeWithTag("helmet-headset-option").assertDoesNotExist()
     }
 }

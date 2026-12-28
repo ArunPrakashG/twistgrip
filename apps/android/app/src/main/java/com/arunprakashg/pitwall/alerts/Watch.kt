@@ -9,6 +9,7 @@ import android.os.VibratorManager
 import androidx.core.app.NotificationCompat
 import com.arunprakashg.pitwall.R
 import com.arunprakashg.pitwall.data.BikeLog
+import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.FuelPrice
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
@@ -84,7 +85,7 @@ object Watch {
             Threshold(Settings.KEY_LOW_FUEL_PCT, Settings.LOW_FUEL_STEPS, 10, "%")),
         Rule(AlertKind.STAND, "Side stand down", "Still down once the bike is moving", AlertSource.PITWALL, Settings.KEY_ALERT_STAND),
         Rule(AlertKind.BATTERY_LOW, "Weak battery", "Not charging, or 11 V or less for 15 s, engine off", AlertSource.PITWALL, Settings.KEY_ALERT_BATTERY),
-        Rule(AlertKind.SERVICE, "Service due", "${Units.distText(SERVICE_WARN_KM, " ")} before it's due", AlertSource.PITWALL, Settings.KEY_ALERT_SERVICE),
+        Rule(AlertKind.SERVICE, "Service due", "${Units.distText(SERVICE_WARN_KM, " ")} before it's due, and when the chain needs lube", AlertSource.PITWALL, Settings.KEY_ALERT_SERVICE),
         Rule(AlertKind.OVERSPEED, "Over speed", "Logged when you pass the cluster's own limit", AlertSource.CLUSTER, null),
         Rule(AlertKind.MIL, "Engine light", "When it stays on with the engine running", AlertSource.CLUSTER, Settings.KEY_ALERT_MIL),
         Rule(AlertKind.SENSOR, "Sensor faults", "The cluster flags a sensor", AlertSource.CLUSTER, null),
@@ -273,13 +274,17 @@ object Watch {
         // Chain and service are counted on the bike's own odometer and hours, so the demo never uses up their one alert.
         val own = from == Source.Bike
 
-        // Chain lube: once per logged lube, when the interval has run out.
+        // Chain lube: once per logged lube, when its distance is up, and again where the rider asked to be reminded.
         val lubed = s.chainLubeKm
-        if (own && s.alertService && lubed != null && v[Field.ODO_DECI_KM] != Telemetry.UNKNOWN && s.chainAlertedFor != lubed) {
-            val left = (lubed + s.chainLubeIntervalKm - v[Field.ODO_DECI_KM] / 10f).toInt()
-            if (left <= 0) {
+        if (own && s.alertService && lubed != null && v[Field.ODO_DECI_KM] != Telemetry.UNKNOWN) {
+            val km = v[Field.ODO_DECI_KM] / 10f
+            val again = s.chainAlertedFor == lubed
+            val at = if (again) s.chainRemindAtKm.takeIf { it > 0 } else lubed + s.chainLubeIntervalKm
+            if (at != null && km >= at) {
                 s.chainAlertedFor = lubed
-                fire(from, now, AlertKind.CHAIN_LUBE, AlertSource.PITWALL, "Chain lube due", "${Units.distText(s.chainLubeIntervalKm - left, " ")} since you last lubed it")
+                s.chainRemindAtKm = -1f
+                val on = s.chainLubes.firstOrNull()?.atMs?.takeIf { it > 0 }?.let { ms -> " on ${Clock.format("d MMM", ms)}" } ?: ""
+                fire(from, now, AlertKind.CHAIN_LUBE, AlertSource.PITWALL, "Chain lube due", "${Units.distText((km - lubed).toInt(), " ")} since the last one$on.")
             }
         }
 
@@ -537,6 +542,13 @@ object Watch {
         runCatching { a.getSystemService(VibratorManager::class.java).defaultVibrator.vibrate(VibrationEffect.createOneShot(400, VibrationEffect.DEFAULT_AMPLITUDE)) }
     }
 
+    /** Takes down the notification of an alert that is dealt with. */
+    internal fun clearNotice(a: Context, kind: String) {
+        runCatching { a.getSystemService(NotificationManager::class.java).cancel(noticeId(kind.hashCode())) }
+    }
+
+    private fun noticeId(id: Int) = 100 + (id and 0xFFFF)
+
     private fun notify(a: Context, id: Int, title: String, text: String) {
         val n = NotificationCompat.Builder(a, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_pitwall)
@@ -545,7 +557,8 @@ object Watch {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true)
+            .apply { if (id == AlertKind.CHAIN_LUBE.hashCode()) ChainActions.addTo(this, a) }
             .build()
-        runCatching { a.getSystemService(NotificationManager::class.java).notify(100 + (id and 0xFFFF), n) }
+        runCatching { a.getSystemService(NotificationManager::class.java).notify(noticeId(id), n) }
     }
 }

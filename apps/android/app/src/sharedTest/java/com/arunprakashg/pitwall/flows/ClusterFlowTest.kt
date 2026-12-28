@@ -44,6 +44,7 @@ import com.arunprakashg.pitwall.protocol.CallStatus
 import com.arunprakashg.pitwall.protocol.ClusterFrames
 import com.arunprakashg.pitwall.protocol.Maneuver
 import com.arunprakashg.pitwall.ui.MainActivity
+import com.arunprakashg.pitwall.protocol.ModelProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -148,6 +149,20 @@ class ClusterFlowTest {
         waitForSent("Status · call rejected · missed 0")
         waitForSent("Status · call idle · missed 0")
         assertTrue(sent().toString(), sent().none { it.startsWith("Status · call ended") })
+
+        // The newer Apaches carry the call elsewhere in the frame, and keep "ended".
+        val layout = Cluster.statusLayout
+        Cluster.statusLayout = ModelProfile.StatusLayout.CALL_STATE_AT_18
+        try {
+            phone(TelephonyManager.EXTRA_STATE_RINGING)
+            phone(TelephonyManager.EXTRA_STATE_OFFHOOK)
+            rule.waitUntil(5_000) { Cluster.callStatus == CallStatus.IN_CALL }
+            phone(TelephonyManager.EXTRA_STATE_IDLE)
+            rule.waitUntil(5_000) { Cluster.callStatus == CallStatus.ENDED }
+            rule.waitUntil(10_000) { Cluster.callStatus == CallStatus.IDLE }
+        } finally {
+            Cluster.statusLayout = layout
+        }
 
         // Missed calls off: an unanswered call is still rejected on the cluster but not counted.
         Cluster.clearLog()

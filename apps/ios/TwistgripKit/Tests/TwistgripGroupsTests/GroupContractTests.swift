@@ -25,6 +25,23 @@ final class GroupContractTests: XCTestCase {
         XCTAssertEqual(RideBlob.decode(try RideBlob.encode(long)), long)
     }
 
+    /// A rider without signal is where they were last heard from, and it says so, as on Android.
+    func testAnOldPositionSaysHowOldItIs() {
+        func r(_ status: LiveFrames.Status, _ age: Int?, _ gap: Int?, other: Bool = false) -> LiveRider {
+            LiveRider(.init(short: 1, user: "u", name: "Asha", lead: true, sweep: false),
+                      .init(short: 1, speedKmh: 40, status: status, fuelLow: false, otherRoad: other, ageS: age, gapM: gap), me: false)
+        }
+        XCTAssertEqual(r(.moving, 3, -1_200).gapText, "1.2 km behind")
+        XCTAssertEqual(r(.moving, 3, -1_200).statusText, "40 km/h")
+        let quiet = r(.noSignal, 190, -1_200)
+        XCTAssertEqual(quiet.gapText, "Last seen 3 min ago, 1.2 km behind")
+        XCTAssertEqual(quiet.whereText, "Last seen 3 min ago, 1.2 km behind you")
+        XCTAssertEqual(quiet.statusText, "No signal")
+        XCTAssertEqual(r(.noSignal, 120, 800, other: true).gapText, "Last seen 2 min ago, on another road, about 800 m away")
+        XCTAssertEqual(r(.noSignal, 190, nil).statusText, "No signal for 3 min")
+        XCTAssertEqual(r(.noSignal, nil, nil).statusText, "Not connected yet")
+    }
+
     func testFramesAsTheSpecWritesThem() {
         XCTAssertEqual([UInt8](LiveFrames.state(speedKmh: 62, status: .moving, fuelLow: true, fix: (9.5, -1))),
                        [0x02, 62, 0, 0x81, 0x05, 0xA9, 0x95, 0xC0, 0xFF, 0x67, 0x69, 0x80])

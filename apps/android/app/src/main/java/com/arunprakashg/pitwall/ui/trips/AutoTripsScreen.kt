@@ -473,7 +473,7 @@ private val RAIL = 28.dp
 private fun Timeline(t: AutoTrip, nextStartMs: Long?, onOpenRide: (Long) -> Unit, onEndBefore: (Ride) -> Unit) {
     val c = Pitwall.colors
     Column(Modifier.testTag("trip-timeline")) {
-        Pin(t.from?.name ?: "Set off", "Left at ${hm(t.startMs)}", start = true)
+        Pin(t.from?.label ?: "Set off", "Left at ${hm(t.startMs)}", start = true)
         t.rides.forEachIndexed { i, r ->
             RideCard(r, t.rideFills[r.id].orEmpty(), onOpenRide)
             t.stops.getOrNull(i)?.let { StopRow(it, onEndBefore) }
@@ -483,7 +483,7 @@ private fun Timeline(t: AutoTrip, nextStartMs: Long?, onOpenRide: (Long) -> Unit
             sameDay(t.endMs, nextStartMs) -> ", stayed ${duration((nextStartMs - t.endMs) / 1000)}"
             else -> ", stayed the day"
         }
-        Pin(t.to?.name ?: "Arrived", "Arrived ${hm(t.endMs)}$stayed", start = false)
+        Pin(t.to?.label ?: "Arrived", "Arrived ${hm(t.endMs)}$stayed", start = false)
     }
 }
 
@@ -582,7 +582,7 @@ private fun StopRow(s: TripStop, onEndBefore: (Ride) -> Unit) {
         Column(Modifier.weight(1f).padding(vertical = 8.dp).testTag("trip-stop")) {
             Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
-                    BasicText(s.place ?: "Stop", style = Pitwall.type.bodyStrong.copy(fontSize = 16.sp, color = c.text1))
+                    BasicText(s.at?.label ?: "Stop", style = Pitwall.type.bodyStrong.copy(fontSize = 16.sp, color = c.text1))
                     BasicText("Stopped ${duration(s.seconds)}", style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3))
                 }
                 if (!asking) {

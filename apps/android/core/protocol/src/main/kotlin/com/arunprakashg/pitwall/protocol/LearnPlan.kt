@@ -64,6 +64,21 @@ object Learn {
             get() = "5A %02X · BYTE $byte".format(frameId)
 
         val watchesFrame: Boolean get() = group == Group.CONTROLS
+
+        /** The same check, watching the place where [model] is known to carry it. */
+        fun on(model: ModelProfile): Step {
+            if (model.frames != ModelProfile.Frames.RONIN) return this
+            fun at(byte: Int, mask: Int, want: Int, cycles: Boolean = false) =
+                Step(id, group, title, sub, frameId, byte, mask, want, cycles, compare, action, back, label)
+            return when (id) {
+                "indicator-left" -> at(13, 0x06, 0x02)
+                "indicator-right" -> at(13, 0x06, 0x04)
+                "hazard" -> at(13, 0x06, 0x06)
+                // Which way round it reads isn't known, so any change counts.
+                "kill-switch" -> at(6, 0xFF, 0, cycles = true)
+                else -> this
+            }
+        }
     }
 
     /** The checks, in the order the rider is asked. */

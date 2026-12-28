@@ -42,6 +42,26 @@ fun main(args: Array<String>) {
             w.println("${m.id} $raw ${t[Field.GEAR]} ${hex(f)}")
         }
     }
+    File(out, "ronin.txt").printWriter().use { w ->
+        w.println("# Invented Ronin frames, from the Kotlin core: the 38 field values after each one, then its plain bytes")
+        fun frame(id: Int, vararg at: Pair<Int, Int>) = ByteArray(Frame.SIZE).also { f ->
+            f[0] = 0x5A; f[1] = id.toByte(); f[19] = 0xFF.toByte()
+            at.forEach { (i, v) -> f[i] = v.toByte() }
+            f[18] = (0xFF - (0 until 18).sumOf { f[it].toInt() and 0xFF }).toByte()
+        }
+        val t = Telemetry()
+        listOf(
+            frame(0x10, 2 to 42, 4 to 0x30, 5 to 0x39, 6 to 60, 7 to 35, 9 to 88, 10 to 50, 12 to 0xFF, 13 to 38, 16 to 0x0F, 17 to 0xA0),
+            frame(0x11, 2 to 0x10, 3 to 0x42, 4 to 1, 5 to 0x13, 6 to 1, 7 to 9, 10 to 0x20, 13 to 0x02, 17 to 0x83),
+            frame(0x11, 5 to 0x05, 13 to 0x04, 17 to 0x50),
+            frame(0x11, 5 to 0x06, 13 to 0x07, 17 to 0x5F),
+            frame(0x12, 4 to 210, 9 to 125, 10 to 1, 11 to 20, 12 to 41, 15 to 90, 16 to 1),
+            frame(0x18, 8 to 128, 11 to 138),
+        ).forEach { f ->
+            check(FrameDecoder.decode(f, t, 0, Models.RONIN))
+            w.println("${t.values.joinToString(",")} ${hex(f)}")
+        }
+    }
     val ka = ByteArray(Frame.SIZE)
     File(out, "keep-alive.txt").printWriter().use { w ->
         w.println("# 5B 4A keep-alives from the Kotlin core: hour24 minute second day month year call missed layout, then the plain bytes")

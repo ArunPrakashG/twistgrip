@@ -58,8 +58,8 @@ struct LiveRideView: View {
         let quiet = others.filter { $0.place.status == .noSignal }.count
         return VStack(alignment: .leading, spacing: Space.s8) {
             Text(ridersText(ride.riders.count)).font(TGFont.titleM).foregroundStyle(Pal.tx1)
-            if let l = others.first(where: \.lead) { Text("Lead: \(l.gapText)").font(TGFont.button).foregroundStyle(Pal.tx1) }
-            if let s = others.first(where: \.sweep) { Text("Sweep: \(s.gapText)").font(TGFont.button).foregroundStyle(Pal.tx1) }
+            if let l = others.first(where: \.lead) { Text("Front: \(l.gapText)").font(TGFont.button).foregroundStyle(l.place.status == .noSignal ? Pal.tx3 : Pal.tx1) }
+            if let s = others.first(where: \.sweep) { Text("Sweep: \(s.gapText)").font(TGFont.button).foregroundStyle(s.place.status == .noSignal ? Pal.tx3 : Pal.tx1) }
             if quiet > 0 { Text("\(quiet) with no signal").font(TGFont.bodyS).foregroundStyle(Pal.tx3) }
             ForEach(ride.standing(now), id: \.signal.id) { SignalLine(signal: $0.signal, now: now, name: $0.name) }
         }
@@ -74,7 +74,7 @@ struct LiveRideView: View {
                 Button { selected = selected == r.id ? nil : r.id } label: { row(r, now) }.buttonStyle(.plain)
                 if selected == r.id {
                     HStack(spacing: Space.s8) {
-                        Button(r.lead ? "Not lead" : "Make lead") { give("lead", r.lead ? nil : r.user) }
+                        Button(r.lead ? "Not front" : "Make front") { give("lead", r.lead ? nil : r.user) }
                         Button(r.sweep ? "Not sweep" : "Make sweep") { give("sweep", r.sweep ? nil : r.user) }
                     }
                     .buttonStyle(SecondaryButtonStyle())
@@ -99,7 +99,7 @@ struct LiveRideView: View {
     private func row(_ r: LiveRider, _ now: Date) -> some View {
         HStack(spacing: Space.s12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(([r.name + (r.me ? " (you)" : "")] + [r.lead ? "lead" : nil, r.sweep ? "sweep" : nil, r.place.fuelLow ? "fuel low" : nil].compactMap { $0 }).joined(separator: ", "))
+                Text(([r.name + (r.me ? " (you)" : "")] + [r.lead ? "front" : nil, r.sweep ? "sweep" : nil, r.place.fuelLow ? "fuel low" : nil].compactMap { $0 }).joined(separator: ", "))
                     .font(TGFont.button).foregroundStyle(Pal.tx1).multilineTextAlignment(.leading)
                 if !r.me { Text(r.gapText).font(TGFont.archivo(13)).foregroundStyle(Pal.tx3) }
                 if let s = ride.signals.others[r.id], s.stands(now) { SignalLine(signal: s, now: now).padding(.top, 2) }

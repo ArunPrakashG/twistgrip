@@ -9,6 +9,7 @@ struct LogbookView: View {
     @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
+    @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!
     /// Screenshot runs open the newest ride straight away.
     @State private var openNewest = LaunchArgs.has("-openFirstRide")
@@ -24,7 +25,7 @@ struct LogbookView: View {
                              kicker: Date.now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated)))
                     .padding(.top, Space.s16)
                 monthSummary(inMonth)
-                HStack(spacing: Space.s12) {
+                SideBySide(spacing: Space.s12) {
                     link("Insights", "How you ride", "chart.bar.xaxis") { InsightsView() }
                     link("Records", "Your bests", "trophy") { RecordsView() }
                 }
@@ -84,9 +85,9 @@ struct LogbookView: View {
         let top = rs.map(\.topSpeedKmh).max()
         return VStack(alignment: .leading, spacing: Space.s12) {
             Text("\(month.start.formatted(.dateTime.month(.wide))) so far").labelStyle()
-            Reading(value: Fmt.km(km), unit: "km", font: TGFont.numXL.leading(.tight))
+            Reading(value: Fmt.km(km), unit: "km", font: TGFont.numXL)
                 .frame(height: 96, alignment: .leading)
-            HStack(alignment: .top, spacing: 0) {
+            SideBySide(spacing: 0) {
                 stat("Rides", "\(rs.count)", "")
                 divider
                 stat("Saddle time", Fmt.duration(time), "")
@@ -99,7 +100,9 @@ struct LogbookView: View {
         }
     }
 
-    private var divider: some View { Rectangle().fill(Pal.hairline).frame(width: 1, height: 40).padding(.horizontal, Space.s12) }
+    @ViewBuilder private var divider: some View {
+        if !large { Rectangle().fill(Pal.hairline).frame(width: 1, height: 40).padding(.horizontal, Space.s12) }
+    }
 
     private func stat(_ label: String, _ value: String, _ unit: String) -> some View {
         VStack(alignment: .leading, spacing: Space.s4) {
@@ -122,7 +125,7 @@ struct RideRow: View {
                 Text("\(ride.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) · \(Fmt.duration(ride.duration))")
                     .font(TGFont.caption).foregroundStyle(Pal.tx3)
             }
-            Spacer()
+            Spacer(minLength: 0)
             Reading(value: Fmt.km(ride.distanceKm), unit: "km", font: TGFont.numS)
             Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Pal.tx4)
         }
@@ -179,7 +182,7 @@ struct MonthCalendar: View {
         return ZStack(alignment: .topLeading) {
             RoundedRectangle(cornerRadius: 8).fill(km > 0 ? Pal.volt.opacity(level) : Pal.bg1)
             RoundedRectangle(cornerRadius: 8).stroke(d == today ? Pal.tx1 : Pal.hairline, lineWidth: d == today ? 1.5 : 1)
-            Text("\(d)").font(TGFont.mono(10, weight: 500)).foregroundStyle(km > 0 ? Pal.inkOnFill : Pal.tx3).padding(5)
+            Text("\(d)").font(TGFont.mono(10, weight: 500).fixed).foregroundStyle(km > 0 ? Pal.inkOnFill : Pal.tx3).padding(5)
             if fill {
                 Image(systemName: "drop.fill").font(.system(size: 8)).foregroundStyle(km > 0 ? Pal.inkOnFill : Pal.coolant)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(4)

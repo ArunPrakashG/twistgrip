@@ -65,7 +65,7 @@ struct RecordsView: View {
     }
 
     private func summary(_ b: RecordBookResult<PersistentIdentifier>) -> some View {
-        HStack(alignment: .top, spacing: 0) {
+        SideBySide(spacing: 0) {
             stat("Streak now", b.streakNow == 1 ? "1 day" : "\(b.streakNow) days")
             stat("Usual day", b.usualDayKm.map { "\(Fmt.km($0))\u{00A0}km" } ?? "–")
             stat("This month", "\(Fmt.km(b.thisMonthKm))\u{00A0}km")

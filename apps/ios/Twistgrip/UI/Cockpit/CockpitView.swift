@@ -45,6 +45,8 @@ struct CockpitView: View {
                 }
                 .padding(.horizontal, Space.s16)
                 .padding(.bottom, Space.s8)
+                // The gauges fill the screen, so their text can't grow with the phone's setting. The signals scroll.
+                .dynamicTypeSize(.large...(panel ? .xxxLarge : .large))
             }
         }
         .background(p.bg0.ignoresSafeArea())

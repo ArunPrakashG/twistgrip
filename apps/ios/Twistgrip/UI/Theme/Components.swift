@@ -5,7 +5,7 @@ struct Reading: View {
     @Environment(\.pal) private var p
     let value: String?
     var unit: String = ""
-    var font: Font = TGFont.numM
+    var font: TGType = TGFont.numM
     var color: Color? = nil
 
     var body: some View {
@@ -21,6 +21,7 @@ struct Reading: View {
 /// A labelled reading in a tile.
 struct MetricTile: View {
     @Environment(\.pal) private var p
+    @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
     let label: String
     let value: String?
     var unit: String = ""
@@ -31,11 +32,37 @@ struct MetricTile: View {
         VStack(alignment: .leading, spacing: Space.s4) {
             Text(label).labelStyle()
             Reading(value: value, unit: unit, color: color)
-            if let detail { Text(detail).font(TGFont.caption).foregroundStyle(p.tx3).lineLimit(1) }
+            if let detail { Text(detail).font(TGFont.caption).foregroundStyle(p.tx3).lineLimit(large ? 3 : 1) }
         }
         // Fill the grid row, so a tile without a detail line is as tall as its neighbour.
         .frame(maxHeight: .infinity, alignment: .top)
         .card(padding: Space.s12)
+    }
+}
+
+/// Parts next to each other, or under each other once large text leaves no room for that.
+struct SideBySide<Content: View>: View {
+    @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
+    var alignment: VerticalAlignment = .top
+    var spacing: CGFloat? = nil
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        let layout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: Space.s12))
+                           : AnyLayout(HStackLayout(alignment: alignment, spacing: spacing))
+        layout { content() }
+    }
+}
+
+/// Tiles in equal columns, with one column fewer for large text.
+struct TileGrid<Content: View>: View {
+    @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
+    let columns: Int
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.s12), count: max(1, large ? columns - 1 : columns)),
+                  spacing: Space.s12) { content() }
     }
 }
 

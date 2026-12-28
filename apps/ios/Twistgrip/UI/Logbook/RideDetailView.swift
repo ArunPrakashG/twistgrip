@@ -92,8 +92,7 @@ struct RideDetailView: View {
     }
 
     private var summary: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible())],
-                  spacing: Space.s12) {
+        TileGrid(columns: 3) {
             MetricTile(label: "Distance", value: Fmt.km(ride.distanceKm), unit: "km")
             MetricTile(label: "Time", value: Fmt.clock(ride.duration))
             MetricTile(label: "Average", value: String(format: "%.0f", ride.avgKmh), unit: "km/h")
@@ -176,7 +175,7 @@ struct RideDetailView: View {
                 HStack(spacing: 2) {
                     ForEach([30.0, 60, 120], id: \.self) { r in
                         Button("×\(Int(r))") { rate = r }
-                            .font(TGFont.mono(12, weight: 600))
+                            .font(TGFont.mono(12, weight: 600).fixed)
                             .foregroundStyle(rate == r ? Pal.tx1 : Pal.tx3)
                             .frame(width: 40, height: 40)
                             .background(rate == r ? Pal.bg3 : .clear, in: Capsule())

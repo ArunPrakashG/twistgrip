@@ -74,13 +74,13 @@ struct HealthView: View {
     }
 
     private func summary(good: Int, bad: Int, of all: Int, live: Bool, at: Date?) -> some View {
-        HStack(spacing: Space.s20) {
+        SideBySide(alignment: .center, spacing: Space.s20) {
             ZStack {
                 Circle().stroke(Pal.bg2, lineWidth: 10)
                 Circle().trim(from: 0, to: CGFloat(good) / CGFloat(all))
                     .stroke(bad == 0 ? Pal.volt : Pal.amber, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
-                Text("\(good)/\(all)").font(TGFont.numM).foregroundStyle(Pal.tx1)
+                Text("\(good)/\(all)").font(TGFont.numM.fixed).foregroundStyle(Pal.tx1)
             }
             .frame(width: 96, height: 96)
             VStack(alignment: .leading, spacing: Space.s4) {

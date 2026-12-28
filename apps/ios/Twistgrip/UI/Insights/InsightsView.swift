@@ -82,7 +82,7 @@ struct InsightsView: View {
                 if demo { Chip(text: "Demo", color: Pal.tx3) }
             }
             Reading(value: Fmt.km(d.km), unit: "km", font: TGFont.numL)
-            HStack(alignment: .top, spacing: 0) {
+            SideBySide(spacing: 0) {
                 stat("Rides", "\(d.rides)")
                 stat("Saddle time", Fmt.duration(d.ridingS))
                 stat("At 90+ km/h", d.fastPct.map { "\($0)%" } ?? "–")

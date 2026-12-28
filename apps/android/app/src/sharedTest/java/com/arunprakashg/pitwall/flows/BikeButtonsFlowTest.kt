@@ -154,6 +154,11 @@ class BikeButtonsFlowTest {
         music(MusicButton.PAUSE, scrambled = true)
         assertEquals("the scrambled form works too", listOf(KeyEvent.KEYCODE_MEDIA_PAUSE), keys())
         assertEquals("music button · pause", FrameFields.summary(FrameTap.snapshot().last().bytes))
+        assertEquals("Music: pause", Settings(context).lastButton)
+        assertEquals("passed on, so nothing to say", "", Settings(context).lastButtonProblem)
+        music(9, scrambled = true)
+        assertEquals("a button we don't know still shows it was heard", "Button 9", Settings(context).lastButton)
+        assertEquals(emptyList<Int>(), keys())
     }
 
     /** The track was playing before the bike switched on, and it hasn't changed since. The cluster still has to hear of it. */
@@ -215,6 +220,9 @@ class BikeButtonsFlowTest {
         handlebar(2)
         Thread.sleep(500)
         assertEquals(emptyList<String>(), CallControls.asked.toList())
+        // The button check still says the press came, and why nothing happened.
+        assertEquals("Reject the call", Settings(context).lastButton)
+        assertEquals("Answer from the handlebar is off.", Settings(context).lastButtonProblem)
     }
 
     @Test fun answeringFromTheHandlebarTellsTheBikeAboutTheCall() {

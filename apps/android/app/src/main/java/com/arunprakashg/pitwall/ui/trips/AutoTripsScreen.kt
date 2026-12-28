@@ -38,8 +38,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -69,6 +70,8 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.arunprakashg.pitwall.data.Trip
+import com.arunprakashg.pitwall.data.Trips
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.PitwallDb
@@ -165,7 +168,7 @@ internal fun tripTitle(t: AutoTrip): String = AutoTrips.title(t, { placeTitle(it
 
 /**
  * Trips worked out from the rides: from one place the rider stayed 2 hours or more to the next. Runs of short
- * trips fold into one row. The trip meters the rider runs by hand sit at the bottom.
+ * trips fold into one row. New trip and the trip meters the rider runs by hand sit at the top.
  */
 @Composable
 fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMeters: () -> Unit, onOpenPlanned: () -> Unit, modifier: Modifier = Modifier) {
@@ -194,6 +197,8 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
                         Modifier.size(44.dp).clip(CircleShape).background(c.bg2).clickable(onClickLabel = "Back", onClick = onBack),
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back", tint = c.text1) }
+                    Spacer(Modifier.weight(1f))
+                    PillButton("New trip", onOpenMeters, Modifier.testTag("trips-new"), leading = Icons.Outlined.Add)
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -219,6 +224,7 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
                     "Planned route", following?.let { "Following ${it.route.name}" } ?: "Follow a GPX file you made elsewhere",
                     Icons.Outlined.Route, "open-planned-route", onOpenPlanned, first = true, trailing = if (following != null) "ON" else null,
                 )
+                NavRow("Trip meters", metersLine(Trips.list), Icons.Outlined.Timer, "trip-meters", onOpenMeters, trailing = if (Trips.list.any { it.running }) "ON" else null)
             }
         }
         if (rows == null) item(key = "loading") { LoadingBlock(96.dp) }
@@ -254,27 +260,24 @@ fun AutoTripsScreen(onBack: () -> Unit, onOpenTrip: (String) -> Unit, onOpenMete
                 }
             }
         }
-        if (rows != null) item(key = "meters") {
-            Column {
-                DataLabel("Trip meters you run", Modifier.padding(start = 8.dp, top = 22.dp, bottom = 10.dp))
-                Row(
-                    Modifier.fillMaxWidth().clip(Shapes.card).background(c.bg1).clickable(onClickLabel = "Open trip meters", onClick = onOpenMeters)
-                        .padding(horizontal = 14.dp, vertical = 14.dp).testTag("trip-meters"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        BasicText("Trip meters", style = Pitwall.type.bodyStrong.copy(fontSize = 16.sp, color = c.text1))
-                        BasicText("Start, pause and reset by hand, as now", style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3))
-                    }
-                    Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.text2)
-                }
-                BasicText(
-                    "Place names come from a list kept on your phone. Nothing is looked up online.",
-                    Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
-                    style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3),
-                )
-            }
+        if (rows != null) item(key = "about-places") {
+            BasicText(
+                "Place names come from a list kept on your phone. Nothing is looked up online.",
+                Modifier.padding(horizontal = 8.dp, vertical = 16.dp),
+                style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3),
+            )
         }
+    }
+}
+
+/** "Goa · 57.0 km so far", "2 counting now", or what they are for when none runs. */
+private fun metersLine(meters: List<Trip>): String {
+    val on = meters.filter { it.running }
+    return when {
+        on.size == 1 -> "${on[0].name} · ${km(on[0].km)} ${Units.distUnit} so far"
+        on.size > 1 -> "${on.size} counting now"
+        meters.isNotEmpty() -> "None counting now"
+        else -> "Count a trip yourself: start, pause and reset"
     }
 }
 

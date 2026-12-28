@@ -658,7 +658,11 @@ private fun exportLog(context: Context) {
         appendLine(BikeLog.text())
         appendLine()
         appendLine("Frames (plain)")
-        for (f in FrameTap.snapshot()) appendLine("${fmt.format(Date(f.atMs))} ${if (f.out) "OUT" else "IN "} ${hex(f.bytes)}")
+        for (f in FrameTap.snapshot()) {
+            // Who called is the caller's business, and this file is for sending to other people.
+            val bytes = if (f.out && f.bytes[1] == ClusterFrames.ID_CALLER.toByte()) "5B 43 (caller left out)" else hex(f.bytes)
+            appendLine("${fmt.format(Date(f.atMs))} ${if (f.out) "OUT" else "IN "} $bytes")
+        }
     }
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "Twistgrip diagnostics").putExtra(Intent.EXTRA_TEXT, text)
     context.startActivity(Intent.createChooser(send, "Export log").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

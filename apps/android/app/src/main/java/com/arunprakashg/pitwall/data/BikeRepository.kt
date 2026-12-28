@@ -374,16 +374,21 @@ class Settings(context: Context) {
         get() = p.getBoolean("caller_name_on_cluster", false)
         set(v) = p.edit().putBoolean("caller_name_on_cluster", v).apply()
 
+    /** WhatsApp calls on the cluster, and the handlebar buttons for them. Needs notification access, and no call switch. */
+    var labsWhatsApp: Boolean
+        get() = p.getBoolean("whatsapp_on_cluster", false)
+        set(v) = p.edit().putBoolean("whatsapp_on_cluster", v).apply()
+
     /** Asks after a hard knock and a sudden stop. See [com.arunprakashg.pitwall.alerts.CrashCheck]. */
     var crashCheck: Boolean
         get() = p.getBoolean("crash_check", false)
         set(v) = p.edit().putBoolean("crash_check", v).apply()
 
     /** Something on the Experimental page reads notifications. */
-    val wantsNotificationAccess: Boolean get() = labsNav || labsMusic || labsCaller
+    val wantsNotificationAccess: Boolean get() = labsNav || labsMusic || labsCaller || labsWhatsApp
 
     /** How many of the Experimental page's switches are on. */
-    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsRoute, labsMusic, labsCaller, labsMessage).count { it }
+    val experimentsOn: Int get() = listOf(crashCheck, labsNav, labsRoute, labsMusic, labsCaller, labsWhatsApp, labsMessage).count { it }
 
     /** Last month's cards that have been opened, "2026-11/3" for bike 3, so Insights stops offering them. */
     var monthCardsOpened: Set<String>

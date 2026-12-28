@@ -84,12 +84,14 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
     var route by remember { mutableStateOf(settings.labsRoute) }
     var music by remember { mutableStateOf(settings.labsMusic) }
     var caller by remember { mutableStateOf(settings.labsCaller) }
+    var whatsApp by remember { mutableStateOf(settings.labsWhatsApp) }
+    val buttons = remember { settings.clusterHandlebar }
     val showsCalls = remember { settings.callsOnCluster || settings.clusterHandlebar }
     var message by remember { mutableStateOf(settings.labsMessage) }
     var messageText by remember { mutableStateOf(settings.customMessage) }
     var access by remember { mutableStateOf(Labs.isListenerEnabled(context)) }
     var showDisclosure by remember { mutableStateOf(false) }
-    val blocked = !access && (nav || music || caller)
+    val blocked = !access && (nav || music || caller || whatsApp)
     var crash by remember { mutableStateOf(settings.crashCheck) }
     val notifications = rememberAccess(Access.Notifications)
     val feels = remember { CrashCheck.hasSensor(context) }
@@ -128,7 +130,7 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
         // The rest is for a cluster that can show it.
         if (!model.clusterFeatures) return@DetailScaffold
         Spacer(Modifier.height(32.dp))
-        SentNow(nav, route, music, caller, message, access)
+        SentNow(nav, route, music, caller || whatsApp, message, access)
 
         // The fix comes up to the top while something that is on can't work without it.
         if (blocked) NotificationAccess(access, needed = true) { showDisclosure = true }
@@ -158,6 +160,15 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
                 caller, "labs-caller", icon = Icons.Outlined.Call,
             ) {
                 caller = it; settings.labsCaller = it
+                if (it && !access) showDisclosure = true
+            }
+            SwitchRow(
+                "WhatsApp calls",
+                if (whatsApp && !buttons) "Who’s calling. To use the bike’s buttons, turn on answering in Calls and music"
+                else "Who’s calling, and the bike’s buttons to answer, reject and end it",
+                whatsApp, "labs-whatsapp", icon = Icons.Outlined.Call,
+            ) {
+                whatsApp = it; settings.labsWhatsApp = it
                 if (it && !access) showDisclosure = true
             }
             SwitchRow("Custom message", "A line of your own at switch-on", message, "labs-message", icon = Icons.AutoMirrored.Outlined.Notes) {
@@ -194,7 +205,7 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
             title = { Text("Notification access") },
             text = {
                 Text(
-                    "Twistgrip reads Google Maps’ navigation notification, the playing track and the phone’s call notification, so it " +
+                    "Twistgrip reads Google Maps’ navigation notification, the playing track, and the call notifications of your phone and WhatsApp, so it " +
                         "can show directions, songs and who’s calling on the cluster. Each only while its switch is on. It ignores your other notifications. Nothing is stored, and nothing leaves this phone except the line sent to your bike.",
                 )
             },

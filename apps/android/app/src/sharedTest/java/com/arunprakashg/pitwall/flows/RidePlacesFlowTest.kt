@@ -88,9 +88,9 @@ class RidePlacesFlowTest {
     }
     @get:Rule(order = 2) val rule = createEmptyComposeRule()
 
-    private fun find(text: String) {
+    private fun find(text: String, whole: Boolean = false) {
         // Names arrive once the routes are read, so keep looking until the row is there.
-        rule.waitUntil(15_000) { runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row") and hasText(text, substring = true)) }.isSuccess }
+        rule.waitUntil(15_000) { runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row") and hasText(text, substring = !whole)) }.isSuccess }
     }
 
     @Test fun ridesAreNamedByWhereTheyWent() {
@@ -101,8 +101,16 @@ class RidePlacesFlowTest {
             find("Evening ride")
             find("Thrissur to 13 km north of Munnar and back")
             find("Thrissur → 13 km north of Munnar")
-            find("13 km north of Munnar and back")
+            find("13 km north of Munnar and back", whole = true)
+
+            // In miles, the distance in a name follows.
+            rule.tab("Settings").performClick()
+            rule.onNodeWithTag("units-miles").scrollTap()
+            rule.tab("Logbook").performClick()
+            find("8 mi north of Munnar and back", whole = true)
+
             // The ride page carries the same name.
+            find("Thrissur → Palakkad")
             rule.onNode(hasTestTag("ride-row") and hasText("Thrissur → Palakkad", substring = true)).performClick()
             rule.waitUntil(10_000) { rule.onAllNodesWithTag("ride-hero").fetchSemanticsNodes().isNotEmpty() }
             rule.onNodeWithText("Thrissur → Palakkad").assertExists()

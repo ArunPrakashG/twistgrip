@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
@@ -224,7 +225,7 @@ object AutoTrips {
     suspend fun ends(context: Context, rides: List<Ride>): Map<Long, RideEnds> = withContext(Dispatchers.IO) {
         val dao = PitwallDb.get(context).rides()
         rides.filter { it.hasRoute && it.origin != RideOrigin.DEMO }.associate { r ->
-            val key = "${r.id}:${r.endMs}:${r.samplesRev}"
+            val key = "${r.id}:${r.endMs}:${r.samplesRev}:${Units.distUnit}"
             r.id to synchronized(endsCache) { endsCache[key] }.let { kept ->
                 kept ?: run {
                     fun place(lat: Double?, lon: Double?) = if (lat == null || lon == null) null else Places.at(context, lat, lon)

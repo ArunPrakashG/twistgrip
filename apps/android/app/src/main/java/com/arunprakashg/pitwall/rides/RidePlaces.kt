@@ -132,7 +132,9 @@ class Place(val name: String?, val lat: Double, val lon: Double, val off: String
 object RidePlaces {
     private const val PREFS = "ride_places"
     private const val RULES = "rules"
-    private val REDO = Regex("^(Around|From|To) |\\d (km|mi) \\S+ of ")
+    /** Names an older version may have given to a ride that went far from any town. */
+    private val OLD = Regex("^(Around|From|To) ")
+    private val DISTANCE = Regex("\\d (km|mi) \\S+ of ")
 
     /** Ride id to (stamp, name). The name is empty when the ride has nowhere to name it by. */
     private val names = mutableStateMapOf<Long, Pair<String, String>>()
@@ -147,19 +149,28 @@ object RidePlaces {
         synchronized(this) {
             if (loaded) return
             val p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            // Names from before far-off places had one, or that say a distance in the other unit, are worked out again.
-            val rules = "2 ${Units.distUnit}"
-            val same = p.getString(RULES, null) == rules
+            // Names from before far-off places had one are worked out again, once.
+            val same = p.getInt(RULES, 1) == 2
             for ((k, v) in p.all) {
                 val id = k.toLongOrNull() ?: continue
                 val s = v as? String ?: continue
                 val name = s.substringAfter('=', "")
-                if (!same && (name.isEmpty() || REDO.containsMatchIn(name))) continue
+                if (!same && (name.isEmpty() || OLD.containsMatchIn(name))) continue
                 names[id] = s.substringBefore('=') to name
             }
-            if (!same) p.edit().putString(RULES, rules).apply()
+            if (!same) p.edit().putInt(RULES, 2).apply()
             loaded = true
         }
+    }
+
+    /** Forgets the names that say a distance, after a change between km and miles. The next [fill] words them again. */
+    fun unitsChanged(context: Context) {
+        load(context)
+        val off = names.filterValues { DISTANCE.containsMatchIn(it.second) }.keys.toList()
+        if (off.isEmpty()) return
+        val edit = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        for (id in off) { names.remove(id); edit.remove(id.toString()) }
+        edit.apply()
     }
 
     /** The ride's place name, or null when it has none yet or never will. */

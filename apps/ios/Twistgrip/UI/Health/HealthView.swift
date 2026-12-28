@@ -114,7 +114,7 @@ struct HealthView: View {
             return VStack(alignment: .leading, spacing: Space.s4) {
                 Text(name).labelStyle()
                 Reading(value: has ? t.value(psi).map(String.init) : nil, unit: "psi", font: TGFont.numM)
-                Text(has ? t.value(temp).map { "\($0) °C" } ?? "" : live && t.has(paired) ? "No sensor" : "No reading")
+                Text(has ? t.value(temp).map { "\($0) °C" } ?? "" : live && t.has(paired) ? "The bike sends none" : "No reading")
                     .font(TGFont.caption).foregroundStyle(Pal.tx3)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

@@ -66,6 +66,7 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.Learn
+import com.arunprakashg.pitwall.protocol.ModelProfile
 import com.arunprakashg.pitwall.protocol.Learn.Outcome
 import com.arunprakashg.pitwall.ui.common.Chip
 import com.arunprakashg.pitwall.ui.common.RowDivider
@@ -108,7 +109,7 @@ fun LearnScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 onLater = onBack,
             )
             Page.LIST -> ListPage(
-                modelName = model.shortName,
+                model = model,
                 results = results,
                 onBack = onBack,
                 onOpen = { stepId = it; page = Page.STEP },
@@ -118,7 +119,7 @@ fun LearnScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
                 val step = Learn.step(stepId) ?: Learn.steps.first()
                 val index = Learn.steps.indexOf(step)
                 StepPage(
-                    step = step, index = index, results = results,
+                    step = step.on(model), index = index, results = results,
                     onClose = { page = Page.LIST },
                     onAnswer = { o -> answer(step.id, o); goNext(index) },
                     onSkip = { goNext(index) },
@@ -204,7 +205,7 @@ private fun Precheck(text: String, ok: Boolean) {
 // ---- checklist ---------------------------------------------------------------------------------
 
 @Composable
-private fun ListPage(modelName: String, results: Learn.Results, onBack: () -> Unit, onOpen: (String) -> Unit, onContinue: () -> Unit) {
+private fun ListPage(model: ModelProfile, results: Learn.Results, onBack: () -> Unit, onOpen: (String) -> Unit, onContinue: () -> Unit) {
     val c = Pitwall.colors
     val next = results.next
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp).testTag("learn-list")) {
@@ -215,7 +216,7 @@ private fun ListPage(modelName: String, results: Learn.Results, onBack: () -> Un
                 Mono("LEARN YOUR BIKE")
             }
             Spacer(Modifier.height(8.dp))
-            BasicText("Your $modelName", Modifier.semantics { heading() }, style = Pitwall.type.heading.copy(color = c.text1))
+            BasicText("Your ${model.shortName}", Modifier.semantics { heading() }, style = Pitwall.type.heading.copy(color = c.text1))
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Bottom) {
                 BasicText("${results.done} of ${results.total} checked", style = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text2), modifier = Modifier.testTag("learn-count"))
@@ -225,7 +226,7 @@ private fun ListPage(modelName: String, results: Learn.Results, onBack: () -> Un
             Segments(results, currentId = next?.id)
             Spacer(Modifier.height(24.dp))
             Learn.Group.entries.forEach { g ->
-                val inGroup = Learn.steps.filter { it.group == g }
+                val inGroup = Learn.steps.filter { it.group == g }.map { it.on(model) }
                 Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                     Mono(g.label.uppercase())
                     Mono("${inGroup.count { results[it.id] != null }} / ${inGroup.size}")

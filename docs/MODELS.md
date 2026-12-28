@@ -20,6 +20,7 @@ carries only what differs between bikes. Tracking issue: #15.
 | RTR 160 and RTR 180 | U449, U469 | `0xEB` | 12 L | Not tested yet | Held back |
 | Newer Apache models | U796, U797, U857, U858 | `0xEA` | 12 L | Not tested yet | Held back |
 | Apache N597 | N597 | `0xEA` | 12 L | Not tested yet | Held back |
+| Ronin | U368 | `0xEB` | 14 L | Not tested yet | Held back |
 
 The fuel gauge reads in percent of the tank. The 12 L of the last two rows is what TVS's other Apaches are sold
 with, as those two profiles' exact models aren't known.
@@ -45,7 +46,7 @@ Connect 8.14.2. While the phone is idle all of them send the same bytes; only th
 | Models | Call state | Notes |
 |---|---|---|
 | RTR 310, RR 310 | byte 15 | Verified on the RTR 310 |
-| RTR 160 and RTR 180 | not sent (byte 15 is 0) | Key `0xEB` |
+| RTR 160 and RTR 180, Ronin | not sent (byte 15 is 0) | Key `0xEB` |
 | Newer Apache and N597 | byte 18 (byte 15 is 0) | Missed calls from the phone's call log |
 
 Both orderings share `[2]` signal and battery digits, `[3]` overspeed limit, `[6]` 12-hour clock hour,
@@ -134,3 +135,24 @@ Notes:
   the ride-mode map (`premiumRideModes`) and the gear count (`gears`). They are checked with synthetic frames
   only; the locked profiles still need a capture before the layouts above are trusted on those bikes.
   The voice-button mask and the `5A 18` engine temperature are not wired in.
+
+## Ronin
+
+The Ronin sends the Apache envelope with key `0xEB` and the same checksum. Nobody has ridden one with
+Twistgrip. What it keeps elsewhere:
+
+| Value | Where | Notes |
+|---|---|---|
+| Throttle | `5A 10` byte 10 | half percents |
+| Indicators | `5A 11` byte 13 | `0x02` left, `0x04` right, both for hazard |
+| Gear | `5A 11` byte 5 | low half; the high half is a shift hint. Five gears |
+| Warning light | `5A 11` byte 10 | `0x20` |
+| Ride mode | `5A 11` byte 17 | low half, 0 to 3; anything else keeps the last one |
+| Battery | `5A 18` byte 11 | ÷10 V |
+| Engine temperature | `5A 18` byte 8 | °C + 40 |
+
+Left as unknown until someone tries one: the kill switch (`5A 11` byte 6, but not which way round), the sensor
+faults (`5A 11` byte 2, in a different bit order) and the overspeed setting. No tyre pressure frame is known.
+
+To check on a real bike: whether it needs pairing in the phone's Bluetooth settings first, and whether it sends
+`5A 12` (range and trip) at all.

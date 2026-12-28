@@ -16,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.data.Clock
+import com.arunprakashg.pitwall.data.Lube
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.garage.ParkingSpot
 import com.arunprakashg.pitwall.data.rides.PitwallDb
@@ -209,7 +210,7 @@ class UnknownValuesFlowTest {
         // Both were logged, but the bike hasn't sent its odometer, so there is no saying how far along they are.
         val settings = Settings(freshApp.context)
         settings.serviceLastKm = 12_000f
-        settings.chainLubeKm = 12_300f
+        settings.chainLubes = listOf(Lube(0, 12_300.0))
         rule.tab("Cockpit").performClick()
         rule.onNodeWithTag("cockpit-throttle", useUnmergedTree = true).assertTextEquals("--")
         back()

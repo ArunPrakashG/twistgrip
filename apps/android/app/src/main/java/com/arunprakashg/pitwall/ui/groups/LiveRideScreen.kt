@@ -47,8 +47,19 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
 
-/** "1.2 km ahead". Another road gets no direction: there's no shared line to be ahead on. */
+/**
+ * "1.2 km ahead". Another road gets no direction: there's no shared line to be ahead on. With no signal the distance is
+ * to where they were last heard from, so it says how long ago that was.
+ */
 internal fun gapText(r: RiderView): String {
+    val text = placeText(r)
+    val age = r.ageS?.takeIf { r.status == Frames.STATUS_NO_SIGNAL && r.gapM != null } ?: return text
+    return "Last seen ${ageText(age)} ago, ${text.replaceFirstChar(Char::lowercase)}"
+}
+
+private fun ageText(s: Int) = if (s >= 60) "${s / 60} min" else "$s s"
+
+private fun placeText(r: RiderView): String {
     val gap = r.gapM ?: return if (r.ageS == null) "Waiting for a position" else "Distance not known yet"
     val a = abs(gap)
     val size = if (a >= 1000) Units.distText(a / 1000.0, " ") else "$a m"
@@ -65,7 +76,11 @@ internal fun statusText(r: RiderView): String = when (r.status) {
     Frames.STATUS_MOVING -> Units.speedText(r.speedKmh, " ")
     Frames.STATUS_STOPPED -> "Stopped"
     Frames.STATUS_ENGINE_OFF -> "Engine off"
-    else -> r.ageS?.let { if (it >= 60) "No signal for ${it / 60} min" else "No signal for $it s" } ?: "Not connected yet"
+    else -> when {
+        r.ageS == null -> "Not connected yet"
+        r.gapM != null -> "No signal"   // the line under the name says since when
+        else -> "No signal for ${ageText(r.ageS)}"
+    }
 }
 
 @Composable
@@ -94,15 +109,18 @@ fun LiveRideScreen(session: String, onBack: () -> Unit, modifier: Modifier = Mod
         }
         if (!v.connected) Note("No connection. Your ride is still recording and everything catches up when you're back.", tag = "live-offline")
 
+        val c = Pitwall.colors
         val moving = Live.source != Source.None && Live.speed.intValue >= 3
         val others = v.riders.filter { !it.me }
         val now = rememberElapsed()
+        // An old position is dimmed, so it can't pass for a live one.
+        val glance = { r: RiderView -> if (r.status == Frames.STATUS_NO_SIGNAL) c.text3 else c.text1 }
         if (moving) {
             // A glance at most while riding: nothing that invites keeping up with someone else's speed.
             Column(Modifier.fillMaxWidth().padding(vertical = 12.dp).testTag("live-compact")) {
                 BasicText("${v.riders.size} ${if (v.riders.size == 1) "rider" else "riders"}", style = Pitwall.type.bodyStrong.copy(fontSize = 22.sp, color = Pitwall.colors.text1))
-                others.firstOrNull { it.lead }?.let { BasicText("Lead: ${gapText(it)}", Modifier.padding(top = 8.dp), style = rowTitle()) }
-                others.firstOrNull { it.sweep }?.let { BasicText("Sweep: ${gapText(it)}", Modifier.padding(top = 4.dp), style = rowTitle()) }
+                others.firstOrNull { it.lead }?.let { BasicText("Front: ${gapText(it)}", Modifier.padding(top = 8.dp), style = rowTitle().copy(color = glance(it))) }
+                others.firstOrNull { it.sweep }?.let { BasicText("Sweep: ${gapText(it)}", Modifier.padding(top = 4.dp), style = rowTitle().copy(color = glance(it))) }
                 val quiet = others.count { it.status == Frames.STATUS_NO_SIGNAL }
                 if (quiet > 0) BasicText("$quiet with no signal", Modifier.padding(top = 4.dp), style = rowSub())
                 v.signals.filterValues { it.stands(now) }.forEach { (short, s) ->
@@ -125,7 +143,7 @@ fun LiveRideScreen(session: String, onBack: () -> Unit, modifier: Modifier = Mod
                 Column(Modifier.fillMaxWidth().testTag("rider-${r.name}")) {
                     Row(Modifier.fillMaxWidth().clickable { selected = if (selected == r.short) null else r.short }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            val role = listOfNotNull("lead".takeIf { r.lead }, "sweep".takeIf { r.sweep }, "fuel low".takeIf { r.fuelLow }).joinToString()
+                            val role = listOfNotNull("front".takeIf { r.lead }, "sweep".takeIf { r.sweep }, "fuel low".takeIf { r.fuelLow }).joinToString()
                             BasicText(r.name + (if (r.me) " (you)" else "") + if (role.isNotEmpty()) ", $role" else "", style = rowTitle())
                             if (!r.me) BasicText(gapText(r), Modifier.testTag("gap-${r.name}"), style = rowSub())
                             v.signals[r.short]?.takeIf { it.stands(now) }?.let { SignalLine(it, now, Modifier.padding(top = 6.dp).testTag("signal-${r.name}")) }
@@ -137,7 +155,7 @@ fun LiveRideScreen(session: String, onBack: () -> Unit, modifier: Modifier = Mod
                             selected = null
                             scope.launch { runCatching { api.setSessionRole(session, field, user); error = null }.onFailure { error = it.say() } }
                         }
-                        PillButton(if (r.lead) "Not lead" else "Make lead", { give("lead", r.user.takeUnless { r.lead }) }, Modifier.weight(1f).testTag("rider-lead"), style = PillStyle.Secondary)
+                        PillButton(if (r.lead) "Not front" else "Make front", { give("lead", r.user.takeUnless { r.lead }) }, Modifier.weight(1f).testTag("rider-lead"), style = PillStyle.Secondary)
                         PillButton(if (r.sweep) "Not sweep" else "Make sweep", { give("sweep", r.user.takeUnless { r.sweep }) }, Modifier.weight(1f).testTag("rider-sweep"), style = PillStyle.Secondary)
                     }
                 }

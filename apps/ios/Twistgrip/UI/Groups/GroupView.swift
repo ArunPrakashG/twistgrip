@@ -58,7 +58,7 @@ struct GroupView: View {
     @ViewBuilder private func page(_ g: GroupAPI.Group) -> some View {
         header(g)
         VStack(alignment: .leading, spacing: Space.s12) {
-            Text(g.liveSession == nil ? "Everyone taps in before setting off. You'll lead unless you hand it over."
+            Text(g.liveSession == nil ? "Everyone taps in before setting off. You're the front rider unless you hand it over."
                  : "A ride is going now. Your position stays on the server only while you're riding, and others see your speed, status and distance, not where you are.")
                 .font(TGFont.archivo(13)).foregroundStyle(Pal.tx3)
             Button(g.liveSession == nil ? "Start a group ride" : "Join the ride") { goRide(g) }

@@ -181,7 +181,7 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
                 }
             }, Modifier.fillMaxWidth().testTag("group-live-join"))
         } else {
-            Note("Everyone taps in before setting off. You'll lead unless you hand it over.", tag = "group-live-note")
+            Note("Everyone taps in before setting off. You're the front rider unless you hand it over.", tag = "group-live-note")
             PillButton("Start a group ride", {
                 scope.launch {
                     runCatching {

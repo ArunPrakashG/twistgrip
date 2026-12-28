@@ -14,10 +14,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 /**
- * What the cluster is told once per switch-on (the rider name, and the rider's own message), plus the
+ * What the cluster is told once per switch-on (the rider name, the rider's own message and the playing track), plus the
  * link figures the Cluster screen shows. The stock app sends the name five times, 400 ms apart,
  * right after linking; the cluster draws it under WELCOME at the next switch-on.
  */
@@ -57,6 +58,7 @@ object ClusterSetup {
                 }
             }
             if (message.isNotEmpty()) Cluster.send(ClusterFrames.customMessage(message))
+            withContext(Dispatchers.Main) { Labs.resend() }
             if (Live.source == Source.Bike) {   // with the demo the frames are only logged
                 s.sentRiderName = name
                 if (s.labsMessage) s.sentMessage = message

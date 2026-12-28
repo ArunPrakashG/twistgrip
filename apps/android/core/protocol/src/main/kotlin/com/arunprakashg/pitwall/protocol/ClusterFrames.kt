@@ -19,14 +19,21 @@ object ClusterFrames {
     /** Longest text the cluster takes in one frame. */
     const val TEXT_MAX = 17
 
+    /** Longest title or artist: byte 18 of a music frame is its checksum, not text. */
+    const val MUSIC_TEXT_MAX = 16
+
     /** 5B 43: the caller's name or number, shown while the phone rings. TVS repeats it every 500 ms. */
     fun caller(text: String): ByteArray = textFrame(ID_CALLER, text.removePrefix("+91").trim())
 
-    /** 5B 62: the track title. */
-    fun musicTitle(text: String): ByteArray = textFrame(ID_MUSIC_TITLE, text)
+    /** 5B 62: the track title. Music frames carry a checksum, unlike the rider name and the caller. */
+    fun musicTitle(text: String): ByteArray = musicText(ID_MUSIC_TITLE, text)
 
     /** 5B 63: the artist. */
-    fun musicArtist(text: String): ByteArray = textFrame(ID_MUSIC_ARTIST, text)
+    fun musicArtist(text: String): ByteArray = musicText(ID_MUSIC_ARTIST, text)
+
+    /** Accents go and the letter stays, so "Beyoncé" doesn't lose its last one. */
+    private fun musicText(id: Int, text: String): ByteArray =
+        textFrame(id, java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD), MUSIC_TEXT_MAX).also(::addChecksum)
 
     /** 5B 52: the name under WELCOME at switch-on. TVS sends it five times, 400 ms apart, after linking. */
     fun riderName(text: String): ByteArray = textFrame(ID_RIDER_NAME, text.uppercase())
@@ -34,7 +41,7 @@ object ClusterFrames {
     /** 5B 4C: a line of the rider's own (Labs). In TVS's code, never tried on an RTR 310. */
     fun customMessage(text: String): ByteArray = textFrame(ID_CUSTOM_TEXT, text.uppercase())
 
-    /** 5B 60: play state with position, volume (0-15) and length. */
+    /** 5B 60: play state with position, volume (0-100) and length. */
     fun musicState(state: Int, positionS: Int, lengthS: Int, volume: Int): ByteArray = ByteArray(Frame.SIZE).also {
         it[0] = Frame.START_CLUSTER.toByte()
         it[1] = ID_MUSIC_STATE.toByte()
@@ -42,10 +49,11 @@ object ClusterFrames {
         it[4] = 1
         it[5] = (positionS / 60).coerceIn(0, 255).toByte()
         it[6] = (positionS % 60).toByte()
-        it[7] = volume.coerceIn(0, 255).toByte()
+        it[7] = volume.coerceIn(0, 100).toByte()
         it[12] = (lengthS / 60).coerceIn(0, 255).toByte()
         it[13] = (lengthS % 60).toByte()
         it[19] = 0xFF.toByte()
+        addChecksum(it)
     }
 
     /**
@@ -70,10 +78,8 @@ object ClusterFrames {
         it[11] = if (navigating) 0xFF.toByte() else 0
         it[13] = if (alert) 1 else 0
         it[14] = prefix.toByte()
-        var sum = 0
-        for (i in 0 until Frame.SIZE - 2) sum += it[i].toInt() and 0xFF
-        it[18] = (0xFF - (sum and 0xFF)).toByte()
         it[19] = 0xFF.toByte()
+        addChecksum(it)
     }
 
     /** 5A 4E with nothing to show: guidance ended, or has no turn to give. */
@@ -84,10 +90,17 @@ object ClusterFrames {
         text.filter { it in 'A'..'Z' || it in 'a'..'z' || it in '0'..'9' || it == ' ' }
             .replace(Regex(" +"), " ").trim().take(TEXT_MAX)
 
-    private fun textFrame(id: Int, text: String): ByteArray = ByteArray(Frame.SIZE).also {
+    /** Makes bytes 0..18 sum to 0xFF, as [Frame.checksumOk] wants of the bike's own frames. */
+    private fun addChecksum(f: ByteArray) {
+        var sum = 0
+        for (i in 0 until Frame.SIZE - 2) sum += f[i].toInt() and 0xFF
+        f[Frame.SIZE - 2] = (0xFF - (sum and 0xFF)).toByte()
+    }
+
+    private fun textFrame(id: Int, text: String, max: Int = TEXT_MAX): ByteArray = ByteArray(Frame.SIZE).also {
         it[0] = Frame.START_CLUSTER.toByte()
         it[1] = id.toByte()
-        val bytes = clusterText(text).toByteArray(Charsets.US_ASCII)
+        val bytes = clusterText(text).take(max).toByteArray(Charsets.US_ASCII)
         bytes.copyInto(it, 2)
         it[19] = 0xFF.toByte()
     }
@@ -101,13 +114,13 @@ object ClusterFrames {
     fun describe(f: ByteArray): String {
         val start = f[0].toInt() and 0xFF
         val id = f[1].toInt() and 0xFF
-        fun text() = String(f, 2, TEXT_MAX, Charsets.US_ASCII).trimEnd('\u0000')
+        fun text(max: Int = TEXT_MAX) = String(f, 2, max, Charsets.US_ASCII).trimEnd('\u0000')
         return when {
             start == Frame.START_CLUSTER && id == Frame.ID_PHONE_STATUS ->
                 "Status · call ${CallStatus.name(f[15].toInt() and 0xFF)} · missed ${f[10]}"
             start == Frame.START_CLUSTER && id == ID_CALLER -> "Caller · ${text()}"
-            start == Frame.START_CLUSTER && id == ID_MUSIC_TITLE -> "Title · ${text()}"
-            start == Frame.START_CLUSTER && id == ID_MUSIC_ARTIST -> "Artist · ${text()}"
+            start == Frame.START_CLUSTER && id == ID_MUSIC_TITLE -> "Title · ${text(MUSIC_TEXT_MAX)}"
+            start == Frame.START_CLUSTER && id == ID_MUSIC_ARTIST -> "Artist · ${text(MUSIC_TEXT_MAX)}"
             start == Frame.START_CLUSTER && id == ID_RIDER_NAME -> "Rider name · ${text()}"
             start == Frame.START_CLUSTER && id == ID_CUSTOM_TEXT -> "Message · ${text()}"
             start == Frame.START_CLUSTER && id == ID_MUSIC_STATE -> "Music · ${when (f[3].toInt() and 0xFF) { 0 -> "playing"; 1 -> "paused"; else -> "stopped" }}"
@@ -124,7 +137,9 @@ object ClusterFrames {
 object CallStatus {
     const val IDLE = 0
     const val IN_CALL = 1
+    /** Also ends an answered call: it stops the RTR 310's call timer [live]. */
     const val REJECTED = 2
+    /** The RTR 310 ignores this one [live]. */
     const val ENDED = 0xFF
 
     fun name(v: Int) = when (v) { IN_CALL -> "in call"; REJECTED -> "rejected"; ENDED -> "ended"; else -> "idle" }

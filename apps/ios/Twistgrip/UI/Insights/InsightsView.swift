@@ -3,8 +3,7 @@ import SwiftUI
 import TwistgripRides
 
 /// What a month of rides says about how you ride: the rider score, revs, shifting, slowing, stopping, economy, gearing
-/// and when you ride. Demo rides
-/// count here only until there is a bike, as on Android; they never count towards records.
+/// and when you ride. Demo rides count here only until there is a bike, as on Android; they never count towards records.
 struct InsightsView: View {
     @Query(sort: \Ride.start) private var rides: [Ride]
     @Environment(BikeModel.self) private var bike

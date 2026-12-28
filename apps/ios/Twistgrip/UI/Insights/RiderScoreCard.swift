@@ -86,6 +86,7 @@ struct RiderScoreCard: View {
         }
         .padding(5.5)
         .frame(width: 104, height: 104)
+        .dynamicTypeSize(...DynamicTypeSize.large)       // the ring keeps its size
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Rider score \(score) out of 100")
     }

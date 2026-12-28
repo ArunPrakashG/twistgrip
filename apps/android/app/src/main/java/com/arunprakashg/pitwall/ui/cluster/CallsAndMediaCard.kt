@@ -190,8 +190,8 @@ private fun CallsAndMediaCard(settings: Settings, onOpenExperimental: () -> Unit
 private fun ButtonGuide() {
     Column(Modifier.fillMaxWidth().testTag("button-guide")) {
         listOf(
-            "Music: press twice" to "ENT for the next song, Return for the last one, Down to pause or play.",
-            "Calls: press once" to "ENT to answer, Return to reject. On the bike, Display call has to be on: My vehicle, Connectivity, Mobile phone. The bike turns calls off in Track mode.",
+            "Music: press twice" to "ENT for the next song, Return for the one before, Down to pause or play.",
+            "Calls: press once" to "ENT to answer, Return to reject. Turn on Answer from the handlebar above, and Display call on the bike, in My vehicle, Connectivity, Mobile phone. The bike turns calls off in Track mode.",
             "Voice: Down" to "From the home screen. If a short press does nothing, hold it.",
         ).forEachIndexed { i, (title, words) ->
             if (i > 0) RowDivider()

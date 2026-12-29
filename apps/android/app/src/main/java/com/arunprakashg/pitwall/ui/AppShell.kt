@@ -349,6 +349,7 @@ fun AppShell(
                             onOpenRide = { go(Route.RideDetail(it)) },
                             onOpenSettings = { go(Route.Settings) },
                             onOpenYourBike = { go(Route.YourBike) },
+                            onAddBike = { go(if (state.paired) Route.AddBike else Route.PairBike) }, onBikeChanged = actions.onBikeChanged,
                             onOpenTrips = { go(Route.Trips) },
                             onOpenRecords = { go(Route.Records) },
                             onOpenFuel = { go(Route.Fuel) },

@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.data
 
 import android.content.Context
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import com.arunprakashg.pitwall.analytics.FuelFlow
 import com.arunprakashg.pitwall.data.bikes.Bike
 import com.arunprakashg.pitwall.data.garage.AlertEvent
@@ -70,6 +71,10 @@ object Bikes {
     /** The active bike's row, 0 before there is one, for screens that show what is kept for it. */
     val active = mutableLongStateOf(0L)
 
+    /** The bike the app moved to by itself, at [atMs], until the Garage has said so. */
+    data class Switched(val name: String, val atMs: Long)
+    val switched = mutableStateOf<Switched?>(null)
+
     /**
      * Everything the app holds in memory about one bike, read for the active one: its last readings, engine hours,
      * battery days, temperature offset and fuel tuning. At start-up, and each time another bike becomes active.
@@ -137,13 +142,15 @@ object Bikes {
         if (BikeRepository.link.value == LinkState.STREAMING) return@withLock false   // riding another bike
         val bike = dao(context).byAddress(address)?.takeIf { it.paired } ?: return@withLock false
         activate(context, bike)
+        switched.value = Switched(bike.name, System.currentTimeMillis())
         true
     }
 
-    /** Switch to [bike] from Your bike. Not while another bike is linked. */
+    /** Switch to [bike] by hand, from the Garage or Your bike. Not while another bike is linked. */
     suspend fun choose(context: Context, bike: Bike): Boolean = lock.withLock {
         if (BikeRepository.link.value == LinkState.STREAMING) return@withLock false
         activate(context, bike)
+        switched.value = null
         true
     }
 

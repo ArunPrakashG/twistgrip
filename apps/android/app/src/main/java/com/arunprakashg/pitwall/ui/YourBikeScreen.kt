@@ -51,7 +51,6 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.arunprakashg.pitwall.ble.BikeService
 import com.arunprakashg.pitwall.ble.Pairing
 import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.Bikes
@@ -84,6 +83,7 @@ import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 import com.arunprakashg.pitwall.ui.documents.DocumentsSection
 import com.arunprakashg.pitwall.ui.garage.BikeArt
+import com.arunprakashg.pitwall.ui.garage.switchTo
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -216,8 +216,7 @@ fun YourBikeScreen(
 
         if (all.size >= 2) YourBikes(all, bike, rides, link, onAddBike) { b ->
             scope.launch {
-                if (Bikes.choose(context, b)) {
-                    BikeService.stop(context)   // presence links it when it is switched on
+                if (switchTo(context, b)) {
                     activeId = b.id
                     onBikeChanged()
                 }

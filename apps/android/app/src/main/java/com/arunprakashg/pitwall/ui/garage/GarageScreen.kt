@@ -54,6 +54,9 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,6 +152,8 @@ fun GarageScreen(
     onDemoToggle: (Boolean) -> Unit,
     onOpenRide: (Long) -> Unit,
     onOpenSettings: () -> Unit,
+    onAddBike: () -> Unit,
+    onBikeChanged: () -> Unit,
     onOpenYourBike: () -> Unit,
     onOpenTrips: () -> Unit,
     onOpenRecords: () -> Unit,
@@ -185,6 +190,11 @@ fun GarageScreen(
     // Without it nothing here can go live, whatever the key does. Allowed again, watch for the bike as opening the app does.
     val nearby = rememberAccess(Access.Nearby) { Pairing.refreshObserving(context) }
     val unreachable = paired && !nearby.allowed
+    // The bikes to switch between, as Your bike lists them: a forgotten one isn't there until it is paired again.
+    val switchable = owned.orEmpty().filter { it.paired || it.address == null }
+    val several = switchable.size > 1
+    var switching by rememberSaveable { mutableStateOf(false) }
+    if (switching) BikeSwitcher(switchable, Bikes.active.longValue, link, onAddBike, onBikeChanged) { switching = false }
     val initial = remember { settings.riderName.trim().take(1).uppercase(Locale.UK).ifEmpty { "R" } }
 
     Column(
@@ -199,12 +209,25 @@ fun GarageScreen(
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
             StatusDot(paired, link, unreachable)
             Spacer(Modifier.width(Space.xs))
-            BasicText(
-                bikeName,
-                Modifier.weight(1f).semantics { heading() }.testTag("garage-bike-name"),
-                style = Pitwall.type.bodyStrong.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c.text1),
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-            )
+            Row(Modifier.weight(1f)) {
+                Row(
+                    Modifier.heightIn(min = Touch.standard).clip(Shapes.pill)
+                        .clickable(role = Role.Button, onClickLabel = if (several) "Switch bike" else "Open your bike") { if (several) switching = true else onOpenYourBike() }
+                        .padding(end = Space.xs).testTag("garage-bike"),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(
+                        bikeName,
+                        Modifier.weight(1f, fill = false).semantics { heading() }.testTag("garage-bike-name"),
+                        style = Pitwall.type.bodyStrong.copy(fontSize = 17.sp, lineHeight = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = c.text1),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    if (several) {
+                        Spacer(Modifier.width(Space.xxs))
+                        Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = null, tint = c.text2, modifier = Modifier.size(20.dp).testTag("garage-bike-more"))
+                    }
+                }
+            }
             Spacer(Modifier.width(Space.xs))
             Box(
                 Modifier.size(Touch.standard).clip(CircleShape).background(c.bg2)
@@ -224,6 +247,7 @@ fun GarageScreen(
                 contentAlignment = Alignment.Center,
             ) { BasicText(initial, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1)) }
         }
+        SwitchedStrip()
         RainHeadsUp()
         if (model.support != ModelProfile.Support.VERIFIED) {
             Chip("${model.shortName} · ${if (model.support == ModelProfile.Support.UNTESTED) "Not tested yet" else "Needs a capture"}", c.warn, Modifier.testTag("garage-model-chip"))

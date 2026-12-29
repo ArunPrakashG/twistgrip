@@ -75,7 +75,7 @@ The App Store images come from the iPhone app instead: Debug-build captures from
 
 ## App Store
 
-The iOS listing in App Store Connect. The app is also in a public TestFlight beta. The text below is for version 1.1.0, the first with group rides and the lock screen. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
+The iOS listing in App Store Connect. The app is also in a public TestFlight beta. The text below is for version 1.2.0. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
 
 | Field | Limit | Text |
 |---|---|---|
@@ -107,6 +107,10 @@ FUEL THAT MAKES SENSE
 • What each ride burned and what it cost, priced from your own fill-ups
 • Economy by speed, so you know where your mileage goes
 
+RIDE A LITTLE BETTER
+• A rider score with one thing to work on. Never top speed
+• How hard you brake, and the speed that costs you least
+
 ON YOUR LOCK SCREEN
 • The ride in progress on the lock screen and in the Dynamic Island
 
@@ -118,34 +122,39 @@ RIDE WITH A GROUP
 
 HEALTH BEFORE YOU RIDE
 • Battery, engine temperature and fault lights from the cluster
+• Tyre pressures, if your bike has the sensors
 • Alerts for an indicator left on, low fuel, or the key left on
 
 MORE THAN ONE BIKE
 • Each bike keeps its own rides, fuel log and figures
+• The app moves to the one you turn on
 
 PRIVATE BY DESIGN
 • No sign-in and no ads. Your rides stay on your phone. Only the ones you take on a group ride go to that group
 
 Try it without a bike: the demo bike invents a ride so you can explore every screen.
 
-Built and tested first on the Apache RTR 310. Other TVS bikes with the same Bluetooth cluster should work too.
+Built and tested first on the Apache RTR 310. Other TVS Apaches with the same Bluetooth cluster should work too. The Ronin, Jupiter, Zest 110 and newer Ntorq 125 can be picked as well, but nobody has tested them on a real one yet.
 
-Twistgrip is an independent app. It is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache" and "RTR" are trademarks of their owners.
+Twistgrip is an independent app. It is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache", "RTR", "Ronin", "Jupiter", "Zest" and "Ntorq" are trademarks of their owners.
 
-### What's new in 1.1.0
+### What's new in 1.2.0
 
-• Ride with a group: start one or join with a link, then see how far away everyone is, who has stopped and who is low on fuel.
-• Compare efficiency after a group ride.
-• The ride in progress on your lock screen and in the Dynamic Island.
-• The end of a page no longer hides behind the tab bar.
+• Tyre pressures at the wheels and on Bike health, if your bike has the sensors.
+• More than one bike? The app moves to the one you turn on.
+• Insights has a rider score, how hard you brake, and the speed that costs you least.
+• A page for each record, and a note when a ride sets a new one.
+• Text follows the size set on your iPhone.
+• Ronin, Jupiter, Zest and newer Ntorq 125 can be picked. Not yet tested on a real one.
+• The Garage says when a newer version is out.
 
 ### Review notes
 
 Kept in the Notes field. They answer App Review's guideline 2.1 questions (19 Dec 2026) and, since 1.1.0, explain groups.
 
-New in 1.1.0: optional group rides, and a Live Activity that shows the ride being recorded.
+New in 1.2.0: several bikes in one app, tyre pressures, a rider score in Insights, and a line that says when the App Store has a newer version.
 
-Purpose and audience: Twistgrip is for people who own a TVS motorcycle with a Bluetooth instrument cluster, such as the Apache RTR 310. It connects to the rider's own bike over Bluetooth LE and shows what the bike reports (speed, revs, gear, fuel, range and warnings) as a live cockpit on the phone. It records each ride with its route, keeps a logbook, and works out fuel use and cost from the rider's own fill-ups. Without it these figures are only on the bike's small cluster and are not kept anywhere.
+Purpose and audience: Twistgrip is for people who own a TVS motorcycle with a Bluetooth instrument cluster, such as the Apache RTR 310. It connects to the rider's own bike over Bluetooth LE and shows what the bike reports (speed, revs, gear, fuel, range and warnings) as a live cockpit on the phone. It records each ride with its route, keeps a logbook, and works out fuel use and cost from the rider's own fill-ups.
 
 How to review it: no sign-in or sample files are needed. Without a motorcycle, open the app and tap "Explore with a demo bike" on the first screen. The demo bike plays an invented ride, so every screen (cockpit, Garage, logbook, ride replay, fuel, insights) has data. Tap Stop in the banner to end the demo. With a real bike, tap "Pair my bike", turn the bike's key on and follow the steps on screen.
 
@@ -155,13 +164,13 @@ User-generated content: a rider's name, and a group's title, description and pic
 
 Account deletion: Settings, Groups, "Delete group account". It removes the account and everything in it from the server straight away.
 
-Location in the background: a ride keeps recording its route while the iPhone is locked. During a group ride the rider joined, their position also goes to the server so the others can see how far away they are. They see a distance, not a place. Afterwards the group sees the route without its first and last km. Buttons to tell the group "fuel", "break" or "help" show once the server offers them.
+Location in the background: a ride keeps recording its route while the iPhone is locked. During a group ride the rider joined, their position also goes to the server so the others can see how far away they are. They see a distance, not a place. Afterwards the group sees the route without its first and last km. Buttons tell the group "fuel", "break" or "help".
 
-External services: one, and only for groups. Twistgrip's own server holds the group account, the group and the rides taken on group rides. Without a group, nothing is sent to it. There is no third-party sign-in service, no analytics, no ads, no payments and no AI. The app also uses Apple frameworks on the phone: Core Bluetooth to talk to the bike, Core Location and MapKit for ride routes and where the bike was parked, and on-device storage for rides. Location is used only while a ride records, and to remember where the bike was parked. The links out are the privacy policy, the terms of use and the project's source code page, which open in Safari.
+External services: one, and only for groups. Twistgrip's own server holds the group account, the group and the rides taken on group rides. Without a group, nothing is sent to it. Once a day at most the app also reads its own public App Store page from Apple, to see whether there is a newer version. There is no third-party sign-in service, no analytics, no ads, no payments and no AI. The app also uses Apple frameworks on the phone: Core Bluetooth to talk to the bike, Core Location and MapKit for ride routes and where the bike was parked, and on-device storage for rides. Links to the privacy policy, the terms and the source code open in Safari.
 
 Regions: the app works the same in every region. The bikes it supports are sold mainly in India.
 
-Regulation and third-party material: the app is not in a regulated industry. It is an independent app and is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache" and "RTR" appear only to say which bikes it works with, and the app uses no TVS logos, artwork or assets.
+Regulation and third-party material: the app is not in a regulated industry. It is an independent app and is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache", "RTR", "Ronin", "Jupiter", "Zest" and "Ntorq" appear only to say which bikes it works with, and the app uses no TVS logos, artwork or assets.
 
 In-App Purchase: none. The app is free and has nothing to buy.
 

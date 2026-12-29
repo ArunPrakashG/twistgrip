@@ -1,6 +1,6 @@
 # Twistgrip for iPhone
 
-A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth LE as the Android app and follows the same rules (see `AGENTS.md`). Version 1.0 is on the [App Store](https://apps.apple.com/app/twistgrip/id6847713673), with beta builds on TestFlight. One rider has connected it to a bike (#168); nobody has checked a whole ride on a real bike from an iPhone yet.
+A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth LE as the Android app and follows the same rules (see `AGENTS.md`). It is on the [App Store](https://apps.apple.com/app/twistgrip/id6847713673), with beta builds on TestFlight. One rider has connected it to a bike (#168); nobody has checked a whole ride on a real bike from an iPhone yet.
 
 ## Layout
 

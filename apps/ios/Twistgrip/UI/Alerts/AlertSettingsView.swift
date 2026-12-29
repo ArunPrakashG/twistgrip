@@ -7,6 +7,7 @@ struct AlertSettingsView: View {
     @Environment(AlertCenter.self) private var center
     @AppStorage(AlertPrefs.indicatorS) private var indicatorS = 25
     @AppStorage(AlertPrefs.lowFuelPct) private var lowFuelPct = 10
+    @AppStorage(AlertPrefs.tyreLowPsi) private var tyreLowPsi = AlertSettings().tyreLowPsi
 
     var body: some View {
         ScrollView {
@@ -58,6 +59,7 @@ struct AlertSettingsView: View {
                     RuleRow(rule: r)
                     if r.kind == .indicator { steps("After", AlertSettings.indicatorSteps, "s", $indicatorS) }
                     if r.kind == .fuelLow { steps("At or below", AlertSettings.lowFuelSteps, "%", $lowFuelPct) }
+                    if r.kind == .tyreLow { steps("Below, psi", AlertSettings.tyreLowSteps, "", $tyreLowPsi) }
                 }
             }
             .card(padding: Space.s16)
@@ -69,7 +71,7 @@ struct AlertSettingsView: View {
             Text(label).font(TGFont.caption).foregroundStyle(Pal.tx3)
             Spacer(minLength: 0)
             Picker(label, selection: value) {
-                ForEach(values, id: \.self) { Text("\($0) \(unit)").tag($0) }
+                ForEach(values, id: \.self) { Text(unit.isEmpty ? "\($0)" : "\($0) \(unit)").tag($0) }
             }
             .pickerStyle(.segmented)
             .frame(maxWidth: 220)

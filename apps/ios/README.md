@@ -42,6 +42,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-openCockpit` | Opens the cockpit |
 | `-openFirstRide` | Opens the newest ride (with `-tab logbook`) |
 | `-openHealth` | Opens Bike health |
+| `-previewTyres 33,21` | With `-uiPreview`, leaves the demo bike off and shows these as the last tyre pressures read, front then rear, in psi |
 | `-openAlerts` | Opens Alerts; add `-openAlertSettings` for its settings |
 | `-openInsights`, `-openRecords` | Opens Insights or Records (with `-tab logbook`) |
 | `-openNewRecord` | Shows the new-record screen for the latest ride, if it set one (with `-uiPreview -previewAsReal`) |

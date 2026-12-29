@@ -1,0 +1,10 @@
+<en-US>
+What's new in 0.25
+• Tyre pressures at the wheels and on Bike health, if your bike has the sensors.
+• More than one bike? Each gets its own page, and the app moves to the one you turn on.
+• A chain lube reminder at the distance you pick.
+• Tap a day in the Logbook to see its rides.
+• Ronin, Jupiter, Zest and newer Ntorq 125 can be picked. Not yet tested on a real one.
+• Experimental: caller's name and WhatsApp calls on the cluster.
+• Help with the bike's music and call buttons.
+</en-US>

@@ -65,6 +65,11 @@ object LastKnown {
         wroteMs = 0L
     }
 
+    /** When bike [bikeId] last sent something, whether or not it is the active one; null when it never did. */
+    fun savedAt(context: Context, bikeId: Long): Long? =
+        if (bikeId == bike && atMs.longValue > 0) atMs.longValue
+        else context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(PerBike.key("at", bikeId), 0L).takeIf { it > 0 }
+
     private fun own(name: String) = PerBike.key(name, bike)
 
     /** Called for every changed frame from the real bike; unknown values leave the old reading alone. */

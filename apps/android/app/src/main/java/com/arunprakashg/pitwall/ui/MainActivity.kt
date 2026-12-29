@@ -211,6 +211,7 @@ class MainActivity : ComponentActivity() {
         com.arunprakashg.pitwall.groups.GroupRide.resume(this)
         refreshBike()
         Calls.clearMissed()   // the rider has seen them now
+        com.arunprakashg.pitwall.store.Updates.check(this)
     }
 
     private fun pickCockpitTheme(t: CockpitTheme) {

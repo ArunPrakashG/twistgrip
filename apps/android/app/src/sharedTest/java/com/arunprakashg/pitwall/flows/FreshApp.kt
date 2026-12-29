@@ -68,11 +68,13 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         runBlocking { com.arunprakashg.pitwall.groups.GroupRide.finish() }
         FrameTap.clear()
         Watch.forgetLink()
+        Watch.reset()   // an alert the last flow raised would stay quiet in this one
         com.arunprakashg.pitwall.alerts.Voice.release(context)
         com.arunprakashg.pitwall.launch.Launch.cancel()
         com.arunprakashg.pitwall.alerts.RainCheck.apply { forget(context); clock = System::currentTimeMillis; service = "http://127.0.0.1:9" }
         EngineTemp.offset = EngineTemp.OFFSET_A; EngineTemp.confirmed = false
         ReduceMotion.forced = null
+        com.arunprakashg.pitwall.store.Updates.forget(context)
         Live.switchTo(Source.None)
         Live.clock = android.os.SystemClock::elapsedRealtime
         com.arunprakashg.pitwall.live.LastKnown.clear(context)

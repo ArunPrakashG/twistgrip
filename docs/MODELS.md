@@ -21,6 +21,9 @@ carries only what differs between bikes. Tracking issue: #15.
 | Newer Apache models | U796, U797, U857, U858 | `0xEA` | 12 L | Not tested yet | Held back |
 | Apache N597 | N597 | `0xEA` | 12 L | Not tested yet | Held back |
 | Ronin | U368 | `0xEB` | 14 L | Not tested yet | Held back |
+| Jupiter | U566, U279, U745 | none | bars | Not tested yet | Held back |
+| Zest | U714 | none | bars | Not tested yet | Held back |
+| Newer Ntorq 125 | N251, U458, U377 | none | bars | Not tested yet | Held back |
 
 The fuel gauge reads in percent of the tank. The 12 L of the last two rows is what TVS's other Apaches are sold
 with, as those two profiles' exact models aren't known.
@@ -47,6 +50,7 @@ Connect 8.14.2. While the phone is idle all of them send the same bytes; only th
 |---|---|---|
 | RTR 310, RR 310 | byte 15 | Verified on the RTR 310 |
 | RTR 160 and RTR 180, Ronin | not sent (byte 15 is 0) | Key `0xEB` |
+| Jupiter, Zest, newer Ntorq 125 | not sent | Byte 4 carries the outside temperature, unknown here. The Zest has its own overspeed limit |
 | Newer Apache and N597 | byte 18 (byte 15 is 0) | Missed calls from the phone's call log |
 
 Both orderings share `[2]` signal and battery digits, `[3]` overspeed limit, `[6]` 12-hour clock hour,
@@ -156,3 +160,25 @@ faults (`5A 11` byte 2, in a different bit order) and the overspeed setting. No 
 
 To check on a real bike: whether it needs pairing in the phone's Bluetooth settings first, and whether it sends
 `5A 12` (range and trip) at all.
+
+## Scooters
+
+The Jupiter, the Zest and the newer Ntorq 125 use the same service and envelope, but nothing is XORed and byte 18
+isn't checked as a checksum. Nobody has ridden one with Twistgrip. The app listens and sends the keep-alive, nothing else.
+Shared frame checks: `shared/protocol-fixtures/scooter.txt`.
+
+| Field | Frame | Reading |
+|---|---|---|
+| Speed, odometer | `5A 10` bytes 2 and 3 to 5 | as on the Apaches |
+| Fuel | `5A 10` byte 6 | low half, bars out of six. There is no percentage and no range |
+| Ride mode | `5A 10` byte 8 | low half, 1 is Power |
+| Throttle | `5A 10` byte 10 | half percents |
+| 0 to 60 time | `5A 10` byte 13 | |
+| Engine speed | `5A 10` bytes 17 and 18 | |
+| Battery | `5A 18` byte 11, or `5A 11` byte 6 on the Ntorq | ÷10 V, taken only between 8 and 17 V |
+| Cluster software | `5A 11` byte 7 | |
+
+Bars are too coarse to work fuel out from, so a scooter gets no range, no fuel used per ride and no efficiency score, and
+its mileage comes only from fill-ups. There is no gear. Left unknown until someone records one: the brakes, the side
+stand, the turn signals, the handlebar buttons, service and engine temperature. The first Ntorqs and Jupiters use another
+Bluetooth service and aren't covered.

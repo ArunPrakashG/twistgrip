@@ -68,6 +68,7 @@ import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Indicator
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.gearText
+import com.arunprakashg.pitwall.ui.common.rememberScooter
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -208,11 +209,15 @@ internal fun RevArc(rpm: () -> Float, modifier: Modifier = Modifier) {
 internal fun RevBar(rpm: () -> Float, modifier: Modifier = Modifier, height: Dp = 10.dp, labels: IntProgression = 0..12 step 2) {
     val c = Pitwall.colors
     val fill = c.gaugeFill
+    // Where a scooter's red zone starts isn't known, so none is drawn.
+    val redFrom = if (rememberScooter() == null) REDLINE_RPM else Int.MAX_VALUE
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(height / 2))) {
             drawRect(c.bg3)
-            val red = size.width * REDLINE_RPM / MAX_RPM
-            drawRect(c.danger.copy(alpha = 0.35f), Offset(red, 0f), Size(size.width - red, size.height))
+            if (redFrom < MAX_RPM) {
+                val red = size.width * redFrom / MAX_RPM
+                drawRect(c.danger.copy(alpha = 0.35f), Offset(red, 0f), Size(size.width - red, size.height))
+            }
             val x = size.width * (rpm() / MAX_RPM).coerceIn(0f, 1f)
             drawRect(fill, size = Size(x, size.height))
             // Where the needle would be.
@@ -224,7 +229,7 @@ internal fun RevBar(rpm: () -> Float, modifier: Modifier = Modifier, height: Dp 
             list.forEach { k ->
                 val bias = k / 12f * 2 - 1
                 Box(Modifier.align(androidx.compose.ui.BiasAlignment(bias, 0f))) {
-                    BasicText(k.toString(), style = Pitwall.type.label.copy(fontSize = 10.sp, color = if (k * 1000 >= REDLINE_RPM) c.danger else c.text3))
+                    BasicText(k.toString(), style = Pitwall.type.label.copy(fontSize = 10.sp, color = if (k * 1000 >= redFrom) c.danger else c.text3))
                 }
             }
         }

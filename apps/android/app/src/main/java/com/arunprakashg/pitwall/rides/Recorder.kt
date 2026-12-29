@@ -354,6 +354,7 @@ object Recorder {
             )
         }
         if (kept) {
+            if (s.source == Source.Bike) com.arunprakashg.pitwall.store.Reviews.rideSaved(app)
             _saved.tryEmit(s.rideId)
             GroupSync.kick(app)
         }

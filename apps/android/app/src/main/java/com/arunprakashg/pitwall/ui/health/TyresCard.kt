@@ -66,7 +66,7 @@ internal fun TyresSection(onOpenAlertSettings: () -> Unit) {
     val front = Tyre.of(rear = false)
     val rear = Tyre.of(rear = true)
     val none = front == null && rear == null
-    if (none && (model.frames == ModelProfile.Frames.RONIN || (Live.source == Source.None && settings.bikeAddress == null))) return
+    if (none && (model.frames == ModelProfile.Frames.RONIN || model.sendsBars || (Live.source == Source.None && settings.bikeAddress == null))) return
     val alertPsi = settings.tyreLowPsi
     val frontLow = front?.low(alertPsi) == true
     val rearLow = rear?.low(alertPsi) == true

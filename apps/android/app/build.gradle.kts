@@ -112,6 +112,8 @@ dependencies {
     implementation(libs.kotlinx.coroutines.play.services)
     implementation(libs.okhttp)
     implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.play.app.update)
+    implementation(libs.play.review)
     baselineProfile(project(":benchmark"))
 
     // Functional tests only: whole-app flows with the demo bike, on Robolectric and on a device.

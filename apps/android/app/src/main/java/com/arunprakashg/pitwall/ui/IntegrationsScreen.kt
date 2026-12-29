@@ -109,14 +109,6 @@ private fun experimentsOn(s: Settings) = if (BikeRepository.model.value.clusterF
 
 private fun experimentalList() = if (BikeRepository.model.value.clusterFeatures) "Crash check, directions, now playing, a message" else "Crash check"
 
-/** Twistgrip's Play listing, where the watch app installs from. */
-private fun openPlayListing(context: Context) {
-    val id = context.packageName.removeSuffix(".debug")
-    val market = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$id"))
-    val web = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=$id"))
-    runCatching { context.startActivity(market) }.recoverCatching { context.startActivity(web) }
-}
-
 /** The words at the end of a row, so colour is never the only sign. */
 private fun said(status: Status, on: String = "ON", off: String = "OFF", needs: String = "ALLOW") = when (status) {
     Status.On -> on
@@ -209,7 +201,7 @@ fun IntegrationsScreen(
                     true -> null
                     false -> "Install Twistgrip on your watch from Play"
                 },
-                Icons.Outlined.Watch, "integration-watch", { if (watch == false) openPlayListing(context) }, first = true, chevron = watch == false,
+                Icons.Outlined.Watch, "integration-watch", { if (watch == false) com.arunprakashg.pitwall.store.Play.openPage(context) }, first = true, chevron = watch == false,
                 trailing = when (watch) { null -> null; true -> "LINKED"; false -> "NOT LINKED" },
                 trailingColor = color(st), status = if (watch == null) null else st,
             )

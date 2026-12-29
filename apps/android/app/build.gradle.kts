@@ -52,7 +52,8 @@ android {
     // MapLibre asks for fragment 1.0.0, which resolves to 1.8.9, but lint reads the requested version and
     // fails the release build. MainActivity is a ComponentActivity, so the check doesn't apply anyway.
     lint { disable += "InvalidFragmentVersionForActivityResult" }
-    // The same functional flows run on Robolectric and on a device or emulator.
+    // The flows in sharedTest run on Robolectric and on a device or emulator. A flow that needs Robolectric itself
+    // (its shadows, @Config or drawing) goes in src/test, or the build for a device breaks.
     sourceSets {
         getByName("test").kotlin.directories.add("src/sharedTest/java")
         getByName("androidTest").kotlin.directories.add("src/sharedTest/java")

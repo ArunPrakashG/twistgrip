@@ -167,6 +167,9 @@ private fun CallsAndMediaCard(settings: Settings, onOpenExperimental: () -> Unit
         NavRow("Now playing on the cluster", "In Experimental", Icons.Outlined.Science, "calls-music-experimental", onOpenExperimental)
     }
 
+    SectionHeader("THE BIKE’S BUTTONS")
+    GroupCard { ButtonGuide() }
+
     SectionHeader("BUTTON CHECK")
     GroupCard { ButtonCheck() }
 
@@ -182,6 +185,24 @@ private fun CallsAndMediaCard(settings: Settings, onOpenExperimental: () -> Unit
     }
 }
 
+/** What each press does, from the RTR 310 owner's manual: one press for calls, two for music. */
+@Composable
+private fun ButtonGuide() {
+    Column(Modifier.fillMaxWidth().testTag("button-guide")) {
+        listOf(
+            "Music: press twice" to "ENT for the next song, Return for the one before, Down to pause or play.",
+            "Calls: press once" to "ENT to answer, Return to reject. Turn on Answer from the handlebar above, and Display call on the bike, in My vehicle, Connectivity, Mobile phone. The bike turns calls off in Track mode.",
+            "Voice: Down" to "From the home screen. If a short press does nothing, hold it.",
+        ).forEachIndexed { i, (title, words) ->
+            if (i > 0) RowDivider()
+            Column(Modifier.fillMaxWidth().padding(vertical = 14.dp).semantics(mergeDescendants = true) {}) {
+                BasicText(title, style = rowTitle())
+                BasicText(words, style = rowSub())
+            }
+        }
+    }
+}
+
 /** The last button the bike sent and what came of it, so a rider can tell a bike that sends nothing from a switch that is off. */
 @Composable
 private fun ButtonCheck() {
@@ -193,7 +214,7 @@ private fun ButtonCheck() {
         if (p == null) {
             BasicText("No button heard yet", style = rowTitle())
             BasicText(
-                "With the bike linked, press a music or call button on it. If a music button does nothing, turn on Now playing, start a song and try again: the bike may need to show a song first.",
+                "With the bike linked, start a song and press ENT twice, quickly. If nothing shows here, turn on Now playing and try again: the bike may need to show a song first.",
                 style = rowSub(),
             )
         } else {

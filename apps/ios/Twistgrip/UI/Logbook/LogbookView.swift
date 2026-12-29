@@ -17,7 +17,7 @@ struct LogbookView: View {
     @State private var openRecords = LaunchArgs.has("-openRecords")
 
     var body: some View {
-        let done = rides.filter { $0 !== recorder.current }
+        let done = rides.filter { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
         let inMonth = done.filter { month.contains($0.start) && bike.counts($0) }
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s20) {
@@ -29,7 +29,7 @@ struct LogbookView: View {
                     link("Insights", "How you ride", "chart.bar.xaxis") { InsightsView() }
                     link("Records", "Your bests", "trophy") { RecordsView() }
                 }
-                MonthCalendar(month: month, rides: inMonth, fills: fills.filter { month.contains($0.date) })
+                MonthCalendar(month: month, rides: inMonth, fills: fills.filter { month.contains($0.date) && bike.bikes.own($0.bikeKey) })
                 if done.isEmpty {
                     Text("No rides yet. Ride off with the bike connected, or start the demo bike, and the ride appears here.")
                         .font(TGFont.bodyS).foregroundStyle(Pal.tx3).card()
@@ -52,7 +52,7 @@ struct LogbookView: View {
         .navigationDestination(isPresented: $openInsights) { InsightsView() }
         .navigationDestination(isPresented: $openRecords) { RecordsView() }
         .navigationDestination(isPresented: $openNewest) {
-            if let r = rides.first(where: { $0 !== recorder.current }) { RideDetailView(ride: r) }
+            if let r = rides.first(where: { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }) { RideDetailView(ride: r) }
         }
         .navigationDestination(isPresented: Binding(get: { asked != nil }, set: { if !$0 { rideToOpen = nil } })) {
             if let asked { RideDetailView(ride: asked) }

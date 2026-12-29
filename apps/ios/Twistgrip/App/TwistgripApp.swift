@@ -29,7 +29,7 @@ struct TwistgripApp: App {
 @Observable
 final class AppServices {
     let container: ModelContainer
-    let bike = BikeModel()
+    let bike: BikeModel
     let location = LocationKeeper()
     let recorder: Recorder
     let alerts: AlertCenter
@@ -44,11 +44,16 @@ final class AppServices {
         let inMemory = LaunchArgs.has("-uiPreview")
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         do {
-            container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, AlertEvent.self, GroupSession.self, TrailPoint.self,
+            container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, AlertEvent.self, Bike.self, GroupSession.self, TrailPoint.self,
                                            configurations: config)
         } catch {
             fatalError("Could not open the ride store: \(error)")
         }
+        let bikes = Bikes(context: container.mainContext)
+        #if DEBUG
+        if inMemory, LaunchArgs.has("-previewBikes") { bikes.preview(switched: LaunchArgs.has("-previewSwitched")) }
+        #endif
+        bike = BikeModel(bikes: bikes)
         recorder = Recorder(context: container.mainContext, bike: bike, location: location)
         alerts = AlertCenter(context: container.mainContext, bike: bike, recorder: recorder)
         lockScreen = LockScreenRide(bike: bike, recorder: recorder)
@@ -56,7 +61,6 @@ final class AppServices {
         uploads = GroupUploads(context: container.mainContext, account: account, bike: bike, recorder: recorder)
         records = RecordMoments(context: container.mainContext, recorder: recorder, alerts: alerts)
         store = AppStore(context: container.mainContext, bike: bike, recorder: recorder)
-        bike.ble.configure(profile: bike.profile)
 
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.
         if inMemory {

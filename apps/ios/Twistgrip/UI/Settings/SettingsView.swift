@@ -9,7 +9,7 @@ struct SettingsView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(Prefs.riderName) private var riderName = ""
     @AppStorage(Prefs.backgroundLocation) private var backgroundLocation = false
-    @AppStorage("engineTempOffset") private var tempOffset = EngineTemp.offsetA
+    @AppStorage(EngineTemp.prefKey) private var tempOffset = EngineTemp.offsetA
     @AppStorage(Prefs.cockpitTheme) private var cockpitTheme = CockpitTheme.night
     @AppStorage(Prefs.keepScreenOn) private var keepScreenOn = true
     @AppStorage(Prefs.rideOnLockScreen) private var rideOnLockScreen = true
@@ -19,6 +19,9 @@ struct SettingsView: View {
     @State private var confirmForget = false
     @State private var confirmWipe = false
     @State private var groups = false
+    @State private var openBikes = false
+    @State private var renaming = false
+    @State private var newName = ""
     @Environment(GroupAccount.self) private var account
     @Environment(GroupUploads.self) private var uploads
     @Environment(AppStore.self) private var store
@@ -30,7 +33,7 @@ struct SettingsView: View {
                 ScreenHeader(title: "Settings").padding(.top, Space.s16)
 
                 section("Bike") {
-                    ListRow(title: bike.hasPairedBike ? "Your bike" : "No bike paired",
+                    ListRow(title: bike.hasPairedBike ? bike.bikes.active?.name ?? "Your bike" : "No bike paired",
                             detail: linkDetail,
                             systemImage: "bicycle") {
                         if bike.hasPairedBike {
@@ -41,6 +44,23 @@ struct SettingsView: View {
                         }
                     }
                     divider
+                    if let active = bike.bikes.active {
+                        Button { newName = active.name; renaming = true } label: {
+                            ListRow(title: "Name", detail: active.name, systemImage: "pencil") {
+                                Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        divider
+                        Button { openBikes = true } label: {
+                            ListRow(title: "Your bikes", detail: bike.bikes.shown.count > 1 ? "\(bike.bikes.shown.count) bikes. Switch, or add another" : "Add another bike",
+                                    systemImage: "list.bullet.rectangle") {
+                                Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        divider
+                    }
                     ListRow(title: "Connection report",
                             detail: "What Bluetooth did when your bike connected or didn't. It stays on this phone unless you share it.",
                             systemImage: "doc.text") {
@@ -53,7 +73,6 @@ struct SettingsView: View {
                         ListRow(title: "Model", detail: bike.profile.support.label, systemImage: "list.bullet")
                     }
                     .pickerStyle(.navigationLink)
-                    .onChange(of: bike.profile) { _, p in bike.ble.configure(profile: p) }
                     divider
                     Toggle(isOn: Binding(get: { bike.demoRunning }, set: { $0 ? bike.startDemo() : bike.stopDemo() })) {
                         ListRow(title: "Demo bike", detail: "An invented ride, to explore without a bike", systemImage: "play.circle")
@@ -205,7 +224,12 @@ struct SettingsView: View {
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
         .tint(Pal.tx1)
-        .onAppear { EngineTemp.offset = tempOffset }
+        .sheet(isPresented: $openBikes) { BikesSheet() }
+        .alert("Name this bike", isPresented: $renaming) {
+            TextField("Name", text: $newName)
+            Button("Cancel", role: .cancel) {}
+            Button("Save") { if let b = bike.bikes.active { bike.bikes.rename(b, newName) } }
+        }
         .navigationDestination(isPresented: $groups) { GroupsView() }
         .onChange(of: account.invite, initial: true) { _, code in if code != nil { groups = true } }
         .alert("Route when the app is closed", isPresented: $disclosure) {
@@ -217,9 +241,15 @@ struct SettingsView: View {
         } message: {
             Text("Twistgrip reads your location in the background only while a ride records, so a ride that starts with the app closed still gets its route. Your location stays on this phone, unless you ride with a group. iOS will ask you to allow location \"Always\".")
         }
-        .confirmationDialog("Forget your bike?", isPresented: $confirmForget, titleVisibility: .visible) {
+        .confirmationDialog("Forget \(bike.bikes.active?.name ?? "your bike")?", isPresented: $confirmForget, titleVisibility: .visible) {
             Button("Forget bike", role: .destructive) { bike.forgetBike() }
-        } message: { Text("Your rides stay. You can pair again any time.") }
+        } message: {
+            if let next = bike.bikes.nextAfterForgetting {
+                Text("Its rides stay on this phone, out of sight until you pair it again. Twistgrip moves to \(next.name).")
+            } else {
+                Text("Your rides stay. You can pair again any time.")
+            }
+        }
         .confirmationDialog("Delete all rides, fill-ups and alerts?", isPresented: $confirmWipe, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) {
                 GroupUploads.willDelete((try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.uploadID != nil }))) ?? [])
@@ -229,7 +259,7 @@ struct SettingsView: View {
                 try? context.save()
                 uploads.kick()
             }
-        } message: { Text("They go from this phone for good." + (account.exists ? " Rides your groups have go from there too." : "")) }
+        } message: { Text((bike.bikes.all.count > 1 ? "Every bike's go from this phone for good." : "They go from this phone for good.") + (account.exists ? " Rides your groups have go from there too." : "")) }
     }
 
     private var feedback: URL {

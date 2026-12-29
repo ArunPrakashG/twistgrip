@@ -10,13 +10,7 @@ struct GarageView: View {
     @AppStorage(Prefs.riderName) private var riderName = ""
     @State private var openHealth = LaunchArgs.has("-openHealth")
     @State private var openAlerts = LaunchArgs.has("-openAlerts")
-    @Query(Self.latestAlert) private var latest: [AlertEvent]
-
-    private static var latestAlert: FetchDescriptor<AlertEvent> {
-        var d = FetchDescriptor<AlertEvent>(sortBy: [SortDescriptor(\.at, order: .reverse)])
-        d.fetchLimit = 1
-        return d
-    }
+    @State private var openBikes = LaunchArgs.has("-openBikes") || LaunchArgs.has("-openAddBike")
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -25,6 +19,7 @@ struct GarageView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s20) {
                     header(ctx.date, live: live)
+                    SwitchedStrip()
                     UpdateStrip()
                     VStack(spacing: Space.s4) {
                         BikeArtView(fuelPct: live ? bike.fuel.pct : nil)
@@ -53,13 +48,7 @@ struct GarageView: View {
                         .card()
                     }
                     .buttonStyle(.plain)
-                    NavigationLink { AlertsView() } label: {
-                        ListRow(title: "Alerts", detail: alertDetail(ctx.date), systemImage: "bell") {
-                            Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
-                        }
-                        .card()
-                    }
-                    .buttonStyle(.plain)
+                    AlertsLink(bike: bike.bikes.active?.key, now: ctx.date)
                 }
                 .padding(.horizontal, Space.s20)
                 .pageEnd()
@@ -68,14 +57,9 @@ struct GarageView: View {
         }
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
+        .sheet(isPresented: $openBikes) { BikesSheet() }
         .navigationDestination(isPresented: $openHealth) { HealthView() }
         .navigationDestination(isPresented: $openAlerts) { AlertsView() }
-    }
-
-    private func alertDetail(_ now: Date) -> String {
-        guard let a = latest.first else { return "Indicator left on, low fuel, side stand and more. Nothing flagged yet." }
-        let when = a.at.formatted(.relative(presentation: .named))
-        return "Latest: \(a.title), \(when)\(a.demo ? " (demo)" : "")"
     }
 
     private func header(_ now: Date, live: Bool) -> some View {
@@ -84,9 +68,15 @@ struct GarageView: View {
                 .font(TGFont.mono(11)).foregroundStyle(Pal.tx3).textCase(.uppercase)
                 .padding(.top, Space.s16)
             Text(greeting(now)).font(TGFont.heading).foregroundStyle(Pal.tx1).lineLimit(1).minimumScaleFactor(0.6)
-            HStack(spacing: Space.s8) {
-                StatusDot(color: live ? Pal.volt : Pal.tx4)
-                Text(statusLine(live)).font(TGFont.bodyS).foregroundStyle(Pal.tx2)
+            if let active = bike.bikes.active {
+                BikePill(bike: active, live: live && bike.source == .bike) { openBikes = true }
+            }
+            // The pill's dot and the card below say the rest once there is a bike.
+            if bike.bikes.active == nil || bike.source == .demo {
+                HStack(spacing: Space.s8) {
+                    StatusDot(color: live ? Pal.volt : Pal.tx4)
+                    Text(statusLine(live)).font(TGFont.bodyS).foregroundStyle(Pal.tx2)
+                }
             }
         }
     }
@@ -185,5 +175,35 @@ struct GarageView: View {
             if case .failed = bike.link { return "Settings has what to try next" }
             return bike.hasPairedBike ? "Switch the ignition on" : "Pair in Settings, or try the demo bike"
         }
+    }
+}
+
+/// The way into the alerts, with the newest one of the active bike.
+private struct AlertsLink: View {
+    let now: Date
+    @Query private var latest: [AlertEvent]
+
+    init(bike: String?, now: Date) {
+        self.now = now
+        var d = FetchDescriptor<AlertEvent>(predicate: #Predicate { $0.bikeKey == nil || $0.bikeKey == bike },
+                                            sortBy: [SortDescriptor(\.at, order: .reverse)])
+        d.fetchLimit = 1
+        _latest = Query(d)
+    }
+
+    var body: some View {
+        NavigationLink { AlertsView() } label: {
+            ListRow(title: "Alerts", detail: detail, systemImage: "bell") {
+                Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+            }
+            .card()
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var detail: String {
+        guard let a = latest.first else { return "Indicator left on, low fuel, side stand and more. Nothing flagged yet." }
+        let when = a.at.formatted(.relative(presentation: .named))
+        return "Latest: \(a.title), \(when)\(a.demo ? " (demo)" : "")"
     }
 }

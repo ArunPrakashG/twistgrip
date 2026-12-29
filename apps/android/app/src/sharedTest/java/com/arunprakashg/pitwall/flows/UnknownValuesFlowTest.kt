@@ -185,25 +185,24 @@ class UnknownValuesFlowTest {
     @Test fun tyrePressureShowsWithOrWithoutASensorId() {
         live(rpm = 1_450)
         rule.onNodeWithTag("chip-battery").scrollTap()
-        rule.onNodeWithText("Tyre pressure").performScrollTo().assertExists()
-        rule.onNodeWithText("The bike sends none").assertDoesNotExist()
+        rule.onNodeWithText("No reading yet").performScrollTo().assertExists()
         // Both wheels empty: the bike has said it has nothing to give.
         tyre(rear = false, psi = 0)
         tyre(rear = true, psi = 0)
         rule.waitForIdle()
-        rule.onNodeWithText("The bike sends none").performScrollTo().assertExists()
-        // A pressure counts without a sensor id. One under the alert level isn't counted among the sensors that are fine.
+        rule.onNodeWithText("NOT SENT").performScrollTo().assertExists()
+        // A pressure counts without a sensor id.
         tyre(rear = false, psi = 18)
         rule.waitForIdle()
-        rule.onNodeWithText("18 psi · 30 °C").performScrollTo().assertExists()
-        rule.onNodeWithText("No reading").performScrollTo().assertExists()
+        rule.onNodeWithText("Front tyre is low").performScrollTo().assertExists()
+        rule.onNode(hasContentDescription("Front tyre, 18 psi, low, 30\u00A0°C · under\u00A025")).assertExists()
+        rule.onNode(hasContentDescription("Rear tyre, no reading")).assertExists()
         tyre(rear = true, psi = 33, id = byteArrayOf(1, 2, 3, 4, 5, 6))
         tyre(rear = false, psi = 30)
         rule.waitForIdle()
-        rule.onNodeWithText("18 psi · 30 °C").assertDoesNotExist()
-        rule.onNodeWithTag("sensors-ok").scrollTap()
-        rule.onNodeWithText("30 psi · 30 °C").performScrollTo().assertExists()
-        rule.onNodeWithText("33 psi · 30 °C").performScrollTo().assertExists()
+        rule.onNodeWithText("Both tyres fine").performScrollTo().assertExists()
+        rule.onNode(hasContentDescription("Front tyre, 30 psi, 30\u00A0°C")).assertExists()
+        rule.onNode(hasContentDescription("Rear tyre, 33 psi, 30\u00A0°C")).assertExists()
     }
 
     @Test fun nothingToCountFromIsNotOnTrack() {

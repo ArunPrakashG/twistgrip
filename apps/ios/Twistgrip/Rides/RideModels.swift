@@ -3,6 +3,30 @@ import SwiftData
 import TwistgripProtocol
 import TwistgripRides
 
+/// One of the rider's bikes. Everything recorded carries its `key`, so each bike has its own logbook.
+@Model
+final class Bike {
+    var key: String
+    var name: String
+    var modelID: String
+    /// What this phone knows the bike by over Bluetooth.
+    var peripheral: UUID?
+    /// Twistgrip connects to it by itself. Off once the rider forgets it; the row and its rides stay.
+    var paired: Bool
+    var addedAt: Date
+    /// When it was last connected.
+    var lastOn: Date?
+
+    init(name: String, modelID: String, peripheral: UUID?) {
+        self.key = UUID().uuidString
+        self.name = name
+        self.modelID = modelID
+        self.peripheral = peripheral
+        self.paired = true
+        self.addedAt = .now
+    }
+}
+
 /// A recorded ride. It stays on the phone, unless it was ridden with a group (hard rule 2).
 @Model
 final class Ride {
@@ -21,6 +45,8 @@ final class Ride {
     /// The server's id for it, once a group ride has started going up, and when it got there. Nil on every other ride.
     var uploadID: String?
     var uploadedAt: Date?
+    /// The bike's `key`. Nil on the demo's.
+    var bikeKey: String?
     @Relationship(deleteRule: .cascade, inverse: \RideSample.ride) var samples: [RideSample] = []
 
     init(start: Date, demo: Bool, startOdoDeciKm: Int?, startFuelPct: Int?) {
@@ -119,6 +145,7 @@ final class FillUp {
     var pricePerLitre: Double
     var odoKm: Double?
     var fullTank: Bool
+    var bikeKey: String?
 
     init(date: Date, litres: Double, pricePerLitre: Double, odoKm: Double?, fullTank: Bool) {
         self.date = date
@@ -149,6 +176,7 @@ final class AlertEvent {
     var demo: Bool
     /// The ride recording when it fired, if any.
     var ride: Ride?
+    var bikeKey: String?
 
     init(at: Date, kind: String, source: String, title: String, detail: String, demo: Bool, ride: Ride?) {
         self.at = at

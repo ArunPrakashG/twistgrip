@@ -17,6 +17,7 @@ struct TwistgripApp: App {
                 .environment(app.group)
                 .environment(app.uploads)
                 .environment(app.records)
+                .environment(app.store)
                 .modelContainer(app.container)
                 .preferredColorScheme(.dark)
         }
@@ -28,7 +29,7 @@ struct TwistgripApp: App {
 @Observable
 final class AppServices {
     let container: ModelContainer
-    let bike = BikeModel()
+    let bike: BikeModel
     let location = LocationKeeper()
     let recorder: Recorder
     let alerts: AlertCenter
@@ -37,23 +38,29 @@ final class AppServices {
     let group: GroupRide
     let uploads: GroupUploads
     let records: RecordMoments
+    let store: AppStore
 
     init() {
         let inMemory = LaunchArgs.has("-uiPreview")
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         do {
-            container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, AlertEvent.self, GroupSession.self, TrailPoint.self,
+            container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, AlertEvent.self, Bike.self, GroupSession.self, TrailPoint.self,
                                            configurations: config)
         } catch {
             fatalError("Could not open the ride store: \(error)")
         }
+        let bikes = Bikes(context: container.mainContext)
+        #if DEBUG
+        if inMemory, LaunchArgs.has("-previewBikes") { bikes.preview(switched: LaunchArgs.has("-previewSwitched")) }
+        #endif
+        bike = BikeModel(bikes: bikes)
         recorder = Recorder(context: container.mainContext, bike: bike, location: location)
         alerts = AlertCenter(context: container.mainContext, bike: bike, recorder: recorder)
         lockScreen = LockScreenRide(bike: bike, recorder: recorder)
         group = GroupRide(context: container.mainContext, account: account, bike: bike, location: location, alerts: alerts)
         uploads = GroupUploads(context: container.mainContext, account: account, bike: bike, recorder: recorder)
         records = RecordMoments(context: container.mainContext, recorder: recorder, alerts: alerts)
-        bike.ble.configure(profile: bike.profile)
+        store = AppStore(context: container.mainContext, bike: bike, recorder: recorder)
 
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.
         if inMemory {

@@ -29,9 +29,18 @@ final class BikeModel {
     /// Throttle and brake over the last 10 seconds, newest last, for the cockpit trace.
     private(set) var throttleTrace: [(t: Date, pct: Int, brake: Bool)] = []
 
-    var profile: ModelProfile = Models.byID(UserDefaults.standard.string(forKey: Prefs.modelID)) {
-        didSet { UserDefaults.standard.set(profile.id, forKey: Prefs.modelID) }
+    let bikes: Bikes
+    /// The active bike's model, which the rider can change. Before there is a bike, the one it will be paired as.
+    var profile: ModelProfile {
+        didSet {
+            guard profile != oldValue else { return }
+            UserDefaults.standard.set(profile.id, forKey: Prefs.modelID)
+            bikes.setModel(profile)
+            tellLink()
+        }
     }
+    /// The bike the rider is adding, until it has connected or they leave the page.
+    private(set) var adding: (name: String, model: ModelProfile)?
 
     /// Called for every decoded frame, after the telemetry is updated, in the order added: the recorder first, so
     /// an alert knows which ride it belongs to. `live` says the frame carried speed and revs.
@@ -43,14 +52,21 @@ final class BikeModel {
     /// Called when the source goes away, so a ride in progress can end.
     var onSourceEnded: (() -> Void)?
 
-    let ble = BikeLink()
+    let ble: BikeLink
     private var demo: DemoBike?
     private var frameTimes: [Date] = []
 
-    init() {
+    init(bikes: Bikes) {
+        self.bikes = bikes
+        profile = bikes.active?.model ?? Models.byID(UserDefaults.standard.string(forKey: Prefs.modelID))
+        ble = BikeLink(profiles: bikes.profiles, paired: bikes.pairedIDs)
+        EngineTemp.load()
+        ble.onReady = { [weak self] id, fresh in Task { @MainActor in self?.reached(id, fresh: fresh) } }
         ble.onFrame = { [weak self] f in Task { @MainActor in self?.feed(f, from: .bike) } }
         ble.onState = { [weak self] s in Task { @MainActor in self?.linkChanged(s) } }
         switch LaunchArgs.value("-previewLink") {      // the simulator has no Bluetooth to get here with
+        case "waiting": link = .waiting
+        case "connected": link = .connected
         case "searching": link = .searching
         case "connecting": link = .connecting
         case "failed": link = .failed(.noAnswer)
@@ -59,14 +75,11 @@ final class BikeModel {
         }
     }
 
-    var hasPairedBike: Bool {
-        _ = link        // observed, so a screen redraws when a bike is added or forgotten
-        return ble.hasSavedBike
-    }
+    var hasPairedBike: Bool { !bikes.paired.isEmpty }
 
     /// Whether a ride goes into sums and averages. The demo's count only while there is no bike, to show what the
     /// screens do, as on Android.
-    func counts(_ r: Ride) -> Bool { !r.demo || !hasPairedBike }
+    func counts(_ r: Ride) -> Bool { bikes.own(r.bikeKey) && (!r.demo || !hasPairedBike) }
 
     /// True while frames keep arriving. A stale reading must look stale (hard rule 6).
     func isLive(at now: Date = .now) -> Bool {
@@ -104,13 +117,56 @@ final class BikeModel {
     /// The demo bike's position, standing in for GPS while it runs.
     var demoLocation: (lat: Double, lon: Double)? { demo?.location }
 
-    func pair() { ble.pair() }
+    // MARK: Bikes
+
+    func pair() { ble.pair(as: profile) }
+
+    /// Looks for another bike than the ones already paired.
+    func add(name: String, model: ModelProfile) {
+        guard link != .connected else { return }
+        adding = (name.trimmingCharacters(in: .whitespaces), model)
+        ble.pair(as: model, another: true)
+    }
+
+    func stopAdding() {
+        guard adding != nil else { return }
+        adding = nil
+        ble.stopPairing()
+    }
+
+    /// Shows another bike. Not while one is connected: a ride belongs to the bike that sent it.
+    func switchTo(_ bike: Bike) {
+        guard link != .connected, bike !== bikes.active else { return }
+        bikes.pick(bike)
+        follow()
+    }
 
     func forgetBike() {
-        ble.forget()
-        tyreMemory.clear()
         if source == .bike { endSource() }
+        if link == .connected {         // let go on purpose: not a link lost, so no walk-away alert
+            bikes.wentOff()
+            link = bikes.nextAfterForgetting == nil ? .noBike : .waiting
+        }
+        tyreMemory.clear()
+        bikes.forgetActive()
+        follow()
     }
+
+    private func reached(_ id: UUID, fresh: Bool) {
+        bikes.reached(id, fresh: fresh, new: fresh ? adding : nil, model: profile)
+        adding = nil
+        follow()
+    }
+
+    /// Everything held here about one bike, read for the active one.
+    private func follow() {
+        if let m = bikes.active?.model { profile = m }
+        tyreMemory = TyreMemory()
+        EngineTemp.load()
+        tellLink()
+    }
+
+    private func tellLink() { ble.know(bikes.profiles, paired: bikes.pairedIDs) }
 
     private func endSource() {
         if source != .none { onSourceEnded?() }
@@ -124,7 +180,10 @@ final class BikeModel {
     }
 
     private func linkChanged(_ s: LinkState) {
-        if link == .connected, s != .connected { onLinkLost?() }
+        if link == .connected, s != .connected {
+            onLinkLost?()
+            bikes.wentOff()
+        }
         link = s
         if s != .connected, source == .bike { endSource() }
     }
@@ -132,7 +191,8 @@ final class BikeModel {
     // MARK: Frames
 
     private func feed(_ plain: [UInt8], from src: Source) {
-        if src == .bike, demo != nil { return }          // the demo bike holds the screen until it's stopped
+        // The demo bike holds the screen until it's stopped, and a frame can still be on its way from a bike let go of.
+        if src == .bike, demo != nil || link != .connected { return }
         let now = Date()
         guard FrameDecoder.decode(plain, into: &telemetry, at: now, model: profile) else { return }
         if source != src { source = src }
@@ -150,6 +210,11 @@ final class BikeModel {
         }
         for f in telemetryListeners { f(telemetry, now, live) }
     }
+}
+
+extension EngineTemp {
+    static let prefKey = "engineTempOffset"
+    static func load() { offset = UserDefaults.standard.object(forKey: prefKey) as? Int ?? offsetA }
 }
 
 enum Prefs {

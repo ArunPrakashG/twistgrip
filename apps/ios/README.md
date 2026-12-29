@@ -37,12 +37,14 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | Argument | What it does |
 |---|---|
 | `-uiPreview` | In-memory store with demo rides logged on earlier days, and the demo bike running |
-| `-previewLink searching`, `connecting`, `failed`, `notfound` | Shows the pairing screen, or with `-tab settings` the bike's row, in that state. The simulator has no Bluetooth |
+| `-previewLink waiting`, `connected`, `searching`, `connecting`, `failed`, `notfound` | Shows the pairing screen, or with `-tab settings` the bike's row, in that state. The simulator has no Bluetooth |
 | `-tab logbook`, `-tab fuel`, `-tab settings` | Opens on that tab |
 | `-openCockpit` | Opens the cockpit |
 | `-openFirstRide` | Opens the newest ride (with `-tab logbook`) |
 | `-openHealth` | Opens Bike health |
 | `-previewTyres 33,21` | With `-uiPreview`, leaves the demo bike off and shows these as the last tyre pressures read, front then rear, in psi |
+| `-previewBikes` | With `-uiPreview`, three bikes to switch between. Add `-previewSwitched` for the strip that says the app moved to one, `-openBikes` for the list, `-openAddBike` for the page that adds one |
+| `-previewUpdate 9.0` | Shows the Garage and Settings as if the App Store had that version |
 | `-openAlerts` | Opens Alerts; add `-openAlertSettings` for its settings |
 | `-openInsights`, `-openRecords` | Opens Insights or Records (with `-tab logbook`) |
 | `-openNewRecord` | Shows the new-record screen for the latest ride, if it set one (with `-uiPreview -previewAsReal`) |
@@ -72,10 +74,12 @@ The build number must be higher than every build already uploaded for this versi
 - **Background.** iOS suspends a backgrounded app, and the cluster stops streaming about 9 s after the last keep-alive. Two things keep the link going: each keep-alive's write acknowledgement wakes the app to send the next one, and, if the rider turns it on, background location while a ride records. Neither has been checked on a real bike yet.
 - **Cockpit colours** are Night or Sunlight, from the sun button or Settings. Android's Auto reads the light sensor, which iOS doesn't give apps, so the iPhone has no Auto. As on Android, every other screen is Night.
 - **Text size** follows the one set in iPhone Settings, up to about twice the usual. `TGType` in `Theme.swift` scales it, so use the `TGFont` styles and never a font of a set size. Figures from 40 pt up, the cockpit, the tab bar and the lock screen card keep their size, because they fill a set space.
+- **Several bikes.** `Bikes` holds them and which one is active; each ride, fill-up and alert carries its bike's key. With none connected, `BikeLink` asks iOS for every paired bike at once and talks to the first that answers. Checked in the simulator only, which has no Bluetooth.
 - **Alerts** run Android's rules with its thresholds. Service due and chain lube wait for service tracking on iOS, and there is no speed chime yet. Notifications are asked for the first time the bike streams; the demo bike's alerts are logged and never notify.
 - **Insights and records** score riding and work out stops and economy speed with the same sums as Android and the server. Not here yet: breaks within a ride, clutchless upshifts, highest revs, best economy as a record, and the launch timer.
 - **Ride on the lock screen** (iPhone only) shows time, distance and fuel, and has a switch in Settings. iOS lets an app start it only while the app is open, so a ride that begins in the background appears the next time Twistgrip is opened during it. Without readings its clock stops after a minute, and iOS greys the values after about two, even if it has closed the app.
 - **Groups** work with Android riders in the same group and follow the same rules. iOS suspends the app when it isn't in front and location in the background is off, and then the others see "No signal". The group account's key is in the Keychain, so it comes back if the app is deleted and installed again. Delete it in Settings > Groups.
+- **A newer version.** Apple has no in-app update, so once a day at most the app reads its own public App Store page, and the Garage offers a link. Only a copy from the App Store does this, and only such a copy asks iOS for its rating window, by the limits in `RatingRules`.
 - **Pairing** is an in-app scan for the cluster's service. iOS has no companion-device picker. A try that doesn't finish is dropped and made again, and after three the screen says what to do. The link's steps and error codes are kept on the phone (`LinkLog`), and Settings → Connection report shares them.
 - **Ride storage** is one sample a second in SwiftData. The Android frame file and Shortcuts are not here yet.
 - **Not possible on iOS**: answering calls from the handlebar, navigation and now playing on the cluster for other apps.

@@ -55,7 +55,7 @@ public enum Frame {
         out[0] = startCluster
         out[1] = idPhoneStatus
         out[2] = 0x45                       // signal/battery digits, the value the stock app sends
-        out[3] = 120                        // overspeed limit sent when the alert is off (the cluster keeps its own)
+        out[3] = layout.overspeed           // overspeed limit sent when the alert is off (the cluster keeps its own)
         out[6] = UInt8(truncatingIfNeeded: h12)
         out[7] = UInt8(truncatingIfNeeded: minute)
         out[8] = UInt8(truncatingIfNeeded: second)
@@ -68,6 +68,8 @@ public enum Frame {
         case .callStateAt15: out[15] = callStatus
         case .noCallState: break
         case .callStateAt18: out[18] = callStatus
+        // The outside temperature as °C + 40. The official app sends 0 °C until it has the weather, which Twistgrip never has.
+        case .scooter, .zest: out[4] = 40
         }
         out[19] = 0xFF
         return out

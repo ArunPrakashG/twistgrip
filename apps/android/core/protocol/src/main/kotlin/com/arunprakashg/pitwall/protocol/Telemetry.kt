@@ -136,7 +136,11 @@ object Field {
     // 5A 10 live, byte 11: the handlebar button held right now (see [Handlebar])
     const val HANDLEBAR = 37
 
-    const val COUNT = 38
+    // Scooters: fuel arrives as a number of bars, and the battery in 0.1 V
+    const val FUEL_BARS = 38
+    const val BATTERY_DECI_V = 39
+
+    const val COUNT = 40
 }
 
 object Indicator {

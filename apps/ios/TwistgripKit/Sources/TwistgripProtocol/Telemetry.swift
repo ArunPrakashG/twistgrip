@@ -106,7 +106,11 @@ public enum Field {
     // 5A 10 byte 11: the handlebar button held right now
     public static let handlebar = 37
 
-    public static let count = 38
+    // Scooters: fuel arrives as a number of bars, and the battery in 0.1 V
+    public static let fuelBars = 38
+    public static let batteryDeciV = 39
+
+    public static let count = 40
 }
 
 public enum Indicator {

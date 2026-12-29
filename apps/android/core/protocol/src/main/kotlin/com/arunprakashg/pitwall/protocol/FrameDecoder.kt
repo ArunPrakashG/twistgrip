@@ -15,7 +15,7 @@ object FrameDecoder {
     fun decode(f: ByteArray, t: Telemetry, nowMs: Long, model: ModelProfile = Models.DEFAULT): Boolean {
         if (f.size != Frame.SIZE) return false
         t.changed = 0L
-        val handled = when (u8(f, 0)) {
+        val handled = if (model.frames == ModelProfile.Frames.SCOOTER && u8(f, 0) == Frame.START_BIKE) scooter(f, t, model) else when (u8(f, 0)) {
             Frame.START_BIKE -> when (u8(f, 1)) {
                 Frame.ID_LIVE -> Frame.checksumOk(f) && live(f, t, model)
                 Frame.ID_STATUS -> Frame.checksumOk(f) && if (model.frames == ModelProfile.Frames.RONIN) roninStatus(f, t, model) else status(f, t, model)
@@ -98,6 +98,47 @@ object FrameDecoder {
         t.set(Field.BATTERY_V, (u8(f, 11) + 5) / 10)
         t.set(Field.ENGINE_TEMP_RAW, (u8(f, 8) - EngineTemp.OFFSET_B + EngineTemp.offset).coerceAtLeast(0))
         return true
+    }
+
+    /** The scooters send no checksum: the revs run into its place. So a frame counts only when every value could be true. */
+    private fun scooter(f: ByteArray, t: Telemetry, model: ModelProfile): Boolean {
+        if (u8(f, 19) != 0xFF) return false
+        return when (u8(f, 1)) {
+            Frame.ID_LIVE -> scooterLive(f, t, model)
+            Frame.ID_STATUS -> {
+                t.set(Field.CLUSTER_SW, u8(f, 7))
+                if (model.batteryInStatus) deciVolts(u8(f, 6), t)
+                true
+            }
+            Frame.ID_ENGINE -> { deciVolts(u8(f, 11), t); true }
+            Frame.ID_VIN -> vin(f, t)
+            else -> false
+        }
+    }
+
+    private fun scooterLive(f: ByteArray, t: Telemetry, model: ModelProfile): Boolean {
+        val speed = u8(f, 2)
+        val odo = u24(f, 3)
+        val throttle = u8(f, 10)
+        val rpm = u16(f, 17)
+        if (speed > 150 || odo >= 10_000_000 || throttle > 200 || rpm > 12_000) return false
+        t.set(Field.SPEED_KMH, speed)
+        t.set(Field.ODO_DECI_KM, odo)
+        val bars = u8(f, 6) and 0x0F   // the high half is a warning light on some and the backlight on others
+        if (bars <= model.fuelBars) t.set(Field.FUEL_BARS, bars)
+        t.set(Field.RIDE_MODE, if (u8(f, 8) and 0x0F == 1) 1 else 0)   // 1 power, else eco
+        t.set(Field.TOP_SPEED_KMH, u8(f, 9))
+        t.set(Field.THROTTLE_PCT, throttle / 2)
+        t.set(Field.ZERO_TO_60_DECI_S, u8(f, 13).let { if (it in 1..150) it else UNKNOWN })
+        t.set(Field.RPM, rpm)
+        return true
+    }
+
+    /** A 12 V battery in 0.1 V; anything it could never read is no reading. */
+    private fun deciVolts(raw: Int, t: Telemetry) {
+        if (raw !in 80..170) return
+        t.set(Field.BATTERY_DECI_V, raw)
+        t.set(Field.BATTERY_V, (raw + 5) / 10)
     }
 
     /** 5A 11 byte 5: 0 or 8 is neutral. A number above the bike's top gear is no reading at all. */

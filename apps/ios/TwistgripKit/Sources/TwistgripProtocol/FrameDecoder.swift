@@ -11,6 +11,8 @@ public enum FrameDecoder {
         next.changed = 0
         let handled: Bool
         switch f[0] {
+        case Frame.startBike where model.frames == .scooter:
+            handled = scooter(f, &next, model)
         case Frame.startBike:
             switch f[1] {
             case Frame.idLive: handled = Frame.checksumOK(f) && live(f, &next, model)
@@ -95,10 +97,56 @@ public enum FrameDecoder {
         return true
     }
 
+    /// The scooters send no checksum: the revs run into its place. So a frame counts only when every value could be true.
+    private static func scooter(_ f: [UInt8], _ t: inout Telemetry, _ model: ModelProfile) -> Bool {
+        guard f[19] == 0xFF else { return false }
+        switch f[1] {
+        case Frame.idLive:
+            return scooterLive(f, &t, model)
+        case Frame.idStatus:
+            t.set(Field.clusterSW, Frame.u8(f, 7))
+            if model.batteryInStatus { deciVolts(Frame.u8(f, 6), &t) }
+            return true
+        case Frame.idEngine:
+            deciVolts(Frame.u8(f, 11), &t)
+            return true
+        case Frame.idVIN:
+            return vin(f, &t)
+        default:
+            return false
+        }
+    }
+
+    private static func scooterLive(_ f: [UInt8], _ t: inout Telemetry, _ model: ModelProfile) -> Bool {
+        let speed = Frame.u8(f, 2)
+        let odo = Frame.u24(f, 3)
+        let throttle = Frame.u8(f, 10)
+        let rpm = Frame.u16(f, 17)
+        guard speed <= 150, odo < 10_000_000, throttle <= 200, rpm <= 12_000 else { return false }
+        t.set(Field.speedKmh, speed)
+        t.set(Field.odoDeciKm, odo)
+        let bars = Frame.u8(f, 6) & 0x0F   // the high half is a warning light on some and the backlight on others
+        if bars <= model.fuelBars { t.set(Field.fuelBars, bars) }
+        t.set(Field.rideMode, Frame.u8(f, 8) & 0x0F == 1 ? 1 : 0)   // 1 power, else eco
+        t.set(Field.topSpeedKmh, Frame.u8(f, 9))
+        t.set(Field.throttlePct, throttle / 2)
+        let z = Frame.u8(f, 13)
+        t.set(Field.zeroTo60DeciS, (1...150).contains(z) ? z : Telemetry.unknown)
+        t.set(Field.rpm, rpm)
+        return true
+    }
+
+    /// A 12 V battery in 0.1 V; anything it could never read is no reading.
+    private static func deciVolts(_ raw: Int, _ t: inout Telemetry) {
+        guard (80...170).contains(raw) else { return }
+        t.set(Field.batteryDeciV, raw)
+        t.set(Field.batteryV, (raw + 5) / 10)
+    }
+
     /// 5A 11 byte 5: 0 or 8 is neutral. A number above the bike's top gear is no reading at all.
     static func gear(_ raw: Int, _ model: ModelProfile) -> Int {
         if raw == 0 || raw == 8 { return 0 }
-        return (1...model.gears).contains(raw) ? raw : Telemetry.unknown
+        return raw >= 1 && raw <= model.gears ? raw : Telemetry.unknown
     }
 
     /// 5A 10 byte 11: 1 answer, 2 reject, 3 reject with SMS, 4 voice, 0 none. The voice bits differ per bike.

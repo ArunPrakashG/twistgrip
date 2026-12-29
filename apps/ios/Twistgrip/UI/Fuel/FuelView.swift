@@ -92,7 +92,7 @@ struct FuelView: View {
                 Spacer()
                 Text(month.start.formatted(.dateTime.month(.wide))).labelStyle()
             }
-            HStack(alignment: .top) {
+            SideBySide {
                 figure("Paid at the pump", Fmt.money(paid))
                 figure("Burned riding", cost.map { Fmt.about(Fmt.money($0)) })
                 figure("Per km", cost.flatMap { c in burned.flatMap { $0.km > 0 ? Fmt.about(String(format: "₹ %.1f", c / $0.km)) : nil } })
@@ -153,7 +153,7 @@ struct TankGauge: View {
                 }
                 shape.stroke(Pal.tx3, lineWidth: 1.5).frame(width: rect.width, height: rect.height).position(x: rect.midX, y: rect.midY)
                 ForEach([("F", 0.0), ("½", 0.5), ("E", 1.0)], id: \.0) { m in
-                    Text("— \(m.0)").font(TGFont.mono(10)).foregroundStyle(Pal.tx3)
+                    Text("— \(m.0)").font(TGFont.mono(10).fixed).foregroundStyle(Pal.tx3)
                         .position(x: rect.maxX + 22, y: rect.minY + rect.height * m.1)
                 }
             }

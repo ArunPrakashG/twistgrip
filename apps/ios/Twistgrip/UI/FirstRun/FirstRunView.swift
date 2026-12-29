@@ -106,7 +106,7 @@ struct FirstRunView: View {
 
     private func point(_ icon: String, _ text: String) -> some View {
         HStack(spacing: Space.s12) {
-            Image(systemName: icon).foregroundStyle(Pal.volt).frame(width: 24)
+            Image(systemName: icon).foregroundStyle(Pal.volt).dynamicTypeSize(...DynamicTypeSize.xLarge).frame(width: 24)
             Text(text).font(TGFont.bodyS).foregroundStyle(Pal.tx2).fixedSize(horizontal: false, vertical: true)
         }
     }

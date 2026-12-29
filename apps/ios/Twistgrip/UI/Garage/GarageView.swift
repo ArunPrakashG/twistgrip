@@ -31,7 +31,7 @@ struct GarageView: View {
                             .opacity(live ? 1 : 0.75)
                     }
                     .padding(.vertical, Space.s8)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible())], spacing: Space.s12) {
+                    TileGrid(columns: 2) {
                         MetricTile(label: "Battery", value: live ? t.value(Field.batteryV).map(String.init) : nil, unit: "V",
                                    detail: live ? batteryDetail : nil, color: live ? batteryColor : Pal.tx1)
                         MetricTile(label: "Fuel", value: live ? bike.fuel.pct.map(String.init) : nil, unit: "%",

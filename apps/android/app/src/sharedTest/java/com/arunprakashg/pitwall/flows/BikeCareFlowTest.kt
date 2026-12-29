@@ -47,11 +47,12 @@ class BikeCareFlowTest {
         rule.onNodeWithTag("chip-battery").scrollTap()
         rule.onNodeWithTag("health").assertExists()
         rule.waitUntil(15_000) { rule.onAllNodes(hasContentDescription("Battery 14 volts, charging")).fetchSemanticsNodes().isNotEmpty() }
-        rule.waitUntil(15_000) { rule.onAllNodesWithTextCompat("5 sensors OK").isNotEmpty() }
-        rule.onNodeWithText("30 psi · 29 °C").assertDoesNotExist()
+        rule.waitUntil(15_000) { rule.onAllNodesWithTextCompat("3 sensors OK").isNotEmpty() }
+        rule.onNodeWithText("Side-stand sensor").assertDoesNotExist()
         rule.onNodeWithTag("sensors-ok").scrollTap()
-        rule.onNodeWithText("30 psi · 29 °C").performScrollTo().assertExists()
-        rule.onNodeWithText("33 psi · 31 °C").assertExists()
+        rule.onNodeWithText("Side-stand sensor").performScrollTo().assertExists()
+        // The tyres have a card of their own.
+        rule.onNodeWithTag("tyres-title").performScrollTo().assertTextEquals("Both tyres fine")
         // No trend before a few days of riding, and the bike's details are on Your bike now.
         rule.onNodeWithTag("battery-trend").assertDoesNotExist()
         rule.onNodeWithText("About this bike").assertDoesNotExist()

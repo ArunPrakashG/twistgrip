@@ -48,7 +48,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,6 +58,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
@@ -84,6 +84,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.alerts.Watch
@@ -148,7 +149,7 @@ private fun systems(): List<Part> {
 @Composable
 fun HealthScreen(
     onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPastLubes: () -> Unit = {},
-    onAddDocument: (Long) -> Unit = {}, onOpenDocument: (String) -> Unit = {},
+    onAddDocument: (Long) -> Unit = {}, onOpenDocument: (String) -> Unit = {}, onOpenAlertSettings: () -> Unit = {},
 ) {
     val c = Pitwall.colors
     val context = LocalContext.current
@@ -157,7 +158,7 @@ fun HealthScreen(
     val bike by produceState<Bike?>(null, Bikes.active.longValue) { value = Bikes.active(context) }
     // Insurance and the rest run out like a service does, so they are here as well as under Your bike.
     @Composable fun Papers() { bike?.let { b -> DocumentsSection(b, onAdd = { onAddDocument(b.id) }, onOpen = onOpenDocument) } }
-    DetailScaffold("Bike health", "health", onBack, modifier, subtitle = "Decoded from what the cluster reports.", trailing = {
+    DetailScaffold("Bike health", "health", onBack, modifier, subtitle = "What the bike reports, and what you log.", trailing = {
         if (live) Row(
             Modifier.height(44.dp).clip(Shapes.pill).background(c.bg2)
                 .clickable(onClickLabel = "Share a report for a mechanic") { shareReport(context, sys) }.padding(horizontal = 16.dp),
@@ -175,6 +176,7 @@ fun HealthScreen(
                     style = Pitwall.type.body.copy(color = c.text2),
                 )
             }
+            TyresSection(onOpenAlertSettings)
             // The chain needs only the odometer, so it can be logged with the bike off, as it usually is.
             Spacer(Modifier.height(12.dp))
             key(Bikes.active.longValue) { ChainCard(onOpenPastLubes) }
@@ -190,6 +192,7 @@ fun HealthScreen(
             key(Bikes.active.longValue) { ChainCard(onOpenPastLubes) }
             Spacer(Modifier.height(12.dp))
         }
+        TyresSection(onOpenAlertSettings)
         Battery()
         Spacer(Modifier.height(12.dp))
         EngineTemp()
@@ -263,13 +266,20 @@ private fun Overview(sys: List<Part>) {
         // Labels sit outside their segment: service top left, then clockwise.
         val spots = listOf(-72 to -110, 72 to -110, 116 to 76, 0 to 118, -116 to 76)
         sys.forEachIndexed { i, s ->
-            Row(Modifier.offset(spots[i].first.dp, spots[i].second.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.keptInside(spots[i].first.dp, spots[i].second.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(6.dp).clip(CircleShape).background(dot(s.state)))
                 Spacer(Modifier.width(6.dp))
                 DataLabel(s.label, color = if (s.state == State.Warn) c.warn else c.text3)
             }
         }
     }
+}
+
+/** Offset from the middle of the box, but never past its sides: large text makes the ring's labels wide. */
+private fun Modifier.keptInside(x: Dp, y: Dp) = layout { measurable, constraints ->
+    val p = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val room = ((constraints.maxWidth - p.width) / 2).coerceAtLeast(0)
+    layout(p.width, p.height) { p.place(x.roundToPx().coerceIn(-room, room), y.roundToPx()) }
 }
 
 /** The last ride's samples, for the battery chart and the warm-up time. */
@@ -510,10 +520,6 @@ private fun Sensors() {
     val faults = Live.sensorFaults.intValue
     val stand = Live.sideStand.intValue
     val last = lastRide()
-    val front = Live.tpmsFrontPsi.intValue
-    val rear = Live.tpmsRearPsi.intValue
-    val context = LocalContext.current
-    val lowPsi = remember { Settings(context).tyreLowPsi }
     val fault = mil == 1 || faults > 0
     val presses = last?.first?.brakeCount ?: 0
     val code = SensorFaults.code(faults)
@@ -531,11 +537,6 @@ private fun Sensors() {
             Live.brakeSeen -> SensorRow("Brake switch", "OK", true)
             else -> SensorRow("Brake switch", "Not pressed yet", null)
         })
-        if (front == UNKNOWN && rear == UNKNOWN) add(SensorRow("Tyre pressure", if (Live.tpmsSensors.intValue == UNKNOWN) "--" else "The bike sends none", null))
-        else {
-            add(SensorRow("Front tyre", tyre(front, Live.tpmsFrontTempC.intValue), if (front == UNKNOWN) null else front >= lowPsi))
-            add(SensorRow("Rear tyre", tyre(rear, Live.tpmsRearTempC.intValue), if (rear == UNKNOWN) null else rear >= lowPsi))
-        }
     }
     val ok = rows.filter { it.ok == true }
     var open by remember { mutableStateOf(false) }
@@ -584,12 +585,6 @@ private fun CheckRow(label: String, value: String, ok: Boolean?) {
         BasicText(label, Modifier.weight(1f), style = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text1))
         BasicText(value, style = Pitwall.type.callout.copy(fontSize = 14.sp, color = if (ok == false) c.warn else c.text2))
     }
-}
-
-private fun tyre(psi: Int, tempC: Int): String = when {
-    psi == UNKNOWN -> "No reading"
-    tempC == UNKNOWN -> "$psi psi"
-    else -> "$psi psi · $tempC °C"
 }
 
 @Composable

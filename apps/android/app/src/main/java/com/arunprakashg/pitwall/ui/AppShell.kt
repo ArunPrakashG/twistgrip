@@ -399,6 +399,7 @@ fun AppShell(
                         Route.Health -> HealthScreen(
                             onBack = { back() }, modifier = pushed, onOpenPastLubes = { go(Route.PastLubes) },
                             onAddDocument = { go(Route.AddDocument(it)) }, onOpenDocument = { go(Route.Document(it)) },
+                            onOpenAlertSettings = { go(Route.AlertSettings) },
                         )
                         Route.PastLubes -> com.arunprakashg.pitwall.ui.health.PastLubesScreen(onBack = { back() }, modifier = pushed)
                         Route.Alerts -> AlertsScreen(

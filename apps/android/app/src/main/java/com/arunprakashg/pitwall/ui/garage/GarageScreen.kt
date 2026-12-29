@@ -248,6 +248,7 @@ fun GarageScreen(
             ) { BasicText(initial, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1)) }
         }
         SwitchedStrip()
+        com.arunprakashg.pitwall.ui.UpdateStrip()
         RainHeadsUp()
         if (model.support != ModelProfile.Support.VERIFIED) {
             Chip("${model.shortName} · ${if (model.support == ModelProfile.Support.UNTESTED) "Not tested yet" else "Needs a capture"}", c.warn, Modifier.testTag("garage-model-chip"))

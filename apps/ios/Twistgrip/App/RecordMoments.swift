@@ -28,7 +28,8 @@ final class RecordMoments {
         let store = context.container, id = ride.persistentModelID
         Task {
             let scores = await Task.detached { RideScores.all(except: nil, store: store) }.value
-            let rides = (try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { !$0.demo }))) ?? []
+            // Each bike has its own records.
+            let rides = ((try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { !$0.demo }))) ?? []).filter { $0.bikeKey == ride.bikeKey }
             // The next ride can already be recording; it starts later, so it's never compared.
             guard rides.contains(where: { $0.persistentModelID == id }),
                   let new = RecordBook.setBy(id, in: rides.map { $0.facts(score: scores[$0.persistentModelID]) }) else { return }

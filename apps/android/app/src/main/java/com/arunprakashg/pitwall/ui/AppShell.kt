@@ -317,6 +317,7 @@ fun AppShell(
     }
 
     val current = backStack.last()
+    ReviewAfterRide(calm = current == Route.Garage || current == Route.Logbook || current is Route.RideDetail)
     // The tab the bar highlights while it fades out over a pushed screen.
     val lastTab = backStack.lastOrNull { it.tab } ?: Route.Garage
     Box(Modifier.fillMaxSize().background(Pitwall.colors.bg0).semantics { testTagsAsResourceId = true }) {

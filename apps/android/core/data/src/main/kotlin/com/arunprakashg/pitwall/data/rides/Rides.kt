@@ -164,6 +164,10 @@ interface RideDao {
     @Query("UPDATE OR IGNORE sample SET rideId = :to WHERE rideId = :from AND tMs >= :fromMs")
     suspend fun moveSamplesFrom(from: Long, to: Long, fromMs: Long)
 
+    /** Rides recorded on a bike: not the demo's, nor ones brought in from a file. */
+    @Query("SELECT COUNT(*) FROM ride WHERE endMs IS NOT NULL AND origin = 'bike'")
+    suspend fun bikeRides(): Int
+
     @Query("SELECT * FROM ride WHERE endMs IS NULL")
     suspend fun unfinished(): List<Ride>
 

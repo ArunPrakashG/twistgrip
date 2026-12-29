@@ -23,6 +23,11 @@ internal object BikeArt {
     /** The floor line, in drawing units: where both tyres touch. */
     const val FLOOR_Y = BikeArtData.FLOOR
 
+    /** The wheels, in drawing units: their hubs, and the back tyre's outer edge. The front one ends as far from the other side. */
+    const val REAR_X = 75.5f
+    const val FRONT_X = 286.5f
+    const val REAR_LEFT = 29.7f
+
     private val FLOOR = Color(0xFF23252A)
 
     /** Fill and edge for each tone in [BikeArtData.TONES]; the accent ones, null here, take the rider's colour. */

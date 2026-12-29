@@ -1,0 +1,97 @@
+<!doctype html><html><head><meta charset=utf-8>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&amp;family=Martian+Mono:wght@400..600&amp;display=swap">
+<style>
+body{margin:0;background:#000;font-family:Archivo,sans-serif;color:#F4F5F8}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.ph{width:390px;min-height:860px;box-sizing:border-box;background:#07080B;border-radius:28px;padding:16px 16px 32px;position:relative}
+.cap{font-family:'Martian Mono',monospace;font-size:11px;letter-spacing:.06em;color:#8E929B;margin:0 0 10px 4px;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:4px;min-height:44px;color:#BABEC6;font-size:15px}
+h1{margin:8px 4px 0;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.lede{margin:6px 4px 16px;font-size:14px;line-height:20px;color:#BABEC6}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:#8E929B}
+.sh{font-stretch:87%;font-weight:600;font-size:10px;letter-spacing:.14em;color:#8E929B;padding:28px 8px 8px;margin:0}
+.card{background:#0F1014;border-radius:24px;padding:0 16px}
+.pad{padding:16px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 0;box-sizing:border-box;border-top:1px solid rgba(244,245,248,.06)}
+.row.f{border-top:0}
+.tile{width:40px;height:40px;border-radius:12px;background:#18191D;display:flex;align-items:center;justify-content:center;flex:none;color:#BABEC6}
+.tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.t{font-size:16px;line-height:22px;font-weight:600}
+.s{font-size:13px;line-height:18px;color:#8E929B}
+.num{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums}
+.sw{width:52px;height:32px;border-radius:16px;background:#33353B;position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:4px;left:4px;width:24px;height:24px;border-radius:12px;background:#8E929B}
+.sw.on{background:#D0FA40}.sw.on::after{left:24px;background:#0B0C08}
+.dot{width:8px;height:8px;border-radius:4px;flex:none}
+.btn{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:16px}
+.pri{background:#D0FA40;color:#0B0C08}.sec{background:#18191D;color:#F4F5F8}
+.chev{color:#5B5F68}
+.stats{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.stat{background:#000;border:1px solid #23252A;border-radius:14px;padding:10px 12px}
+.stat .v{font-size:26px;line-height:30px;margin-top:4px}
+.code{font-family:'Martian Mono',monospace;font-size:44px;letter-spacing:.18em;font-weight:600;color:#D0FA40;text-align:center;margin:10px 0 4px}
+.note{font-size:12px;line-height:17px;color:#8E929B;margin:14px 6px 0}
+.pill{font-size:13px;font-weight:600;background:#23252A;border-radius:18px;min-height:36px;padding:0 12px;display:flex;align-items:center;flex:none;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill.off{color:#8E929B}
+.ph{min-height:0}
+.count{font-size:52px;line-height:54px;margin-top:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.btn.m{min-height:48px;font-size:15px}
+.nt{background:#18191D;border-radius:24px;padding:14px 16px;margin-top:10px}
+.nt .h{display:flex;align-items:center;gap:8px;font-size:12px;color:#8E929B;margin-bottom:6px}
+.nt .a{display:flex;gap:24px;margin-top:12px;font-size:14px;font-weight:600;color:#D0FA40}
+.mark{display:inline-flex;align-items:center;gap:7px;height:36px;border-radius:18px;background:#18191D;padding:0 12px 0 10px}
+.ring{width:8px;height:8px;box-sizing:border-box;border-radius:4px;border:1.5px solid #D0FA40}
+.mk{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;border-top:1px solid rgba(244,245,248,.06)}
+.mk:first-child{border-top:0}
+
+.full{min-height:800px;display:flex;flex-direction:column}
+.kv{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;font-size:15px;border-top:1px solid rgba(244,245,248,.06)}
+.kv:first-child{border-top:0}.kv span:first-child{color:#8E929B;font-size:14px}.kv span:last-child{font-weight:600;text-align:right}
+.warn{color:#FFB02B}.bad{color:#FC4B44}.volt{color:#D0FA40}
+.chips{display:flex;gap:8px;flex-wrap:wrap}.chip{min-height:44px;border-radius:22px;background:#18191D;padding:0 16px;display:flex;align-items:center;font-size:14px;font-weight:600;color:#BABEC6}
+.chip.on{background:#D0FA40;color:#0B0C08}
+.field{background:#0F1014;border-radius:16px;padding:12px 16px;min-height:56px;box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.hold{display:flex;align-items:center;justify-content:center;min-height:56px;border-radius:16px;font-weight:700;font-size:15px;color:#FC4B44;border:1px solid rgba(252,75,68,.4)}
+.sig{border-radius:24px;background:#18191D;min-height:112px;display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;padding:16px;box-sizing:border-box;font-weight:700;font-size:19px}
+.sig svg{width:28px;height:28px}.g4{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.bar{display:flex;align-items:center;gap:8px}.rnd{width:56px;height:56px;border-radius:28px;background:#18191D;display:flex;align-items:center;justify-content:center;position:relative}
+.ban{display:flex;align-items:center;gap:14px;border-radius:20px;padding:14px 16px;background:#18191D;margin-top:12px}
+.ban .t{font-size:20px;line-height:25px}
+.clu{background:#000;border:8px solid #15161A;border-radius:20px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.sw{width:52px;height:32px;border-radius:16px;padding:3px;box-sizing:border-box;flex:none;display:flex;background:#24262B}.sw i{width:26px;height:26px;border-radius:13px;background:#8E929B}
+.sw.on{background:#D0FA40;justify-content:flex-end}.sw.on i{background:#07080A}.say{color:#D0FA40;font-size:13px;line-height:18px;margin-top:3px}
+.big{font-weight:800;font-stretch:66%;font-size:76px;line-height:76px}.sp{display:flex;height:14px;border-radius:7px;overflow:hidden;gap:3px;margin:18px 0 12px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}.chip{min-height:48px;padding:0 16px;border-radius:24px;background:#18191D;display:flex;align-items:center;font-weight:600;font-size:15px}.chip.on{background:#D0FA40;color:#07080A}
+.fld{background:#18191D;border-radius:18px;padding:14px 16px;margin-top:10px}.fld .v{font-size:20px;font-weight:600;margin-top:4px}
+.step{display:flex;gap:14px;padding:12px 0}.step b{flex:none;width:56px;color:#8E929B;font-weight:600;font-size:13px;padding-top:3px}
+
+.gauge{height:14px;border-radius:7px;background:#23252A;overflow:hidden;margin:16px 0 8px}.gauge i{display:block;height:100%;border-radius:7px;background:#D0FA40}
+.tag{font-stretch:87%;font-weight:700;font-size:11px;letter-spacing:.08em;border-radius:10px;padding:5px 9px;background:rgba(208,250,64,.14);color:#D0FA40}
+.tag.w{background:rgba(255,176,43,.16);color:#FFB02B}
+.ttl{display:flex;align-items:center;justify-content:space-between}.h2{font-size:17px;font-weight:650}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:#0F1014;border-radius:28px 28px 28px 28px;padding:20px 16px 24px}
+.bars{display:flex;align-items:flex-end;gap:10px;height:120px;position:relative;margin:18px 0 6px}
+.bars span{flex:1;background:#D0FA40;border-radius:8px 8px 4px 4px}.bars span.l{background:#FFB02B}.bars span.n{background:#3A3D44}
+.bars em{position:absolute;left:0;right:0;border-top:2px dashed #8E929B}
+.xs{display:flex;gap:10px}.xs b{flex:1;text-align:center;font-size:11px;font-weight:600;color:#8E929B}
+.ph{min-height:800px;overflow:hidden}
+
+.wheels{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.w{background:#000;border:1px solid #23252A;border-radius:16px;padding:14px}
+.w .v{font-size:44px;line-height:46px;margin-top:8px}.w .u{font-size:14px;color:#8E929B;margin-left:4px;font-weight:600}
+.w .m{font-size:13px;line-height:18px;color:#8E929B;margin-top:4px}
+.head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+.chip{font-family:'Martian Mono',monospace;font-size:10px;letter-spacing:.06em;padding:5px 8px;border-radius:8px;background:#18191D;color:#BABEC6;height:auto;min-height:0;line-height:14px}
+.old .v{color:#8E929B}
+.ph{min-height:0}
+.warn{color:#FFB020}
+</style></head><body><div class="board"><div><p class="cap">A · Bike on</p><div class="ph"><div class="back">‹ Garage</div><h1>Bike health</h1><p class="lede">What the bike reports, and what you log.</p>
+<p class="sh">TYRES</p><div class="card pad"><div class="head"><span class="t">Both tyres fine</span><span class="chip ">LIVE</span></div><div class="wheels"><div class="w "><div class="lb">Front</div><div class="v num ">33<span class="u">psi</span></div><div class="m">31 °C</div></div><div class="w "><div class="lb">Rear</div><div class="v num ">36<span class="u">psi</span></div><div class="m">34 °C</div></div></div><div class="row" style="margin-top:8px"><div class="tx"><span class="t">Warn me below</span><span class="s">Set in Alerts</span></div><span class="num" style="font-size:18px">25 psi</span><span class="chev">›</span></div></div>
+<p class="sh">CHAIN</p><div class="card pad" style="opacity:.35"><span class="t">180 km to go</span></div></div></div><div><p class="cap">B · Bike off</p><div class="ph"><div class="back">‹ Garage</div><h1>Bike health</h1><p class="lede">What the bike reports, and what you log.</p>
+<p class="sh">TYRES</p><div class="card pad"><div class="head"><span class="t">Last reading</span><span class="chip ">TODAY 8:12 AM</span></div><div class="wheels"><div class="w old"><div class="lb">Front</div><div class="v num ">33<span class="u">psi</span></div><div class="m">31 °C</div></div><div class="w old"><div class="lb">Rear</div><div class="v num ">36<span class="u">psi</span></div><div class="m">34 °C</div></div></div><div class="s" style="margin-top:12px">From when the bike was last on. Tyres read a few psi higher after a ride.</div><div class="row" style="margin-top:8px"><div class="tx"><span class="t">Warn me below</span><span class="s">Set in Alerts</span></div><span class="num" style="font-size:18px">25 psi</span><span class="chev">›</span></div></div>
+<p class="sh">CHAIN</p><div class="card pad" style="opacity:.35"><span class="t">180 km to go</span></div></div></div><div><p class="cap">C · One is low</p><div class="ph"><div class="back">‹ Garage</div><h1>Bike health</h1><p class="lede">What the bike reports, and what you log.</p>
+<p class="sh">TYRES</p><div class="card pad"><div class="head"><span class="t">Rear tyre is low</span><span class="chip ">LIVE</span></div><div class="wheels"><div class="w "><div class="lb">Front</div><div class="v num ">33<span class="u">psi</span></div><div class="m">31 °C</div></div><div class="w "><div class="lb">Rear</div><div class="v num warn">21<span class="u">psi</span></div><div class="m">34 °C · under 25</div></div></div><div class="row" style="margin-top:8px"><div class="tx"><span class="t">Warn me below</span><span class="s">Set in Alerts</span></div><span class="num" style="font-size:18px">25 psi</span><span class="chev">›</span></div></div>
+<p class="sh">CHAIN</p><div class="card pad" style="opacity:.35"><span class="t">180 km to go</span></div></div></div><div><p class="cap">D · Nothing from the bike</p><div class="ph"><div class="back">‹ Garage</div><h1>Bike health</h1><p class="lede">What the bike reports, and what you log.</p>
+<p class="sh">TYRES</p><div class="card pad"><div class="head"><span class="t">No reading yet</span><span class="chip ">NOT SENT</span></div><div class="s" style="margin-top:12px">Your bike hasn’t sent a tyre pressure. If it has tyre sensors, ride a little: they can sleep until the wheels turn.</div></div>
+<p class="sh">CHAIN</p><div class="card pad" style="opacity:.35"><span class="t">180 km to go</span></div></div></div></div></body></html>

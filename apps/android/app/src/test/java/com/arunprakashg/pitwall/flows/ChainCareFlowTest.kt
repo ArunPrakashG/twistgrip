@@ -229,12 +229,17 @@ class ChainCareFlowTest {
         RuntimeEnvironment.setFontScale(1.5f)
         sevenLubes()
         openHealth()
+        // The tyres sit above it, so bring all of it on screen first.
+        rule.onNodeWithTag("chain-past").performScrollTo()
         rule.assertTextFits("chain-card", atLeast = 8)
         rule.onNodeWithTag("chain-past").scrollTap()
         rule.waitUntil(5_000) { count("past-lubes") == 1 && count("health") == 0 }
         rule.assertTextFits("past-lubes", atLeast = 15)
         rule.onNodeWithContentDescription("Back").performClick()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitUntil(5_000) { count("past-lubes") == 0 && count("health") == 1 }
+        // The page comes back where it was left, scrolled down to the chain, with its Back above the screen.
+        rule.onNodeWithContentDescription("Back").scrollTap()
+        rule.waitUntil(5_000) { count("health") == 0 }
         rule.tab("Insights").performClick()
         rule.waitUntil(10_000) { count("upkeep-headline") == 1 }
         rule.assertTextFits("insight-upkeep", atLeast = 2)

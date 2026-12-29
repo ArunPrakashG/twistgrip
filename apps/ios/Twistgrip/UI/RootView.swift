@@ -1,3 +1,4 @@
+import SwiftData
 import SwiftUI
 
 enum Tab: Hashable { case garage, logbook, fuel, settings }
@@ -13,7 +14,12 @@ struct RootView: View {
     @Environment(GroupAccount.self) private var account
     @Environment(GroupRide.self) private var group
     @Environment(GroupUploads.self) private var uploads
+    @Environment(Recorder.self) private var recorder
+    @Environment(\.modelContext) private var context
+    @Environment(RecordMoments.self) private var records
     @Environment(\.scenePhase) private var phase
+    /// The record a ride just set, while its screen is open.
+    @State private var newRecord: RecordMoment?
 
     var body: some View {
         ZStack {
@@ -34,7 +40,16 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing = false }
-        .fullScreenCover(isPresented: $cockpit) { CockpitView() }
+        // Never over the cockpit: a record waits until it's closed.
+        .fullScreenCover(isPresented: $cockpit, onDismiss: showRecord) { CockpitView() }
+        .sheet(item: $newRecord) { m in
+            NewRecordView(moment: m) {
+                newRecord = nil
+                tab = .logbook
+                rideToOpen = m.ride.start
+            }
+        }
+        .onChange(of: records.pending?.id) { showRecord() }
         .onChange(of: phase, initial: true) { _, p in
             guard p == .active else { return }
             group.resume()
@@ -58,10 +73,20 @@ struct RootView: View {
         }
         .onAppear {
             if LaunchArgs.has("-openCockpit") { cockpit = true }
+            // With `-uiPreview -previewAsReal`: the record the latest ride set, if it set one.
+            if LaunchArgs.has("-openNewRecord"), let last = try? context.fetch(FetchDescriptor<Ride>(sortBy: [SortDescriptor(\.start, order: .reverse)])).first(where: { $0 !== recorder.current }) {
+                records.look(at: last)
+            }
             if let t = LaunchArgs.value("-tab") {
                 tab = ["logbook": .logbook, "fuel": .fuel, "settings": .settings][t] ?? .garage
             }
         }
+    }
+
+    private func showRecord() {
+        guard !cockpit, let m = records.pending else { return }
+        records.pending = nil
+        newRecord = m
     }
 
     @ViewBuilder private var content: some View {
@@ -111,12 +136,14 @@ struct TabBar: View {
         Button { tab = t } label: {
             VStack(spacing: 3) {
                 Image(systemName: icon).font(.system(size: 18, weight: .medium)).frame(height: 22)
-                Text(title).font(TGFont.archivo(11, weight: 600))
+                Text(title).font(TGFont.archivo(11, weight: 600).fixed)
             }
             .foregroundStyle(tab == t ? Pal.volt : Pal.tx3)
             .frame(maxWidth: .infinity, minHeight: 48)
         }
         .accessibilityAddTraits(tab == t ? .isSelected : [])
+        // The bar stays small, as Apple's own does: with large text, holding a tab shows it large.
+        .accessibilityShowsLargeContentViewer { Label(title, systemImage: icon) }
     }
 }
 

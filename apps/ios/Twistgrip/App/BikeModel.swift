@@ -22,6 +22,7 @@ final class BikeModel {
     var charge: Charge { chargeRule.shown }
     private var chargeRule = ChargeRule()
     private(set) var source: Source = .none
+    private var tyreMemory = TyreMemory()
     private(set) var link: LinkState = .noBike
     private(set) var lastFrameAt: Date?
     private(set) var framesPerSecond: Double = 0
@@ -73,6 +74,12 @@ final class BikeModel {
         return now.timeIntervalSince(last) < 3
     }
 
+    /// The front or rear tyre: live, or the last the bike gave. The demo never shows the rider's own bike's.
+    func tyre(rear: Bool, at now: Date) -> Tyre? {
+        if isLive(at: now), let t = TyreMemory.live(telemetry, rear: rear, at: now) { return t }
+        return source == .demo ? nil : tyreMemory[rear: rear]
+    }
+
     // MARK: Sources
 
     func startDemo() {
@@ -101,6 +108,7 @@ final class BikeModel {
 
     func forgetBike() {
         ble.forget()
+        tyreMemory.clear()
         if source == .bike { endSource() }
     }
 
@@ -131,6 +139,7 @@ final class BikeModel {
         lastFrameAt = now
         fuel.push(telemetry)
         chargeRule.push(volts: telemetry[Field.batteryV], rpm: telemetry[Field.rpm], nowMs: Int64(now.timeIntervalSince1970 * 1000))
+        if src == .bike, plain[1] == Frame.idTPMS { tyreMemory.take(telemetry, at: now) }
         let live = plain[1] == Frame.idLive
         frameTimes.append(now)
         frameTimes.removeAll { now.timeIntervalSince($0) > 2 }

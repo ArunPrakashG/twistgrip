@@ -2,20 +2,23 @@ import SwiftData
 import SwiftUI
 import TwistgripRides
 
-/// What a month of rides says about how you ride: revs, shifting, slowing, gearing and when you ride. Demo rides
-/// count here only until there is a bike, as on Android; they never count towards records.
+/// What a month of rides says about how you ride: the rider score, revs, shifting, slowing, stopping, economy, gearing
+/// and when you ride. Demo rides count here only until there is a bike, as on Android; they never count towards records.
 struct InsightsView: View {
     @Query(sort: \Ride.start) private var rides: [Ride]
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @State private var lastMonth = false
-    @State private var data: Insights?
+    @State private var data: MonthInsights?
+    @Environment(\.modelContext) private var context
+    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
 
     private var month: DateInterval {
-        let cal = Calendar.current
-        let now = cal.dateInterval(of: .month, for: .now)!
-        return lastMonth ? cal.dateInterval(of: .month, for: now.start.addingTimeInterval(-1))! : now
+        let now = Calendar.current.dateInterval(of: .month, for: .now)!
+        return lastMonth ? Self.before(now) : now
     }
+
+    private static func before(_ m: DateInterval) -> DateInterval { Calendar.current.dateInterval(of: .month, for: m.start.addingTimeInterval(-1))! }
 
     var body: some View {
         let inMonth = rides.filter { $0 !== recorder.current && month.contains($0.start) && bike.counts($0) }
@@ -28,43 +31,45 @@ struct InsightsView: View {
                     Text("Last month").tag(true)
                 }
                 .pickerStyle(.segmented)
-                if let d = data, d.rides > 0 {
-                    totals(d, demo: inMonth.allSatisfy(\.demo))
-                    revs(d)
-                    shifting(d)
-                    slowing(d)
-                    gearing(d).id("gearing")
-                    when(d).id("end")
-                } else {
+                if inMonth.isEmpty {
                     Text("No rides in \(month.start.formatted(.dateTime.month(.wide))). Insights appear once you've ridden.")
                         .font(TGFont.bodyS).foregroundStyle(Pal.tx2)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .card(padding: Space.s16)
+                } else if let m = data, m.month == month {
+                    let d = m.insights
+                    totals(d, demo: inMonth.allSatisfy(\.demo))
+                    if let r = d.rider, r.overall != nil {
+                        RiderScoreCard(now: r, before: m.before, beforeName: Self.before(month).start.formatted(.dateTime.month(.wide))).id("score")
+                    }
+                    revs(d)
+                    shifting(d)
+                    slowing(d).id("slowing")
+                    stopping(d).id("stopping")
+                    economy(d, fuelPrice: fuelPrice).id("economy")
+                    gearing(d).id("gearing")
+                    when(d).id("end")
+                } else {
+                    ProgressView().frame(maxWidth: .infinity, minHeight: 200)
                 }
             }
             .padding(.horizontal, Space.s20)
             .pageEnd()
         }
         .scrollIndicators(.hidden)
-        .onChange(of: data?.rides) {
+        .onChange(of: data?.month) {
             if let id = LaunchArgs.value("-scrollTo") { proxy.scrollTo(id, anchor: .bottom) }
         }
         }
         .background(Pal.bg0)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: "\(lastMonth)-\(inMonth.count)") { data = Self.compute(inMonth) }
-    }
-
-    static func compute(_ rides: [Ride]) -> Insights {
-        InsightMath.of(rides.map { r in
-            (RideFacts(id: r.persistentModelID, start: r.start, km: r.distanceKm, seconds: r.duration, topSpeedKmh: r.topSpeedKmh, shifts: r.shifts),
-             r.sortedSamples.map { s in
-                 // The recorder keeps 0 for a reading the bike didn't send; a running engine never reads 0 rpm.
-                 InsightSample(t: s.t, speedKmh: s.speedKmh, rpm: s.rpm > 0 ? s.rpm : nil, gear: s.gear > 0 ? s.gear : nil,
-                               throttlePct: s.throttlePct, brake: s.brake)
-             })
-        })
+        .task(id: "\(lastMonth)-\(inMonth.count)") {
+            let month = month, before = Self.before(month), store = context.container
+            let recording = recorder.current?.persistentModelID, demo = !bike.hasPairedBike
+            let read = await Task.detached { MonthInsights.read(month, before: before, demo: demo, except: recording, store: store) }.value
+            if !Task.isCancelled { data = read }
+        }
     }
 
     // MARK: Sections
@@ -76,7 +81,7 @@ struct InsightsView: View {
                 if demo { Chip(text: "Demo", color: Pal.tx3) }
             }
             Reading(value: Fmt.km(d.km), unit: "km", font: TGFont.numL)
-            HStack(alignment: .top, spacing: 0) {
+            SideBySide(spacing: 0) {
                 stat("Rides", "\(d.rides)")
                 stat("Saddle time", Fmt.duration(d.ridingS))
                 stat("At 90+ km/h", d.fastPct.map { "\($0)%" } ?? "–")
@@ -139,6 +144,7 @@ struct InsightsView: View {
             } else {
                 missing("No slowing down recorded yet.")
             }
+            if let s = d.rollOffS { row("Throttle shut before braking", String(format: "%.1f\u{00A0}s", s)) }
         }
     }
 
@@ -174,7 +180,7 @@ struct InsightsView: View {
 
     // MARK: Pieces
 
-    private func section<C: View>(_ title: String, note: String, @ViewBuilder _ content: () -> C) -> some View {
+    func section<C: View>(_ title: String, note: String, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: Space.s8) {
             Text(title).labelStyle()
             VStack(alignment: .leading, spacing: Space.s12) {
@@ -186,7 +192,7 @@ struct InsightsView: View {
         }
     }
 
-    private func stat(_ label: String, _ value: String) -> some View {
+    func stat(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading, spacing: Space.s4) {
             Text(label).labelStyle()
             Text(value).font(TGFont.numS).foregroundStyle(Pal.tx1)
@@ -194,7 +200,7 @@ struct InsightsView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func row(_ label: String, _ value: String) -> some View {
+    func row(_ label: String, _ value: String) -> some View {
         HStack {
             Text(label).font(TGFont.bodyS).foregroundStyle(Pal.tx2)
             Spacer()
@@ -202,7 +208,7 @@ struct InsightsView: View {
         }
     }
 
-    private func bar(_ f: Double, _ c: Color) -> some View {
+    func bar(_ f: Double, _ c: Color) -> some View {
         GeometryReader { geo in
             ZStack(alignment: .leading) {
                 Capsule().fill(Pal.bg3)
@@ -212,14 +218,33 @@ struct InsightsView: View {
         .frame(height: 6)
     }
 
-    private func legend(_ c: Color, _ text: String) -> some View {
+    func legend(_ c: Color, _ text: String) -> some View {
         HStack(spacing: 6) {
             Circle().fill(c).frame(width: 8, height: 8)
             Text(text).font(TGFont.caption).foregroundStyle(Pal.tx2)
         }
     }
 
-    private func missing(_ text: String) -> some View {
+    func missing(_ text: String) -> some View {
         Text(text).font(TGFont.bodyS).foregroundStyle(Pal.tx3)
+    }
+}
+
+/// A month worked out, with the rider score of the month before it to compare with.
+struct MonthInsights: Sendable {
+    let month: DateInterval
+    let insights: Insights
+    let before: RiderMetrics?
+
+    /// Reads every sample of two months, so away from the main thread.
+    nonisolated static func read(_ month: DateInterval, before: DateInterval, demo: Bool, except recording: PersistentIdentifier?, store: ModelContainer) -> MonthInsights {
+        func of(_ m: DateInterval) -> Insights {
+            autoreleasepool {
+                let from = m.start, to = m.end
+                let rides = (try? ModelContext(store).fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.start >= from && $0.start < to && (demo || !$0.demo) }))) ?? []
+                return InsightMath.of(rides.filter { $0.persistentModelID != recording }.map { ($0.facts(), $0.insightSamples) }, litresPerPoint: Tank.litres / 100)
+            }
+        }
+        return MonthInsights(month: month, insights: of(month), before: of(before).rider)
     }
 }

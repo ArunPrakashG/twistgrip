@@ -19,34 +19,7 @@ struct CockpitView: View {
     private var grouped: Bool { group.on && group.takesSignals }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { ctx in
-            let live = bike.isLive(at: ctx.date)
-            let t = bike.telemetry
-            GeometryReader { geo in
-                let panel = grouped && panelUntil != nil
-                let note = panel ? nil : note(ctx.date)
-                VStack(spacing: Space.s12) {
-                    topBar(ctx.date, live: live)
-                    if panel {
-                        signalPanel(ctx.date, speed: live ? t.value(Field.speedKmh) : nil)
-                    } else {
-                        note
-                        IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
-                        RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
-                                 gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
-                            // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
-                            .frame(height: min(geo.size.width - Space.s32, max(180, geo.size.height - (grouped ? 462 : 450))))
-                        // Whatever the group says takes the trace's place for a few seconds, so nothing else moves.
-                        if note == nil { ThrottleTrace(samples: bike.throttleTrace, now: ctx.date, current: live ? t.value(Field.throttlePct) : nil) }
-                        tiles(t, live: live)
-                        Spacer(minLength: 0)
-                        HoldToLeave { dismiss() }
-                    }
-                }
-                .padding(.horizontal, Space.s16)
-                .padding(.bottom, Space.s8)
-            }
-        }
+        screen
         .background(p.bg0.ignoresSafeArea())
         .environment(\.pal, p)
         .preferredColorScheme(theme == .sunlight ? .light : .dark)
@@ -62,6 +35,43 @@ struct CockpitView: View {
             if !Task.isCancelled { panelUntil = nil }
         }
         .statusBarHidden()
+    }
+
+    /// Kept apart from `body`: with every modifier on it, the compiler gives up on the types.
+    private var screen: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 20)) { ctx in
+            GeometryReader { geo in page(ctx.date, size: geo.size) }
+        }
+    }
+
+    @ViewBuilder private func page(_ date: Date, size: CGSize) -> some View {
+        let live = bike.isLive(at: date)
+        let t = bike.telemetry
+        let panel = grouped && panelUntil != nil
+        let note = panel ? nil : note(date)
+        // The gauges fill the screen, so their text can't grow with the phone's setting. The signals scroll.
+        let largest: DynamicTypeSize = panel ? .xxxLarge : .large
+        VStack(spacing: Space.s12) {
+            topBar(date, live: live)
+            if panel {
+                signalPanel(date, speed: live ? t.value(Field.speedKmh) : nil)
+            } else {
+                note
+                IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
+                RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
+                         gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
+                    // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
+                    .frame(height: min(size.width - Space.s32, max(180, size.height - (grouped ? 462 : 450))))
+                // Whatever the group says takes the trace's place for a few seconds, so nothing else moves.
+                if note == nil { ThrottleTrace(samples: bike.throttleTrace, now: date, current: live ? t.value(Field.throttlePct) : nil) }
+                tiles(t, live: live)
+                Spacer(minLength: 0)
+                HoldToLeave { dismiss() }
+            }
+        }
+        .padding(.horizontal, Space.s16)
+        .padding(.bottom, Space.s8)
+        .dynamicTypeSize(DynamicTypeSize.large...largest)
     }
 
     private func modeName(_ t: Telemetry) -> String? {

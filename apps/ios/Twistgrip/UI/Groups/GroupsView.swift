@@ -158,7 +158,7 @@ struct GroupsView: View {
                 RowDivider()
                 Button { confirmDelete = true } label: {
                     HStack(spacing: Space.s12) {
-                        Image(systemName: "trash").frame(width: 24)
+                        Image(systemName: "trash").dynamicTypeSize(...DynamicTypeSize.xLarge).frame(width: 24)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Delete group account").font(TGFont.body)
                             Text("Leaves every group. Your rides on this phone stay.").font(TGFont.caption).foregroundStyle(Pal.tx3)

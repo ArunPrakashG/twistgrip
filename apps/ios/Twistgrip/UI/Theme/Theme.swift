@@ -80,18 +80,51 @@ extension Color {
     }
 }
 
+/// A type style: a face at a size, which grows with the text size set in iPhone Settings. Use it with `.font(_:)`.
+struct TGType: Hashable {
+    let family: String
+    let size: CGFloat
+    let width: CGFloat
+    let weight: CGFloat
+    /// Off for text drawn inside something of a set size, such as the rev gauge or a day in the calendar.
+    var grows = true
+
+    var fixed: TGType { var t = self; t.grows = false; return t }
+
+    /// About twice the usual size, the most Android offers too. Beyond it a word no longer fits across the screen.
+    static let largest = DynamicTypeSize.accessibility2
+    /// Figures from this size up can be read from afar already, and fill their space.
+    private static let big: CGFloat = 40
+
+    func points(at setting: DynamicTypeSize) -> CGFloat {
+        guard grows, size < Self.big else { return size }
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(min(setting, Self.largest)))
+        return UIFontMetrics(forTextStyle: size < 19 ? .body : .title1).scaledValue(for: size, compatibleWith: traits)
+    }
+}
+
 /// Archivo and Martian Mono are variable fonts: width and weight are set through their axes, the same values the
 /// Android app passes to `FontVariation`.
 enum TGFont {
     private static let wght = 0x7767_6874   // 'wght'
     private static let wdth = 0x7764_7468   // 'wdth'
+    /// Made once each: the cockpit asks for the same few many times a second.
+    @MainActor private static var made: [TGType: [CGFloat: Font]] = [:]
 
-    static func archivo(_ size: CGFloat, width: CGFloat = 100, weight: CGFloat = 400) -> Font {
-        Font(variable(family: "Archivo", size: size, width: width, weight: weight))
+    static func archivo(_ size: CGFloat, width: CGFloat = 100, weight: CGFloat = 400) -> TGType {
+        TGType(family: "Archivo", size: size, width: width, weight: weight)
     }
 
-    static func mono(_ size: CGFloat, weight: CGFloat = 400) -> Font {
-        Font(variable(family: "Martian Mono", size: size, width: 100, weight: weight))
+    static func mono(_ size: CGFloat, weight: CGFloat = 400) -> TGType {
+        TGType(family: "Martian Mono", size: size, width: 100, weight: weight)
+    }
+
+    @MainActor static func font(_ type: TGType, at setting: DynamicTypeSize) -> Font {
+        let points = type.points(at: setting)
+        if let f = made[type]?[points] { return f }
+        let f = Font(variable(family: type.family, size: points, width: type.width, weight: type.weight))
+        made[type, default: [:]][points] = f
+        return f
     }
 
     static func variable(family: String, size: CGFloat, width: CGFloat, weight: CGFloat) -> UIFont {
@@ -117,6 +150,17 @@ enum TGFont {
     static let numL = archivo(56, width: 66, weight: 700)
     static let numM = archivo(28, width: 66, weight: 700)
     static let numS = archivo(20, width: 66, weight: 700)
+}
+
+private struct TypeStyle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var setting
+    let type: TGType
+    func body(content: Content) -> some View { content.font(TGFont.font(type, at: setting)) }
+}
+
+extension View {
+    /// One of the app's own type styles, at the text size the rider chose.
+    func font(_ type: TGType) -> some View { modifier(TypeStyle(type: type)) }
 }
 
 extension View {

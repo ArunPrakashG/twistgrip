@@ -38,7 +38,7 @@ public enum RideMath {
 
     /// Cut at every stop, and at a standstill with the key on that the gauge came out of higher.
     static func fuelStretches(_ readings: [FuelReading]) -> [[FuelReading]] {
-        segments(readings).flatMap { stretch -> [[FuelReading]] in
+        segments(readings, at: \.t).flatMap { stretch -> [[FuelReading]] in
             let moving = stretch.indices.filter { (stretch[$0].speedKmh ?? 0) > 0 && stretch[$0].fuelPct != nil }
             func level(_ at: ArraySlice<Int>) -> Int { at.map { stretch[$0].fuelPct! }.sorted()[at.count / 2] }
             var out: [[FuelReading]] = []
@@ -60,10 +60,11 @@ public enum RideMath {
         }
     }
 
-    private static func segments(_ readings: [FuelReading]) -> [[FuelReading]] {
-        var out: [[FuelReading]] = []
+    /// Cut at every hole of `stopGapS` or more.
+    static func segments<R>(_ readings: [R], at t: (R) -> Double) -> [[R]] {
+        var out: [[R]] = []
         var from = 0
-        for i in readings.indices.dropFirst() where readings[i].t - readings[i - 1].t > stopGapS {
+        for i in readings.indices.dropFirst() where t(readings[i]) - t(readings[i - 1]) > stopGapS {
             out.append(Array(readings[from..<i]))
             from = i
         }

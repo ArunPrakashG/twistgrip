@@ -16,6 +16,7 @@ struct TwistgripApp: App {
                 .environment(app.account)
                 .environment(app.group)
                 .environment(app.uploads)
+                .environment(app.records)
                 .modelContainer(app.container)
                 .preferredColorScheme(.dark)
         }
@@ -35,6 +36,7 @@ final class AppServices {
     let account = GroupAccount()
     let group: GroupRide
     let uploads: GroupUploads
+    let records: RecordMoments
 
     init() {
         let inMemory = LaunchArgs.has("-uiPreview")
@@ -50,13 +52,14 @@ final class AppServices {
         lockScreen = LockScreenRide(bike: bike, recorder: recorder)
         group = GroupRide(context: container.mainContext, account: account, bike: bike, location: location, alerts: alerts)
         uploads = GroupUploads(context: container.mainContext, account: account, bike: bike, recorder: recorder)
+        records = RecordMoments(context: container.mainContext, recorder: recorder, alerts: alerts)
         bike.ble.configure(profile: bike.profile)
 
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.
         if inMemory {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
-            bike.startDemo()
+            if !LaunchArgs.has("-previewTyres") { bike.startDemo() }
         }
 
         // Recording check on the real store: the same calls as "Explore with a demo bike" and the Garage's Stop.

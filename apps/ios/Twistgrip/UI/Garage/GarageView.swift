@@ -25,13 +25,14 @@ struct GarageView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s20) {
                     header(ctx.date, live: live)
-                    ZStack {
+                    VStack(spacing: Space.s4) {
                         BikeArtView(fuelPct: live ? bike.fuel.pct : nil)
-                            .frame(height: 200)
+                            .frame(height: BikeArtView.height)
                             .opacity(live ? 1 : 0.75)
+                        WheelPressures(now: ctx.date)
                     }
                     .padding(.vertical, Space.s8)
-                    LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible())], spacing: Space.s12) {
+                    TileGrid(columns: 2) {
                         MetricTile(label: "Battery", value: live ? t.value(Field.batteryV).map(String.init) : nil, unit: "V",
                                    detail: live ? batteryDetail : nil, color: live ? batteryColor : Pal.tx1)
                         MetricTile(label: "Fuel", value: live ? bike.fuel.pct.map(String.init) : nil, unit: "%",

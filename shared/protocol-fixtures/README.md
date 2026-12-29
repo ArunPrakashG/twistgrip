@@ -10,6 +10,7 @@ Written by the Android app's Kotlin core (`apps/android/core/protocol`) and repl
 | `handlebar.txt` | The handlebar byte in 5A 10 on each model, raw and decoded |
 | `gear.txt` | The gear byte in 5A 11 on each model, sent and decoded |
 | `ronin.txt` | Invented Ronin frames and every field after each one |
+| `scooter.txt` | Invented scooter frames on each scooter model, whether each one counts, and every field after it |
 | `keep-alive.txt` | 5B 4A keep-alive frames for a few clock times and each call-state layout |
 
 Every identifier in them is invented, like the demo bike's VIN and cluster address.

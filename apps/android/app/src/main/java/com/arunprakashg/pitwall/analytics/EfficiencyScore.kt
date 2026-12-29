@@ -124,6 +124,7 @@ object EfficiencyScore {
 
     /** Share of the speed shed with the throttle shut that went to the engine rather than the brake. A best guess: the clutch isn't visible. */
     private fun engineBraking(list: List<Sample>): Int? {
+        if (list.none { it.gear != null }) return null   // a scooter sends no gear, so nothing says what the engine did
         var engine = 0.0; var total = 0.0; var secs = 0
         for (i in 1 until list.size) {
             val a = list[i - 1]; val b = list[i]

@@ -236,7 +236,7 @@ object Recorder {
         s.counts.push(e.atMs, Frame.isLive(e.frame), speed, latest[1], latest[2], latest[3], latest[4])
         if (currentRideStartOdo == Telemetry.UNKNOWN) currentRideStartOdo = latest[6]
         currentRideTopKmh = s.counts.topKmh
-        s.fuel.push(e.atMs, latest[1], latest[2].coerceAtLeast(0), latest[3].coerceAtLeast(0), speed.coerceAtLeast(0))
+        if (FuelFlow.fits(e.source)) s.fuel.push(e.atMs, latest[1], latest[2].coerceAtLeast(0), latest[3].coerceAtLeast(0), speed.coerceAtLeast(0))
         currentRideUsedMl = (s.fuel.litres * 1000).toInt()
 
         val idle = speed <= 0 && latest[1] <= 0
@@ -297,7 +297,7 @@ object Recorder {
         val garage = PitwallDb.get(app).garage()
         garage.deleteSpotsOfRide(prev.id)   // the bike did not stay at the stop
         dao.update(prev.copy(endMs = null, framesFile = name))
-        val s = Session(prev.id, source, writer, prev.startMs, burnedL = FuelFlow.rawLitres(dao.samples(prev.id) + whereNow(atMs)) * FuelFlow.scale, from = prev)
+        val s = Session(prev.id, source, writer, prev.startMs, burnedL = if (FuelFlow.fits(source)) FuelFlow.rawLitres(dao.samples(prev.id) + whereNow(atMs)) * FuelFlow.scale else 0.0, from = prev)
         session = s
         currentRideStartMs = prev.startMs
         currentRideStartOdo = dao.firstSample(prev.id)?.odoKm?.let { (it * 10).roundToInt() } ?: latest[6]

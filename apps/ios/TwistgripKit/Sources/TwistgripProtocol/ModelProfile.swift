@@ -2,7 +2,15 @@ import Foundation
 
 /// What differs between bikes that share the cluster's Bluetooth service (docs/MODELS.md). Mirrors `ModelProfile.kt`.
 public struct ModelProfile: Hashable, Sendable, Identifiable {
-    public enum StatusLayout: Sendable { case callStateAt15, noCallState, callStateAt18 }
+    public enum StatusLayout: Sendable {
+        case callStateAt15, noCallState, callStateAt18
+        /// No call state, with the outside temperature in byte 4 (Jupiter and Ntorq).
+        case scooter
+        /// The same with the Zest's own overspeed limit.
+        case zest
+
+        var overspeed: UInt8 { self == .zest ? 70 : 120 }
+    }
 
     public enum Support: Sendable {
         /// Ridden with the app.
@@ -35,12 +43,23 @@ public struct ModelProfile: Hashable, Sendable, Identifiable {
     /// The bits of 5A 10 byte 11 that are all set when the voice button is pressed.
     public var voiceMask = 0x04
     public var frames: Frames = .apache
+    /// How many bars a full tank is, on a scooter that sends fuel as bars. 0 when the fuel is a percentage.
+    public var fuelBars = 0
+    /// 5A 11 byte 6 is the battery in 0.1 V, on the scooters that have it there as well as in 5A 18.
+    public var batteryInStatus = false
+
+    /// Sends fuel as bars: no percentage, litres or range can be worked out from it.
+    public var sendsBars: Bool { fuelBars > 0 }
+    /// Has a gearbox the rider shifts.
+    public var hasGears: Bool { gears > 0 }
 
     public enum Frames: Sendable {
         /// Battery, indicators and engine temperature in 5A 11.
         case apache
         /// The Ronin's: indicators among the tell-tales, battery and engine temperature in 5A 18, throttle in half percents.
         case ronin
+        /// The scooters': fuel as bars, revs over the checksum's place, battery in 5A 18.
+        case scooter
     }
 }
 
@@ -61,8 +80,18 @@ public enum Models {
     public static let ronin = ModelProfile(id: "ronin", name: "Ronin", shortName: "Ronin", key: 0xEB, support: .untested,
                                            premiumRideModes: false, gears: 5, statusLayout: .noCallState, frames: .ronin)
 
+    // The scooters send in the clear, so their key is 0.
+    public static let jupiter = ModelProfile(id: "jupiter", name: "Jupiter", shortName: "Jupiter", key: 0, support: .untested,
+                                             premiumRideModes: false, gears: 0, statusLayout: .scooter, frames: .scooter, fuelBars: 6)
+    public static let zest = ModelProfile(id: "zest", name: "Zest", shortName: "Zest", key: 0, support: .untested,
+                                          premiumRideModes: false, gears: 0, statusLayout: .zest, frames: .scooter, fuelBars: 6)
+    /// The Ntorqs with the newer cluster. The first ones use other Bluetooth and aren't covered.
+    public static let ntorq = ModelProfile(id: "ntorq", name: "Newer Ntorq 125", shortName: "Ntorq", key: 0, support: .untested,
+                                           premiumRideModes: false, gears: 0, statusLayout: .scooter, frames: .scooter, fuelBars: 6,
+                                           batteryInStatus: true)
+
     public static let `default` = rtr310
-    public static let all = [rtr310, rr310, rtr160180, apacheNewer, apacheN597, ronin]
+    public static let all = [rtr310, rr310, rtr160180, apacheNewer, apacheN597, ronin, jupiter, zest, ntorq]
 
     /// The profile for a saved id; an unknown or missing id means the RTR 310.
     public static func byID(_ id: String?) -> ModelProfile { all.first { $0.id == id } ?? rtr310 }

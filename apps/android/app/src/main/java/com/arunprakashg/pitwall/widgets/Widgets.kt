@@ -59,6 +59,7 @@ import com.arunprakashg.pitwall.surfaces.DeepLink
 import com.arunprakashg.pitwall.surfaces.Snapshot
 import com.arunprakashg.pitwall.surfaces.Snapshots
 import com.arunprakashg.pitwall.surfaces.Surfaces
+import com.arunprakashg.pitwall.ui.common.LOW_BARS
 import com.arunprakashg.pitwall.ui.findbike.distance
 import com.arunprakashg.pitwall.ui.findbike.distanceText
 import com.arunprakashg.pitwall.ui.findbike.lastKnown
@@ -80,7 +81,8 @@ object Widgets {
         val m = GlanceAppWidgetManager(context)
         suspend fun placed(c: Class<out GlanceAppWidget>) = m.getGlanceIds(c).isNotEmpty()
         val bike = old == null || s.copy(muted = false) != old.copy(muted = false)
-        val fuel = old == null || s.fuelPct != old.fuelPct || s.rangeKm != old.rangeKm || s.fuelFromDemo != old.fuelFromDemo || s.miles != old.miles
+        val fuel = old == null || s.fuelPct != old.fuelPct || s.rangeKm != old.rangeKm || s.fuelFromDemo != old.fuelFromDemo || s.miles != old.miles ||
+            s.fuelBars != old.fuelBars || s.barsOf != old.barsOf
         val find = old == null || s.spot != old.spot || s.riding != old.riding || s.clock24 != old.clock24
         if (bike && placed(BikeWidget::class.java)) BikeWidget().updateAll(context)
         if (fuel && placed(FuelWidget::class.java)) FuelWidget().updateAll(context)
@@ -143,16 +145,16 @@ private class BikeWidget : PitwallWidget() {
                 Spacer(GlanceModifier.defaultWeight())
                 Row(GlanceModifier.fillMaxWidth()) {
                     Stat("TRIP", Units.distText(s.rideDeciKm / 10.0), GlanceModifier.defaultWeight())
-                    Stat("FUEL", s.fuelPct?.let { "$it%" } ?: "--", GlanceModifier.defaultWeight())
-                    Stat("RANGE", s.rangeKm?.let { Units.distText(it) } ?: "--", GlanceModifier.defaultWeight())
+                    Stat("FUEL", s.fuelShort ?: "--", GlanceModifier.defaultWeight())
+                    if (s.barsOf == 0) Stat("RANGE", s.rangeKm?.let { Units.distText(it) } ?: "--", GlanceModifier.defaultWeight())
                 }
             } else {
                 Spacer(GlanceModifier.defaultWeight())
                 Row(verticalAlignment = Alignment.Bottom, modifier = GlanceModifier.semantics { contentDescription = rangeDescription(s) }) {
-                    Text(s.rangeKm?.let { Units.dist(it).toString() } ?: "--", style = TextStyle(color = W.tx1, fontSize = 44.sp, fontWeight = FontWeight.Bold))
+                    Text((if (s.barsOf > 0) s.fuelBars?.toString() else s.rangeKm?.let { Units.dist(it).toString() }) ?: "--", style = TextStyle(color = W.tx1, fontSize = 44.sp, fontWeight = FontWeight.Bold))
                     Spacer(GlanceModifier.width(6.dp))
                     Text(
-                        "${Units.distUnit} range" + (s.fuelPct?.let { " · fuel $it%" } ?: ""),
+                        if (s.barsOf > 0) "of ${s.barsOf} bars of fuel" else "${Units.distUnit} range" + (s.fuelPct?.let { " · fuel $it%" } ?: ""),
                         modifier = GlanceModifier.padding(bottom = 8.dp),
                         style = TextStyle(color = W.tx2, fontSize = 13.sp),
                     )
@@ -172,29 +174,34 @@ private class BikeWidget : PitwallWidget() {
     }
 
     private fun rangeDescription(s: Snapshot) =
-        (s.rangeKm?.let { "${Units.dist(it)} ${Units.distSpoken} range" } ?: "Range unknown") + (s.fuelPct?.let { ", fuel $it percent" } ?: "")
+        if (s.barsOf > 0) s.fuelBars?.let { "Fuel, $it of ${s.barsOf} bars" } ?: "Fuel unknown"
+        else (s.rangeKm?.let { "${Units.dist(it)} ${Units.distSpoken} range" } ?: "Range unknown") + (s.fuelPct?.let { ", fuel $it percent" } ?: "")
 }
 
 /** 2 × 2: a fuel ring and the range left. Opens Fuel. */
 private class FuelWidget : PitwallWidget() {
     @Composable override fun Content(s: Snapshot) {
-        val low = Settings(LocalContext.current).lowFuelAlertPct
+        val settings = Settings(LocalContext.current)
+        val bars = s.barsOf > 0
+        val low = if (bars) settings.lowFuelBars * 100 / s.barsOf else settings.lowFuelAlertPct
+        val pct = if (bars) s.fuelBars?.let { it * 100 / s.barsOf } else s.fuelPct
+        val isLow = if (bars) (s.fuelBars ?: s.barsOf) <= LOW_BARS else (s.fuelPct ?: 100) <= LOW_TONE_PCT
         Card(DeepLink.FUEL, centred = true) {
             Box(
-                GlanceModifier.size(96.dp).semantics { contentDescription = s.fuelPct?.let { "Fuel $it percent" } ?: "Fuel unknown" },
+                GlanceModifier.size(96.dp).semantics { contentDescription = if (bars) s.fuelBars?.let { "Fuel, $it of ${s.barsOf} bars" } ?: "Fuel unknown" else s.fuelPct?.let { "Fuel $it percent" } ?: "Fuel unknown" },
                 contentAlignment = Alignment.Center,
             ) {
-                Image(ImageProvider(fuelRing(s.fuelPct, low)), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
+                Image(ImageProvider(fuelRing(pct, low, isLow)), contentDescription = null, modifier = GlanceModifier.fillMaxSize())
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        s.fuelPct?.let { "$it%" } ?: "--",
-                        style = TextStyle(color = if ((s.fuelPct ?: 100) <= LOW_TONE_PCT) W.amber else W.tx1, fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                        s.fuelShort ?: "--",
+                        style = TextStyle(color = if (isLow) W.amber else W.tx1, fontSize = 24.sp, fontWeight = FontWeight.Bold),
                     )
                     Label(if (s.fuelFromDemo) "DEMO" else "FUEL")
                 }
             }
             Spacer(GlanceModifier.height(8.dp))
-            Text(s.rangeKm?.let { "${Units.distText(it)} left" } ?: "Range unknown", style = TextStyle(color = W.tx2, fontSize = 13.sp))
+            Text(if (bars) "bars of fuel" else s.rangeKm?.let { "${Units.distText(it)} left" } ?: "Range unknown", style = TextStyle(color = W.tx2, fontSize = 13.sp))
         }
     }
 }
@@ -241,7 +248,7 @@ private class FindBikeWidget : PitwallWidget() {
 private const val LOW_TONE_PCT = 15
 
 /** The fuel arc on a dark track, with a tick where the low-fuel alert sits. */
-private fun fuelRing(pct: Int?, lowPct: Int): Bitmap {
+private fun fuelRing(pct: Int?, lowPct: Int, low: Boolean): Bitmap {
     val px = 192
     val b = Bitmap.createBitmap(px, px, Bitmap.Config.ARGB_8888)
     val cv = Canvas(b)
@@ -251,7 +258,7 @@ private fun fuelRing(pct: Int?, lowPct: Int): Bitmap {
     paint.color = 0xFF24262C.toInt()
     cv.drawArc(r, 0f, 360f, false, paint)
     if (pct != null && pct > 0) {
-        paint.color = if (pct <= LOW_TONE_PCT) 0xFFFFB02B.toInt() else 0xFFD0FA40.toInt()
+        paint.color = if (low) 0xFFFFB02B.toInt() else 0xFFD0FA40.toInt()
         cv.drawArc(r, -90f, 360f * pct.coerceAtMost(100) / 100f, false, paint)
     }
     val a = Math.toRadians(-90.0 + 360.0 * lowPct / 100)

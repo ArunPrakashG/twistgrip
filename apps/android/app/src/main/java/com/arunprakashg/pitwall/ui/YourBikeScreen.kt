@@ -140,7 +140,10 @@ fun YourBikeScreen(
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(c.bg1).padding(18.dp)) {
             Canvas(Modifier.fillMaxWidth().height(110.dp).semantics { contentDescription = "Your ${model.shortName}" }) {
                 val w = size.height * BikeArt.W / BikeArt.H
-                with(BikeArt) { drawBike(Offset((size.width - w) / 2, 0f), w, c.accent, withFairing = model.id == Models.RR_310.id) }
+                with(BikeArt) {
+                    val at = Offset((size.width - w) / 2, 0f)
+                    if (model.sendsBars) drawScooter(at, w, c.accent) else drawBike(at, w, c.accent, withFairing = model.id == Models.RR_310.id)
+                }
             }
             Spacer(Modifier.height(14.dp))
             val (status, tone) = when {
@@ -208,7 +211,8 @@ fun YourBikeScreen(
                     String.format(Locale.US, "%,d", Units.dist(mine.sumOf { it.distanceKm }).toLong()), Units.distUnit.uppercase(),
                 )
             }
-            NavRow("Teach Twistgrip your bike", "${learned.done} of ${learned.total} controls learned", null, "open-learn", onOpenLearn)
+            // The checks are an Apache's controls, and a scooter sends none of them.
+            if (!model.sendsBars) NavRow("Teach Twistgrip your bike", "${learned.done} of ${learned.total} controls learned", null, "open-learn", onOpenLearn)
             // With one bike or none, the list would only repeat the card above, so adding one lives here.
             if (all.size < 2) AddBikeRow(empty = all.isEmpty(), onAddBike)
         }

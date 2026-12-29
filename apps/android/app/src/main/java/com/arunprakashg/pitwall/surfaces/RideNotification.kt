@@ -67,7 +67,10 @@ object RideNotification {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             // Fuel left, as a bar under the text; the status-bar chip is the ride-time chronometer.
-            .apply { s.fuelPct?.let { setProgress(100, it.coerceIn(0, 100), false) } }
+            .apply {
+                s.fuelPct?.let { setProgress(100, it.coerceIn(0, 100), false) }
+                if (s.barsOf > 0) s.fuelBars?.let { setProgress(s.barsOf, it.coerceIn(0, s.barsOf), false) }
+            }
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setRequestPromotedOngoing(true)

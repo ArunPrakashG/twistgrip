@@ -88,7 +88,8 @@ internal fun ModelPicker(modifier: Modifier = Modifier, pickedId: String? = null
         if (current.support == ModelProfile.Support.UNTESTED) {
             Note(
                 "Live data should work",
-                "Twistgrip follows TVS's own app for the ${current.shortName}, but nobody has ridden one with it yet. Cluster extras stay off.",
+                if (current.sendsBars) "Speed, revs, mode, battery and fuel should show, but nobody has tried a ${current.shortName} with Twistgrip yet. It sends no gear, no range and no tyre pressure."
+                else "Twistgrip follows TVS's own app for the ${current.shortName}, but nobody has ridden one with it yet. Cluster extras stay off.",
                 c.warn, "model-untested-note",
             )
         }

@@ -90,6 +90,19 @@ final class ContractTests: XCTestCase {
         }
     }
 
+    /// The scooters' frames have no checksum, so which ones count matters as much as what they say.
+    func testScootersMatchKotlin() throws {
+        var t = Telemetry()
+        var id = ""
+        for line in try lines("shared/protocol-fixtures/scooter.txt") {
+            let p = line.split(separator: " ", maxSplits: 3)
+            if String(p[0]) != id { t = Telemetry(); id = String(p[0]) }
+            XCTAssertEqual(FrameDecoder.decode(hex(p[3]), into: &t, at: Date(), model: Models.byID(id)), p[1] == "true", String(line))
+            XCTAssertEqual(t.values.map(String.init).joined(separator: ","), String(p[2]), String(line))
+        }
+        XCTAssertEqual(id, "ntorq")
+    }
+
     /// The keep-alive is the frame Twistgrip writes most; it must match Android byte for byte.
     func testKeepAliveMatchesKotlin() throws {
         for line in try lines("shared/protocol-fixtures/keep-alive.txt") {
@@ -98,6 +111,8 @@ final class ContractTests: XCTestCase {
             switch p[8] {
             case "CALL_STATE_AT_15": layout = .callStateAt15
             case "NO_CALL_STATE": layout = .noCallState
+            case "SCOOTER": layout = .scooter
+            case "ZEST": layout = .zest
             default: layout = .callStateAt18
             }
             let f = Frame.phoneStatus(hour24: Int(p[0])!, minute: Int(p[1])!, second: Int(p[2])!, day: Int(p[3])!,

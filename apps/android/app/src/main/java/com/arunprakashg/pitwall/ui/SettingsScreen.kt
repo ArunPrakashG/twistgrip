@@ -234,7 +234,7 @@ fun SettingsScreen(
                 IntegrationsRow(onOpenIntegrations)
                 NavRow(
                     "Your bike", null, Icons.Outlined.TwoWheeler, "open-your-bike",
-                    onOpenYourBike, trailing = "${learned.done}/${learned.total}",
+                    onOpenYourBike, trailing = if (model.sendsBars) null else "${learned.done}/${learned.total}",
                 )
                 if (model.clusterFeatures) {
                     NavRow("Calls and music", null, Icons.Outlined.MusicNote, "open-calls-music", onOpenCallsMusic)
@@ -385,7 +385,7 @@ private fun BikeCard(paired: Boolean, address: String?, link: LinkState, model: 
             Column(Modifier.weight(1f)) {
                 BasicText(if (paired) model.name else "Pair your bike", style = Pitwall.type.titleM.copy(color = if (paired) c.text1 else c.accent))
                 BasicText(
-                    if (paired) "Taught ${learned.done} of ${learned.total} controls" else "Turn the bike on, then pair once",
+                    if (!paired) "Turn the bike on, then pair once" else if (model.sendsBars) model.support.label else "Taught ${learned.done} of ${learned.total} controls",
                     style = rowSub().copy(fontSize = 13.sp),
                 )
             }
@@ -397,8 +397,10 @@ private fun BikeCard(paired: Boolean, address: String?, link: LinkState, model: 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 // ODO, as on the cluster: the full word breaks in two on a narrow phone with large text.
                 Reading("ODO", if (odo == Telemetry.UNKNOWN) "--" else String.format(Locale.US, "%,d", odo / 10), Modifier.weight(1f))
-                Reading("FUEL", if (fuel == Telemetry.UNKNOWN) "--" else "$fuel%", Modifier.weight(1f))
-                Reading("RANGE", if (range == Telemetry.UNKNOWN) "--" else "$range", Modifier.weight(1f))
+                val scooter = com.arunprakashg.pitwall.ui.common.rememberScooter()
+                if (scooter != null) Reading("FUEL", Live.barsOrLast().let { if (it == Telemetry.UNKNOWN) "--" else "$it of ${scooter.fuelBars}" }, Modifier.weight(1f))
+                else Reading("FUEL", if (fuel == Telemetry.UNKNOWN) "--" else "$fuel%", Modifier.weight(1f))
+                if (scooter == null) Reading("RANGE", if (range == Telemetry.UNKNOWN) "--" else "$range", Modifier.weight(1f))
             }
         }
     }

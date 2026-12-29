@@ -150,6 +150,7 @@ sealed interface Route {
     data object AlertSettings : Route
     /** Which of them are read out in the headset. */
     data object SpokenAlerts : Route
+    data object LowFuel : Route
     /** The forecast looked up when the bike comes on, off by default. */
     data object RainCheck : Route
     data object YourData : Route
@@ -231,7 +232,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, PlannedRoutes, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, PastLubes, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, SpokenAlerts, RainCheck, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, SpokenAlerts, LowFuel, RainCheck, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -465,7 +466,8 @@ fun AppShell(
                         Route.Experimental -> com.arunprakashg.pitwall.ui.cluster.ExperimentalScreen(
                             onBack = { back() }, onOpenDiagnostics = { go(Route.Diagnostics) }, modifier = pushed,
                         )
-                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed, onOpenSpoken = { go(Route.SpokenAlerts) }, onOpenRain = { go(Route.RainCheck) })
+                        Route.SpeedAlert, Route.AlertSettings -> AlertSettingsScreen(onBack = { back() }, modifier = pushed, onOpenSpoken = { go(Route.SpokenAlerts) }, onOpenRain = { go(Route.RainCheck) }, onOpenLowFuel = { go(Route.LowFuel) })
+                        Route.LowFuel -> com.arunprakashg.pitwall.ui.alerts.LowFuelScreen(onBack = { back() }, modifier = pushed)
                         Route.SpokenAlerts -> SpokenAlertsScreen(onBack = { back() }, modifier = pushed)
                         Route.RainCheck -> RainCheckScreen(onBack = { back() }, modifier = pushed)
                         Route.YourData -> YourDataScreen(onBack = { back() }, modifier = pushed)

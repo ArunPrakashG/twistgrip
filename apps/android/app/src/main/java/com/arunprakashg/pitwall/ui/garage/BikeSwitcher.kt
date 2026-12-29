@@ -134,7 +134,7 @@ private fun SwitchRow(b: Bike, current: Boolean, line: String, enabled: Boolean,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Canvas(Modifier.width(72.dp).height(72.dp * BikeArt.H / BikeArt.W)) {
-            with(BikeArt) { drawBike(Offset.Zero, size.width, c.accent, withFairing = model.id == Models.RR_310.id) }
+            with(BikeArt) { if (model.sendsBars) drawScooter(Offset.Zero, size.width, c.accent) else drawBike(Offset.Zero, size.width, c.accent, withFairing = model.id == Models.RR_310.id) }
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {

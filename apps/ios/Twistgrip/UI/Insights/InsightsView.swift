@@ -25,7 +25,7 @@ struct InsightsView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s20) {
-                ScreenHeader(title: "Insights", subtitle: "How you ride, from the bike's own speed, revs and gear.")
+                ScreenHeader(title: "Insights", subtitle: "How you ride, from the bike's own speed\(geared ? ", revs and gear" : " and revs").")
                 Picker("Month", selection: $lastMonth) {
                     Text("This month").tag(false)
                     Text("Last month").tag(true)
@@ -43,11 +43,14 @@ struct InsightsView: View {
                         RiderScoreCard(now: r, before: m.before, beforeName: Self.before(month).start.formatted(.dateTime.month(.wide))).id("score")
                     }
                     revs(d)
-                    shifting(d)
-                    slowing(d).id("slowing")
+                    // A scooter sends no gear and no brake, so there is nothing to say about either.
+                    if geared {
+                        shifting(d)
+                        slowing(d).id("slowing")
+                    }
                     stopping(d).id("stopping")
                     economy(d, fuelPrice: fuelPrice).id("economy")
-                    gearing(d).id("gearing")
+                    if geared { gearing(d).id("gearing") }
                     when(d).id("end")
                 } else {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 200)
@@ -71,6 +74,8 @@ struct InsightsView: View {
             if !Task.isCancelled { data = read }
         }
     }
+
+    private var geared: Bool { bike.bikes.active?.model.hasGears ?? true }
 
     // MARK: Sections
 

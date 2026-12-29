@@ -6,6 +6,7 @@ import SwiftUI
 /// One ride: its numbers, its route, and a replay that moves along the route second by second.
 struct RideDetailView: View {
     let ride: Ride
+    @Environment(BikeModel.self) private var bike
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(GroupUploads.self) private var uploads
@@ -91,14 +92,19 @@ struct RideDetailView: View {
         }
     }
 
+    /// Ridden on a scooter: no gear, and its bars are too coarse to say what one ride burned.
+    private var scooter: Bool { bike.bikes.all.first { $0.key == ride.bikeKey }?.model.sendsBars == true }
+
     private var summary: some View {
-        TileGrid(columns: 3) {
+        TileGrid(columns: scooter ? 2 : 3) {
             MetricTile(label: "Distance", value: Fmt.km(ride.distanceKm), unit: "km")
             MetricTile(label: "Time", value: Fmt.clock(ride.duration))
             MetricTile(label: "Average", value: String(format: "%.0f", ride.avgKmh), unit: "km/h")
             MetricTile(label: "Top", value: "\(ride.topSpeedKmh)", unit: "km/h")
-            MetricTile(label: "Fuel", value: litres.map { Fmt.about(String(format: "%.2f", $0)) }, unit: "L")
-            MetricTile(label: "Cost", value: (fuelPrice > 0 ? litres : nil).map { Fmt.about(Fmt.money($0 * fuelPrice)) })
+            if !scooter {
+                MetricTile(label: "Fuel", value: litres.map { Fmt.about(String(format: "%.2f", $0)) }, unit: "L")
+                MetricTile(label: "Cost", value: (fuelPrice > 0 ? litres : nil).map { Fmt.about(Fmt.money($0 * fuelPrice)) })
+            }
         }
     }
 
@@ -132,7 +138,7 @@ struct RideDetailView: View {
             .environment(\.colorScheme, .dark)
             HStack(spacing: Space.s16) {
                 readout(current.map { "\($0.speedKmh)" }, "km/h")
-                readout(current.map { $0.gear == 0 ? "N" : "\($0.gear)" }, "gear")
+                if !scooter { readout(current.map { $0.gear == 0 ? "N" : "\($0.gear)" }, "gear") }
                 readout(current.map { $0.rpm.formatted() }, "rpm")
             }
             .padding(Space.s12)

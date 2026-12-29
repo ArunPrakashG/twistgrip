@@ -125,11 +125,15 @@ private struct RideValues: View {
                 column("Distance") { Reading(value: Fmt.km(ride.distanceKm), unit: "km", font: Self.figure) }
                 if let kmpl = ride.saved?.kmPerLitre {
                     column("Mileage") { Reading(value: Fmt.about(Fmt.km(kmpl)), unit: "km/l", font: Self.figure) }
+                } else if let all = ride.barsOf {
+                    column("Fuel") { Reading(value: Fmt.int(ride.fuelBars), unit: "of \(all)", font: Self.figure) }
                 } else {
                     column("Fuel") { Reading(value: Fmt.int(ride.fuelPct), unit: "%", font: Self.figure) }
                 }
             }
-            if ride.saved == nil, let pct = ride.fuelPct {
+            if ride.saved == nil, let all = ride.barsOf, let n = ride.fuelBars {
+                FuelBars(bars: n, of: all, height: 6, empty: Pal.bg4).opacity(stale ? 0.45 : 1)
+            } else if ride.saved == nil, let pct = ride.fuelPct {
                 GeometryReader { g in
                     ZStack(alignment: .leading) {
                         Capsule().fill(Pal.bg4)

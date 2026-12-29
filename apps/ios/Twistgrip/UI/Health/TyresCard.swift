@@ -13,7 +13,7 @@ struct TyresCard: View {
     var body: some View {
         let front = bike.tyre(rear: false, at: now), rear = bike.tyre(rear: true, at: now)
         let none = front == nil && rear == nil
-        if !none || (bike.profile.frames != .ronin && (bike.source != .none || bike.hasPairedBike)) {
+        if !none || (bike.profile.frames == .apache && (bike.source != .none || bike.hasPairedBike)) {
             let live = front?.live == true || rear?.live == true
             VStack(alignment: .leading, spacing: Space.s12) {
                 SideBySide(alignment: .center) {

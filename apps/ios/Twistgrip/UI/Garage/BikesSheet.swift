@@ -115,7 +115,7 @@ private struct BikeRow: View {
         let shape = RoundedRectangle(cornerRadius: Space.card, style: .continuous)
         Button(action: pick) {
             HStack(spacing: Space.s12) {
-                if !large { BikeArtView(fuelPct: nil, highlight: false).frame(width: 72, height: 43) }
+                if !large { BikeArtView(fuelPct: nil, highlight: false, scooter: bike.model.sendsBars).frame(width: 72, height: 43) }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(bike.name).font(TGFont.button).foregroundStyle(Pal.tx1)
                     Text(line).font(TGFont.caption).foregroundStyle(Pal.tx2)

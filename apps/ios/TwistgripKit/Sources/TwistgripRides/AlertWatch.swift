@@ -16,6 +16,8 @@ public struct AlertSettings: Equatable, Sendable {
     public var indicatorS = 25
     public var fuel = true
     public var lowFuelPct = 10
+    /// The same on a scooter, which sends its fuel in bars.
+    public var lowFuelBars = 1
     public var stand = true
     public var battery = true
     public var mil = true
@@ -26,6 +28,7 @@ public struct AlertSettings: Equatable, Sendable {
 
     public static let indicatorSteps = [15, 20, 25, 30]
     public static let lowFuelSteps = [10, 15, 20, 25]
+    public static let lowFuelBarsSteps = [1, 2]
     public static let tyreLowSteps = [20, 22, 25, 28, 30, 32]
     public init() {}
 }
@@ -54,6 +57,11 @@ public final class AlertWatch {
     static let engineHotC = 105
     static let engineHotMs: Int64 = 20_000
     static let tyreLowMs: Int64 = 8_000
+    /// Fuel moves about in the tank, so a scooter's bars have to stay low this long.
+    static let lowBarsMs: Int64 = 10_000
+    public static let lowBarsDetail = "Fill up soon."
+    public static func bars(_ n: Int) -> String { n == 1 ? "1 bar" : "\(n) bars" }
+    public static func lowBarsTitle(_ n: Int) -> String { n == 0 ? "Fuel: no bars left" : "Fuel: \(bars(n)) left" }
     /// Above cranking, below any idle: the RTR 310 idles near 1,400 rpm.
     static let engineRunningRPM = 500
     /// How long the engine runs before a lit MIL counts. The bulb check ends within a few seconds of starting.
@@ -69,6 +77,7 @@ public final class AlertWatch {
     private var notChargingSince: Int64 = 0, notChargingFired = false
     private var lowBatterySince: Int64 = 0, lowBatteryFired = false
     private var milFired = false, runningSince: Int64 = 0
+    private var barsLowSince: Int64 = 0
     private var fuelFired = false, faultsFired = false, standFired = false
     private var hotSince: Int64 = 0, hotFired = false
     private var tyreSince: Int64 = 0, tyreFired = false
@@ -88,7 +97,7 @@ public final class AlertWatch {
         notChargingSince = 0; notChargingFired = false
         lowBatterySince = 0; lowBatteryFired = false
         milFired = false; runningSince = 0
-        fuelFired = false; faultsFired = false; standFired = false
+        fuelFired = false; barsLowSince = 0; faultsFired = false; standFired = false
         hotSince = 0; hotFired = false; tyreSince = 0; tyreFired = false
         overSince = 0; overPeak = 0
     }
@@ -186,6 +195,16 @@ public final class AlertWatch {
             let range = v[Field.rangeKm]
             fire(.fuelLow, .twistgrip, "Fuel at \(fuel)%", range > 0 ? "About \(range) km of range left" : "Range unknown")
         }
+
+        // A scooter's bars. It never says whether its stand is down, so they count while it rides.
+        let bars = v[Field.fuelBars]
+        if s.fuel, bars != unknown, bars <= s.lowFuelBars {
+            if speed > 0, barsLowSince == 0 { barsLowSince = now }
+            if speed > 0, !fuelFired, now - barsLowSince >= Self.lowBarsMs {
+                fuelFired = true
+                fire(.fuelLow, .twistgrip, Self.lowBarsTitle(bars), Self.lowBarsDetail)
+            }
+        } else if bars != unknown { barsLowSince = 0 }
 
         let faults = v[Field.sensorFaults]
         if faults > 0, !faultsFired {

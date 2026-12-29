@@ -57,14 +57,18 @@ struct CockpitView: View {
                 signalPanel(date, speed: live ? t.value(Field.speedKmh) : nil)
             } else {
                 note
-                IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
-                RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
-                         gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
-                    // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
-                    .frame(height: min(size.width - Space.s32, max(180, size.height - (grouped ? 462 : 450))))
-                // Whatever the group says takes the trace's place for a few seconds, so nothing else moves.
-                if note == nil { ThrottleTrace(samples: bike.throttleTrace, now: date, current: live ? t.value(Field.throttlePct) : nil) }
-                tiles(t, live: live)
+                if let s = bike.scooter {
+                    ScooterGauges(scooter: s, live: live, speedSize: min(150, max(72, (size.height - (note == nil ? 430 : 530)) * 0.75)))
+                } else {
+                    IndicatorRow(indicator: live ? t[Field.indicator] : Indicator.off, rpm: live ? t[Field.rpm] : 0)
+                    RevGauge(rpm: live ? max(0, t[Field.rpm]) : 0, speed: live ? t.value(Field.speedKmh) : nil,
+                             gear: live ? t.gear : nil, mode: live ? modeName(t) : nil, stale: !live)
+                        // Everything else takes about 450 pt; the gauge gets the rest, so the cockpit fits a 667 pt phone too.
+                        .frame(height: min(size.width - Space.s32, max(180, size.height - (grouped ? 462 : 450))))
+                    // Whatever the group says takes the trace's place for a few seconds, so nothing else moves.
+                    if note == nil { ThrottleTrace(samples: bike.throttleTrace, now: date, current: live ? t.value(Field.throttlePct) : nil) }
+                    tiles(t, live: live)
+                }
                 Spacer(minLength: 0)
                 HoldToLeave { dismiss() }
             }
@@ -193,6 +197,54 @@ struct CockpitView: View {
             MetricTile(label: "Fuel", value: live ? bike.fuel.pct.map(String.init) : nil, unit: "%",
                        color: (bike.fuel.pct ?? 100) <= 15 ? p.warn : p.tx1)
             MetricTile(label: "Top speed", value: live ? t.value(Field.topSpeedKmh).map(String.init) : nil, unit: "km/h")
+        }
+    }
+}
+
+/// A scooter's cockpit: the speed, the fuel in the bars it sends, and what else it says. No gear, indicators, range or
+/// red zone, because it sends none of them.
+private struct ScooterGauges: View {
+    @Environment(BikeModel.self) private var bike
+    @Environment(Recorder.self) private var recorder
+    @Environment(\.pal) private var p
+    let scooter: ModelProfile
+    let live: Bool
+    let speedSize: CGFloat
+
+    var body: some View {
+        let t = bike.telemetry
+        let bars = live ? t.value(Field.fuelBars) : nil
+        VStack(spacing: Space.s12) {
+            Spacer(minLength: 0)
+            VStack(spacing: 0) {
+                Text("Speed").labelStyle()
+                Text(live ? t.value(Field.speedKmh).map(String.init) ?? "–" : "–")
+                    .font(TGFont.archivo(speedSize, width: 66, weight: 700)).monospacedDigit()
+                    .foregroundStyle(live ? p.tx1 : p.tx4).contentTransition(.numericText())
+                Text("km/h").font(TGFont.bodyS).foregroundStyle(p.tx3)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(live ? t.value(Field.speedKmh).map { "\($0) kilometres an hour" } ?? "No speed" : "No speed")
+            Spacer(minLength: 0)
+            VStack(spacing: Space.s8) {
+                HStack {
+                    Text("Fuel").labelStyle()
+                    Spacer()
+                    Text(bars.map { "\($0) of \(scooter.fuelBars) bars" } ?? "–").font(TGFont.button).monospacedDigit()
+                        .foregroundStyle(bars.map { $0 <= FuelBars.low ? p.warn : p.tx1 } ?? p.tx4)
+                }
+                FuelBars(bars: bars, of: scooter.fuelBars)
+            }
+            .card(padding: Space.s12)
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("scooter-fuel")
+            LazyVGrid(columns: [GridItem(.flexible(), spacing: Space.s12), GridItem(.flexible())], spacing: Space.s12) {
+                MetricTile(label: "Revs", value: live ? t.value(Field.rpm)?.formatted() : nil, unit: "rpm")
+                MetricTile(label: "Mode", value: live ? t.value(Field.rideMode).map { $0 == 1 ? "Power" : "Eco" } : nil)
+                MetricTile(label: "Trip", value: recorder.current.map { Fmt.km($0.distanceKm) }, unit: "km")
+                MetricTile(label: "Battery", value: live ? bike.voltsText : nil, unit: "V",
+                           color: bike.charge == .notCharging ? p.danger : bike.charge == .low ? p.warn : p.tx1)
+            }
         }
     }
 }

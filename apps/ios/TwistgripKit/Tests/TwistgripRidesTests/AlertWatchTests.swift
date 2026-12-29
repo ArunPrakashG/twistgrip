@@ -26,6 +26,21 @@ final class AlertWatchTests: XCTestCase {
         (fromS..<(fromS + seconds)).flatMap { w.onFrame(t, nowMs: ms($0), fromBike: bike, settings: s).map(\.kind) }
     }
 
+    /// Fuel moves in a scooter's tank: a moment at one bar says nothing, ten seconds of it does, and only once.
+    func testAScootersBarsHaveToStayLow() {
+        let w = AlertWatch()
+        func at(_ bars: Int, _ fromS: Int, _ seconds: Int, speed: Int = 40) -> [AlertKind] {
+            run(w, frame([Field.fuelPct: Telemetry.unknown, Field.rangeKm: Telemetry.unknown, Field.fuelBars: bars, Field.speedKmh: speed]),
+                seconds: seconds, fromS: fromS)
+        }
+        XCTAssertEqual(at(2, 0, 30), [])
+        XCTAssertEqual(at(1, 30, 9), [])
+        XCTAssertEqual(at(2, 39, 1), [])
+        XCTAssertEqual(at(1, 40, 60), [.fuelLow])
+        XCTAssertEqual(AlertWatch.lowBarsTitle(1), "Fuel: 1 bar left")
+        XCTAssertEqual(AlertWatch.lowBarsTitle(0), "Fuel: no bars left")
+    }
+
     /// The demo ride leaves the left indicator on twice; nothing else is wrong with it. Its frames are Android's byte
     /// for byte, so Android's demo raises the same two (logged, never notified).
     func testDemoRideRaisesOnlyItsForgottenIndicator() {

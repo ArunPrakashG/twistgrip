@@ -51,7 +51,10 @@ final class AppServices {
         }
         let bikes = Bikes(context: container.mainContext)
         #if DEBUG
-        if inMemory, LaunchArgs.has("-previewBikes") { bikes.preview(switched: LaunchArgs.has("-previewSwitched")) }
+        let scooterBars = inMemory ? LaunchArgs.value("-previewScooter").flatMap(Int.init) : nil
+        if inMemory, LaunchArgs.has("-previewBikes") || scooterBars != nil {
+            bikes.preview(switched: LaunchArgs.has("-previewSwitched"), scooter: scooterBars != nil)
+        }
         #endif
         bike = BikeModel(bikes: bikes)
         recorder = Recorder(context: container.mainContext, bike: bike, location: location)
@@ -66,7 +69,10 @@ final class AppServices {
         if inMemory {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
-            if !LaunchArgs.has("-previewTyres") { bike.startDemo() }
+            if !LaunchArgs.has("-previewTyres"), !LaunchArgs.has("-previewScooter") { bike.startDemo() }
+            #if DEBUG
+            if let scooterBars { bike.previewScooter(bars: scooterBars) }
+            #endif
         }
 
         // Recording check on the real store: the same calls as "Explore with a demo bike" and the Garage's Stop.

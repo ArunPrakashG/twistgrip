@@ -11,6 +11,9 @@ struct RideActivityAttributes: ActivityAttributes {
         var distanceKm: Double
         var fuelPct: Int?
         var rangeKm: Int?
+        /// A scooter's fuel: this many of `barsOf` bars, in place of the percentage.
+        var fuelBars: Int?
+        var barsOf: Int?
         var demo: Bool
         /// Set once the ride is over.
         var saved: Saved?

@@ -75,7 +75,8 @@ final class LockScreenRide {
 
     private func state(_ ride: Ride, readAt: Date) -> RideActivityAttributes.ContentState {
         .init(start: ride.start, readAt: readAt, distanceKm: ride.distanceKm, fuelPct: bike.fuel.pct ?? ride.endFuelPct,
-              rangeKm: bike.fuel.rangeKm, demo: ride.demo)
+              rangeKm: bike.fuel.rangeKm, fuelBars: bike.scooter == nil ? nil : bike.telemetry.value(Field.fuelBars),
+              barsOf: bike.scooter?.fuelBars, demo: ride.demo)
     }
 
     /// The ride was kept (`ride`), or was too short to keep (nil).

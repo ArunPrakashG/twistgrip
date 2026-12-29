@@ -27,6 +27,11 @@ struct HealthView: View {
                     summary(good: good, bad: bad, of: checks.count, live: live, at: bike.lastFrameAt)
                     TyresCard(now: ctx.date)
                     ForEach(checks) { c in card(c) }
+                    if bike.scooter != nil {
+                        Text("Your scooter sends nothing about its engine light, sensors, temperature or service, so they aren't here.")
+                            .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, Space.s4)
+                    }
                 }
                 .padding(.horizontal, Space.s20)
                 .pageEnd()
@@ -41,6 +46,7 @@ struct HealthView: View {
     private func checks(_ t: Telemetry, live: Bool) -> [Check] {
         func v(_ f: Int) -> Int? { live ? t.value(f) : nil }
         let battery = v(Field.batteryV)
+        if bike.scooter != nil { return [batteryCheck(battery, engineOn: (v(Field.rpm) ?? 0) > 0)] }
         let mil = v(Field.mil)
         let faults = v(Field.sensorFaults)
         let service = v(Field.serviceDue)
@@ -61,16 +67,17 @@ struct HealthView: View {
     /// The same verdict as the alerts and Garage. Cranking and idling say nothing either way, so neither does this.
     private func batteryCheck(_ volts: Int?, engineOn: Bool) -> Check {
         let ok: Bool?, detail: String
+        let whole = bike.scooter == nil ? "Whole volts only; " : ""
         switch volts == nil ? .unknown : bike.charge {
         case .unknown: (ok, detail) = (nil, "No reading yet.")
-        case .resting: (ok, detail) = (true, "Engine off. Whole volts only; 12 V and up is a healthy resting battery.")
-        case .low: (ok, detail) = (false, "Engine off. Whole volts only; 11 V or less is a weak battery.")
+        case .resting: (ok, detail) = (true, "Engine off. \(whole)12 V and up is a healthy resting battery.")
+        case .low: (ok, detail) = (false, "Engine off. \(whole)11 V or less is a weak battery.")
         case .running: (ok, detail) = (nil, "Under 13 V at idle or while starting says little. Above 2,000 rpm for half a minute shows whether it charges.")
-        case .charging: (ok, detail) = (true, "Engine running. Whole volts only; 13 V and up means the bike is charging.")
+        case .charging: (ok, detail) = (true, "Engine running. \(whole)13 V and up means the bike is charging.")
         case .notCharging: (ok, detail) = (false, engineOn ? "Under 13 V with the engine above 2,000 rpm: the bike isn't charging it. Have it checked."
                                            : "It wasn't charging when the engine last ran. Have it checked.")
         }
-        return Check(id: "Battery", ok: ok, value: volts.map(String.init), unit: "V", detail: detail)
+        return Check(id: "Battery", ok: ok, value: volts == nil ? nil : bike.voltsText, unit: "V", detail: detail)
     }
 
     private func summary(good: Int, bad: Int, of all: Int, live: Bool, at: Date?) -> some View {

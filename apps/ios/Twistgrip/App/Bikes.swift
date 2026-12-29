@@ -21,7 +21,7 @@ final class Bikes {
     private static let activeKey = "activeBike"
     /// Kept for each bike by itself. The active bike's sit under these plain names, where the screens and rules read
     /// them; the others' wait under the name and the bike's key.
-    private static let ownSettings = [EngineTemp.prefKey, AlertPrefs.tyreLowPsi, AlertPrefs.lowFuelPct, TyreMemory.key]
+    private static let ownSettings = [EngineTemp.prefKey, AlertPrefs.tyreLowPsi, AlertPrefs.lowFuelPct, AlertPrefs.lowFuelBars, TyreMemory.key]
 
     init(context: ModelContext) {
         self.context = context
@@ -165,11 +165,12 @@ final class Bikes {
     }
 
     #if DEBUG
-    /// Three bikes to look at in the simulator, which has no Bluetooth to pair one with: `-previewBikes`.
-    func preview(switched: Bool) {
+    /// Three bikes to look at in the simulator, which has no Bluetooth to pair one with: `-previewBikes`. The first is a
+    /// scooter with `-previewScooter`.
+    func preview(switched: Bool, scooter: Bool) {
         let cal = Calendar.current, now = Date()
         let rows: [(String, ModelProfile, Date?)] = [
-            ("My RTR 310", Models.rtr310, cal.date(bySettingHour: 0, minute: 5, second: 0, of: now)),
+            scooter ? ("My Jupiter", Models.jupiter, now) : ("My RTR 310", Models.rtr310, cal.date(bySettingHour: 0, minute: 5, second: 0, of: now)),
             ("Amma's Ronin", Models.ronin, cal.date(byAdding: .day, value: -3, to: now)),
             ("Old RTR 180", Models.rtr160180, cal.date(byAdding: .day, value: -56, to: now)),
         ]

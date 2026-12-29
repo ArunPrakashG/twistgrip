@@ -137,7 +137,7 @@ struct ListRow<Trailing: View>: View {
     var body: some View {
         HStack(spacing: Space.s12) {
             if let systemImage {
-                Image(systemName: systemImage).foregroundStyle(Pal.tx2).frame(width: 24)
+                Image(systemName: systemImage).foregroundStyle(Pal.tx2).dynamicTypeSize(...DynamicTypeSize.xLarge).frame(width: 24)
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(TGFont.body).foregroundStyle(Pal.tx1).multilineTextAlignment(.leading)

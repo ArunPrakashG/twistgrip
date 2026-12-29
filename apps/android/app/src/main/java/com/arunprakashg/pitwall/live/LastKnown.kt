@@ -19,7 +19,7 @@ import com.arunprakashg.pitwall.protocol.Telemetry
 object LastKnown {
     private const val PREFS = "last_known"
     private const val WRITE_EVERY_MS = 10_000L
-    private val NAMES = setOf("odo", "fuel", "bars", "range", "battery", "service", "at")
+    private val NAMES = setOf("odo", "fuel", "bars", "range", "battery", "service", "at", "front_psi", "front_temp", "front_at", "rear_psi", "rear_temp", "rear_at")
 
     val odoDeciKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val fuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
@@ -30,6 +30,11 @@ object LastKnown {
     val serviceDue = mutableIntStateOf(Telemetry.UNKNOWN)
     /** Wall-clock time of the last reading; 0 = never connected. */
     val atMs = mutableLongStateOf(0L)
+
+    /** The tyres keep a time of their own: their sensors sleep until the wheels turn, so they can be older than the rest. */
+    internal val frontTyre = Tyre.Kept("front")
+    internal val rearTyre = Tyre.Kept("rear")
+    private val tyres = listOf(frontTyre, rearTyre)
 
     private var prefs: SharedPreferences? = null
     /** Whose readings these are: [Settings.bikeId]. */
@@ -52,6 +57,11 @@ object LastKnown {
         batteryV.intValue = p.getInt(own("battery"), Telemetry.UNKNOWN)
         serviceDue.intValue = p.getInt(own("service"), Telemetry.UNKNOWN)
         atMs.longValue = p.getLong(own("at"), 0L)
+        for (t in tyres) {
+            t.psi.intValue = p.getInt(own("${t.name}_psi"), Telemetry.UNKNOWN)
+            t.tempC.intValue = p.getInt(own("${t.name}_temp"), Telemetry.UNKNOWN)
+            t.atMs.longValue = p.getLong(own("${t.name}_at"), 0L)
+        }
         wroteMs = 0L
     }
 
@@ -77,12 +87,22 @@ object LastKnown {
         flush()
     }
 
+    /** The tyres as the real bike has them now, with each frame like [offer]; one it doesn't know keeps its old reading. */
+    @Synchronized
+    fun offerTyres(frontPsi: Int, frontTempC: Int, rearPsi: Int, rearTempC: Int, now: Long = System.currentTimeMillis()) {
+        val front = frontTyre.take(frontPsi, frontTempC, now)
+        val rear = rearTyre.take(rearPsi, rearTempC, now)
+        if ((front || rear) && now - wroteMs >= WRITE_EVERY_MS) flush(now)
+    }
+
     /** Write what we have now; called when the link drops so the last seconds are not lost. */
     @Synchronized
     fun flush(now: Long = System.currentTimeMillis()) {
         val p = prefs ?: return
         wroteMs = now
-        p.edit().putInt(own("odo"), odoDeciKm.intValue).putInt(own("fuel"), fuelPct.intValue).putInt(own("bars"), fuelBars.intValue).putInt(own("range"), rangeKm.intValue)
+        val e = p.edit()
+        for (t in tyres) e.putInt(own("${t.name}_psi"), t.psi.intValue).putInt(own("${t.name}_temp"), t.tempC.intValue).putLong(own("${t.name}_at"), t.atMs.longValue)
+        e.putInt(own("odo"), odoDeciKm.intValue).putInt(own("fuel"), fuelPct.intValue).putInt(own("bars"), fuelBars.intValue).putInt(own("range"), rangeKm.intValue)
             .putInt(own("battery"), batteryV.intValue).putInt(own("service"), serviceDue.intValue).putLong(own("at"), atMs.longValue).apply()
     }
 
@@ -117,6 +137,7 @@ object LastKnown {
 
     private fun unknown() {
         for (st in listOf(odoDeciKm, fuelPct, fuelBars, rangeKm, batteryV, serviceDue)) st.intValue = Telemetry.UNKNOWN
+        tyres.forEach { it.clear() }
         atMs.longValue = 0L
         wroteMs = 0L
     }

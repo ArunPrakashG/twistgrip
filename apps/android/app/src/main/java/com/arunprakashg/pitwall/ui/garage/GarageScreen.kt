@@ -77,6 +77,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -87,6 +88,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.ble.Pairing
@@ -97,6 +99,11 @@ import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.rememberScooter
+import com.arunprakashg.pitwall.ui.common.barsTone
+import com.arunprakashg.pitwall.ui.common.barsText
+import com.arunprakashg.pitwall.ui.common.LOW_BARS
+import com.arunprakashg.pitwall.ui.common.FuelBars
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
 import com.arunprakashg.pitwall.ui.common.Reads
 import com.arunprakashg.pitwall.ui.common.rememberLast
@@ -106,10 +113,12 @@ import com.arunprakashg.pitwall.designsystem.ReduceMotion
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.Space
 import com.arunprakashg.pitwall.designsystem.Touch
+import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.live.Charge
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
+import com.arunprakashg.pitwall.live.Tyre
 import com.arunprakashg.pitwall.protocol.ModelProfile
 import com.arunprakashg.pitwall.protocol.Models
 import com.arunprakashg.pitwall.protocol.Telemetry
@@ -226,8 +235,14 @@ fun GarageScreen(
             Spacer(Modifier.height(Space.xs))
         }
 
-        Tank(model, onOpenFuel)
-        Range()
+        val scooter = rememberScooter()
+        if (scooter != null) {
+            Scooter(onOpenFuel, scooter)
+            Bars(scooter)
+        } else {
+            Tank(model, onOpenFuel, onOpenHealth)
+            Range()
+        }
         Spacer(Modifier.height(14.dp))
         Chips(onOpenHealth, onOpenYourBike)
 
@@ -244,7 +259,7 @@ fun GarageScreen(
         }
 
         val learned = remember(model.id, Bikes.active.longValue) { settings.learn(model.id) }
-        val teach = model.support != ModelProfile.Support.VERIFIED && !learned.complete
+        val teach = model.support != ModelProfile.Support.VERIFIED && !model.sendsBars && !learned.complete
         if (teach || !model.clusterFeatures) {
             Spacer(Modifier.height(Space.s))
             GroupCard {
@@ -311,10 +326,11 @@ private fun rememberBeforeStand() = remember { derivedStateOf { Live.fuelFromBef
 
 /**
  * The bike in line art with a glass tank: the fuel shows as a level inside it. With no reading the tank is
- * dashed and empty; parked, the drawing dims and the level is the one read at key-off. Opens Fuel.
+ * dashed and empty; parked, the drawing dims and the level is the one read at key-off. Opens Fuel. Beside each wheel
+ * is its tyre's pressure, on a bike that sends one; those open Bike health.
  */
 @Composable
-private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
+private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit, onOpenHealth: () -> Unit) {
     val c = Pitwall.colors
     val fuel = Live.fuelOrLast()
     val range = Live.rangeOrLast()
@@ -334,94 +350,213 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit) {
         !known -> "Fuel tank, no reading yet"
         else -> "Fuel $fuel percent${if (low) ", low" else ""}, ${if (range == Telemetry.UNKNOWN) "range unknown" else "${Units.distText(range, " ")} range"}${if (keyOff) ", last read at key-off" else if (beforeStand) ", last read upright" else ""}"
     }
+    WithTyres(onOpenHealth) {
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .padding(top = Space.xxs)
+                .clip(Shapes.card)
+                .clickable(role = Role.Button, onClickLabel = "Open fuel", onClick = onOpenFuel)
+                .semantics(mergeDescendants = true) { contentDescription = words }
+                .testTag("garage-tank"),
+        ) {
+            // Capped in height so the last ride still clears the floating bar on a normal phone, even with the
+            // demo banner showing; the drawing centres in the width it leaves.
+            val k = bikeScale(maxWidth)
+            val left = (maxWidth - k * BikeArt.W) / 2
+            // The stage: a soft glow and floor rings under the bike, on its own layer so the fade at its edges (see
+            // drawStage) masks only the stage.
+            Canvas(
+                Modifier.fillMaxWidth().height(k * BikeArt.H)
+                    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                    .testTag("garage-bike-stage"),
+            ) {
+                val u = k.toPx()
+                drawStage(Offset(left.toPx() + u * BikeArt.W / 2, u * BikeArt.FLOOR_Y), u * BikeArt.W, c.accent, c.text2, if (stale) 0.55f else 1f)
+            }
+            Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H).graphicsLayer { alpha = if (stale) 0.55f else 1f }) {
+                val s = size.width / BikeArt.W
+                with(BikeArt) { drawBikeAround(Offset.Zero, size.width, c.accent) {
+                    val tank = BikeArt.tank
+                    val l = BikeArt.TANK_LEFT
+                    val r = BikeArt.TANK_RIGHT
+                    drawPath(tank, c.bg1, alpha = 0.6f)
+                    if (known) {
+                        val y = BikeArt.TANK_BOTTOM - (BikeArt.TANK_BOTTOM - BikeArt.TANK_TOP) * level
+                        clipPath(tank) {
+                            drawRect(
+                                Brush.verticalGradient(
+                                    0f to tone.copy(alpha = 0.75f),
+                                    1f to tone.copy(alpha = 0.28f),
+                                    startY = y, endY = BikeArt.TANK_BOTTOM + 2f,
+                                ),
+                                Offset(l, y), androidx.compose.ui.geometry.Size(r - l, BikeArt.H - y),   // the clip keeps it in the tank
+                            )
+                            val w = r - l
+                            val surface = Path().apply {
+                                moveTo(l, y); quadraticTo(l + w * 0.25f, y - 2.2f, l + w * 0.5f, y); quadraticTo(l + w * 0.75f, y + 2.2f, r, y)
+                            }
+                            drawPath(surface, tone, style = Stroke(1.4f))
+                        }
+                    }
+                    drawPath(tank, Brush.linearGradient(0f to c.text1.copy(alpha = 0.08f), 0.5f to Color.Transparent, start = Offset(l, BikeArt.TANK_TOP), end = Offset(r, BikeArt.TANK_BOTTOM)))
+                    drawPath(
+                        tank, if (known) c.text2 else c.text4,
+                        style = Stroke(1.5f, join = StrokeJoin.Round, pathEffect = if (known) null else PathEffect.dashPathEffect(floatArrayOf(3f, 3f))),
+                    )
+                    if (known) {
+                        // The leader from the tank's top up to the percentage, to the left, clear of the bars.
+                        val f = BikeArt.FUEL
+                        val lead = Path().apply { moveTo(f.x, f.y); lineTo(f.x - 12f, f.y - 18f); lineTo(f.x - 32f, f.y - 18f) }
+                        drawPath(lead, tone, alpha = 0.55f, style = Stroke(1f / s * 1.dp.toPx()))
+                    }
+                } }
+                if (fairing) with(BikeArt) { drawFairing(Offset.Zero, size.width, c.accent) }
+            }
+            if (known) {
+                val f = BikeArt.FUEL
+                // Ends where the leader turns and grows to the left, over the seat, when it is long or the text is large.
+                val end = left + k * (f.x - 12f)
+                Layout(
+                    content = {
+                        BasicText(
+                            "$fuel%" + if (low) " · low" else "",
+                            Modifier.testTag("garage-tank-level"),
+                            style = Pitwall.type.numM.copy(fontSize = 20.sp, lineHeight = 22.sp, color = tone),
+                            maxLines = 1,
+                        )
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = k * (f.y - 19f))
+                        .graphicsLayer { this.alpha = if (stale) 0.7f else 1f },
+                ) { measurables, constraints ->
+                    // Measured at its own height: on a small drawing with large text it may reach a little below the
+                    // leader's end rather than be cut.
+                    val p = measurables.first().measure(Constraints(maxWidth = constraints.maxWidth))
+                    val x = (end.roundToPx() - p.width).coerceAtLeast(0)
+                    val h = maxOf(constraints.minHeight, p.height)
+                    layout(constraints.maxWidth, h) { p.place(x, h - p.height) }
+                }
+            }
+        }
+    }
+}
+
+/** A scooter in the bike's place. Its fuel is bars, so there is no level to draw in it: they are under it. Opens Fuel. */
+@Composable
+private fun Scooter(onOpenFuel: () -> Unit, scooter: ModelProfile) {
+    val c = Pitwall.colors
+    val bars = Live.barsOrLast()
+    val keyOff by rememberShowingLast()
+    val words = if (bars == Telemetry.UNKNOWN) "Fuel, no reading yet" else "Fuel, ${barsText(bars, scooter.fuelBars)}${if (bars <= LOW_BARS) ", low" else ""}${if (keyOff) ", last read at key-off" else ""}"
     BoxWithConstraints(
-        Modifier
-            .fillMaxWidth()
-            .padding(top = Space.xxs)
-            .clip(Shapes.card)
+        Modifier.fillMaxWidth().padding(top = Space.xxs).clip(Shapes.card)
             .clickable(role = Role.Button, onClickLabel = "Open fuel", onClick = onOpenFuel)
             .semantics(mergeDescendants = true) { contentDescription = words }
             .testTag("garage-tank"),
     ) {
-        // Capped in height so the last ride still clears the floating bar on a normal phone, even with the
-        // demo banner showing; the drawing centres in the width it leaves.
-        val k = minOf(maxWidth / BikeArt.W, MAX_BIKE_HEIGHT / BikeArt.H)
+        val k = bikeScale(maxWidth)
         val left = (maxWidth - k * BikeArt.W) / 2
-        // The stage: a soft glow and floor rings under the bike, on its own layer so the fade at its edges (see
-        // drawStage) masks only the stage.
-        Canvas(
-            Modifier.fillMaxWidth().height(k * BikeArt.H)
-                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-                .testTag("garage-bike-stage"),
-        ) {
+        Canvas(Modifier.fillMaxWidth().height(k * BikeArt.H).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
             val u = k.toPx()
-            drawStage(Offset(left.toPx() + u * BikeArt.W / 2, u * BikeArt.FLOOR_Y), u * BikeArt.W, c.accent, c.text2, if (stale) 0.55f else 1f)
+            drawStage(Offset(left.toPx() + u * BikeArt.W / 2, u * BikeArt.FLOOR_Y), u * BikeArt.W, c.accent, c.text2, if (keyOff) 0.55f else 1f)
         }
-        Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H).graphicsLayer { alpha = if (stale) 0.55f else 1f }) {
-            val s = size.width / BikeArt.W
-            with(BikeArt) { drawBikeAround(Offset.Zero, size.width, c.accent) {
-                val tank = BikeArt.tank
-                val l = BikeArt.TANK_LEFT
-                val r = BikeArt.TANK_RIGHT
-                drawPath(tank, c.bg1, alpha = 0.6f)
-                if (known) {
-                    val y = BikeArt.TANK_BOTTOM - (BikeArt.TANK_BOTTOM - BikeArt.TANK_TOP) * level
-                    clipPath(tank) {
-                        drawRect(
-                            Brush.verticalGradient(
-                                0f to tone.copy(alpha = 0.75f),
-                                1f to tone.copy(alpha = 0.28f),
-                                startY = y, endY = BikeArt.TANK_BOTTOM + 2f,
-                            ),
-                            Offset(l, y), androidx.compose.ui.geometry.Size(r - l, BikeArt.H - y),   // the clip keeps it in the tank
-                        )
-                        val w = r - l
-                        val surface = Path().apply {
-                            moveTo(l, y); quadraticTo(l + w * 0.25f, y - 2.2f, l + w * 0.5f, y); quadraticTo(l + w * 0.75f, y + 2.2f, r, y)
-                        }
-                        drawPath(surface, tone, style = Stroke(1.4f))
-                    }
-                }
-                drawPath(tank, Brush.linearGradient(0f to c.text1.copy(alpha = 0.08f), 0.5f to Color.Transparent, start = Offset(l, BikeArt.TANK_TOP), end = Offset(r, BikeArt.TANK_BOTTOM)))
-                drawPath(
-                    tank, if (known) c.text2 else c.text4,
-                    style = Stroke(1.5f, join = StrokeJoin.Round, pathEffect = if (known) null else PathEffect.dashPathEffect(floatArrayOf(3f, 3f))),
-                )
-                if (known) {
-                    // The leader from the tank's top up to the percentage, to the left, clear of the bars.
-                    val f = BikeArt.FUEL
-                    val lead = Path().apply { moveTo(f.x, f.y); lineTo(f.x - 12f, f.y - 18f); lineTo(f.x - 32f, f.y - 18f) }
-                    drawPath(lead, tone, alpha = 0.55f, style = Stroke(1f / s * 1.dp.toPx()))
-                }
-            } }
-            if (fairing) with(BikeArt) { drawFairing(Offset.Zero, size.width, c.accent) }
+        Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H).graphicsLayer { alpha = if (keyOff) 0.55f else 1f }) {
+            with(BikeArt) { drawScooter(Offset.Zero, size.width, c.accent) }
         }
-        if (known) {
-            val f = BikeArt.FUEL
-            // Ends where the leader turns and grows to the left, over the seat, when it is long or the text is large.
-            val end = left + k * (f.x - 12f)
-            Layout(
-                content = {
-                    BasicText(
-                        "$fuel%" + if (low) " · low" else "",
-                        Modifier.testTag("garage-tank-level"),
-                        style = Pitwall.type.numM.copy(fontSize = 20.sp, lineHeight = 22.sp, color = tone),
-                        maxLines = 1,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = k * (f.y - 19f))
-                    .graphicsLayer { this.alpha = if (stale) 0.7f else 1f },
-            ) { measurables, constraints ->
-                // Measured at its own height: on a small drawing with large text it may reach a little below the
-                // leader's end rather than be cut.
-                val p = measurables.first().measure(Constraints(maxWidth = constraints.maxWidth))
-                val x = (end.roundToPx() - p.width).coerceAtLeast(0)
-                val h = maxOf(constraints.minHeight, p.height)
-                layout(constraints.maxWidth, h) { p.place(x, h - p.height) }
+    }
+}
+
+/** A scooter's fuel in the bars it sends, in the place of the range. */
+@Composable
+private fun Bars(scooter: ModelProfile) {
+    val c = Pitwall.colors
+    val bars = Live.barsOrLast()
+    val keyOff by rememberShowingLast()
+    val known = bars != Telemetry.UNKNOWN
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, start = Space.xxs, end = Space.xxs).testTag("garage-bars")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.LocalGasStation, contentDescription = null, tint = if (known && !keyOff) barsTone(bars, c.accent, c.warn) else c.text3, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(6.dp))
+            BasicText(if (known) "$bars" else "—", style = Pitwall.type.numL.copy(color = if (keyOff) c.text2 else barsTone(bars, c.text1, c.warn)), maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            BasicText(
+                if (known) "of ${scooter.fuelBars} bars of fuel" else "No fuel reading yet",
+                Modifier.weight(1f, fill = false), style = Pitwall.type.body.copy(fontSize = 17.sp, lineHeight = 22.sp, color = c.text2),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        FuelBars(bars, scooter.fuelBars, Modifier.graphicsLayer { alpha = if (keyOff) 0.55f else 1f }, height = 8.dp)
+    }
+    if (keyOff) KeyOffNote()
+}
+
+/** The drawing's size and place in the width it is given: capped in height, centred. */
+private fun bikeScale(width: Dp) = minOf(width / BikeArt.W, MAX_BIKE_HEIGHT / BikeArt.H)
+
+/**
+ * [bike] with each tyre's pressure outside its wheel, on the floor's line. Where the text is too wide for the space
+ * there, on a narrow phone or at a large text size, both go in a row under the wheels.
+ */
+@Composable
+private fun WithTyres(onOpenHealth: () -> Unit, bike: @Composable () -> Unit) {
+    val rear = Tyre.of(rear = true)
+    val front = Tyre.of(rear = false)
+    val context = LocalContext.current
+    val alertPsi = Settings(context).tyreLowPsi
+    Layout(
+        content = {
+            bike()
+            if (rear != null) TyreLabel("Rear", rear, alertPsi, onOpenHealth, Modifier.layoutId("rear"))
+            if (front != null) TyreLabel("Front", front, alertPsi, onOpenHealth, Modifier.layoutId("front"))
+        },
+    ) { measurables, constraints ->
+        val loose = Constraints(maxWidth = constraints.maxWidth / 2)
+        val labels = measurables.drop(1).map { it.layoutId to it.measure(loose) }
+        val drawn = measurables.first().measure(constraints.copy(minHeight = 0))
+        val w = constraints.maxWidth
+        val k = bikeScale(w.toDp())
+        val left = (w.toDp() - k * BikeArt.W) / 2
+        val floor = (Space.xxs + k * BikeArt.FLOOR_Y).roundToPx()
+        val gap = 4.dp.roundToPx()
+        val room = (left + k * BikeArt.REAR_LEFT).roundToPx() - gap
+        val beside = labels.all { it.second.width <= room }
+        val under = if (beside || labels.isEmpty()) 0 else labels.maxOf { it.second.height } + gap
+        layout(w, drawn.height + under) {
+            drawn.place(0, 0)
+            labels.forEach { (id, p) ->
+                val isRear = id == "rear"
+                val centre = (left + k * (if (isRear) BikeArt.REAR_X else BikeArt.FRONT_X)).roundToPx()
+                val x = if (beside) (if (isRear) room - p.width else w - room) else (centre - p.width / 2).coerceIn(0, w - p.width)
+                p.place(x, if (beside) floor - p.height else drawn.height + gap)
             }
         }
+    }
+}
+
+/** "REAR", "33 psi", and a word when it's low or older than what is live around it. */
+@Composable
+private fun TyreLabel(name: String, t: Tyre, alertPsi: Int, onOpen: () -> Unit, modifier: Modifier) {
+    val c = Pitwall.colors
+    val low = t.low(alertPsi)
+    val said = "$name tyre ${t.psi} psi${if (low) ", low" else ""}${if (t.live) "" else ", last read ${Clock.at(t.atMs)}"}"
+    Column(
+        modifier.heightIn(min = Touch.standard).clip(Shapes.card)
+            .clickable(role = Role.Button, onClickLabel = "Open bike health", onClick = onOpen)
+            .semantics(mergeDescendants = true) { contentDescription = said }
+            .testTag("garage-tyre-${name.lowercase(Locale.UK)}")
+            .graphicsLayer { alpha = if (t.live) 1f else 0.7f }
+            .padding(horizontal = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        DataLabel(name, color = c.text3)
+        Row(verticalAlignment = Alignment.Bottom) {
+            BasicText("${t.psi}", style = Pitwall.type.numM.copy(fontSize = 20.sp, lineHeight = 22.sp, color = if (low) c.warn else if (t.live) c.text1 else c.text2), maxLines = 1)
+            BasicText("\u00A0psi", Modifier.padding(bottom = 2.dp), style = Pitwall.type.callout.copy(fontSize = 11.sp, lineHeight = 14.sp, color = c.text3), maxLines = 1)
+        }
+        if (low) DataLabel("Low", color = c.warn)
+        else if (!t.live && Live.source == Source.Bike) DataLabel("Earlier", color = c.text3)
     }
 }
 
@@ -451,13 +586,7 @@ private fun Range() {
         )
     }
     if (keyOff) {
-        val at = LastKnown.atMs.longValue
-        val words = if (at > 0 && System.currentTimeMillis() - at < 24 * 3_600_000L) Clock.time(at) else LastKnown.ago()
-        BasicText(
-            "Last read at key-off" + (words?.let { ", $it" } ?: ""),
-            Modifier.padding(horizontal = Space.xxs).testTag("garage-last-read"),
-            style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text3),
-        )
+        KeyOffNote()
     } else if (beforeStand) {
         BasicText(
             "On the side stand. Last upright reading",
@@ -465,6 +594,19 @@ private fun Range() {
             style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text3),
         )
     }
+}
+
+/** When the reading above was taken. */
+@Composable
+private fun KeyOffNote() {
+    val c = Pitwall.colors
+    val at = LastKnown.atMs.longValue
+    val words = if (at > 0 && System.currentTimeMillis() - at < 24 * 3_600_000L) Clock.time(at) else LastKnown.ago()
+    BasicText(
+        "Last read at key-off" + (words?.let { ", $it" } ?: ""),
+        Modifier.padding(horizontal = Space.xxs).testTag("garage-last-read"),
+        style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text3),
+    )
 }
 
 /** Battery and engine open Health; the odometer opens Your bike. Each is an icon and its value, with the unit. */

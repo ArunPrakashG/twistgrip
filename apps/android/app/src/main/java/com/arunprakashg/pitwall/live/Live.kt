@@ -223,6 +223,7 @@ object Live {
                 if (uprightSure) uprightRangeKm.intValue else Telemetry.UNKNOWN, batteryV.intValue, serviceDueKm.intValue,
                 bars = fuelBars.intValue,
             )
+            LastKnown.offerTyres(tpmsFrontPsi.intValue, tpmsFrontTempC.intValue, tpmsRearPsi.intValue, tpmsRearTempC.intValue)
         }
     }
 

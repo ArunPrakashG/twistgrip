@@ -129,13 +129,13 @@ class Settings(context: Context) {
         set(v) = p.edit().putBoolean("alert_engine", v).apply()
 
     var alertTyre: Boolean
-        get() = p.getBoolean("alert_tyre", true)
-        set(v) = p.edit().putBoolean("alert_tyre", v).apply()
+        get() = p.getBoolean(KEY_ALERT_TYRE, true)
+        set(v) = p.edit().putBoolean(KEY_ALERT_TYRE, v).apply()
 
     /** Pressure under this, in psi, raises the low-tyre alert. */
     var tyreLowPsi: Int
-        get() = p.getInt("tyre_low_psi", 25)
-        set(v) = p.edit().putInt("tyre_low_psi", v).apply()
+        get() = p.getInt(KEY_TYRE_LOW_PSI, TYRE_LOW_PSI)
+        set(v) = p.edit().putInt(KEY_TYRE_LOW_PSI, v).apply()
 
     /** Odometer km when the chain was last lubed; null = never logged. Kept beside [chainLubes], as it is read on every frame. */
     val chainLubeKm: Float?
@@ -630,6 +630,10 @@ class Settings(context: Context) {
         const val KEY_ALERT_MIL = "alert_mil"
         const val KEY_ALERT_FUEL = "alert_fuel"
         const val KEY_ALERT_SERVICE = "alert_service"
+        const val KEY_ALERT_TYRE = "alert_tyre"
+        const val KEY_TYRE_LOW_PSI = "tyre_low_psi"
+        const val TYRE_LOW_PSI = 25
+        val TYRE_LOW_STEPS = listOf(20, 22, 25, 28, 30, 32)
         const val KEY_ALERT_WALKED_AWAY = "alert_walked_away"
         const val KEY_ALERT_KEY_REMINDER = "alert_key_reminder"
         const val KEY_ALERT_STAND = "alert_stand"

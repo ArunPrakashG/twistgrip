@@ -90,6 +90,8 @@ object Watch {
             Threshold(Settings.KEY_INDICATOR_S, Settings.INDICATOR_S_STEPS, 25, " s")),
         Rule(AlertKind.FUEL_LOW, "Low fuel", "Tank below this level, read upright", AlertSource.PITWALL, Settings.KEY_ALERT_FUEL,
             Threshold(Settings.KEY_LOW_FUEL_PCT, Settings.LOW_FUEL_STEPS, 10, "%")),
+        Rule(AlertKind.TYRE_LOW, "Low tyre pressure", "On a bike with tyre sensors, while you ride", AlertSource.PITWALL, Settings.KEY_ALERT_TYRE,
+            Threshold(Settings.KEY_TYRE_LOW_PSI, Settings.TYRE_LOW_STEPS, Settings.TYRE_LOW_PSI, " psi")),
         Rule(AlertKind.STAND, "Side stand down", "Still down once the bike is moving", AlertSource.PITWALL, Settings.KEY_ALERT_STAND),
         Rule(AlertKind.BATTERY_LOW, "Weak battery", "Not charging, or 11 V or less for 15 s, engine off", AlertSource.PITWALL, Settings.KEY_ALERT_BATTERY),
         Rule(AlertKind.SERVICE, "Service due", "${Units.distText(SERVICE_WARN_KM, " ")} before it's due, and when the chain needs lube", AlertSource.PITWALL, Settings.KEY_ALERT_SERVICE),
@@ -103,7 +105,7 @@ object Watch {
      * ("Fuel at 9%") and the tyre's side, so they can't name a group.
      */
     fun groupName(kind: String, title: String): String =
-        if (kind == AlertKind.TYRE_LOW) "Tyre low" else rules.firstOrNull { it.kind == kind }?.name ?: title.substringBefore(':')
+        rules.firstOrNull { it.kind == kind }?.name ?: title.substringBefore(':')
 
     @Volatile private var app: Context? = null
     private var hotSince = 0L

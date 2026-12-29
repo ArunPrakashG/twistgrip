@@ -25,6 +25,7 @@ object Cluster {
 
     private const val QUEUE_MAX = 16
     private const val LOG_MAX = 30
+    private val LATEST_ONLY = listOf(ClusterFrames.ID_NAV, ClusterFrames.ID_MUSIC_TITLE, ClusterFrames.ID_MUSIC_ARTIST, ClusterFrames.ID_MUSIC_ALBUM).map { it.toByte() }
 
     private val queue = ArrayDeque<ByteArray>()
     private val _sent = MutableStateFlow<List<Sent>>(emptyList())
@@ -64,8 +65,8 @@ object Cluster {
 
     private fun enqueue(frame: ByteArray) {
         synchronized(queue) {
-            // Only the latest step matters, and on a slow link repeats must not push a caller out.
-            if (frame[1] == ClusterFrames.ID_NAV.toByte()) queue.removeAll { it[1] == frame[1] }
+            // Only the latest step and song matter, and on a slow link repeats must not push a caller out.
+            if (frame[1] in LATEST_ONLY) queue.removeAll { it[1] == frame[1] }
             if (queue.size >= QUEUE_MAX) queue.removeFirst()   // stale nav or caller frames, newest wins
             queue.addLast(frame.copyOf())
         }

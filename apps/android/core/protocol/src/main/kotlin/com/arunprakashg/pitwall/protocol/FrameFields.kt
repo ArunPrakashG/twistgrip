@@ -89,7 +89,7 @@ object FrameFields {
                 Field("Voice assistant", 16, 16, if (u8(f, 16) != 0) "active" else "idle"),
             )
             start == Frame.START_CLUSTER && id in TEXT_IDS -> {
-                val max = if (id == ClusterFrames.ID_MUSIC_TITLE || id == ClusterFrames.ID_MUSIC_ARTIST) ClusterFrames.MUSIC_TEXT_MAX else ClusterFrames.TEXT_MAX
+                val max = if (id == ClusterFrames.ID_MUSIC_TITLE || id == ClusterFrames.ID_MUSIC_ARTIST || id == ClusterFrames.ID_MUSIC_ALBUM) ClusterFrames.MUSIC_TEXT_MAX else ClusterFrames.TEXT_MAX
                 listOf(Field(TEXT_IDS.getValue(id), 2, 1 + max, "\"" + String(f, 2, max, Charsets.US_ASCII).trimEnd('\u0000') + "\""))
             }
             start == Frame.START_CLUSTER && id == ClusterFrames.ID_MUSIC_STATE -> listOf(
@@ -137,6 +137,7 @@ object FrameFields {
         ClusterFrames.ID_CALLER to "Caller",
         ClusterFrames.ID_MUSIC_TITLE to "Title",
         ClusterFrames.ID_MUSIC_ARTIST to "Artist",
+        ClusterFrames.ID_MUSIC_ALBUM to "Album",
         ClusterFrames.ID_RIDER_NAME to "Rider name",
         ClusterFrames.ID_CUSTOM_TEXT to "Message",
     )

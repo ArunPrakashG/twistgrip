@@ -22,6 +22,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 
 /**
@@ -70,6 +73,11 @@ object Calls {
     private var appGone: Job? = null
     private var testing = false
     @Volatile private var lastHandlebar = Handlebar.NONE
+
+    private val _busy = MutableStateFlow(false)
+
+    /** A call rings or is up. The cluster shows the caller where the song goes, so [Labs] keeps quiet meanwhile. */
+    val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
     /** True when any part of the call feature is switched on, so phone state matters. */
     fun wanted(s: Settings) = s.callsOnCluster || s.clusterHandlebar || s.clusterMissed
@@ -146,7 +154,7 @@ object Calls {
         val cb = object : TelephonyCallback(), TelephonyCallback.CallStateListener {
             override fun onCallStateChanged(state: Int) {
                 BikeLog.i(TAG, "call state $state (listener)")
-                if (!wanted(Settings(app))) return   // every call switch off since the service started
+                if (!wanted(Settings(app))) { _busy.value = false; return }   // every call switch off since the service started
                 onState(app, when (state) {
                     TelephonyManager.CALL_STATE_RINGING -> TelephonyManager.EXTRA_STATE_RINGING
                     TelephonyManager.CALL_STATE_OFFHOOK -> TelephonyManager.EXTRA_STATE_OFFHOOK
@@ -169,6 +177,7 @@ object Calls {
         // The cluster only learns that the phone is ringing from the caller frame, so answering from the handlebar needs it too.
         val showCaller = testing || s.callsOnCluster || s.clusterHandlebar || appRings()
         val countMissed = testing || s.clusterMissed
+        _busy.value = state != TelephonyManager.EXTRA_STATE_IDLE
         when (state) {
             TelephonyManager.EXTRA_STATE_RINGING -> {
                 if (!ringing) {

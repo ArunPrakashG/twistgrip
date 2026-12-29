@@ -126,6 +126,7 @@ class GarageFlowTest {
         settings.bikeName = "RTR 310"
         runBlocking { Bikes.ensure(freshApp.context) }
         LastKnown.offer(odo = 120_060, fuel = 40, range = 120, battery = 12, service = 0, now = parkedAt)
+        LastKnown.offerTyres(frontPsi = 33, frontTempC = 29, rearPsi = 36, rearTempC = 31, now = parkedAt)
         rule.activityRule.scenario.recreate()
 
         // Parked: the dot says so, the drawing keeps the key-off level, and the line under the range says when.
@@ -170,6 +171,7 @@ class GarageFlowTest {
         settings.bikeAddress = "02:00:00:31:00:01"
         runBlocking { Bikes.ensure(freshApp.context) }
         LastKnown.offer(odo = 120_060, fuel = 40, range = 120, battery = 12, service = 0, now = parkedAt)
+        LastKnown.offerTyres(frontPsi = 33, frontTempC = 29, rearPsi = 36, rearTempC = 31, now = parkedAt)
         rule.activityRule.scenario.recreate()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("garage-last-ride").fetchSemanticsNodes().isNotEmpty() }
         val ride = rule.onNodeWithTag("garage-last-ride").fetchSemanticsNode().boundsInRoot
@@ -185,6 +187,7 @@ class GarageFlowTest {
         runBlocking { Bikes.ensure(freshApp.context) }
         // A big odometer and the engine light on: the widest chips there are.
         LastKnown.offer(odo = 1_234_567, fuel = 12, range = 38, battery = 11, service = 0, now = parkedAt)
+        LastKnown.offerTyres(frontPsi = 21, frontTempC = 29, rearPsi = 20, rearTempC = 31, now = parkedAt)
         RuntimeEnvironment.setFontScale(1.3f)
         rule.activityRule.scenario.recreate()
         Live.mil.intValue = 1
@@ -202,7 +205,7 @@ class GarageFlowTest {
         fun overlap(a: Rect, b: Rect) = a.left < b.right - 1f && b.left < a.right - 1f && a.top < b.bottom - 1f && b.top < a.bottom - 1f
 
         // Scroll each part into view, then check every line of text in it.
-        for (tag in listOf("garage-tank", "garage-range", "chip-battery", "chip-engine", "chip-odometer", "ride-status",
+        for (tag in listOf("garage-tank", "garage-tyre-rear", "garage-tyre-front", "garage-range", "chip-battery", "chip-engine", "chip-odometer", "ride-status",
             "tool-launch", "tool-trips", "tool-records", "tool-find-bike", "garage-learn", "garage-last-ride")) {
             rule.onNodeWithTag(tag).performScrollTo()
             val outer = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot

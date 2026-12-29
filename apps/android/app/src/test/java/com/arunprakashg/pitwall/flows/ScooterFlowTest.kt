@@ -17,7 +17,7 @@ import com.arunprakashg.pitwall.alerts.Voice
 import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.audio.Helmet
 import com.arunprakashg.pitwall.data.Bikes
-import com.arunprakashg.pitwall.data.PitwallDb
+import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.garage.FillUp
 import com.arunprakashg.pitwall.live.Live
@@ -167,6 +167,18 @@ class ScooterFlowTest {
         assertNull(s.fuelPct)
         assertNull(s.rangeKm)
         assertTrue(rideLine(s).endsWith("fuel 4 of 6 bars"))
+    }
+
+    @Test fun bikeHealthLeavesOutWhatAScooterNeverSends() {
+        says(4)
+        rule.onNodeWithTag("chip-engine").assertDoesNotExist()
+        rule.onNodeWithTag("chip-battery").scrollTap()
+        rule.onNodeWithTag("health-overview").assertExists()
+        rule.onNode(hasText("OF 2 NORMAL", substring = true), useUnmergedTree = true).assertExists()
+        rule.onNode(hasText("14.1 V"), useUnmergedTree = true).assertExists()
+        listOf("chain", "Chain", "whole volts only", "Engine temperature", "Sensors & lamps", "ENGINE LIGHT").forEach {
+            rule.onAllNodes(hasText(it, substring = true), useUnmergedTree = true).assertCountEquals(0)
+        }
     }
 
     /** Large text on a narrow phone: the cockpit, the Fuel page and the low fuel page keep every word. */

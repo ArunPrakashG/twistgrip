@@ -143,6 +143,7 @@ In `core/designsystem/.../component/`. Use these before writing a new one.
 | `SectionCard` | A `bg1` card |
 | `HoldButton` | Press and hold to confirm. `rememberHold` with `Modifier.holdToConfirm` puts the same hold on a control of another shape |
 | `RevGauge` | The arc rev gauge, drawn on a canvas |
+| `FuelBars` (in the app, `ui/common/`) | A scooter's fuel as the bars it sends: filled in the accent, amber when low, empty outlines when unknown. Never turned into a percentage |
 | `RollingDigits` | A number whose changed digits roll, clipped to the numerals' own height so a rolling digit never shows above or below the number |
 
 States: selected is `bg4` fill with a `text1` label; disabled is `bg3` fill with a `text4` label.

@@ -60,6 +60,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.KeyboardType
 import com.arunprakashg.pitwall.data.ServicePlan
@@ -77,6 +78,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -85,6 +87,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.alerts.Watch
@@ -105,12 +108,14 @@ import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.FactRow
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.Panel
+import com.arunprakashg.pitwall.ui.common.rememberScooter
+import com.arunprakashg.pitwall.ui.common.voltsText
 
 private const val UNKNOWN = Telemetry.UNKNOWN
 
 private enum class State { Ok, Warn, Unknown }
 
-/** One of the five systems on the overview dial. */
+/** One of the systems on the overview dial. */
 private class Part(val label: String, val state: State, val words: String)
 
 @Composable
@@ -124,7 +129,7 @@ private fun systems(): List<Part> {
     val flag = Live.serviceDueKm.intValue
     val odo = bikeOdo()
     val toGo = if (plan != null && odo != UNKNOWN) plan.toGoKm(odo / 10.0) else null
-    return listOf(
+    val all = listOf(
         Part("SERVICE", when { flag != UNKNOWN && flag != 0 -> State.Warn; toGo != null && toGo <= 0 -> State.Warn; toGo != null || flag == 0 -> State.Ok; else -> State.Unknown },
             when { toGo != null && toGo > 0 -> "${shown(toGo)} ${Units.distUnit} to go"; toGo != null || (flag != UNKNOWN && flag != 0) -> "due"; flag == 0 -> "not due"; else -> "unknown" }),
         Part("BATTERY", when (charge) { Charge.Unknown, Charge.Running -> State.Unknown; Charge.Low, Charge.NotCharging -> State.Warn; else -> State.Ok },
@@ -143,6 +148,8 @@ private fun systems(): List<Part> {
         Part("ENGINE LIGHT", when (Live.mil.intValue) { UNKNOWN -> State.Unknown; 0 -> State.Ok; else -> State.Warn },
             when (Live.mil.intValue) { UNKNOWN -> "unknown"; 0 -> "off"; else -> "on" }),
     )
+    // A scooter sends nothing about the other three, so they aren't shown as if they might still come.
+    return if (rememberScooter() == null) all else all.take(2)
 }
 
 /** Everything the cluster says about the bike's condition, decoded and explained. */
@@ -178,14 +185,18 @@ fun HealthScreen(
             }
             TyresSection(onOpenAlertSettings)
             // The chain needs only the odometer, so it can be logged with the bike off, as it usually is.
-            Spacer(Modifier.height(12.dp))
-            key(Bikes.active.longValue) { ChainCard(onOpenPastLubes) }
+            // A scooter has a belt instead.
+            if (rememberScooter() == null) {
+                Spacer(Modifier.height(12.dp))
+                key(Bikes.active.longValue) { ChainCard(onOpenPastLubes) }
+            }
             Papers()
             return@DetailScaffold
         }
         // Due, it comes first: that is what its alert opens.
+        val hasChain = rememberScooter() == null
         val care = rememberChainCare()
-        val chainDue = ownOdoKm()?.let(care::toGoKm)?.let { it <= 0 } == true
+        val chainDue = hasChain && ownOdoKm()?.let(care::toGoKm)?.let { it <= 0 } == true
         Overview(sys)
         Spacer(Modifier.height(16.dp))
         if (chainDue) {
@@ -194,13 +205,15 @@ fun HealthScreen(
         }
         TyresSection(onOpenAlertSettings)
         Battery()
-        Spacer(Modifier.height(12.dp))
-        EngineTemp()
-        Spacer(Modifier.height(12.dp))
-        Sensors()
+        if (hasChain) {
+            Spacer(Modifier.height(12.dp))
+            EngineTemp()
+            Spacer(Modifier.height(12.dp))
+            Sensors()
+        }
         Spacer(Modifier.height(12.dp))
         key(Bikes.active.longValue) { Service() }
-        if (!chainDue) {
+        if (hasChain && !chainDue) {
             Spacer(Modifier.height(12.dp))
             key(Bikes.active.longValue) { ChainCard(onOpenPastLubes) }
         }
@@ -225,7 +238,7 @@ private fun shareReport(context: android.content.Context, sys: List<Part>) {
     context.startActivity(Intent.createChooser(send, "Share health report"))
 }
 
-/** Five segments, one per system, with the count of normal ones in the middle. */
+/** A segment for each system, with the count of normal ones in the middle. */
 @Composable
 private fun Overview(sys: List<Part>) {
     val c = Pitwall.colors
@@ -235,7 +248,7 @@ private fun Overview(sys: List<Part>) {
     val tone = { s: State -> when (s) { State.Ok -> c.text1.copy(alpha = 0.22f); State.Warn -> c.warn; State.Unknown -> c.text1.copy(alpha = 0.08f) } }
     val dot = { s: State -> when (s) { State.Ok -> c.text3; State.Warn -> c.warn; State.Unknown -> c.bg3 } }
     Box(
-        Modifier.fillMaxWidth().height(270.dp).semantics(mergeDescendants = true) { contentDescription = "$ok of 5 normal" }.testTag("health-overview"),
+        Modifier.fillMaxWidth().height(270.dp).semantics(mergeDescendants = true) { contentDescription = "$ok of ${sys.size} normal" }.testTag("health-overview"),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(184.dp)) {
@@ -248,20 +261,27 @@ private fun Overview(sys: List<Part>) {
             }
             val stroke = 13.dp.toPx()
             val inset = 11.dp.toPx() + stroke / 2
+            // Two sit left and right, under their labels; more start with the first at the top.
+            val step = 360f / sys.size
+            val from = if (sys.size == 2) 90f else -90f - step / 2
             sys.forEachIndexed { i, s ->
-                drawArc(tone(s.state), -90f - 36f + i * 72f + 2.5f, 67f, false, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
+                drawArc(tone(s.state), from + i * step + 2.5f, step - 5f, false, Offset(inset, inset), Size(size.width - inset * 2, size.height - inset * 2), style = Stroke(stroke))
             }
             drawCircle(c.text1.copy(alpha = 0.08f), r - inset - stroke / 2 - 8.dp.toPx(), ctr, style = Stroke(1.dp.toPx()))
         }
+        // The words keep their size with large text, as the ring does.
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(1f))) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            DataLabel("$ok OF 5 NORMAL")
+            DataLabel("$ok OF ${sys.size} NORMAL")
             Spacer(Modifier.height(4.dp))
             BasicText(
-                when { warn > 0 -> "Needs a look"; ok == 5 -> "All clear"; else -> "Waiting" },
+                when { warn > 0 -> "Needs a look"; ok == sys.size -> "All clear"; else -> "Waiting" },
                 style = Pitwall.type.titleL.copy(fontSize = 24.sp, lineHeight = 28.sp, color = c.text1),
             )
             Spacer(Modifier.height(2.dp))
             BasicText("Report from ${Clock.time(System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Live.lastFrameMs.longValue))}", style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
+        }
         }
         // Labels sit outside their segment: service top left, then clockwise.
         val spots = listOf(-72 to -110, 72 to -110, 116 to 76, 0 to 118, -116 to 76)
@@ -300,6 +320,8 @@ private fun lastRide(): Pair<Ride, List<Sample>>? {
 private fun Battery() {
     val c = Pitwall.colors
     val v = Live.batteryV.intValue
+    val fine = Live.batteryDeciV.intValue   // a scooter's, in 0.1 V
+    val volts = if (fine != UNKNOWN) voltsText(fine) else "$v"
     val running = Live.rpm.intValue > 0
     val charge = Live.charge
     val (state, tone) = when (charge) {
@@ -313,10 +335,10 @@ private fun Battery() {
     val last = lastRide()
     Panel("Battery", trailing = { Chip(state, tone) }, bold = true) {
         Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.semantics(mergeDescendants = true) {
-            contentDescription = if (v == UNKNOWN) "Battery unknown" else "Battery $v volts, ${state.lowercase()}"
+            contentDescription = if (v == UNKNOWN) "Battery unknown" else "Battery $volts volts, ${state.lowercase()}"
         }) {
-            BasicText(if (v == UNKNOWN) "--" else "$v V", style = Pitwall.type.numL.copy(fontSize = 44.sp, lineHeight = 44.sp, color = c.text1))
-            BasicText(if (running) "  engine running · whole volts only" else "  at key-off · whole volts only", Modifier.padding(bottom = 6.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
+            BasicText(if (v == UNKNOWN) "--" else "$volts V", style = Pitwall.type.numL.copy(fontSize = 44.sp, lineHeight = 44.sp, color = c.text1))
+            BasicText((if (running) "  engine running" else "  at key-off") + if (fine == UNKNOWN) " · whole volts only" else "", Modifier.padding(bottom = 6.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2))
         }
         if (charge == Charge.Running) Note("Under ${Watch.CHARGED_V} V at idle or while starting says little. Above ${String.format(Locale.US, "%,d", Watch.CHARGING_RPM)} rpm for half a minute shows whether it charges.")
         if (charge == Charge.NotCharging && !running) Note("It wasn't charging when the engine last ran.")
@@ -643,7 +665,8 @@ private fun Service() {
             }
         }
         FactRow("Engine hours since service", String.format(Locale.US, "%.1f h", (com.arunprakashg.pitwall.data.EngineHours.totalMs.longValue - settings.serviceEngineMs).coerceAtLeast(0) / 3_600_000.0) + (settings.serviceIntervalHours.takeIf { it > 0 }?.let { " of $it" } ?: ""))
-        Note(
+        // A scooter never sends one.
+        if (flag != UNKNOWN || rememberScooter() == null) Note(
             when {
                 flag == UNKNOWN -> "Waiting for the cluster's own service reminder."
                 flag == 0 -> "The cluster's own service reminder isn't on yet."
@@ -741,6 +764,6 @@ private fun BatteryTrend() {
                 style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1),
             )
         }
-        Note("The cluster only sends whole volts, so this spots a drop of about a volt, not small changes.")
+        Note("${if (rememberScooter() == null) "The cluster only sends" else "Rides are saved in"} whole volts, so this spots a drop of about a volt, not small changes.")
     }
 }

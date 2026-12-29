@@ -489,7 +489,7 @@ private fun Bars(scooter: ModelProfile) {
         Spacer(Modifier.height(6.dp))
         FuelBars(bars, scooter.fuelBars, Modifier.graphicsLayer { alpha = if (keyOff) 0.55f else 1f }, height = 8.dp)
     }
-    if (keyOff) KeyOffNote()
+    if (keyOff) { Spacer(Modifier.height(6.dp)); KeyOffNote() }
 }
 
 /** The drawing's size and place in the width it is given: capped in height, centred. */
@@ -642,7 +642,8 @@ private fun Chips(onOpenHealth: () -> Unit, onOpenYourBike: () -> Unit) {
             ChipUnit(if (bad) "V · $says" else "V", if (bad) tone else c.text3)
         }
         val engine = engineState()
-        GarageChip(
+        // A scooter sends neither its engine light nor its temperature.
+        if (rememberScooter() == null) GarageChip(
             engineIcon, if (engine == null) c.text3 else if (engine.ok) c.accent else c.warn,
             if (engine == null) "Engine, no reading yet. Open bike health" else "Engine ${engine.spoken}. Open bike health",
             onOpenHealth, Modifier.testTag("chip-engine"),

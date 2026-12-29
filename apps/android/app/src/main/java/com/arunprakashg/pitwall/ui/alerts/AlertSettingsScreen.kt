@@ -267,7 +267,7 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, onO
                 Column(Modifier.weight(1f)) {
                     BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text1))
                     val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level, com.arunprakashg.pitwall.data.GaugePoint.litres(settings)) else null
-                    BasicText(range?.let { "${r.desc} · ≈ ${Units.distText(it)} of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text3))
+                    BasicText(range?.let { "${r.desc} · ≈ ${Units.distText(it)} of range" } ?: if (settings.model.sendsBars) r.desc.substringBefore(", and when the chain") else r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text3))
                     if (chip != null && under) {
                         Spacer(Modifier.height(8.dp))
                         chip()

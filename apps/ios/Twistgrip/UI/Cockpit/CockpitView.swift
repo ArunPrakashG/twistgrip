@@ -19,9 +19,7 @@ struct CockpitView: View {
     private var grouped: Bool { group.on && group.takesSignals }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 20)) { ctx in
-            GeometryReader { geo in page(ctx.date, size: geo.size) }
-        }
+        screen
         .background(p.bg0.ignoresSafeArea())
         .environment(\.pal, p)
         .preferredColorScheme(theme == .sunlight ? .light : .dark)
@@ -37,6 +35,13 @@ struct CockpitView: View {
             if !Task.isCancelled { panelUntil = nil }
         }
         .statusBarHidden()
+    }
+
+    /// Kept apart from `body`: with every modifier on it, the compiler gives up on the types.
+    private var screen: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 20)) { ctx in
+            GeometryReader { geo in page(ctx.date, size: geo.size) }
+        }
     }
 
     @ViewBuilder private func page(_ date: Date, size: CGSize) -> some View {

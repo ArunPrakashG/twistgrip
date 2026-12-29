@@ -9,6 +9,7 @@ import androidx.compose.runtime.setValue
 import com.arunprakashg.pitwall.protocol.DemoRide
 import com.arunprakashg.pitwall.protocol.DemoRoute
 import com.arunprakashg.pitwall.alerts.Watch
+import com.arunprakashg.pitwall.analytics.FuelFlow
 import com.arunprakashg.pitwall.cluster.FrameTap
 import com.arunprakashg.pitwall.launch.Launch
 import com.arunprakashg.pitwall.rides.Recorder
@@ -46,8 +47,12 @@ object Live {
     val rideMode = mutableIntStateOf(Telemetry.UNKNOWN)
     val fuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
     val rangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** Fuel as bars, from a scooter: it sends no percentage and no range. */
+    val fuelBars = mutableIntStateOf(Telemetry.UNKNOWN)
     val odoDeciKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val batteryV = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** The battery in 0.1 V, from a scooter; the others send whole volts. */
+    val batteryDeciV = mutableIntStateOf(Telemetry.UNKNOWN)
     /** What the battery reading says, judged on every frame. */
     var charge by mutableStateOf(Charge.Unknown)
         private set
@@ -73,7 +78,7 @@ object Live {
     val fuelFlowMlH = mutableIntStateOf(Telemetry.UNKNOWN)
     val fuelUsedMl = mutableIntStateOf(0)
     val fuelUsedKmX10 = mutableIntStateOf(0)
-    private val flowMeter = com.arunprakashg.pitwall.analytics.FuelFlow.Meter()
+    private val flowMeter = FuelFlow.Meter()
     val tpmsFrontPsi = mutableIntStateOf(Telemetry.UNKNOWN)
     val tpmsRearPsi = mutableIntStateOf(Telemetry.UNKNOWN)
     val tpmsFrontTempC = mutableIntStateOf(Telemetry.UNKNOWN)
@@ -148,13 +153,17 @@ object Live {
             rpm.intValue = v[Field.RPM].coerceAtLeast(0)
             throttle.intValue = v[Field.THROTTLE_PCT].coerceAtLeast(0)
             fuelPct.intValue = v[Field.FUEL_PCT]
+            fuelBars.intValue = v[Field.FUEL_BARS]
             odoDeciKm.intValue = v[Field.ODO_DECI_KM]
             if (sessionStartOdoDeciKm.intValue == Telemetry.UNKNOWN) sessionStartOdoDeciKm.intValue = v[Field.ODO_DECI_KM]
             if (speed.intValue > topSpeed.intValue) topSpeed.intValue = speed.intValue
-            flowMeter.push(now, rpm.intValue, throttle.intValue, gear.intValue.coerceAtLeast(0), speed.intValue)
-            fuelFlowMlH.intValue = ((flowMeter.lph ?: 0.0) * 1000).toInt()
-            fuelUsedMl.intValue = (flowMeter.litres * 1000).toInt()
-            fuelUsedKmX10.intValue = (flowMeter.km * 10).toInt()
+            // The estimate is worked out for a geared 310; on a scooter it would be a made-up number.
+            if (FuelFlow.fits(from)) {
+                flowMeter.push(now, rpm.intValue, throttle.intValue, gear.intValue.coerceAtLeast(0), speed.intValue)
+                fuelFlowMlH.intValue = ((flowMeter.lph ?: 0.0) * 1000).toInt()
+                fuelUsedMl.intValue = (flowMeter.litres * 1000).toInt()
+                fuelUsedKmX10.intValue = (flowMeter.km * 10).toInt()
+            }
             if (from == Source.Bike) com.arunprakashg.pitwall.data.Trips.onFrame(System.currentTimeMillis(), v[Field.ODO_DECI_KM], speed.intValue, flowMeter.litres)
         }
         if (t.changed and STATUS_MASK != 0L) {
@@ -164,6 +173,7 @@ object Live {
             indicator.intValue = v[Field.INDICATOR].coerceAtLeast(0)
             rideMode.intValue = v[Field.RIDE_MODE]
             batteryV.intValue = v[Field.BATTERY_V]
+            batteryDeciV.intValue = v[Field.BATTERY_DECI_V]
             engineTempC.intValue = t.engineTempC
             engineTempRaw.intValue = v[Field.ENGINE_TEMP_RAW]
             mil.intValue = v[Field.MIL]
@@ -211,6 +221,7 @@ object Live {
             LastKnown.offer(
                 odoDeciKm.intValue, if (uprightSure) uprightFuelPct.intValue else Telemetry.UNKNOWN,
                 if (uprightSure) uprightRangeKm.intValue else Telemetry.UNKNOWN, batteryV.intValue, serviceDueKm.intValue,
+                bars = fuelBars.intValue,
             )
             LastKnown.offerTyres(tpmsFrontPsi.intValue, tpmsFrontTempC.intValue, tpmsRearPsi.intValue, tpmsRearTempC.intValue)
         }
@@ -228,6 +239,9 @@ object Live {
     /** Fuel and range as read upright, here and everywhere they are shown or acted on. */
     fun fuelOrLast(): Int = uprightFuelPct.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.fuelPct.intValue
     fun rangeOrLast(): Int = uprightRangeKm.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.rangeKm.intValue
+
+    /** A scooter's bars. They have no upright reading: it doesn't say whether its stand is down. */
+    fun barsOrLast(): Int = fuelBars.intValue.takeIf { it != Telemetry.UNKNOWN } ?: LastKnown.fuelBars.intValue
 
     /** True when the odometer on show is the remembered one, not the bike's. */
     fun showingLast(): Boolean = odoDeciKm.intValue == Telemetry.UNKNOWN && LastKnown.odoDeciKm.intValue != Telemetry.UNKNOWN
@@ -252,7 +266,7 @@ object Live {
         vin = null
         clusterMac = null
         for (st in listOf(
-            gear, mil, rideMode, fuelPct, rangeKm, odoDeciKm, batteryV, engineTempC, engineTempRaw, serviceDueKm, sessionStartOdoDeciKm,
+            gear, mil, rideMode, fuelPct, fuelBars, rangeKm, odoDeciKm, batteryV, batteryDeciV, engineTempC, engineTempRaw, serviceDueKm, sessionStartOdoDeciKm,
             sideStand, sensorFaults, clusterSw, backlight, avgKmpl, tripKmpl, tpmsFrontPsi, tpmsRearPsi, tpmsFrontTempC, tpmsRearTempC, tpmsSensors,
             uprightFuelPct, uprightRangeKm, standFuelPct, standRangeKm,
         )) {
@@ -282,9 +296,9 @@ object Live {
         }
 
     private fun mask(vararg f: Int) = f.fold(0L) { m, i -> m or (1L shl i) }
-    private val LIVE_MASK = mask(Field.SPEED_KMH, Field.RPM, Field.THROTTLE_PCT, Field.FUEL_PCT, Field.ODO_DECI_KM)
+    private val LIVE_MASK = mask(Field.SPEED_KMH, Field.RPM, Field.THROTTLE_PCT, Field.FUEL_PCT, Field.FUEL_BARS, Field.ODO_DECI_KM)
     private val STATUS_MASK = mask(
-        Field.GEAR, Field.BRAKE, Field.INDICATOR, Field.RIDE_MODE, Field.BATTERY_V,
+        Field.GEAR, Field.BRAKE, Field.INDICATOR, Field.RIDE_MODE, Field.BATTERY_V, Field.BATTERY_DECI_V,
         Field.ENGINE_TEMP_RAW, Field.MIL, Field.SERVICE_DUE, Field.SIDE_STAND_DOWN, Field.SENSOR_FAULTS, Field.CLUSTER_SW,
     )
     private val TRIP_MASK = mask(Field.RANGE_KM, Field.TRIP_KMPL)

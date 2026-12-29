@@ -102,6 +102,11 @@ import com.arunprakashg.pitwall.data.LinkState
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.data.rides.PitwallDb
+import com.arunprakashg.pitwall.ui.common.rememberScooter
+import com.arunprakashg.pitwall.ui.common.barsTone
+import com.arunprakashg.pitwall.ui.common.barsText
+import com.arunprakashg.pitwall.ui.common.LOW_BARS
+import com.arunprakashg.pitwall.ui.common.FuelBars
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
 import com.arunprakashg.pitwall.ui.common.Reads
 import com.arunprakashg.pitwall.ui.common.rememberLast
@@ -255,8 +260,14 @@ fun GarageScreen(
             Spacer(Modifier.height(Space.xs))
         }
 
-        Tank(model, onOpenFuel, onOpenHealth)
-        Range()
+        val scooter = rememberScooter()
+        if (scooter != null) {
+            Scooter(onOpenFuel, scooter)
+            Bars(scooter)
+        } else {
+            Tank(model, onOpenFuel, onOpenHealth)
+            Range()
+        }
         Spacer(Modifier.height(14.dp))
         Chips(onOpenHealth, onOpenYourBike)
 
@@ -273,7 +284,7 @@ fun GarageScreen(
         }
 
         val learned = remember(model.id, Bikes.active.longValue) { settings.learn(model.id) }
-        val teach = model.support != ModelProfile.Support.VERIFIED && !learned.complete
+        val teach = model.support != ModelProfile.Support.VERIFIED && !model.sendsBars && !learned.complete
         if (teach || !model.clusterFeatures) {
             Spacer(Modifier.height(Space.s))
             GroupCard {
@@ -457,6 +468,55 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit, onOpenHealth: () -
     }
 }
 
+/** A scooter in the bike's place. Its fuel is bars, so there is no level to draw in it: they are under it. Opens Fuel. */
+@Composable
+private fun Scooter(onOpenFuel: () -> Unit, scooter: ModelProfile) {
+    val c = Pitwall.colors
+    val bars = Live.barsOrLast()
+    val keyOff by rememberShowingLast()
+    val words = if (bars == Telemetry.UNKNOWN) "Fuel, no reading yet" else "Fuel, ${barsText(bars, scooter.fuelBars)}${if (bars <= LOW_BARS) ", low" else ""}${if (keyOff) ", last read at key-off" else ""}"
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(top = Space.xxs).clip(Shapes.card)
+            .clickable(role = Role.Button, onClickLabel = "Open fuel", onClick = onOpenFuel)
+            .semantics(mergeDescendants = true) { contentDescription = words }
+            .testTag("garage-tank"),
+    ) {
+        val k = bikeScale(maxWidth)
+        val left = (maxWidth - k * BikeArt.W) / 2
+        Canvas(Modifier.fillMaxWidth().height(k * BikeArt.H).graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
+            val u = k.toPx()
+            drawStage(Offset(left.toPx() + u * BikeArt.W / 2, u * BikeArt.FLOOR_Y), u * BikeArt.W, c.accent, c.text2, if (keyOff) 0.55f else 1f)
+        }
+        Canvas(Modifier.padding(start = left).width(k * BikeArt.W).height(k * BikeArt.H).graphicsLayer { alpha = if (keyOff) 0.55f else 1f }) {
+            with(BikeArt) { drawScooter(Offset.Zero, size.width, c.accent) }
+        }
+    }
+}
+
+/** A scooter's fuel in the bars it sends, in the place of the range. */
+@Composable
+private fun Bars(scooter: ModelProfile) {
+    val c = Pitwall.colors
+    val bars = Live.barsOrLast()
+    val keyOff by rememberShowingLast()
+    val known = bars != Telemetry.UNKNOWN
+    Column(Modifier.fillMaxWidth().padding(top = 6.dp, start = Space.xxs, end = Space.xxs).testTag("garage-bars")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.LocalGasStation, contentDescription = null, tint = if (known && !keyOff) barsTone(bars, c.accent, c.warn) else c.text3, modifier = Modifier.size(22.dp))
+            Spacer(Modifier.width(6.dp))
+            BasicText(if (known) "$bars" else "—", style = Pitwall.type.numL.copy(color = if (keyOff) c.text2 else barsTone(bars, c.text1, c.warn)), maxLines = 1)
+            Spacer(Modifier.width(6.dp))
+            BasicText(
+                if (known) "of ${scooter.fuelBars} bars of fuel" else "No fuel reading yet",
+                Modifier.weight(1f, fill = false), style = Pitwall.type.body.copy(fontSize = 17.sp, lineHeight = 22.sp, color = c.text2),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        FuelBars(bars, scooter.fuelBars, Modifier.graphicsLayer { alpha = if (keyOff) 0.55f else 1f }, height = 8.dp)
+    }
+    if (keyOff) { Spacer(Modifier.height(6.dp)); KeyOffNote() }
+}
+
 /** The drawing's size and place in the width it is given: capped in height, centred. */
 private fun bikeScale(width: Dp) = minOf(width / BikeArt.W, MAX_BIKE_HEIGHT / BikeArt.H)
 
@@ -551,13 +611,7 @@ private fun Range() {
         )
     }
     if (keyOff) {
-        val at = LastKnown.atMs.longValue
-        val words = if (at > 0 && System.currentTimeMillis() - at < 24 * 3_600_000L) Clock.time(at) else LastKnown.ago()
-        BasicText(
-            "Last read at key-off" + (words?.let { ", $it" } ?: ""),
-            Modifier.padding(horizontal = Space.xxs).testTag("garage-last-read"),
-            style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text3),
-        )
+        KeyOffNote()
     } else if (beforeStand) {
         BasicText(
             "On the side stand. Last upright reading",
@@ -565,6 +619,19 @@ private fun Range() {
             style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text3),
         )
     }
+}
+
+/** When the reading above was taken. */
+@Composable
+private fun KeyOffNote() {
+    val c = Pitwall.colors
+    val at = LastKnown.atMs.longValue
+    val words = if (at > 0 && System.currentTimeMillis() - at < 24 * 3_600_000L) Clock.time(at) else LastKnown.ago()
+    BasicText(
+        "Last read at key-off" + (words?.let { ", $it" } ?: ""),
+        Modifier.padding(horizontal = Space.xxs).testTag("garage-last-read"),
+        style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 18.sp, color = c.text3),
+    )
 }
 
 /** Battery and engine open Health; the odometer opens Your bike. Each is an icon and its value, with the unit. */
@@ -600,7 +667,8 @@ private fun Chips(onOpenHealth: () -> Unit, onOpenYourBike: () -> Unit) {
             ChipUnit(if (bad) "V · $says" else "V", if (bad) tone else c.text3)
         }
         val engine = engineState()
-        GarageChip(
+        // A scooter sends neither its engine light nor its temperature.
+        if (rememberScooter() == null) GarageChip(
             engineIcon, if (engine == null) c.text3 else if (engine.ok) c.accent else c.warn,
             if (engine == null) "Engine, no reading yet. Open bike health" else "Engine ${engine.spoken}. Open bike health",
             onOpenHealth, Modifier.testTag("chip-engine"),

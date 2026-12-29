@@ -65,6 +65,7 @@ import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.gearText
+import com.arunprakashg.pitwall.ui.common.rememberScooter
 
 @Composable
 fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -147,7 +148,7 @@ fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Row(verticalAlignment = Alignment.Bottom) {
             BasicText("$speed", style = Pitwall.type.numM.copy(fontSize = 26.sp, color = c.text1))
             BasicText(" km/h", Modifier.padding(bottom = 3.dp).weight(1f), style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text3))
-            DataLabel("Gear ${gearText(Live.gear.intValue)}", color = c.text2)
+            if (rememberScooter() == null) DataLabel("Gear ${gearText(Live.gear.intValue)}", color = c.text2)
         }
         Spacer(Modifier.height(8.dp))
         val frac = ((speed - shown.from).toFloat() / (shown.to - shown.from)).coerceIn(0f, 1f)

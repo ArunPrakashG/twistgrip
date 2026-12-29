@@ -50,6 +50,9 @@ object Watch {
     const val CHARGED_V = 13
     /** At or under this with the engine off is a weak battery. */
     const val WEAK_V = 11
+    /** Fuel moves about in the tank, so a scooter's bars have to stay low this long. */
+    const val LOW_BARS_MS = 10_000L
+    const val LOW_BARS_DETAIL = "Fill up soon."
     private const val MANUAL_WINDOW_MS = 30 * 60_000L
 
     /** Set from the ride notification; alerts are still logged, just not announced. Cleared when the ride ends. */
@@ -72,6 +75,10 @@ object Watch {
 
     /** One rule the alerts screen lists, with its switch when the rider can turn it off, and its threshold. */
     class Rule(val kind: String, val name: String, val desc: String, val source: String, val key: String?, val threshold: Threshold? = null, val onByDefault: Boolean = true)
+
+    fun bars(n: Int) = if (n == 1) "1 bar" else "$n bars"
+    fun lowBarsSaid(n: Int) = if (n == 0) "Fuel has no bars left." else "Fuel has ${bars(n)} left."
+    fun lowBarsTitle(n: Int) = if (n == 0) "Fuel: no bars left" else "Fuel: ${bars(n)} left"
 
     /** Built each time it is read, so the figures in it follow the rider's units. */
     val rules get() = listOf(
@@ -133,6 +140,7 @@ object Watch {
     /** When the engine started running, or 0. The MIL lights at key-on as a bulb check and stays lit until the engine runs. */
     private var runningSince = 0L
     private var fuelFired = false
+    private var barsLowSince = 0L
     private var faultsFired = false
     private var standFired = false
     private var overSince = 0L
@@ -176,7 +184,7 @@ object Watch {
         source = null
         indicatorSince = 0; indicatorFired = false
         notChargingSince = 0; notChargingFired = false
-        lowBatteryFired = false; lowBatterySince = 0; milFired = false; runningSince = 0; fuelFired = false; faultsFired = false; standFired = false
+        lowBatteryFired = false; lowBatterySince = 0; milFired = false; runningSince = 0; fuelFired = false; barsLowSince = 0; faultsFired = false; standFired = false
         overSince = 0; overPeak = 0
         hotSince = 0; hotFired = false; tyreSince = 0; tyreFired = false
         SpeedAlert.reset()
@@ -305,6 +313,16 @@ object Watch {
             val range = v[Field.RANGE_KM]
             fire(from, now, AlertKind.FUEL_LOW, AlertSource.PITWALL, "Fuel at $fuel%", if (range > 0) "About ${Units.distText(range, " ")} of range left" else "Range unknown", say = "Fuel is at $fuel percent.")
         }
+
+        // A scooter's bars. It never says whether its stand is down, so they count while it rides.
+        val bars = v[Field.FUEL_BARS]
+        if (s.alertFuel && bars != Telemetry.UNKNOWN && bars <= s.lowFuelBars) {
+            if (speed > 0 && barsLowSince == 0L) barsLowSince = now
+            if (speed > 0 && !fuelFired && now - barsLowSince >= LOW_BARS_MS) {
+                fuelFired = true
+                fire(from, now, AlertKind.FUEL_LOW, AlertSource.PITWALL, lowBarsTitle(bars), LOW_BARS_DETAIL, say = lowBarsSaid(bars))
+            }
+        } else if (bars != Telemetry.UNKNOWN) barsLowSince = 0
 
         // Service: once per logged service, when the next one is close.
         val odo = v[Field.ODO_DECI_KM]

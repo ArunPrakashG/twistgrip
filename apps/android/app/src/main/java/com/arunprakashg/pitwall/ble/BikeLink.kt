@@ -31,6 +31,7 @@ import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.FrameDecoder
 import com.arunprakashg.pitwall.protocol.Frames
 import com.arunprakashg.pitwall.protocol.Frames.toBikeState
+import com.arunprakashg.pitwall.protocol.ModelProfile
 import com.arunprakashg.pitwall.protocol.MusicButton
 import com.arunprakashg.pitwall.protocol.Telemetry
 
@@ -266,10 +267,13 @@ class BikeLink(
         val frame = if (keepAlive) Cluster.statusFrame() else Cluster.poll() ?: return
         val plain = frame.copyOf()
         Frame.xorInPlace(frame, key)
+        // Some of the scooters take writes only without an answer.
+        val type = if (c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE == 0 && c.properties and BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE != 0)
+            BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE else BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
         val rc = if (Build.VERSION.SDK_INT >= 33) {
-            g.writeCharacteristic(c, frame, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT)
+            g.writeCharacteristic(c, frame, type)
         } else @Suppress("DEPRECATION") run {
-            c.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+            c.writeType = type
             c.value = frame
             if (g.writeCharacteristic(c)) BluetoothGatt.GATT_SUCCESS else -1
         }
@@ -401,7 +405,8 @@ class BikeLink(
             }
             // 5A 10 byte 11 = 0x80 is the cluster's ignition-off event. The bike keeps streaming for a while
             // after it (the BLE module stays powered, about a minute on 2026-10-20), so frames alone can't tell.
-            val keyOffEvent = rxBuf[0] == 0x5A.toByte() && rxBuf[1] == 0x10.toByte() && rxBuf[11] == 0x80.toByte()
+            // On a scooter that byte holds the mode.
+            val keyOffEvent = model.frames != ModelProfile.Frames.SCOOTER && rxBuf[0] == 0x5A.toByte() && rxBuf[1] == 0x10.toByte() && rxBuf[11] == 0x80.toByte()
             FrameTap.add(false, rxBuf, Source.Bike)
             // Live starts from nothing, after a dropped link or the demo, so every value has to count as new again.
             val fresh = Live.source == Source.None

@@ -485,6 +485,11 @@ class Settings(context: Context) {
         get() = p.getInt(KEY_LOW_FUEL_PCT, 10)
         set(v) = p.edit().putInt(KEY_LOW_FUEL_PCT, v).apply()
 
+    /** The same on a scooter, which sends its fuel in bars; one of [LOW_FUEL_BARS_STEPS]. */
+    var lowFuelBars: Int
+        get() = p.getInt("alert_low_fuel_bars", 1)
+        set(v) = p.edit().putInt("alert_low_fuel_bars", v).apply()
+
     fun int(key: String, default: Int) = p.getInt(key, default)
     fun setInt(key: String, v: Int) = p.edit().putInt(key, v).apply()
 
@@ -639,6 +644,7 @@ class Settings(context: Context) {
         const val KEY_LOW_FUEL_PCT = "alert_low_fuel_pct"
         val INDICATOR_S_STEPS = listOf(15, 20, 25, 30)
         val LOW_FUEL_STEPS = listOf(10, 15, 20, 25)
+        val LOW_FUEL_BARS_STEPS = listOf(1, 2)
         /** The lights fill from 6,440 and flash at 9,100, as before the setting existed. */
         const val DEFAULT_SHIFT_RPM = 9_100
         const val SHIFT_FILL_RPM = 2_660

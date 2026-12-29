@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Remove
@@ -83,7 +84,7 @@ internal const val ALERTS_LOST = "Alerts still land in the app, but can't pop up
  * Twistgrip runs and the cluster's own warnings, each with its switch and threshold.
  */
 @Composable
-fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenSpoken: () -> Unit = {}, onOpenRain: () -> Unit = {}) {
+fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenSpoken: () -> Unit = {}, onOpenRain: () -> Unit = {}, onOpenLowFuel: () -> Unit = {}) {
     val c = Pitwall.colors
     DetailScaffold(
         title = "Alert settings",
@@ -106,8 +107,8 @@ fun AlertSettingsScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpe
             NavRow("Rain check", if (settings.rainCheck) "On, when you switch the bike on" else "Off", null, "open-rain-check", onOpenRain)
         }
         Spacer(Modifier.height(20.dp))
-        RuleCard(AlertSource.PITWALL, "WHAT TWISTGRIP WATCHES", notifications::ask) { SpeedAlert() }
-        RuleCard(AlertSource.CLUSTER, "FROM THE CLUSTER", notifications::ask)
+        RuleCard(AlertSource.PITWALL, "WHAT TWISTGRIP WATCHES", notifications::ask, onOpenLowFuel) { SpeedAlert() }
+        RuleCard(AlertSource.CLUSTER, "FROM THE CLUSTER", notifications::ask, onOpenLowFuel)
         Spacer(Modifier.height(14.dp))
         BasicText(
             "Cluster alerts reach the phone within a second. Twistgrip's own rules run on the phone, from the bike's live data, so they need the link.",
@@ -219,7 +220,7 @@ private fun BigStep(icon: ImageVector, label: String, enabled: Boolean, tag: Str
 
 /** One source's rules in a card under [heading], with [lead] on top of them. [onSwitchedOn] runs when the rider turns a rule on. */
 @Composable
-private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lead: (@Composable ColumnScope.() -> Unit)? = null) {
+private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, onOpenLowFuel: () -> Unit, lead: (@Composable ColumnScope.() -> Unit)? = null) {
     val c = Pitwall.colors
     val context = LocalContext.current
     val settings = remember { Settings(context) }
@@ -229,6 +230,10 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lea
         if (lead != null) lead()
         Watch.rules.filter { it.source == src }.forEachIndexed { i, r ->
             if (i > 0 || lead != null) Box(Modifier.fillMaxWidth().padding(start = 70.dp).height(1.dp).background(c.text1.copy(alpha = 0.06f)))
+            if (r.kind == AlertKind.FUEL_LOW && settings.model.sendsBars) {
+                LowBarsRow(r, settings, onOpenLowFuel)
+                return@forEachIndexed
+            }
             val key = r.key
             var on by remember { mutableStateOf(key == null || settings.flag(key, r.onByDefault)) }
             val toggle = if (key != null) Modifier.toggleable(on, role = Role.Switch) { on = it; settings.setFlag(key, it); if (it) onSwitchedOn() } else Modifier.semantics(mergeDescendants = true) {}
@@ -262,7 +267,7 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lea
                 Column(Modifier.weight(1f)) {
                     BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text1))
                     val range = if (r.kind == AlertKind.FUEL_LOW) rangeAt(level, com.arunprakashg.pitwall.data.GaugePoint.litres(settings)) else null
-                    BasicText(range?.let { "${r.desc} · ≈ ${Units.distText(it)} of range" } ?: r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text3))
+                    BasicText(range?.let { "${r.desc} · ≈ ${Units.distText(it)} of range" } ?: if (settings.model.sendsBars) r.desc.substringBefore(", and when the chain") else r.desc, style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text3))
                     if (chip != null && under) {
                         Spacer(Modifier.height(8.dp))
                         chip()
@@ -278,6 +283,28 @@ private fun RuleCard(src: String, heading: String, onSwitchedOn: () -> Unit, lea
         }
     }
     Spacer(Modifier.height(20.dp))
+}
+
+/** The low-fuel rule on a scooter: its level is a number of bars, picked on a page of its own. */
+@Composable
+private fun LowBarsRow(r: Watch.Rule, settings: Settings, onOpen: () -> Unit) {
+    val c = Pitwall.colors
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).clickable(onClickLabel = "Open low fuel", onClick = onOpen).testTag("open-low-fuel")
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KindIcon(r.kind, 36)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            BasicText(r.name, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text1))
+            BasicText(
+                if (!settings.alertFuel) "Off" else "At ${Watch.bars(settings.lowFuelBars)}" + if (settings.lowFuelBars > 1) " or fewer" else "",
+                style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text3),
+            )
+        }
+        Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.text3)
+    }
 }
 
 /** Roughly how far the bike goes on [pct] of the gauge at [pointLitres] a point, from the cluster's own range when it has one. */

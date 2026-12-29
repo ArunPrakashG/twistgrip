@@ -119,6 +119,12 @@ import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
+import androidx.compose.ui.draw.alpha
+import com.arunprakashg.pitwall.protocol.ModelProfile
+import com.arunprakashg.pitwall.ui.common.FuelBars
+import com.arunprakashg.pitwall.ui.common.barsText
+import com.arunprakashg.pitwall.ui.common.barsTone
+import com.arunprakashg.pitwall.ui.common.rememberScooter
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.insights.InsightMath
@@ -149,7 +155,9 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     val legs = remember(fills) { FuelMath.legs(fills) }
     val pct = Live.uprightFuelPct.intValue
     val range = Live.uprightRangeKm.intValue
+    val scooter = rememberScooter()
     val sub = when {
+        scooter != null -> "Your scooter sends fuel as bars, not as a percentage."
         pct == UNKNOWN && Live.sideStand.intValue == 1 -> "Lift the bike off its stand to read the fuel"
         pct == UNKNOWN -> "Waiting for the bike"
         range < 0 -> "$pct%"
@@ -161,7 +169,7 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     val settings = remember { Settings(context) }
     val gauges = GaugePoint.points
     LaunchedEffect(rides, gauges) {
-        if (!loaded) return@LaunchedEffect
+        if (!loaded || scooter != null) return@LaunchedEffect
         val pairs = withContext(Dispatchers.IO) {
             rides.filter { it.fuelUsedPct != null && it.origin != RideOrigin.DEMO }.take(40).map { it.gaugeLitres!! to FuelFlow.rawLitres(db.rides().samples(it.id)) }
                 .filter { it.second > 0 }
@@ -181,10 +189,12 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
     val detected = fills.firstOrNull { it.auto && System.currentTimeMillis() - it.atMs < DETECTED_BANNER_MS }
 
     DetailScaffold("Fuel & range", "fuel", onBack, modifier, subtitle = sub, leading = {
-        Spacer(Modifier.width(14.dp))
-        DataLabel("TANK ${settings.model.tankLitres} L")
+        if (scooter == null) {
+            Spacer(Modifier.width(14.dp))
+            DataLabel("TANK ${settings.model.tankLitres} L")
+        }
     }) {
-        Gauge()
+        if (scooter != null) BarsCard(scooter) else Gauge()
         Spacer(Modifier.height(12.dp))
         if (!loaded) LoadingBlock(180.dp)
         if (loaded && detected != null && editing == null) {
@@ -192,9 +202,15 @@ fun FuelScreen(onBack: () -> Unit, modifier: Modifier = Modifier, onOpenPrices: 
             Spacer(Modifier.height(12.dp))
         }
         if (loaded) {
-            Spend(fills, rides, price)
-            Spacer(Modifier.height(12.dp))
-            GaugeCard(bikes.active ?: GaugePoint.NO_BIKE, rides.filter { it.startMs >= monthStart }, onOpenGauge)
+            if (scooter != null) {
+                PumpMileage(FuelMath.average(legs.filter { it.measured }))
+                Spacer(Modifier.height(12.dp))
+            }
+            Spend(fills, rides, price, bars = scooter != null)
+            if (scooter == null) {
+                Spacer(Modifier.height(12.dp))
+                GaugeCard(bikes.active ?: GaugePoint.NO_BIKE, rides.filter { it.startMs >= monthStart }, onOpenGauge)
+            }
         }
         Spacer(Modifier.height(12.dp))
         CostLinks(costPerKm(cost), price, onOpenCosts, onOpenPrices)
@@ -294,9 +310,57 @@ private fun DetectedFill(f: FillUp, onCorrect: () -> Unit, onRemove: () -> Unit)
     }
 }
 
+/** A scooter's fuel: the bars it sends, and nothing worked out from them. */
+@Composable
+private fun BarsCard(scooter: ModelProfile) {
+    val c = Pitwall.colors
+    val bars = Live.barsOrLast()
+    val last = Live.fuelBars.intValue == UNKNOWN && bars != UNKNOWN
+    Column(
+        Modifier.fillMaxWidth().clip(Shapes.card).background(c.bg1).padding(16.dp)
+            .semantics(mergeDescendants = true) { contentDescription = if (bars == UNKNOWN) "Fuel, no reading yet" else "Fuel, ${barsText(bars, scooter.fuelBars)}${if (last) ", last read at key-off" else ""}" }
+            .testTag("fuel-bars"),
+    ) {
+        DataLabel("FUEL")
+        Spacer(Modifier.height(6.dp))
+        FlowRow(verticalArrangement = Arrangement.Bottom) {
+            BasicText(if (bars == UNKNOWN) "--" else "$bars", style = Pitwall.type.numL.copy(color = if (last) c.text2 else barsTone(bars, c.text1, c.warn)))
+            BasicText(" of ${scooter.fuelBars} bars", Modifier.align(Alignment.Bottom).padding(bottom = 6.dp), style = Pitwall.type.bodyStrong.copy(color = c.text3))
+        }
+        Spacer(Modifier.height(14.dp))
+        FuelBars(bars, scooter.fuelBars, Modifier.alpha(if (last) 0.55f else 1f))
+        if (bars == UNKNOWN || last) {
+            Spacer(Modifier.height(10.dp))
+            BasicText(
+                if (last) "Last read at key-off" + (LastKnown.ago()?.let { ", $it" } ?: "") else "No reading yet. It fills in once your scooter is on.",
+                Modifier.testTag("fuel-bars-note"), style = rowSub(),
+            )
+        }
+    }
+}
+
+/** The mileage from the pump's own litres, which a scooter's bars are too coarse to give. */
+@Composable
+private fun PumpMileage(kmpl: Double?) {
+    val c = Pitwall.colors
+    Panel("Mileage", bold = true) {
+        Row(Modifier.semantics(mergeDescendants = true) {}.testTag("pump-mileage"), verticalAlignment = Alignment.Bottom) {
+            BasicText(kmpl?.let { EconomyText.value(it) } ?: "--", style = Pitwall.type.numM.copy(fontSize = 32.sp, lineHeight = 36.sp, color = c.text1))
+            BasicText(" ${EconomyText.unit}", Modifier.padding(bottom = 4.dp), style = Pitwall.type.bodyStrong.copy(color = c.text3))
+        }
+        Spacer(Modifier.height(4.dp))
+        BasicText(if (kmpl != null) "From your fill-ups, full tank to full tank" else "Log two full tanks and it shows here", style = rowSub())
+    }
+    Spacer(Modifier.height(10.dp))
+    BasicText(
+        "No litres left and no range here: a bar is too coarse to work them out.",
+        Modifier.padding(horizontal = 4.dp).testTag("bars-coarse"), style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 19.sp, color = c.text3),
+    )
+}
+
 /** What the fuel has cost: paid at the pump, what the rides burned, and the rupees a kilometre. */
 @Composable
-private fun Spend(fills: List<FillUp>, rides: List<Ride>, price: FuelPrice) {
+private fun Spend(fills: List<FillUp>, rides: List<Ride>, price: FuelPrice, bars: Boolean) {
     val c = Pitwall.colors
     val month = remember { InsightMath.monthStart() }
     val paidMonth = FuelCost.paid(fills, month)
@@ -324,7 +388,7 @@ private fun Spend(fills: List<FillUp>, rides: List<Ride>, price: FuelPrice) {
         )
         Spacer(Modifier.height(4.dp))
         BasicText(
-            "≈\u00A0is an estimate: litres from the gauge, or from the distance on short rides, at ${CostText.perLitre(price.perLitre)} a litre, ${priceSource(price)}.",
+            "≈\u00A0is an estimate: litres from ${if (bars) "the distance and your fill-ups" else "the gauge, or from the distance on short rides"}, at ${CostText.perLitre(price.perLitre)} a litre, ${priceSource(price)}.",
             Modifier.testTag("burned-note"), style = note,
         )
     }

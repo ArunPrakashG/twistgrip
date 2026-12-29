@@ -97,10 +97,17 @@ import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Indicator
+import com.arunprakashg.pitwall.protocol.ModelProfile
 import com.arunprakashg.pitwall.protocol.SensorFaults
 import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.rides.ThisRide
+import com.arunprakashg.pitwall.ui.common.FuelBars
+import com.arunprakashg.pitwall.ui.common.barsText
+import com.arunprakashg.pitwall.ui.common.barsTone
+import com.arunprakashg.pitwall.ui.common.rememberScooter
 import com.arunprakashg.pitwall.ui.common.rememberStaleSeconds
+import com.arunprakashg.pitwall.ui.common.scooterMode
+import com.arunprakashg.pitwall.ui.common.voltsText
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -182,6 +189,7 @@ fun CockpitScreen(
         }
         // Only at a standstill: when a lost link comes back mid-ride, the revs have to be the revs.
         val rpm = { if (testing && Live.speed.intValue == 0) maxOf(selfTest.value, rpmAnim.value) else rpmAnim.value }
+        val scooter = rememberScooter()
         val stale = rememberStaleSeconds()
         val dim by animateFloatAsState(if (stale != null) STALE_ALPHA else 1f, tween(Motion.LONG, easing = Motion.Standard), label = "stale")
         val trace = remember { Trace() }
@@ -209,21 +217,21 @@ fun CockpitScreen(
             if (group != null && telling && landscape) {
                 SignalPanel(group, { opened = false }, Modifier.fillMaxSize().padding(horizontal = 44.dp), wide = true)
             } else if (landscape) {
-                LandscapeCockpit(rpm, shiftRpm, onLeave, steady = reduced, dim = { dim }, note = note, noteHeight = { noteHeight }) {
+                LandscapeCockpit(rpm, shiftRpm, onLeave, scooter, steady = reduced, dim = { dim }, note = note, noteHeight = { noteHeight }) {
                     if (group != null) GroupButton(group, open = false) { opened = true }
                 }
             } else {
                 Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-                    TopBar(layout, sunlight, onLayoutChange, onSunlightChange, group, telling) { opened = !telling }
+                    TopBar(layout.takeIf { scooter == null }, sunlight, onLayoutChange, onSunlightChange, group, telling) { opened = !telling }
                     if (group != null && telling) {
                         SignalPanel(group, { opened = false }, Modifier.weight(1f))
                         return@Column
                     }
                     note()
                     Spacer(Modifier.height(8.dp))
-                    ShiftLights(rpm, shiftRpm, Modifier.graphicsLayer { alpha = dim }, thick = layout == CockpitLayout.Focus, steady = reduced)
+                    if (scooter == null) ShiftLights(rpm, shiftRpm, Modifier.graphicsLayer { alpha = dim }, thick = layout == CockpitLayout.Focus, steady = reduced)
                     Box(Modifier.weight(1f).fillMaxWidth().shrunkBy { noteHeight }.graphicsLayer { alpha = dim }) {
-                        if (layout == CockpitLayout.Full) FullBody(rpm, trace, testing) else FocusBody(rpm)
+                        if (scooter != null) ScooterBody(scooter) else if (layout == CockpitLayout.Full) FullBody(rpm, trace, testing) else FocusBody(rpm)
                     }
                     Spacer(Modifier.height(12.dp))
                     HoldButton("Hold to leave cockpit", "Keep holding", onLeave, Modifier.fillMaxWidth())
@@ -240,7 +248,8 @@ fun CockpitScreen(
 
 @Composable
 private fun TopBar(
-    layout: CockpitLayout,
+    /** Null on a scooter, which has one layout. */
+    layout: CockpitLayout?,
     sunlight: Boolean,
     onLayoutChange: (CockpitLayout) -> Unit,
     onSunlightChange: (Boolean) -> Unit,
@@ -264,6 +273,7 @@ private fun TopBar(
             if (sunlight) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
             if (sunlight) "Night colours" else "Sunlight colours",
         ) { onSunlightChange(!sunlight) }
+        if (layout == null) return@Row
         // During a group ride a small phone has no room for a third button beside the clock.
         if (group != null && (cam != null || barWidth < 236.dp + 90.dp * LocalDensity.current.fontScale)) return@Row
         Spacer(Modifier.width(8.dp))
@@ -612,18 +622,81 @@ private fun FocusBody(rpm: () -> Float) = BoxWithConstraints {
     }
 }
 
+/**
+ * A scooter's cockpit: the speed, the fuel in the bars it sends, and what else it says. No gear, no shift lights and
+ * no range, because it sends none of them.
+ */
 @Composable
-private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Unit, steady: Boolean, dim: () -> Float, note: @Composable () -> Unit, noteHeight: () -> Int, group: @Composable () -> Unit) {
+private fun ScooterBody(scooter: ModelProfile) = BoxWithConstraints {
+    val c = Pitwall.colors
+    val snug = maxHeight < 560.dp
+    val tile = if (snug) 72.dp else 88.dp
+    val battery = key(Live.source) { cockpitWarnings() }.battery
+    Column(Modifier.shrunkToFit().fillMaxWidth().testTag("cockpit-scooter"), verticalArrangement = Arrangement.SpaceBetween) {
+        BasicText(scooter.name, style = Pitwall.type.body.copy(color = c.text2), maxLines = 1)
+        Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            MonoText("SPEED", c.text3, size = 11.sp)
+            SpeedReadout(if (snug) 120.sp else 160.sp)
+            MonoText(Units.speedUnit.uppercase(), c.text3, size = 12.sp)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            ScooterFuel(scooter)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatCard("REVS", rpmText(), Modifier.weight(1f).testTag("scooter-revs"), unit = "rpm", height = tile, valueSize = 28.sp)
+                StatCard("MODE", scooterMode(Live.rideMode.intValue), Modifier.weight(1f).testTag("scooter-mode"), height = tile, valueSize = 28.sp)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                StatCard("TRIP", rideKm(), Modifier.weight(1f), unit = Units.distUnit, height = tile, valueSize = 28.sp)
+                val volts = voltsText(Live.batteryDeciV.intValue)
+                val (tone, says) = when (battery) {
+                    BatteryWarning.NotCharging -> c.danger to ", not charging"
+                    BatteryWarning.Weak -> c.warn to ", weak"
+                    null -> c.text1 to ""
+                }
+                StatCard(
+                    "BATTERY", volts,
+                    Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = if (volts == "--") "Battery unknown" else "Battery $volts volts$says" }.testTag("scooter-battery"),
+                    unit = "V", height = tile, valueSize = 28.sp, valueColor = tone,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ScooterFuel(scooter: ModelProfile) {
+    val c = Pitwall.colors
+    val bars = Live.fuelBars.intValue
+    val text = barsText(bars, scooter.fuelBars)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.bg1).padding(12.dp)
+            .semantics(mergeDescendants = true) { contentDescription = if (bars == Telemetry.UNKNOWN) "Fuel unknown" else "Fuel, $text" }.testTag("scooter-fuel"),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            MonoText("FUEL", c.text3, size = 11.sp)
+            Spacer(Modifier.weight(1f))
+            BasicText(text, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = barsTone(bars, c.text1, c.warn), fontFeatureSettings = "tnum"))
+        }
+        Spacer(Modifier.height(10.dp))
+        FuelBars(bars, scooter.fuelBars)
+    }
+}
+
+@Composable
+private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Unit, scooter: ModelProfile?, steady: Boolean, dim: () -> Float, note: @Composable () -> Unit, noteHeight: () -> Int, group: @Composable () -> Unit) {
     val c = Pitwall.colors
     val faded = Modifier.graphicsLayer { alpha = dim() }
     Column(Modifier.fillMaxSize().padding(horizontal = 44.dp, vertical = 16.dp)) {
         note()
-        ShiftLights(rpm, shiftRpm, faded, thick = true, steady = steady)
-        Spacer(Modifier.height(16.dp))
+        if (scooter == null) {
+            ShiftLights(rpm, shiftRpm, faded, thick = true, steady = steady)
+            Spacer(Modifier.height(16.dp))
+        }
         Row(Modifier.weight(1f).fillMaxWidth().shrunkBy(noteHeight).then(faded), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Box(Modifier.width(176.dp).fillMaxHeight().clip(RoundedCornerShape(24.dp)).background(c.bg1)) {
-                MonoText("GEAR", c.text3, modifier = Modifier.padding(start = 18.dp, top = 16.dp))
-                GearReadout(130.sp, Modifier.align(Alignment.Center).padding(top = 16.dp))
+                MonoText(if (scooter == null) "GEAR" else "MODE", c.text3, modifier = Modifier.padding(start = 18.dp, top = 16.dp))
+                if (scooter == null) GearReadout(130.sp, Modifier.align(Alignment.Center).padding(top = 16.dp))
+                else BasicText(scooterMode(Live.rideMode.intValue), Modifier.align(Alignment.Center), style = Pitwall.type.numL.copy(fontSize = 44.sp, lineHeight = 44.sp, color = c.text1), maxLines = 1)
             }
             Column(
                 Modifier.weight(1f).fillMaxHeight().drawBehind {
@@ -639,9 +712,14 @@ private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Uni
             ) {
                 RecRow()
                 LandscapeRow("RIDE", rideKm(), Units.distUnit)
-                LandscapeRow("RANGE", fmtUnknown(Live.uprightRangeKm.intValue, true), Units.distUnit)
-                // The board has lean here; the bike doesn't send it, so fuel keeps the slot.
-                LandscapeRow("FUEL", fmtUnknown(Live.uprightFuelPct.intValue), "%", last = true)
+                if (scooter == null) {
+                    LandscapeRow("RANGE", fmtUnknown(Live.uprightRangeKm.intValue, true), Units.distUnit)
+                    // The board has lean here; the bike doesn't send it, so fuel keeps the slot.
+                    LandscapeRow("FUEL", fmtUnknown(Live.uprightFuelPct.intValue), "%", last = true)
+                } else {
+                    LandscapeRow("BATTERY", voltsText(Live.batteryDeciV.intValue), "V")
+                    LandscapeRow("FUEL", fmtUnknown(Live.fuelBars.intValue), "of ${scooter.fuelBars} bars", last = true)
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -656,8 +734,10 @@ private fun LandscapeCockpit(rpm: () -> Float, shiftRpm: Int, onLeave: () -> Uni
                 }
                 Spacer(Modifier.height(8.dp))
                 RevBar(rpm, height = 12.dp, labels = 0..12)
-                Spacer(Modifier.height(6.dp))
-                EcoBar(height = 8.dp)
+                if (scooter == null) {
+                    Spacer(Modifier.height(6.dp))
+                    EcoBar(height = 8.dp)
+                }
             }
             group()
             HoldButton("Hold to leave", "Keep holding", onLeave, Modifier.width(176.dp))

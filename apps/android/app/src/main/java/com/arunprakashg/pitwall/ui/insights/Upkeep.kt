@@ -52,6 +52,7 @@ import com.arunprakashg.pitwall.protocol.Telemetry
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.largeText
+import com.arunprakashg.pitwall.ui.common.rememberScooter
 import com.arunprakashg.pitwall.ui.common.rowSub
 import com.arunprakashg.pitwall.ui.common.rowTitle
 import com.arunprakashg.pitwall.ui.documents.color
@@ -75,7 +76,9 @@ private fun Care.color() = when (this) {
 @Composable
 internal fun Upkeep(onOpenHealth: () -> Unit) {
     val context = LocalContext.current
-    val chain = rememberChainCare()
+    // A scooter has a belt: nothing to lube.
+    val hasChain = rememberScooter() == null
+    val chain = rememberChainCare().let { if (hasChain) it else it.copy(lubes = emptyList()) }
     val plan = remember(ServicePlan.changes.intValue, Bikes.active.longValue) { ServicePlan.of(Settings(context)) }
     val days = remember(BatteryLog.changes.longValue) { BatteryLog.all().takeLast(14).size }
     val drop = remember(BatteryLog.changes.longValue) { BatteryLog.restingDrop() }
@@ -111,7 +114,7 @@ internal fun Upkeep(onOpenHealth: () -> Unit) {
     if (chain.last == null && plan == null) {
         Section("UPKEEP", "insight-upkeep") {
             BasicText(
-                "Log a chain lube or a service on Bike health, and this shows how well the bike is looked after.",
+                "Log ${if (hasChain) "a chain lube or a service" else "a service"} on Bike health, and this shows how well the bike is looked after.",
                 Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open Bike health", onClick = onOpenHealth).testTag("upkeep-start"),
                 style = Pitwall.type.callout.copy(color = Pitwall.colors.text2),
             )
@@ -131,7 +134,7 @@ internal fun Upkeep(onOpenHealth: () -> Unit) {
     }
     Spacer(Modifier.height(12.dp))
     GroupCard(Modifier.testTag("upkeep-rows")) {
-        CareRow(
+        if (hasChain) CareRow(
             "Chain", if (chain.last == null) "No lube logged" else "Every ${Units.distText(chain.everyKm)}",
             when { chain.last == null -> "Not set"; chainCare == Care.Unknown -> "Waiting"; chainCare == Care.Due -> "Due"; chainCare == Care.Soon -> "Soon"; else -> "On track" },
             chainCare.color(), "upkeep-chain", onOpenHealth, first = true,
@@ -144,7 +147,7 @@ internal fun Upkeep(onOpenHealth: () -> Unit) {
                 serviceToGo == null -> "Waiting"
                 else -> "${Units.distText(serviceToGo.roundToInt())} to go"
             },
-            serviceCare.color(), "upkeep-service", onOpenHealth,
+            serviceCare.color(), "upkeep-service", onOpenHealth, first = !hasChain,
         )
         CareRow(
             "Battery", "Resting voltage, last 14 days",

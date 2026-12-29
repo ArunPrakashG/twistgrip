@@ -62,7 +62,7 @@ object Frame {
         out[0] = START_CLUSTER.toByte()
         out[1] = ID_PHONE_STATUS.toByte()
         out[2] = 0x45                       // signal/battery digits, the value the stock app sends
-        out[3] = 120                        // overspeed limit sent when the alert is off (the cluster keeps its own)
+        out[3] = layout.overspeed.toByte()  // overspeed limit sent when the alert is off (the cluster keeps its own)
         out[6] = h12.toByte()
         out[7] = minute.toByte()
         out[8] = second.toByte()
@@ -75,6 +75,8 @@ object Frame {
             ModelProfile.StatusLayout.CALL_STATE_AT_15 -> out[15] = callStatus.toByte()
             ModelProfile.StatusLayout.NO_CALL_STATE -> {}
             ModelProfile.StatusLayout.CALL_STATE_AT_18 -> out[18] = callStatus.toByte()
+            // The outside temperature as °C + 40. The official app sends 0 °C until it has the weather, which Twistgrip never has.
+            ModelProfile.StatusLayout.SCOOTER, ModelProfile.StatusLayout.ZEST -> out[4] = 40
         }
         out[19] = 0xFF.toByte()
     }

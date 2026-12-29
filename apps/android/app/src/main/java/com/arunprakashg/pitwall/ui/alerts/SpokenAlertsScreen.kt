@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.arunprakashg.pitwall.alerts.Voice
 import com.arunprakashg.pitwall.audio.Helmet
+import com.arunprakashg.pitwall.alerts.Watch
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
@@ -47,7 +48,7 @@ private fun name(says: Voice.Says) = when (says) {
 
 /** The words, with the rider's own levels in them. */
 private fun example(says: Voice.Says, s: Settings) = when (says) {
-    Voice.Says.Fuel -> "Fuel is at ${s.lowFuelAlertPct} percent."
+    Voice.Says.Fuel -> if (s.model.sendsBars) Watch.lowBarsSaid(s.lowFuelBars) else "Fuel is at ${s.lowFuelAlertPct} percent."
     Voice.Says.Speed -> "Over ${Units.speed(s.speedAlertLastKmh)}."
     Voice.Says.Indicator -> "Your indicator is still on."
     Voice.Says.Stand -> "The side stand is down."

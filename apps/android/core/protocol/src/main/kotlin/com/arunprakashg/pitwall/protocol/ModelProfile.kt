@@ -40,22 +40,37 @@ data class ModelProfile(
     val tankLitres: Int = 12,
     /** Where 5A 11 carries things, and whether 5A 18 is read. */
     val frames: Frames = Frames.APACHE,
+    /** How many bars a full tank is, on a scooter that sends fuel as bars. 0 when the fuel is a percentage. */
+    val fuelBars: Int = 0,
+    /** 5A 11 byte 6 is the battery in 0.1 V, on the scooters that have it there as well as in 5A 18. */
+    val batteryInStatus: Boolean = false,
 ) {
+    /** Sends fuel as bars: no percentage, litres or range can be worked out from it. */
+    val sendsBars: Boolean get() = fuelBars > 0
+    /** Has a gearbox the rider shifts. */
+    val hasGears: Boolean get() = gears > 0
+
     enum class Frames {
         /** Battery, indicators and engine temperature in 5A 11. */
         APACHE,
         /** The Ronin's: indicators among the tell-tales, battery and engine temperature in 5A 18, throttle in half percents. */
         RONIN,
+        /** The scooters': fuel as bars, revs over the checksum's place, battery in 5A 18. */
+        SCOOTER,
     }
 
     /** The keep-alive is 20 bytes on every model, zero-padded and ending in FF; only the call state moves. */
-    enum class StatusLayout {
+    enum class StatusLayout(val overspeed: Int = 120) {
         /** Byte 15 (the RTR 310 and RR 310). */
         CALL_STATE_AT_15,
         /** Not sent: byte 15 stays 0 (RTR 160 and RTR 180). */
         NO_CALL_STATE,
         /** Byte 18 (the newer Apaches), with byte 15 left at 0. */
         CALL_STATE_AT_18,
+        /** Not sent, with the outside temperature in byte 4 (Jupiter and Ntorq). */
+        SCOOTER,
+        /** The same with the Zest's own overspeed limit. */
+        ZEST(overspeed = 70),
     }
 
     /** [label] reads as a sentence fragment; [chip] is the one word that fits a badge on a narrow screen. */
@@ -122,8 +137,21 @@ object Models {
         tankLitres = 14, frames = ModelProfile.Frames.RONIN,
     )
 
+    private fun scooter(id: String, name: String, shortName: String, codes: List<String>, layout: ModelProfile.StatusLayout, batteryInStatus: Boolean = false) =
+        ModelProfile(
+            id = id, name = name, shortName = shortName, appCodes = codes, key = 0,   // sent in the clear
+            support = ModelProfile.Support.UNTESTED, clusterFeatures = false,
+            premiumRideModes = false, gears = 0, statusLayout = layout, tankLitres = 5,
+            frames = ModelProfile.Frames.SCOOTER, fuelBars = 6, batteryInStatus = batteryInStatus,
+        )
+
+    val JUPITER = scooter("jupiter", "Jupiter", "Jupiter", listOf("U566", "U279", "U745"), ModelProfile.StatusLayout.SCOOTER)
+    val ZEST = scooter("zest", "Zest", "Zest", listOf("U714"), ModelProfile.StatusLayout.ZEST)
+    /** The Ntorqs with the newer cluster. The first ones use other Bluetooth and aren't covered. */
+    val NTORQ = scooter("ntorq", "Newer Ntorq 125", "Ntorq", listOf("N251", "U458", "U377"), ModelProfile.StatusLayout.SCOOTER, batteryInStatus = true)
+
     val DEFAULT = RTR_310
-    val all = listOf(RTR_310, RR_310, RTR_160_180, APACHE_NEWER, APACHE_N597, RONIN)
+    val all = listOf(RTR_310, RR_310, RTR_160_180, APACHE_NEWER, APACHE_N597, RONIN, JUPITER, ZEST, NTORQ)
 
     /** The profile for a saved id; an unknown or missing id means the RTR 310. */
     fun byId(id: String?): ModelProfile = all.firstOrNull { it.id == id } ?: DEFAULT

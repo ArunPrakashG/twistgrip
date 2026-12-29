@@ -1,5 +1,8 @@
 package com.arunprakashg.pitwall.analytics
 
+import com.arunprakashg.pitwall.data.BikeRepository
+import com.arunprakashg.pitwall.live.Source
+
 /**
  * An estimate of how fast the engine is burning fuel, from rpm and throttle. The bike does not
  * report a fuel flow, so this is a model, not a measurement, and the UI says so.
@@ -18,6 +21,9 @@ object FuelFlow {
 
     /** Multiplier fitted from rides where the gauge gave a trustworthy drop ([Calibration]); 1.0 until then. */
     @Volatile var scale = 1.0
+
+    /** Whether the model says anything about the engine behind [from]. A scooter's automatic gearbox and small engine are not in it. */
+    fun fits(from: Source): Boolean = from == Source.Demo || !BikeRepository.model.value.sendsBars
 
     /** The model before [scale], so calibration compares like with like. */
     fun rawLph(rpm: Int, throttlePct: Int, gear: Int, speedKmh: Int): Double {

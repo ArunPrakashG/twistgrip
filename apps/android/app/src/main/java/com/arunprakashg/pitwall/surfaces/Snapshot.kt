@@ -45,7 +45,13 @@ data class Snapshot(
     val clock24: Boolean = false,
     /** The rider reads miles, not kilometres. In here for the same reason; every figure above stays metric. */
     val miles: Boolean = false,
+    /** A scooter's fuel: how many of [barsOf] bars. 0 of them when the bike sends a percentage. */
+    val fuelBars: Int? = null,
+    val barsOf: Int = 0,
 ) {
+    /** The fuel as this bike sends it: "37%", or "4 of 6" on a scooter. */
+    val fuelShort: String? get() = if (barsOf > 0) fuelBars?.let { "$it of $barsOf" } else fuelPct?.let { "$it%" }
+
     val demo: Boolean get() = source == Source.Demo
 
     companion object {
@@ -103,12 +109,14 @@ object Snapshots {
         val keptDemo = p.getBoolean(demoKey, false)
         val (keptFuel, keptRange) = if (keptDemo && ownBike) LastKnown.savedFuel(app, bike)
             else p.getInt(fuelKey, -1).takeIf { it >= 0 } to p.getInt(rangeKey, -1).takeIf { it >= 0 }
+        // The demo is an Apache, whatever the rider's own bike is.
+        val barsOf = if (source == Source.Demo) 0 else Settings(app).model.fuelBars
         return Snapshot(
             paired = Settings(app).bikeAddress != null,
             link = BikeRepository.link.value,
             source = source,
-            fuelPct = liveFuel ?: keptFuel,
-            rangeKm = if (liveFuel != null) liveRange else keptRange,
+            fuelPct = if (barsOf > 0) null else liveFuel ?: keptFuel,
+            rangeKm = if (barsOf > 0) null else if (liveFuel != null) liveRange else keptRange,
             fuelFromDemo = if (liveFuel != null) source == Source.Demo else keptDemo && !ownBike,
             riding = riding,
             rideStartMs = if (riding) Recorder.currentRideStartMs else 0L,
@@ -118,6 +126,8 @@ object Snapshots {
             lastRideRs = lastRideRs,
             clock24 = Clock.twentyFour,
             miles = Units.miles,
+            fuelBars = if (barsOf > 0) Live.fuelBars.intValue.known() ?: LastKnown.savedBars(app, bike) else null,
+            barsOf = barsOf,
         )
     }
 
@@ -127,6 +137,7 @@ object Snapshots {
 /** "12.4 km so far · fuel 37%, 125 km left" */
 internal fun rideLine(s: Snapshot): String = buildString {
     append("${Units.distText(s.rideDeciKm / 10.0, " ")} so far")
+    if (s.barsOf > 0) s.fuelShort?.let { append(" · fuel $it bars") }
     if (s.fuelPct != null) {
         append(" · fuel ${s.fuelPct}%")
         if (s.rangeKm != null) append(", ${Units.distText(s.rangeKm, " ")} left")

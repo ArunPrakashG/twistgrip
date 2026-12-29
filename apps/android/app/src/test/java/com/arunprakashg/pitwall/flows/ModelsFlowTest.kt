@@ -159,8 +159,8 @@ class ModelsFlowTest {
     }
 
     /**
-     * The 5B 4A keep-alive is 20 bytes on every model, ending in FF with no checksum, and idle it is identical;
-     * only the call state moves (byte 15, absent, or byte 18). Layouts read from the official app's sendApacheMobileData.
+     * The 5B 4A keep-alive is 20 bytes on every model, ending in FF with no checksum, and idle it is identical
+     * on every bike; only the call state moves (byte 15, absent, or byte 18). Layouts read from the official app's sendApacheMobileData.
      */
     @Test fun keepAliveFollowsTheModelsOwnLayout() {
         fun status(model: com.arunprakashg.pitwall.protocol.ModelProfile, call: Int) = ByteArray(Frame.SIZE).also {
@@ -173,7 +173,11 @@ class ModelsFlowTest {
             assertEquals(m.id, 0x5B, f[0].toInt() and 0xFF); assertEquals(m.id, 0x4A, f[1].toInt() and 0xFF)
             assertEquals(m.id, 0xFF, f[19].toInt() and 0xFF)
             assertEquals(m.id, 2, f[10].toInt()); assertEquals(m.id, 2, f[6].toInt())   // missed calls, 2 pm as 2
-            assertTrue(m.id, status(m, idle).contentEquals(status(Models.RTR_310, idle)))
+            // Idle, a scooter's differs in two places only: the outside temperature, sent as 0 °C because Twistgrip
+            // has no weather to give it, and the Zest's own overspeed limit.
+            val same = status(Models.RTR_310, idle)
+            if (m.sendsBars) { same[4] = 40; same[3] = if (m == Models.ZEST) 70 else same[3] }
+            assertTrue(m.id, status(m, idle).contentEquals(same))
         }
         assertEquals(ringing, status(Models.RTR_310, ringing)[15].toInt())
         assertEquals(0, status(Models.RTR_160_180, ringing)[15].toInt())
@@ -205,7 +209,7 @@ class ModelsFlowTest {
         rule.onNodeWithContentDescription("Back").performClick()
         rule.tab("Cockpit").performClick()
         rule.onNodeWithTag("cockpit").assertExists()
-        rule.onNodeWithTag("eco-bar").assertExists()
+        rule.onNodeWithTag(if (m.sendsBars) "cockpit-scooter" else "eco-bar").assertExists()
     }
 
     @Test fun rtr310DrawsTheMainScreens() = drawsTheMainScreens(Models.RTR_310)
@@ -213,4 +217,6 @@ class ModelsFlowTest {
     @Test fun rtr160DrawsTheMainScreens() = drawsTheMainScreens(Models.RTR_160_180)
     @Test fun newerApacheDrawsTheMainScreens() = drawsTheMainScreens(Models.APACHE_NEWER)
     @Test fun n597DrawsTheMainScreens() = drawsTheMainScreens(Models.APACHE_N597)
+    @Test fun jupiterDrawsTheMainScreens() = drawsTheMainScreens(Models.JUPITER)
+    @Test fun ntorqDrawsTheMainScreens() = drawsTheMainScreens(Models.NTORQ)
 }

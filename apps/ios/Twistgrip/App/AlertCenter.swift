@@ -164,7 +164,7 @@ struct AlertRule: Identifiable {
         .init(kind: .stand, name: "Side stand down", desc: "Still down once the bike is moving", cluster: false, key: AlertPrefs.stand),
         .init(kind: .batteryLow, name: "Weak battery", desc: "Not charging, or 11\u{00A0}V or less for 15\u{00A0}s, engine off", cluster: false, key: AlertPrefs.battery),
         .init(kind: .engineHot, name: "Engine hot", desc: "105\u{00A0}°C or more for 20\u{00A0}s", cluster: false, key: AlertPrefs.engine),
-        .init(kind: .tyreLow, name: "Low tyre pressure", desc: "A paired sensor under 25\u{00A0}psi, for 8\u{00A0}s", cluster: false, key: AlertPrefs.tyre),
+        .init(kind: .tyreLow, name: "Low tyre pressure", desc: "On a bike with tyre sensors, while you ride", cluster: false, key: AlertPrefs.tyre),
         .init(kind: .overspeed, name: "Over speed", desc: "Logged when you pass the cluster's own limit", cluster: true, key: nil),
         .init(kind: .mil, name: "Engine light", desc: "When it stays on with the engine running", cluster: true, key: AlertPrefs.mil),
         .init(kind: .sensor, name: "Sensor faults", desc: "The cluster flags a sensor", cluster: true, key: nil),

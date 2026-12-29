@@ -25,8 +25,8 @@ struct HealthView: View {
                 VStack(alignment: .leading, spacing: Space.s20) {
                     ScreenHeader(title: "Bike health", subtitle: "Decoded from what the cluster reports.")
                     summary(good: good, bad: bad, of: checks.count, live: live, at: bike.lastFrameAt)
+                    TyresCard(now: ctx.date)
                     ForEach(checks) { c in card(c) }
-                    tyres(bike.telemetry, live: live)
                 }
                 .padding(.horizontal, Space.s20)
                 .pageEnd()
@@ -104,28 +104,6 @@ struct HealthView: View {
             }
             Reading(value: c.value, unit: c.unit, font: TGFont.numL)
             Text(c.detail).font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
-        }
-        .card()
-    }
-
-    private func tyres(_ t: Telemetry, live: Bool) -> some View {
-        func wheel(_ name: String, paired: Int, psi: Int, temp: Int) -> some View {
-            let has = live && t[paired] == 1
-            return VStack(alignment: .leading, spacing: Space.s4) {
-                Text(name).labelStyle()
-                Reading(value: has ? t.value(psi).map(String.init) : nil, unit: "psi", font: TGFont.numM)
-                Text(has ? t.value(temp).map { "\($0) °C" } ?? "" : live && t.has(paired) ? "The bike sends none" : "No reading")
-                    .font(TGFont.caption).foregroundStyle(Pal.tx3)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        return VStack(alignment: .leading, spacing: Space.s12) {
-            Text("Tyres").font(TGFont.button).foregroundStyle(Pal.tx1)
-            HStack {
-                wheel("Front", paired: Field.tpmsFrontPaired, psi: Field.tpmsFrontPsi, temp: Field.tpmsFrontTempC)
-                wheel("Rear", paired: Field.tpmsRearPaired, psi: Field.tpmsRearPsi, temp: Field.tpmsRearTempC)
-            }
-            Text("From the bike's tyre pressure sensors, where fitted.").font(TGFont.caption).foregroundStyle(Pal.tx3)
         }
         .card()
     }

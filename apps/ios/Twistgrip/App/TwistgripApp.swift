@@ -59,7 +59,7 @@ final class AppServices {
         if inMemory {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
-            bike.startDemo()
+            if !LaunchArgs.has("-previewTyres") { bike.startDemo() }
         }
 
         // Recording check on the real store: the same calls as "Explore with a demo bike" and the Garage's Stop.

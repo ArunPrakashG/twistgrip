@@ -27,6 +27,8 @@ enum BikeArt {
 }
 
 struct BikeArtView: View {
+    /// How tall the Garage draws it.
+    static let height: CGFloat = 200
     /// Fuel to show in the tank; nil leaves it empty glass.
     var fuelPct: Int?
     var highlight: Bool = true

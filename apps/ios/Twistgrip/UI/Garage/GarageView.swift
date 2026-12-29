@@ -25,10 +25,11 @@ struct GarageView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s20) {
                     header(ctx.date, live: live)
-                    ZStack {
+                    VStack(spacing: Space.s4) {
                         BikeArtView(fuelPct: live ? bike.fuel.pct : nil)
-                            .frame(height: 200)
+                            .frame(height: BikeArtView.height)
                             .opacity(live ? 1 : 0.75)
+                        WheelPressures(now: ctx.date)
                     }
                     .padding(.vertical, Space.s8)
                     TileGrid(columns: 2) {

@@ -26,6 +26,7 @@ public struct AlertSettings: Equatable, Sendable {
 
     public static let indicatorSteps = [15, 20, 25, 30]
     public static let lowFuelSteps = [10, 15, 20, 25]
+    public static let tyreLowSteps = [20, 22, 25, 28, 30, 32]
     public init() {}
 }
 

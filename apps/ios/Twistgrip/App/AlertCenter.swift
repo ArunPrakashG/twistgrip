@@ -91,6 +91,14 @@ final class AlertCenter {
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "group-\(id)", content: c, trigger: nil))
     }
 
+    /// A ride set a record while the app was out of sight. The app shows it in full when it's next open.
+    func newRecord(_ r: NewRecord<PersistentIdentifier>) {
+        let c = UNMutableNotificationContent()
+        c.title = "New record: \(r.kind.label.lowercased()), \(RecordText.value(r.kind, r.value))\u{00A0}\(RecordText.unit(r.kind, r.value))"
+        c.body = "\(RecordText.gain(r.kind, r.value, r.old.value)) past your old best."
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "record", content: c, trigger: nil))
+    }
+
     private func onFrame(_ t: Telemetry, _ now: Date) {
         let src = bike.source
         if src != lastSource { watch.reset(); lastSource = src }

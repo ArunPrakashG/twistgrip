@@ -13,8 +13,8 @@ final class RecordsAndInsightsTests: XCTestCase {
         cal.date(from: DateComponents(year: 2026, month: month, day: day, hour: hour))!
     }
 
-    func ride(_ id: Int, _ start: Date, km: Double, top: Int = 80) -> RideFacts<Int> {
-        RideFacts(id: id, start: start, km: km, seconds: km * 120, topSpeedKmh: top)
+    func ride(_ id: Int, _ start: Date, km: Double, top: Int = 80, score: Int? = nil) -> RideFacts<Int> {
+        RideFacts(id: id, start: start, km: km, seconds: km * 120, topSpeedKmh: top, score: score)
     }
 
     func testRecordsClimbAndTiesDoNotBreakThem() {
@@ -40,6 +40,31 @@ final class RecordsAndInsightsTests: XCTestCase {
         XCTAssertEqual(b.records[.month]?.best.value, 50)
         XCTAssertEqual(b.records[.streak]?.best.value, 2, "30 Nov and 1 Dec are consecutive")
         XCTAssertTrue(RecordBook.build([RideFacts<Int>](), calendar: cal).records.isEmpty)
+    }
+
+    func testTheSmoothestRideNeedsFiveKilometres() {
+        let b = RecordBook.build([ride(1, at(1, 8), km: 12, score: 70), ride(2, at(2, 8), km: 4, score: 95), ride(3, at(3, 8), km: 9, score: 78), ride(4, at(4, 8), km: 30)],
+                                 now: at(4, 12), calendar: cal)
+        XCTAssertEqual(b.records[.smoothest]?.climb.map(\.rideID), [1, 3])
+        XCTAssertTrue(b.holders.contains(3))
+    }
+
+    func testARideSetsARecordOnlyWhenItTakesItPast() {
+        func set(_ rides: [RideFacts<Int>], _ id: Int) -> NewRecord<Int>? { RecordBook.setBy(id, in: rides, calendar: cal) }
+        let first = ride(1, at(1, 8), km: 20, top: 90)
+        XCTAssertNil(set([first], 1), "nothing to beat")
+        let longer = set([first, ride(2, at(5, 8), km: 35, top: 80)], 2)
+        XCTAssertEqual(longer?.kind, .longest)
+        XCTAssertEqual(longer?.old.value, 20)
+        XCTAssertEqual(longer?.nth, 2)
+        XCTAssertNil(set([first, ride(2, at(5, 8), km: 20, top: 90)], 2), "a tie")
+        // Three short rides on one day: the second takes the day past the old best, the third adds to it.
+        let day = [first, ride(2, at(5, 8), km: 12), ride(3, at(5, 10), km: 12), ride(4, at(5, 12), km: 12)]
+        XCTAssertEqual(set(day, 3)?.kind, .day)
+        XCTAssertEqual(set(day, 3)?.value, 24)
+        XCTAssertNil(set(day, 4), "already past it")
+        // A later ride doesn't change what an earlier one set.
+        XCTAssertEqual(set(day + [ride(5, at(9, 8), km: 300, top: 140)], 3)?.kind, .day)
     }
 
     /// The demo ride, decoded and sampled once a second as the recorder does.
@@ -68,6 +93,8 @@ final class RecordsAndInsightsTests: XCTestCase {
         XCTAssertEqual(gears.map { i.ratios[$0]! }, gears.map { i.ratios[$0]! }.sorted())
         XCTAssertEqual(i.before10Pct, 100)
         XCTAssertEqual(i.hourS[7], 600)
+        XCTAssertNotNil(i.rider?.overall)
+        XCTAssertNotNil(i.rollOffS)
     }
 
     /// Every 60 seconds the bike slows three times from 60: by 20 on the brake, by 20 on the engine, by 10 with the clutch in.

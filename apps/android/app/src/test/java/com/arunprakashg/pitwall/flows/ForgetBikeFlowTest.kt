@@ -59,7 +59,7 @@ class ForgetBikeFlowTest {
     fun forgottenBikeShowsNowhereUntilPairedAgain() {
         // Paired: the Garage carries the bike's name, its last ride and an alert.
         rule.waitUntil(5_000) { count("garage-last-ride") == 1 }
-        rule.onNodeWithTag("garage-bike-name").assertTextEquals("Daily")
+        rule.onNodeWithTag("garage-bike-name", useUnmergedTree = true).assertTextEquals("Daily")
         rule.onNodeWithContentDescription("Alerts, 1 new").assertExists()
 
         rule.tab("Settings").performClick()
@@ -76,7 +76,7 @@ class ForgetBikeFlowTest {
         rule.tab("Garage").performClick()
         rule.waitUntil(5_000) { count("garage-no-rides") == 1 }
         rule.onNodeWithTag("garage-last-ride").assertDoesNotExist()
-        rule.onNodeWithTag("garage-bike-name").assertTextEquals(Models.RTR_310.name)
+        rule.onNodeWithTag("garage-bike-name", useUnmergedTree = true).assertTextEquals(Models.RTR_310.name)
         rule.onNodeWithContentDescription("Alerts").assertExists()
 
         // Alerts and the Logbook are empty.
@@ -96,7 +96,7 @@ class ForgetBikeFlowTest {
         rule.waitUntil(5_000) { count("ride-row") == 1 }
         rule.tab("Garage").performClick()
         rule.waitUntil(5_000) { count("garage-last-ride") == 1 }
-        rule.onNodeWithTag("garage-bike-name").assertTextEquals("Daily")
+        rule.onNodeWithTag("garage-bike-name", useUnmergedTree = true).assertTextEquals("Daily")
         rule.onNodeWithContentDescription("Alerts, 1 new").assertExists()
     }
 }

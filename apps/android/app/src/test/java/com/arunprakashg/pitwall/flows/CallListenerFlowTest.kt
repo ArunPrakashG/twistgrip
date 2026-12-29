@@ -47,6 +47,12 @@ class CallListenerFlowTest {
         }
         assertTrue("the caller frame was sent: ${Cluster.sent.value.map { it.text }}",
             Cluster.sent.value.any { it.text.contains("Call", ignoreCase = true) })
+
+        // The cluster hears that the call is over 3 seconds after it ends. The next flow must not see that frame.
+        phone(TelephonyManager.CALL_STATE_IDLE)
+        val settled = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < settled && Cluster.sent.value.none { "call idle" in it.text }) Thread.sleep(100)
+        assertTrue("the end of the call was sent", Cluster.sent.value.any { "call idle" in it.text })
     }
 
     @Test fun theListenerSendsNothingOnceEveryCallSwitchIsOff() {

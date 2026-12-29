@@ -64,10 +64,10 @@ struct InsightsView: View {
         .background(Pal.bg0)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: "\(lastMonth)-\(inMonth.count)") {
+        .task(id: "\(lastMonth)-\(inMonth.count)-\(bike.bikes.active?.key ?? "")") {
             let month = month, before = Self.before(month), store = context.container
-            let recording = recorder.current?.persistentModelID, demo = !bike.hasPairedBike
-            let read = await Task.detached { MonthInsights.read(month, before: before, demo: demo, except: recording, store: store) }.value
+            let recording = recorder.current?.persistentModelID, demo = !bike.hasPairedBike, key = bike.bikes.active?.key
+            let read = await Task.detached { MonthInsights.read(month, before: before, demo: demo, bike: key, except: recording, store: store) }.value
             if !Task.isCancelled { data = read }
         }
     }
@@ -237,12 +237,12 @@ struct MonthInsights: Sendable {
     let before: RiderMetrics?
 
     /// Reads every sample of two months, so away from the main thread.
-    nonisolated static func read(_ month: DateInterval, before: DateInterval, demo: Bool, except recording: PersistentIdentifier?, store: ModelContainer) -> MonthInsights {
+    nonisolated static func read(_ month: DateInterval, before: DateInterval, demo: Bool, bike: String?, except recording: PersistentIdentifier?, store: ModelContainer) -> MonthInsights {
         func of(_ m: DateInterval) -> Insights {
             autoreleasepool {
                 let from = m.start, to = m.end
                 let rides = (try? ModelContext(store).fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.start >= from && $0.start < to && (demo || !$0.demo) }))) ?? []
-                return InsightMath.of(rides.filter { $0.persistentModelID != recording }.map { ($0.facts(), $0.insightSamples) }, litresPerPoint: Tank.litres / 100)
+                return InsightMath.of(rides.filter { $0.persistentModelID != recording && ($0.bikeKey == nil || $0.bikeKey == bike) }.map { ($0.facts(), $0.insightSamples) }, litresPerPoint: Tank.litres / 100)
             }
         }
         return MonthInsights(month: month, insights: of(month), before: of(before).rider)

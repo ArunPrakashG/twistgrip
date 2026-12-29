@@ -56,6 +56,7 @@ final class Recorder {
             let r = Ride(start: now, demo: bike.source == .demo && !LaunchArgs.has("-demoInGroup"), startOdoDeciKm: t.value(Field.odoDeciKm),
                          startFuelPct: bike.fuel.pct)
             r.shifts = []
+            if !r.demo { r.bikeKey = bike.bikes.active?.key }
             context.insert(r)
             current = r
             lastOdo = t.value(Field.odoDeciKm)

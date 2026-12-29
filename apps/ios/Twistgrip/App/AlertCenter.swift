@@ -124,6 +124,7 @@ final class AlertCenter {
     private func log(_ a: FiredAlert, demo: Bool) -> AlertEvent {
         let e = AlertEvent(at: Date(timeIntervalSince1970: Double(a.atMs) / 1000), kind: a.kind.rawValue, source: a.source.rawValue,
                            title: a.title, detail: a.detail, demo: demo, ride: recorder.current)
+        if !demo { e.bikeKey = bike.bikes.active?.key }
         context.insert(e)
         try? context.save()
         if !demo, !a.quiet { notify(a) }

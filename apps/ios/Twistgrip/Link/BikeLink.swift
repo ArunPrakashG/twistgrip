@@ -2,7 +2,10 @@ import CoreBluetooth
 import TwistgripProtocol
 import UIKit
 
-/// One CoreBluetooth central for the bike. Everything inside runs on `queue`.
+/// One CoreBluetooth central for the rider's bikes. Everything inside runs on `queue`.
+///
+/// With no bike connected it waits for every paired one at once, and the first to wake is the one it talks to: the
+/// others are let go of until that one is off again.
 ///
 /// The cluster is silent until it gets a 5B 4A and stops streaming about 9 s after the last one, so the link sends
 /// one every 2 s. Writes are only the 5B 4A keep-alive and the rider-name display frame (hard rule 1).
@@ -31,11 +34,24 @@ final class BikeLink: NSObject {
     /// Plain (un-XORed) frames, on the Bluetooth queue.
     var onFrame: (([UInt8]) -> Void)?
     var onState: ((LinkState) -> Void)?
+    /// Connected and set up, with what this phone knows the bike by, and whether the rider had just asked for one.
+    /// Called before `onState` says connected, so the app is on the right bike when its data comes.
+    var onReady: ((UUID, Bool) -> Void)?
 
     private let queue = DispatchQueue(label: "twistgrip.ble")
     private let defaults = UserDefaults.standard
     private var central: CBCentralManager!
+    /// The bike being paired, set up or talked to.
     private var peripheral: CBPeripheral?
+    /// Paired bikes with a connection asked for, which iOS completes when one comes in range.
+    private var waiting: [UUID: CBPeripheral] = [:]
+    /// Handed back by iOS after a relaunch, until Bluetooth reports on.
+    private var restored: [CBPeripheral] = []
+    /// Every bike met before, and the ones to connect to by itself.
+    private var profiles: [UUID: ModelProfile]
+    private var paired: Set<UUID>
+    /// What a bike not met before is taken for.
+    private var wanted = Models.default
     private var tx: CBCharacteristic?
     private var key: UInt8 = Frame.defaultKey
     private var layout: ModelProfile.StatusLayout = .callStateAt15
@@ -44,6 +60,8 @@ final class BikeLink: NSObject {
     private var chainScheduled = false
     /// The rider asked for a bike and hasn't got one yet.
     private var pairing = false
+    /// It has to be another one than the bikes already paired.
+    private var another = false
     private var phase = Phase.idle
     /// Tries since the link last held.
     private var failures = 0
@@ -56,19 +74,13 @@ final class BikeLink: NSObject {
     private var timer: DispatchSourceTimer?
     private var state: LinkState = .noBike { didSet { if state != oldValue { let s = state; onState?(s) } } }
 
-    private var savedID: UUID? {
-        get { defaults.string(forKey: "bikeID").flatMap(UUID.init(uuidString:)) }
-        set { defaults.set(newValue?.uuidString, forKey: "bikeID") }
-    }
-
-    var hasSavedBike: Bool { savedID != nil }
-
-    override init() {
+    init(profiles: [UUID: ModelProfile], paired: Set<UUID>) {
+        self.profiles = profiles
+        self.paired = paired
         super.init()
-        let saved = savedID != nil
-        // Created at launch only when a bike is saved, so iOS can hand back a restored link and the Bluetooth
+        // Created at launch only when a bike is paired, so iOS can hand back a restored link and the Bluetooth
         // prompt doesn't show before the rider asks to pair.
-        if saved { queue.async { self.makeCentral() } }
+        if !paired.isEmpty { queue.async { self.makeCentral() } }
     }
 
     private func makeCentral() {
@@ -85,20 +97,48 @@ final class BikeLink: NSObject {
 
     // MARK: Controls (any thread)
 
-    func configure(profile: ModelProfile) {
+    /// The bikes to wait for, and how each is talked to. Said again whenever that changes.
+    func know(_ profiles: [UUID: ModelProfile], paired: Set<UUID>) {
         queue.async {
-            self.key = profile.key
-            self.layout = profile.statusLayout
+            self.profiles = profiles
+            let gone = self.paired.subtracting(paired)
+            self.paired = paired
+            if !gone.isEmpty { LinkLog.add("forget") }
+            for (id, p) in self.waiting where gone.contains(id) {
+                self.waiting[id] = nil
+                if self.central?.state == .poweredOn { self.central.cancelPeripheralConnection(p) }
+            }
+            guard !self.pairing else { return }
+            if let p = self.peripheral {
+                if paired.contains(p.identifier) { self.configure(p); return }
+                self.drop()
+                self.failures = 0
+            }
+            if paired.isEmpty {
+                self.drop()
+                self.failures = 0
+                self.state = .noBike
+            } else if self.central?.state == .poweredOn, self.pending == nil {
+                self.waitForAll()
+            }
         }
     }
 
-    /// Scan for the bike and remember the first one that connects. Asking again while that is under way changes
+    private func configure(_ p: CBPeripheral) {
+        let m = (pairing && another ? nil : profiles[p.identifier]) ?? wanted
+        key = m.key
+        layout = m.statusLayout
+    }
+
+    /// Scan for a bike and remember the first one that connects. Asking again while that is under way changes
     /// nothing: starting over would throw away the connection being made.
-    func pair() {
+    func pair(as profile: ModelProfile, another: Bool = false) {
         queue.async {
             guard !self.pairing, !self.state.busy, self.state != .connected else { return }
-            LinkLog.add("pair")
+            LinkLog.add(another ? "pair another" : "pair")
             self.pairing = true
+            self.another = another
+            self.wanted = profile
             self.failures = 0
             guard self.central != nil else { self.makeCentral(); return }   // scans once Bluetooth reports on
             self.drop()
@@ -106,14 +146,16 @@ final class BikeLink: NSObject {
         }
     }
 
-    func forget() {
+    /// The rider gave up on adding a bike: back to waiting for the ones they have.
+    func stopPairing() {
         queue.async {
-            LinkLog.add("forget")
+            guard self.phase != .ready else { return }
+            LinkLog.add("pairing stopped")
             self.drop()
-            self.savedID = nil
             self.pairing = false
             self.failures = 0
-            self.state = .noBike
+            guard self.central?.state == .poweredOn else { return }
+            self.waitForAll()
         }
     }
 
@@ -182,43 +224,58 @@ final class BikeLink: NSObject {
     private func scan() {
         phase = .scanning
         // A retry keeps saying "Connecting", so the text doesn't flicker between tries.
-        if failures == 0 { state = pairing ? .searching : .waiting }
+        if failures == 0 { state = .searching }
         central.scanForPeripherals(withServices: [Self.service], options: nil)
-        if pairing { after(Self.scanLimit) { [weak self] in self?.failed(.notFound, "no cluster seen") } }
+        after(Self.scanLimit) { [weak self] in self?.failed(.notFound, "no cluster seen") }
     }
 
+    /// Pairing: this is the bike.
     private func connect(_ p: CBPeripheral) {
         peripheral = p
         p.delegate = self
         phase = .connecting
         central.connect(p, options: nil)
-        if pairing {
-            state = .connecting
-            after(Self.connectLimit) { [weak self] in self?.failed(.noAnswer, "no answer to connect") }
-        } else if failures == 0 {
-            // Pending until the bike is in range: iOS completes it when the cluster wakes.
+        state = .connecting
+        after(Self.connectLimit) { [weak self] in self?.failed(.noAnswer, "no answer to connect") }
+    }
+
+    /// Ask iOS for every paired bike. Each stays pending until that bike's cluster wakes in range. Safe to repeat.
+    private func waitForAll() {
+        guard peripheral == nil else { return }
+        guard !paired.isEmpty else { state = .noBike; return }
+        phase = .connecting
+        let missing = paired.subtracting(waiting.keys)
+        for p in central.retrievePeripherals(withIdentifiers: Array(missing)) { wait(for: p) }
+        // One iOS no longer knows can still be seen when it is on.
+        if paired.count > waiting.count { central.scanForPeripherals(withServices: [Self.service], options: nil) }
+        if failures == 0 {
             state = .waiting
         } else {
             after(Self.connectLimit) { [weak self] in
+                self?.pending = nil
                 self?.failures = 0
                 self?.state = .waiting
             }
         }
     }
 
-    private func reconnectSaved() {
-        guard peripheral == nil, let id = savedID else { return }
-        if let p = central.retrievePeripherals(withIdentifiers: [id]).first {
-            connect(p)
-        } else {
-            scan()
-        }
+    private func wait(for p: CBPeripheral) {
+        waiting[p.identifier] = p
+        p.delegate = self
+        central.connect(p, options: nil)
+    }
+
+    /// Stop waiting for the bikes other than `p`.
+    private func letGo(except p: CBPeripheral?) {
+        for (id, w) in waiting where id != p?.identifier { central.cancelPeripheralConnection(w) }
+        waiting = [:]
     }
 
     private func setUp(_ p: CBPeripheral) {
         peripheral = p
         p.delegate = self
         phase = .settingUp
+        configure(p)
         if failures < Self.tries { state = .connecting }
         after(Self.setUpLimit) { [weak self] in self?.failed(.noData, "set-up not finished") }
         p.discoverServices([Self.service])
@@ -227,8 +284,11 @@ final class BikeLink: NSObject {
     private func ready(_ p: CBPeripheral) {
         LinkLog.add("connected")
         phase = .ready
+        let fresh = pairing
         pairing = false
-        savedID = p.identifier
+        if fresh, another || profiles[p.identifier] == nil { profiles[p.identifier] = wanted }
+        paired.insert(p.identifier)
+        onReady?(p.identifier, fresh)
         writeInFlight = false
         lastSentAt = nil
         gotData = false
@@ -260,8 +320,9 @@ final class BikeLink: NSObject {
         BackgroundTime.begin("retry")
         after(min(pow(2, Double(failures - 1)), 8)) { [weak self] in
             guard let self else { return }
+            self.pending = nil
             if self.central.state == .poweredOn {
-                if self.pairing { self.scan() } else { self.reconnectSaved() }
+                if self.pairing { self.scan() } else { self.waitForAll() }
             }
             BackgroundTime.end("retry")
         }
@@ -275,8 +336,11 @@ final class BikeLink: NSObject {
         if let central, central.state == .poweredOn {
             central.stopScan()
             if let p = peripheral { central.cancelPeripheralConnection(p) }
+            letGo(except: nil)
         }
         peripheral = nil
+        waiting = [:]
+        restored = []
         tx = nil
         writeInFlight = false
         chainScheduled = false
@@ -303,10 +367,8 @@ final class BikeLink: NSObject {
 
 extension BikeLink: CBCentralManagerDelegate {
     func centralManager(_ central: CBCentralManager, willRestoreState dict: [String: Any]) {
-        if let p = (dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral])?.first {
-            peripheral = p
-            p.delegate = self
-        }
+        restored = dict[CBCentralManagerRestoredStatePeripheralsKey] as? [CBPeripheral] ?? []
+        for p in restored { p.delegate = self }
     }
 
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
@@ -317,30 +379,48 @@ extension BikeLink: CBCentralManagerDelegate {
                 drop()
                 failures = 0
                 scan()
-            } else if let p = peripheral {      // handed back by iOS after a relaunch
-                if p.state == .connected { setUp(p) } else { connect(p) }
             } else {
-                reconnectSaved()
+                let back = restored             // handed back by iOS after a relaunch
+                restored = []
+                let live = back.first { $0.state == .connected && paired.contains($0.identifier) }
+                for p in back where p !== live {
+                    if live == nil, paired.contains(p.identifier) { wait(for: p) } else { central.cancelPeripheralConnection(p) }
+                }
+                if let live { setUp(live) } else { waitForAll() }
             }
         case .unauthorized:
             drop()
             state = .bluetoothNotAllowed
         default:
             drop()                              // its peripherals are no use once Bluetooth goes away
-            state = savedID == nil && !pairing ? .noBike : .bluetoothOff
+            state = paired.isEmpty && !pairing ? .noBike : .bluetoothOff
         }
     }
 
     func centralManager(_ central: CBCentralManager, didDiscover p: CBPeripheral,
                         advertisementData ad: [String: Any], rssi: NSNumber) {
-        // A scan only runs while pairing, or when iOS no longer knows the saved bike.
-        guard phase == .scanning, pairing || savedID == p.identifier else { return }
-        LinkLog.add("found, signal \(rssi)")
-        central.stopScan()
-        connect(p)
+        if pairing {
+            guard phase == .scanning, !(another && paired.contains(p.identifier)) else { return }
+            LinkLog.add("found, signal \(rssi)")
+            central.stopScan()
+            connect(p)
+        } else if phase == .connecting, peripheral == nil, paired.contains(p.identifier), waiting[p.identifier] == nil {
+            // A paired bike iOS had lost track of.
+            LinkLog.add("found, signal \(rssi)")
+            wait(for: p)
+            if waiting.count == paired.count { central.stopScan() }
+        }
     }
 
     func centralManager(_ central: CBCentralManager, didConnect p: CBPeripheral) {
+        // The first paired bike to answer.
+        if !pairing, phase == .connecting, peripheral == nil, waiting[p.identifier] != nil {
+            LinkLog.add("link up")
+            central.stopScan()
+            letGo(except: p)
+            setUp(p)
+            return
+        }
         guard isOurs(p), phase == .connecting else {
             if !isOurs(p) {                     // it answered after being given up on
                 LinkLog.add("answered too late")
@@ -353,7 +433,7 @@ extension BikeLink: CBCentralManagerDelegate {
     }
 
     func centralManager(_ central: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
-        guard isOurs(p), phase == .connecting else { return }
+        guard isOurs(p) || waiting[p.identifier] != nil, phase == .connecting else { return }
         failed(trouble(in: error) ?? .noAnswer, "connect refused, \(describe(error))")
     }
 
@@ -366,10 +446,12 @@ extension BikeLink: CBCentralManagerDelegate {
         }
         LinkLog.add("disconnected, \(describe(error))")
         pending?.cancel()
+        pending = nil
+        peripheral = nil
         tx = nil
         writeInFlight = false
         chainScheduled = false
-        connect(p)
+        waitForAll()
     }
 }
 
@@ -401,7 +483,7 @@ extension BikeLink: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didUpdateValueFor c: CBCharacteristic, error: Error?) {
-        guard error == nil, c.uuid == Self.rxUUID, var f = c.value.map(Array.init), f.count == Frame.size else { return }
+        guard error == nil, isOurs(p), c.uuid == Self.rxUUID, var f = c.value.map(Array.init), f.count == Frame.size else { return }
         if !gotData, phase == .ready {
             LinkLog.add("data")
             gotData = true
@@ -416,6 +498,7 @@ extension BikeLink: CBPeripheralDelegate {
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
+        guard isOurs(p) else { return }
         if let error, !settled { LinkLog.add("write refused, \(describe(error))") }
         writeInFlight = false
         scheduleChain()

@@ -7,13 +7,15 @@ struct FuelView: View {
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @Environment(\.modelContext) private var context
-    @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
+    @Query(sort: \FillUp.date, order: .reverse) private var everyFill: [FillUp]
     @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
     @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
     @State private var adding = false
     @State private var editingPrice = false
     /// What the gauge says this month's rides burned, and the distance of the rides that read it.
     @State private var burned: (litres: Double, km: Double)?
+
+    private var fills: [FillUp] { everyFill.filter { bike.bikes.own($0.bikeKey) } }
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -84,7 +86,7 @@ struct FuelView: View {
     private var costCard: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)!
         let paid = fills.filter { month.contains($0.date) }.reduce(0) { $0 + $1.cost }
-        let real = rides.filter { month.contains($0.start) && !$0.demo && $0 !== recorder.current }
+        let real = rides.filter { month.contains($0.start) && !$0.demo && $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
         let cost = burned.flatMap { fuelPrice > 0 && $0.litres > 0 ? $0.litres * fuelPrice : nil }
         return VStack(alignment: .leading, spacing: Space.s12) {
             HStack {
@@ -104,18 +106,18 @@ struct FuelView: View {
         }
         .card()
         .task(id: real.map(\.persistentModelID)) {
-            let store = context.container, recording = recorder.current?.persistentModelID
-            let sum = await Task.detached { FuelView.burnedFuel(in: month, except: recording, store: store) }.value
+            let store = context.container, recording = recorder.current?.persistentModelID, key = bike.bikes.active?.key
+            let sum = await Task.detached { FuelView.burnedFuel(in: month, bike: key, except: recording, store: store) }.value
             if !Task.isCancelled { burned = sum }
         }
     }
 
     /// Reads every sample of the month's rides, so away from the main thread and only when the rides change.
-    nonisolated static func burnedFuel(in month: DateInterval, except recording: PersistentIdentifier?, store: ModelContainer) -> (litres: Double, km: Double) {
+    nonisolated static func burnedFuel(in month: DateInterval, bike: String?, except recording: PersistentIdentifier?, store: ModelContainer) -> (litres: Double, km: Double) {
         let from = month.start, to = month.end
         let rides = (try? ModelContext(store).fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.start >= from && $0.start < to && !$0.demo }))) ?? []
         var pct = 0, km = 0.0
-        for r in rides where r.persistentModelID != recording {
+        for r in rides where r.persistentModelID != recording && (r.bikeKey == nil || r.bikeKey == bike) {
             guard let used = r.fuelUsedPct(r.sortedSamples) else { continue }
             pct += used
             km += r.distanceKm
@@ -192,6 +194,7 @@ struct FillUpSheet: View {
     let odoKm: Double?
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
+    @Environment(BikeModel.self) private var bike
     @State private var litres = ""
     @State private var price = ""
     @State private var full = true
@@ -219,7 +222,9 @@ struct FillUpSheet: View {
                     Button("Save") {
                         guard let l = Double(litres.replacingOccurrences(of: ",", with: ".")), l > 0,
                               let p = Double(price.replacingOccurrences(of: ",", with: ".")), p > 0 else { return }
-                        context.insert(FillUp(date: date, litres: l, pricePerLitre: p, odoKm: odoKm, fullTank: full))
+                        let fill = FillUp(date: date, litres: l, pricePerLitre: p, odoKm: odoKm, fullTank: full)
+                        fill.bikeKey = bike.bikes.active?.key
+                        context.insert(fill)
                         try? context.save()
                         UserDefaults.standard.set(p, forKey: Prefs.fuelPrice)
                         dismiss()

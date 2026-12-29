@@ -5,8 +5,11 @@ import UIKit
 /// Every alert that fired, newest first, by day. One that fired during a ride opens that ride.
 struct AlertsView: View {
     @Environment(AlertCenter.self) private var center
-    @Query(sort: \AlertEvent.at, order: .reverse) private var alerts: [AlertEvent]
+    @Environment(BikeModel.self) private var bike
+    @Query(sort: \AlertEvent.at, order: .reverse) private var every: [AlertEvent]
     @State private var openSettings = LaunchArgs.has("-openAlertSettings")
+
+    private var alerts: [AlertEvent] { every.filter { bike.bikes.own($0.bikeKey) } }
 
     var body: some View {
         ScrollView {

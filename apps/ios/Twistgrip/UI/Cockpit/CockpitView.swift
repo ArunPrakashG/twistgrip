@@ -25,6 +25,8 @@ struct CockpitView: View {
             GeometryReader { geo in
                 let panel = grouped && panelUntil != nil
                 let note = panel ? nil : note(ctx.date)
+                // The gauges fill the screen, so their text can't grow with the phone's setting. The signals scroll.
+                let largest: DynamicTypeSize = panel ? .xxxLarge : .large
                 VStack(spacing: Space.s12) {
                     topBar(ctx.date, live: live)
                     if panel {
@@ -45,8 +47,7 @@ struct CockpitView: View {
                 }
                 .padding(.horizontal, Space.s16)
                 .padding(.bottom, Space.s8)
-                // The gauges fill the screen, so their text can't grow with the phone's setting. The signals scroll.
-                .dynamicTypeSize(.large...(panel ? .xxxLarge : .large))
+                .dynamicTypeSize(DynamicTypeSize.large...largest)
             }
         }
         .background(p.bg0.ignoresSafeArea())

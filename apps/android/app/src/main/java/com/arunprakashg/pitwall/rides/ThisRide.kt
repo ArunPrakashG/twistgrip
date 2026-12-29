@@ -1,6 +1,7 @@
 package com.arunprakashg.pitwall.rides
 
 import android.os.SystemClock
+import com.arunprakashg.pitwall.analytics.FuelFlow
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Telemetry
@@ -34,7 +35,7 @@ object ThisRide {
 
     /** Estimated fuel burned, in millilitres. */
     fun usedMl(): Int? = when {
-        Live.source == Source.None -> null
+        Live.source == Source.None || !FuelFlow.fits(Live.source) -> null
         recording -> Recorder.currentRideUsedMl
         sinceConnected -> Live.fuelUsedMl.intValue
         else -> 0

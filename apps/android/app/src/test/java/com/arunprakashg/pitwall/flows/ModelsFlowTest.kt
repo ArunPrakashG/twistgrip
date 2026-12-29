@@ -205,7 +205,7 @@ class ModelsFlowTest {
         rule.onNodeWithContentDescription("Back").performClick()
         rule.tab("Cockpit").performClick()
         rule.onNodeWithTag("cockpit").assertExists()
-        rule.onNodeWithTag("eco-bar").assertExists()
+        rule.onNodeWithTag(if (m.sendsBars) "cockpit-scooter" else "eco-bar").assertExists()
     }
 
     @Test fun rtr310DrawsTheMainScreens() = drawsTheMainScreens(Models.RTR_310)
@@ -213,4 +213,6 @@ class ModelsFlowTest {
     @Test fun rtr160DrawsTheMainScreens() = drawsTheMainScreens(Models.RTR_160_180)
     @Test fun newerApacheDrawsTheMainScreens() = drawsTheMainScreens(Models.APACHE_NEWER)
     @Test fun n597DrawsTheMainScreens() = drawsTheMainScreens(Models.APACHE_N597)
+    @Test fun jupiterDrawsTheMainScreens() = drawsTheMainScreens(Models.JUPITER)
+    @Test fun ntorqDrawsTheMainScreens() = drawsTheMainScreens(Models.NTORQ)
 }

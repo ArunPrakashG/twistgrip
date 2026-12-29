@@ -13,6 +13,7 @@ import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.protocol.WearLink
 import com.arunprakashg.pitwall.rides.Recorder
+import com.arunprakashg.pitwall.rides.ThisRide
 import com.arunprakashg.pitwall.widgets.Widgets
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -126,7 +127,7 @@ object Surfaces {
                         speedKmh = Live.speed.intValue, gear = Live.gear.intValue.takeIf { it != Telemetry.UNKNOWN }, fuelPct = s.fuelPct, rangeKm = s.rangeKm,
                         deciKm = s.rideDeciKm, startMs = s.rideStartMs, demo = s.demo,
                         rpm = Live.rpm.intValue, indicator = Live.indicator.intValue,
-                        flowMlH = Live.fuelFlowMlH.intValue.takeIf { it >= 0 } ?: -1, usedMl = Recorder.currentRideUsedMl, miles = s.miles,
+                        flowMlH = Live.fuelFlowMlH.intValue.takeIf { it >= 0 } ?: -1, usedMl = ThisRide.usedMl() ?: -1, miles = s.miles,
                     ),
                 )
             }

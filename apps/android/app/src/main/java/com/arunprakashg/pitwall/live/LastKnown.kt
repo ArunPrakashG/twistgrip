@@ -19,10 +19,12 @@ import com.arunprakashg.pitwall.protocol.Telemetry
 object LastKnown {
     private const val PREFS = "last_known"
     private const val WRITE_EVERY_MS = 10_000L
-    private val NAMES = setOf("odo", "fuel", "range", "battery", "service", "at")
+    private val NAMES = setOf("odo", "fuel", "bars", "range", "battery", "service", "at")
 
     val odoDeciKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val fuelPct = mutableIntStateOf(Telemetry.UNKNOWN)
+    /** A scooter's fuel, which it sends as bars. */
+    val fuelBars = mutableIntStateOf(Telemetry.UNKNOWN)
     val rangeKm = mutableIntStateOf(Telemetry.UNKNOWN)
     val batteryV = mutableIntStateOf(Telemetry.UNKNOWN)
     val serviceDue = mutableIntStateOf(Telemetry.UNKNOWN)
@@ -45,6 +47,7 @@ object LastKnown {
         bike = now
         odoDeciKm.intValue = p.getInt(own("odo"), Telemetry.UNKNOWN)
         fuelPct.intValue = p.getInt(own("fuel"), Telemetry.UNKNOWN)
+        fuelBars.intValue = p.getInt(own("bars"), Telemetry.UNKNOWN)
         rangeKm.intValue = p.getInt(own("range"), Telemetry.UNKNOWN)
         batteryV.intValue = p.getInt(own("battery"), Telemetry.UNKNOWN)
         serviceDue.intValue = p.getInt(own("service"), Telemetry.UNKNOWN)
@@ -56,12 +59,12 @@ object LastKnown {
 
     /** Called for every changed frame from the real bike; unknown values leave the old reading alone. */
     @Synchronized
-    fun offer(odo: Int, fuel: Int, range: Int, battery: Int, service: Int, now: Long = System.currentTimeMillis()) {
+    fun offer(odo: Int, fuel: Int, range: Int, battery: Int, service: Int, now: Long = System.currentTimeMillis(), bars: Int = Telemetry.UNKNOWN) {
         var changed = false
         fun take(state: androidx.compose.runtime.MutableIntState, v: Int) {
             if (v != Telemetry.UNKNOWN && state.intValue != v) { state.intValue = v; changed = true }
         }
-        take(odoDeciKm, odo); take(fuelPct, fuel); take(rangeKm, range); take(batteryV, battery); take(serviceDue, service)
+        take(odoDeciKm, odo); take(fuelPct, fuel); take(fuelBars, bars); take(rangeKm, range); take(batteryV, battery); take(serviceDue, service)
         if (!changed) return
         atMs.longValue = now
         if (now - wroteMs >= WRITE_EVERY_MS) flush(now)
@@ -79,7 +82,7 @@ object LastKnown {
     fun flush(now: Long = System.currentTimeMillis()) {
         val p = prefs ?: return
         wroteMs = now
-        p.edit().putInt(own("odo"), odoDeciKm.intValue).putInt(own("fuel"), fuelPct.intValue).putInt(own("range"), rangeKm.intValue)
+        p.edit().putInt(own("odo"), odoDeciKm.intValue).putInt(own("fuel"), fuelPct.intValue).putInt(own("bars"), fuelBars.intValue).putInt(own("range"), rangeKm.intValue)
             .putInt(own("battery"), batteryV.intValue).putInt(own("service"), serviceDue.intValue).putLong(own("at"), atMs.longValue).apply()
     }
 
@@ -89,6 +92,11 @@ object LastKnown {
         fun read(name: String) = p.getInt(PerBike.key(name, bikeId), Telemetry.UNKNOWN).takeIf { it != Telemetry.UNKNOWN }
         return read("fuel") to read("range")
     }
+
+    /** The same for a scooter, in bars. */
+    fun savedBars(context: Context, bikeId: Long): Int? =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt(PerBike.key("bars", bikeId), Telemetry.UNKNOWN).takeIf { it != Telemetry.UNKNOWN }
 
     /** The active bike is unpaired: what it last said goes. The other bikes' readings stay. */
     @Synchronized
@@ -108,7 +116,7 @@ object LastKnown {
     }
 
     private fun unknown() {
-        for (st in listOf(odoDeciKm, fuelPct, rangeKm, batteryV, serviceDue)) st.intValue = Telemetry.UNKNOWN
+        for (st in listOf(odoDeciKm, fuelPct, fuelBars, rangeKm, batteryV, serviceDue)) st.intValue = Telemetry.UNKNOWN
         atMs.longValue = 0L
         wroteMs = 0L
     }

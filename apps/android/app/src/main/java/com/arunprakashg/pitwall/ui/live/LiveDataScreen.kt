@@ -59,7 +59,11 @@ import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.SectionHeader
+import com.arunprakashg.pitwall.ui.common.barsText
 import com.arunprakashg.pitwall.ui.common.gearText
+import com.arunprakashg.pitwall.ui.common.rememberScooter
+import com.arunprakashg.pitwall.ui.common.scooterMode
+import com.arunprakashg.pitwall.ui.common.voltsText
 import kotlinx.coroutines.delay
 import java.util.Locale
 
@@ -96,7 +100,8 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
             }
         },
     ) {
-        Hero(stale)
+        val scooter = rememberScooter()
+        Hero(stale, gears = scooter == null)
 
         SectionHeader("RIDER INPUTS")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -109,7 +114,7 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile("Throttle", if (Live.source != Source.None) Live.throttle.intValue.text() else "--", Modifier.weight(1f), unit = "%")
-            MetricTile("Ride mode", Live.rideMode.intValue.known()?.let { "$it" } ?: "--", Modifier.weight(1f))
+            MetricTile("Ride mode", if (scooter != null) scooterMode(Live.rideMode.intValue) else Live.rideMode.intValue.known()?.let { "$it" } ?: "--", Modifier.weight(1f))
         }
 
         SectionHeader("ENGINE AND ELECTRICS")
@@ -117,7 +122,7 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
         val volts = Live.batteryV.intValue.known()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             MetricTile("Engine", temp?.let { "$it" } ?: "--", Modifier.weight(1f), unit = "°C", tone = if (temp != null && temp > 110) Tone.Warn else Tone.Coolant)
-            MetricTile("Battery", volts?.let { "$it" } ?: "--", Modifier.weight(1f), unit = "V", tone = if (Live.charge == Charge.Low || Live.charge == Charge.NotCharging) Tone.Warn else Tone.Normal)
+            MetricTile("Battery", if (scooter != null) voltsText(Live.batteryDeciV.intValue) else volts?.let { "$it" } ?: "--", Modifier.weight(1f), unit = "V", tone = if (Live.charge == Charge.Low || Live.charge == Charge.NotCharging) Tone.Warn else Tone.Normal)
         }
         Spacer(Modifier.height(8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -129,8 +134,9 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
         GroupCard {
             // What the bike says now, so on the stand it says so: every other page keeps the upright reading.
             val onStand = if (Live.sideStand.intValue == 1) " on the stand" else ""
-            Fact("Fuel", Live.fuelPct.intValue.known()?.let { "$it %$onStand" }, first = true)
-            Fact("Range", Live.rangeKm.intValue.known()?.let { "${Units.dist(it)} ${Units.distUnit}$onStand" })
+            if (scooter != null) Fact("Fuel", Live.fuelBars.intValue.known()?.let { barsText(it, scooter.fuelBars) }, first = true)
+            else Fact("Fuel", Live.fuelPct.intValue.known()?.let { "$it %$onStand" }, first = true)
+            if (scooter == null) Fact("Range", Live.rangeKm.intValue.known()?.let { "${Units.dist(it)} ${Units.distUnit}$onStand" })
             val avg = Live.avgKmpl.intValue.known()?.takeIf { it > 0 }
             val tripEco = Live.tripKmpl.intValue.known()?.takeIf { it > 0 }
             val tripKm = state.tripKm?.takeIf { bike }
@@ -147,10 +153,12 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
             Fact("Top speed this ride", ThisRide.topKmh()?.takeIf { it > 0 }?.let { "${Units.speed(it)} ${Units.speedUnit}" })
         }
 
-        SectionHeader("TYRES")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Tyre("Front", Live.tpmsFrontPsi.intValue.known(), Live.tpmsFrontTempC.intValue.known(), Modifier.weight(1f))
-            Tyre("Rear", Live.tpmsRearPsi.intValue.known(), Live.tpmsRearTempC.intValue.known(), Modifier.weight(1f))
+        if (scooter == null) {
+            SectionHeader("TYRES")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tyre("Front", Live.tpmsFrontPsi.intValue.known(), Live.tpmsFrontTempC.intValue.known(), Modifier.weight(1f))
+                Tyre("Rear", Live.tpmsRearPsi.intValue.known(), Live.tpmsRearTempC.intValue.known(), Modifier.weight(1f))
+            }
         }
 
         SectionHeader("UNDER THE HOOD")
@@ -166,7 +174,7 @@ fun LiveDataScreen(onBack: () -> Unit, onOpenInspector: () -> Unit, modifier: Mo
 
 /** Speed, gear and revs: the numbers that move fastest, with the stream's freshness under them. */
 @Composable
-private fun Hero(stale: Int?) {
+private fun Hero(stale: Int?, gears: Boolean) {
     val c = Pitwall.colors
     val live = Live.source != Source.None && Live.lastFrameMs.longValue != 0L
     val speed = Units.speed(Live.speed.intValue)
@@ -182,7 +190,7 @@ private fun Hero(stale: Int?) {
                     BasicText(Units.speedUnit, Modifier.padding(bottom = 10.dp), style = Pitwall.type.label.copy(color = c.text2))
                 }
             }
-            Column(horizontalAlignment = Alignment.End) {
+            if (gears) Column(horizontalAlignment = Alignment.End) {
                 DataLabel("GEAR")
                 BasicText(if (live) gearText(gear) else "--", style = Pitwall.type.numL.copy(fontSize = 48.sp, lineHeight = 52.sp, color = c.accent))
             }

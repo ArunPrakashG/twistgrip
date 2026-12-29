@@ -89,6 +89,17 @@ internal object BikeArt {
         }
     }
 
+    private val scooter: List<Pair<Int, Path>> by lazy { ScooterArtData.PARTS.map { (tone, d) -> tone to shape(d) } }
+
+    /** Draws a scooter in the bike's place, for the models that are one. */
+    fun DrawScope.drawScooter(topLeft: Offset, width: Float, accent: Color) {
+        val s = width / W
+        withTransform({ translate(topLeft.x, topLeft.y); scale(s, s, Offset.Zero) }) {
+            drawLine(FLOOR, Offset(8f, FLOOR_Y), Offset(W - 8f, FLOOR_Y), 1.3f, StrokeCap.Round)
+            scooter.forEach { (tone, part) -> draw(part, tone, accent) }
+        }
+    }
+
     /** The RR's fairing alone, for a caller that draws something between the bike and it. */
     fun DrawScope.drawFairing(topLeft: Offset, width: Float, accent: Color) {
         val s = width / W

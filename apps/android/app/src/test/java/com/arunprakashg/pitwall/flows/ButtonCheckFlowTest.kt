@@ -1,8 +1,10 @@
 package com.arunprakashg.pitwall.flows
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -35,7 +37,9 @@ class ButtonCheckFlowTest {
         val app = freshApp.context
         rule.tab("Settings").performClick()
         rule.onNodeWithTag("open-calls-music").scrollTap()
+        rule.onNodeWithText("Music: press twice").performScrollTo().assertIsDisplayed()
         says("No button heard yet")
+        rule.assertTextFits("button-guide", atLeast = 5)
 
         rule.runOnUiThread { MusicButtons.onPress(app, MusicButton.NEXT) }
         says("Music: next")

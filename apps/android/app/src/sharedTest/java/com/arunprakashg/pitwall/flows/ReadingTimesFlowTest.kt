@@ -51,7 +51,7 @@ class ReadingTimesFlowTest {
     @Test fun anHourOfRidingReadsAsAnHour() {
         rule.tab("Insights").performClick()
         rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-shifts-open").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("insight-shifts-open").performScrollTo().performClick()
+        rule.onNodeWithTag("insight-shifts-open").scrollTap()
         rule.onNode(hasTestTag("rev-band") and hasText("4,000 – 6,000 rpm", substring = true)).performScrollTo()
             .assert(hasText("1 h 1 min") and hasText("100%"))
 

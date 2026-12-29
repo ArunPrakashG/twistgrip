@@ -62,7 +62,7 @@ struct FirstRunView: View {
                         Text("Shown under WELCOME when the bike switches on. Letters, numbers and spaces, up to 17.")
                             .font(TGFont.caption).foregroundStyle(Pal.tx3)
                     }
-                    linkStatus
+                    LinkProgress()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -81,28 +81,6 @@ struct FirstRunView: View {
     }
 
     private var troubled: Bool { if case .failed = bike.link { true } else { false } }
-
-    private var linkStatus: some View {
-        VStack(alignment: .leading, spacing: Space.s8) {
-            HStack(spacing: Space.s12) {
-                if bike.link.busy {
-                    ProgressView().controlSize(.small).tint(Pal.tx2)
-                } else {
-                    StatusDot(color: bike.link == .connected ? Pal.volt : troubled ? Pal.amber : Pal.tx3)
-                        .padding(.horizontal, 4)      // room for its halo inside the scroll view
-                }
-                Text(bike.link.text).font(TGFont.bodyS).foregroundStyle(troubled ? Pal.tx1 : Pal.tx2)
-            }
-            if case .failed(let trouble) = bike.link {
-                Text(trouble.advice).font(TGFont.bodyS).foregroundStyle(Pal.tx2)
-                    .fixedSize(horizontal: false, vertical: true)
-                ShareLink(item: LinkLog.report(bike: bike.profile.name)) {
-                    Text("Share a connection report").font(TGFont.bodyS).foregroundStyle(Pal.volt)
-                        .frame(minHeight: 44).contentShape(Rectangle())
-                }
-            }
-        }
-    }
 
     private func point(_ icon: String, _ text: String) -> some View {
         HStack(spacing: Space.s12) {

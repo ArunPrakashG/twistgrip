@@ -23,7 +23,7 @@ struct Tyre: Equatable {
 /// The last pressure and temperature the rider's own bike gave for each tyre, kept on the phone so they can be read
 /// with the bike off. The demo's are never kept.
 struct TyreMemory {
-    private static let key = "lastTyres"
+    static let key = "lastTyres"
     /// Written at most this often while the figures stand still, so the time shown is right to the minute.
     private static let saveEvery: TimeInterval = 60
     private var kept: [String: [Double]]        // "front"/"rear": psi, °C, seconds since 1970

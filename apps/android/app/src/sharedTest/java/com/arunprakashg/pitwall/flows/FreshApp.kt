@@ -74,6 +74,7 @@ class FreshApp(private val onboarded: Boolean = true, private val seed: (Context
         com.arunprakashg.pitwall.alerts.RainCheck.apply { forget(context); clock = System::currentTimeMillis; service = "http://127.0.0.1:9" }
         EngineTemp.offset = EngineTemp.OFFSET_A; EngineTemp.confirmed = false
         ReduceMotion.forced = null
+        com.arunprakashg.pitwall.store.Updates.forget(context)
         Live.switchTo(Source.None)
         Live.clock = android.os.SystemClock::elapsedRealtime
         com.arunprakashg.pitwall.live.LastKnown.clear(context)

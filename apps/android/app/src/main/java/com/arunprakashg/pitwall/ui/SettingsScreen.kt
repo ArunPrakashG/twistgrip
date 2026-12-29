@@ -16,8 +16,6 @@ import androidx.compose.material.icons.outlined.TwoWheeler
 import com.arunprakashg.pitwall.data.BikeRepository
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -345,9 +343,11 @@ fun SettingsScreen(
                 }
             }
 
+            AboutSection()
+
             Spacer(Modifier.height(28.dp))
             BasicText(
-                "Twistgrip ${appVersion(context)} · not made by or affiliated with TVS Motor. Ride within the law; never handle the phone while riding. Place names from GeoNames, CC BY 4.0.",
+                "Not made by or affiliated with TVS Motor. Ride within the law; never handle the phone while riding. Place names from GeoNames, CC BY 4.0.",
                 Modifier.fillMaxWidth(),
                 style = Pitwall.type.callout.copy(fontSize = 12.sp, lineHeight = 17.sp, color = c.text4),
             )
@@ -711,12 +711,5 @@ internal object HistoryWipe {
     }
 
     fun undo() { job?.cancel(); job = null; pending.value = false }
-}
-
-private fun appVersion(context: Context): String = try {
-    (if (Build.VERSION.SDK_INT >= 33) context.packageManager.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
-    else @Suppress("DEPRECATION") context.packageManager.getPackageInfo(context.packageName, 0)).versionName ?: "?"
-} catch (e: PackageManager.NameNotFoundException) {
-    "?"
 }
 

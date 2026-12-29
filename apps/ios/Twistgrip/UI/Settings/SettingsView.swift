@@ -21,6 +21,7 @@ struct SettingsView: View {
     @State private var groups = false
     @Environment(GroupAccount.self) private var account
     @Environment(GroupUploads.self) private var uploads
+    @Environment(AppStore.self) private var store
 
     var body: some View {
         @Bindable var bike = bike
@@ -170,7 +171,31 @@ struct SettingsView: View {
                     .foregroundStyle(Pal.red)
                 }
 
-                Text("Twistgrip \(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "") · Not made by or affiliated with TVS Motor Company.")
+                section("About Twistgrip") {
+                    if let v = store.newer {
+                        Link(destination: AppStore.page) {
+                            ListRow(title: "Version \(AppStore.version)", detail: "Version \(v) is in the App Store", systemImage: "arrow.down.circle") {
+                                Image(systemName: "arrow.up.right").foregroundStyle(Pal.tx3)
+                            }
+                        }
+                    } else {
+                        ListRow(title: "Version \(AppStore.version)", detail: store.latest == nil ? nil : "You have the latest", systemImage: "info.circle")
+                    }
+                    divider
+                    Link(destination: AppStore.ratePage) {
+                        ListRow(title: "Rate Twistgrip", detail: "Opens the App Store", systemImage: "star") {
+                            Image(systemName: "arrow.up.right").foregroundStyle(Pal.tx3)
+                        }
+                    }
+                    divider
+                    Link(destination: feedback) {
+                        ListRow(title: "Send feedback", detail: "Goes to the developer, not the store", systemImage: "envelope") {
+                            Image(systemName: "arrow.up.right").foregroundStyle(Pal.tx3)
+                        }
+                    }
+                }
+
+                Text("Not made by or affiliated with TVS Motor Company.")
                     .font(TGFont.caption).foregroundStyle(Pal.tx4)
             }
             .padding(.horizontal, Space.s20)
@@ -205,6 +230,12 @@ struct SettingsView: View {
                 uploads.kick()
             }
         } message: { Text("They go from this phone for good." + (account.exists ? " Rides your groups have go from there too." : "")) }
+    }
+
+    private var feedback: URL {
+        var c = URLComponents(string: "mailto:support@arunprakashg.com")!
+        c.queryItems = [URLQueryItem(name: "subject", value: "Twistgrip \(AppStore.version) for iPhone")]
+        return c.url!
     }
 
     private var linkDetail: String {

@@ -17,6 +17,7 @@ struct RootView: View {
     @Environment(Recorder.self) private var recorder
     @Environment(\.modelContext) private var context
     @Environment(RecordMoments.self) private var records
+    @Environment(AppStore.self) private var store
     @Environment(\.scenePhase) private var phase
     /// The record a ride just set, while its screen is open.
     @State private var newRecord: RecordMoment?
@@ -54,7 +55,10 @@ struct RootView: View {
             guard p == .active else { return }
             group.resume()
             uploads.kick()
+            Task { await store.check() }
         }
+        // Never over the cockpit, a record, or anything being filled in.
+        .ratingAfterRide(calm: firstRunDone && phase == .active && !cockpit && newRecord == nil && !typing && [.garage, .logbook].contains(tab))
         .onOpenURL { url in
             if let code = inviteCode(from: url) {       // kept until the first run is done
                 account.invite = code

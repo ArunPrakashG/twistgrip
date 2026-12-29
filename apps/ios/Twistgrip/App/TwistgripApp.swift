@@ -17,6 +17,7 @@ struct TwistgripApp: App {
                 .environment(app.group)
                 .environment(app.uploads)
                 .environment(app.records)
+                .environment(app.store)
                 .modelContainer(app.container)
                 .preferredColorScheme(.dark)
         }
@@ -37,6 +38,7 @@ final class AppServices {
     let group: GroupRide
     let uploads: GroupUploads
     let records: RecordMoments
+    let store: AppStore
 
     init() {
         let inMemory = LaunchArgs.has("-uiPreview")
@@ -53,6 +55,7 @@ final class AppServices {
         group = GroupRide(context: container.mainContext, account: account, bike: bike, location: location, alerts: alerts)
         uploads = GroupUploads(context: container.mainContext, account: account, bike: bike, recorder: recorder)
         records = RecordMoments(context: container.mainContext, recorder: recorder, alerts: alerts)
+        store = AppStore(context: container.mainContext, bike: bike, recorder: recorder)
         bike.ble.configure(profile: bike.profile)
 
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.

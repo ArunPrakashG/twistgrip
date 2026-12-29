@@ -25,6 +25,7 @@ struct GarageView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s20) {
                     header(ctx.date, live: live)
+                    UpdateStrip()
                     VStack(spacing: Space.s4) {
                         BikeArtView(fuelPct: live ? bike.fuel.pct : nil)
                             .frame(height: BikeArtView.height)

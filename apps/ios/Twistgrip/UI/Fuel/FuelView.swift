@@ -1,6 +1,7 @@
 import SwiftData
 import SwiftUI
 import TwistgripProtocol
+import TwistgripRides
 
 /// The tank as the bike reports it, and what riding costs from the rider's own fill-ups.
 struct FuelView: View {
@@ -24,23 +25,29 @@ struct FuelView: View {
             let range = live ? bike.fuel.rangeKm : nil
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s20) {
-                    ScreenHeader(title: "Fuel & range", subtitle: subtitle(pct, range, live: live), kicker: "Tank \(Int(Tank.litres)) L")
-                        .padding(.top, Space.s16)
-                    TankGauge(pct: pct).frame(height: 180).frame(maxWidth: .infinity)
-                    HStack(alignment: .lastTextBaseline) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Reading(value: pct.map(String.init), unit: "%", font: TGFont.numL)
-                            Text("Upright reading").labelStyle()
-                        }
-                        Spacer()
-                        VStack(alignment: .trailing, spacing: 2) {
-                            Reading(value: range.map(String.init), unit: "km", font: TGFont.numM)
-                            Text("Range").labelStyle()
+                    if let s = bike.scooter {
+                        ScreenHeader(title: "Fuel", subtitle: "Your scooter sends fuel as bars, not as a percentage.").padding(.top, Space.s16)
+                        barsCard(live ? bike.telemetry.value(Field.fuelBars) : nil, of: s.fuelBars)
+                        mileage
+                    } else {
+                        ScreenHeader(title: "Fuel & range", subtitle: subtitle(pct, range, live: live), kicker: "Tank \(Int(Tank.litres)) L")
+                            .padding(.top, Space.s16)
+                        TankGauge(pct: pct).frame(height: 180).frame(maxWidth: .infinity)
+                        HStack(alignment: .lastTextBaseline) {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Reading(value: pct.map(String.init), unit: "%", font: TGFont.numL)
+                                Text("Upright reading").labelStyle()
+                            }
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                Reading(value: range.map(String.init), unit: "km", font: TGFont.numM)
+                                Text("Range").labelStyle()
+                            }
                         }
                     }
                     costCard
                     Button { editingPrice = true } label: {
-                        ListRow(title: "Fuel price", detail: "Used to price each ride from the fuel it burned") {
+                        ListRow(title: "Fuel price", detail: bike.scooter == nil ? "Used to price each ride from the fuel it burned" : "Used to work out what riding costs") {
                             Text(fuelPrice > 0 ? String(format: "₹ %.2f", fuelPrice) : "Set").font(TGFont.button).foregroundStyle(Pal.tx1)
                             Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
                         }
@@ -75,6 +82,43 @@ struct FuelView: View {
         .sheet(isPresented: $editingPrice) { PriceSheet(price: $fuelPrice) }
     }
 
+    /// A scooter's fuel: the bars it sends, and nothing worked out from them.
+    private func barsCard(_ n: Int?, of all: Int) -> some View {
+        VStack(alignment: .leading, spacing: Space.s12) {
+            Text("Fuel").labelStyle()
+            Reading(value: n.map(String.init), unit: "of \(all) bars", font: TGFont.numL, color: (n ?? all) <= FuelBars.low ? Pal.amber : nil)
+            FuelBars(bars: n, of: all)
+            if n == nil {
+                Text("No reading: the scooter isn't connected.").font(TGFont.caption).foregroundStyle(Pal.tx3)
+            }
+        }
+        .card()
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("fuel-bars")
+    }
+
+    /// From the pump's own litres, which a scooter's bars are too coarse to give.
+    private var pumpKmPerLitre: Double? {
+        PumpMileage.kmPerLitre(fills.map { .init(date: $0.date, litres: $0.litres, odoKm: $0.odoKm, full: $0.fullTank) })
+    }
+
+    private var mileage: some View {
+        let kmpl = pumpKmPerLitre
+        return VStack(alignment: .leading, spacing: Space.s8) {
+            Text("Mileage").labelStyle()
+            VStack(alignment: .leading, spacing: Space.s4) {
+                Reading(value: kmpl.map { Fmt.km($0) }, unit: "km/l", font: TGFont.numM)
+                Text(kmpl == nil ? "Log two full tanks while the scooter is connected, and it shows here." : "From your fill-ups, full tank to full tank")
+                    .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
+            }
+            .card()
+            Text("No litres left and no range here: a bar is too coarse to work them out.")
+                .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, Space.s4)
+        }
+        .accessibilityIdentifier("pump-mileage")
+    }
+
     private func subtitle(_ pct: Int?, _ range: Int?, live: Bool) -> String {
         guard let pct else {
             if !live { return "No reading: the bike isn't connected" }
@@ -87,7 +131,9 @@ struct FuelView: View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)!
         let paid = fills.filter { month.contains($0.date) }.reduce(0) { $0 + $1.cost }
         let real = rides.filter { month.contains($0.start) && !$0.demo && $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
-        let cost = burned.flatMap { fuelPrice > 0 && $0.litres > 0 ? $0.litres * fuelPrice : nil }
+        let ridden = real.reduce(0) { $0 + $1.distanceKm }
+        let used = bike.scooter == nil ? burned : pumpKmPerLitre.map { (litres: ridden / $0, km: ridden) }
+        let cost = used.flatMap { fuelPrice > 0 && $0.litres > 0 ? $0.litres * fuelPrice : nil }
         return VStack(alignment: .leading, spacing: Space.s12) {
             HStack {
                 Text("Fuel cost").font(TGFont.button).foregroundStyle(Pal.tx1)
@@ -97,10 +143,10 @@ struct FuelView: View {
             SideBySide {
                 figure("Paid at the pump", Fmt.money(paid))
                 figure("Burned riding", cost.map { Fmt.about(Fmt.money($0)) })
-                figure("Per km", cost.flatMap { c in burned.flatMap { $0.km > 0 ? Fmt.about(String(format: "₹ %.1f", c / $0.km)) : nil } })
+                figure("Per km", cost.flatMap { c in used.flatMap { $0.km > 0 ? Fmt.about(String(format: "₹ %.1f", c / $0.km)) : nil } })
             }
             Text(fuelPrice > 0
-                 ? "≈\u{00A0}is an estimate: the litres the gauge says you burned on your own rides, at your fuel price. Demo rides don't count."
+                 ? "≈\u{00A0}is an estimate: \(bike.scooter == nil ? "the litres the gauge says you burned on your own rides" : "litres from the distance you rode and your fill-ups"), at your fuel price. Demo rides don't count."
                  : "Set your fuel price to see what riding costs.")
                 .font(TGFont.caption).foregroundStyle(Pal.tx3)
         }

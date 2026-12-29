@@ -24,6 +24,7 @@ enum BikeArt {
     static let accentLine = 8
     static let parts: [Path] = BikeArtData.parts.map(SVGPath.parse)
     static let tank: Path = parts[BikeArtData.tankIndex]
+    static let scooter: [Path] = ScooterArtData.parts.map(SVGPath.parse)
 }
 
 struct BikeArtView: View {
@@ -32,6 +33,8 @@ struct BikeArtView: View {
     /// Fuel to show in the tank; nil leaves it empty glass.
     var fuelPct: Int?
     var highlight: Bool = true
+    /// Draws a scooter in the bike's place. It has no tank to show a level in.
+    var scooter = false
 
     var body: some View {
         Canvas { ctx, size in
@@ -46,9 +49,9 @@ struct BikeArtView: View {
             floor.addLine(to: CGPoint(x: 352, y: BikeArtData.floor))
             ctx.stroke(floor, with: .color(Pal.bg3), lineWidth: 1.3)
 
-            for (i, path) in BikeArt.parts.enumerated() {
-                if i == BikeArtData.tankIndex { drawTank(&ctx); continue }
-                let tone = BikeArtData.tones[i], (fill, edge) = BikeArt.tones[tone]
+            for (i, path) in (scooter ? BikeArt.scooter : BikeArt.parts).enumerated() {
+                if !scooter, i == BikeArtData.tankIndex { drawTank(&ctx); continue }
+                let tone = scooter ? ScooterArtData.tones[i] : BikeArtData.tones[i], (fill, edge) = BikeArt.tones[tone]
                 if let fill { ctx.fill(path, with: .color(fill), style: FillStyle(eoFill: true)) }
                 ctx.stroke(path, with: .color(edge),
                            style: StrokeStyle(lineWidth: tone == BikeArt.accentLine ? 1.3 : 0.4, lineCap: .round, lineJoin: .round))

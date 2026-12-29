@@ -11,6 +11,7 @@ enum AlertPrefs {
     static let indicatorS = "indicator_alert_s"
     static let fuel = "alert_fuel"
     static let lowFuelPct = "low_fuel_alert_pct"
+    static let lowFuelBars = "alert_low_fuel_bars"
     static let stand = "alert_stand"
     static let battery = "alert_battery"
     static let mil = "alert_mil"
@@ -26,6 +27,7 @@ enum AlertPrefs {
         s.indicatorS = d.object(forKey: indicatorS) as? Int ?? s.indicatorS
         s.fuel = on(fuel)
         s.lowFuelPct = d.object(forKey: lowFuelPct) as? Int ?? s.lowFuelPct
+        s.lowFuelBars = d.object(forKey: lowFuelBars) as? Int ?? s.lowFuelBars
         s.stand = on(stand)
         s.battery = on(battery)
         s.mil = on(mil)
@@ -105,7 +107,7 @@ final class AlertCenter {
         let ms = Self.ms(now)
         let fromBike = src == .bike
         if fromBike {
-            if notifications == .notDetermined, !askedForNotifications { askedForNotifications = true; requestNotifications() }
+            if notifications == .notDetermined, !askedForNotifications, !LaunchArgs.has("-uiPreview") { askedForNotifications = true; requestNotifications() }
             if let back = watch.backAfterWalkAway(nowMs: ms), let a = walkedAlert {
                 a.detail = back
                 walkedAlert = nil

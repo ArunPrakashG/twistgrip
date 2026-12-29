@@ -22,26 +22,32 @@ struct GarageView: View {
                     SwitchedStrip()
                     UpdateStrip()
                     VStack(spacing: Space.s4) {
-                        BikeArtView(fuelPct: live ? bike.fuel.pct : nil)
+                        BikeArtView(fuelPct: live ? bike.fuel.pct : nil, scooter: bike.scooter != nil)
                             .frame(height: BikeArtView.height)
                             .opacity(live ? 1 : 0.75)
                         WheelPressures(now: ctx.date)
+                        if let s = bike.scooter { bars(live ? t.value(Field.fuelBars) : nil, of: s.fuelBars) }
                     }
                     .padding(.vertical, Space.s8)
                     TileGrid(columns: 2) {
-                        MetricTile(label: "Battery", value: live ? t.value(Field.batteryV).map(String.init) : nil, unit: "V",
+                        MetricTile(label: "Battery", value: live ? bike.voltsText : nil, unit: "V",
                                    detail: live ? batteryDetail : nil, color: live ? batteryColor : Pal.tx1)
-                        MetricTile(label: "Fuel", value: live ? bike.fuel.pct.map(String.init) : nil, unit: "%",
-                                   detail: live ? fuelDetail(t) : nil,
-                                   color: (bike.fuel.pct ?? 100) <= 15 ? Pal.amber : Pal.tx1)
+                        if bike.scooter == nil {
+                            MetricTile(label: "Fuel", value: live ? bike.fuel.pct.map(String.init) : nil, unit: "%",
+                                       detail: live ? fuelDetail(t) : nil,
+                                       color: (bike.fuel.pct ?? 100) <= 15 ? Pal.amber : Pal.tx1)
+                        }
                         MetricTile(label: "Odometer", value: live ? t.odoKm.map { Fmt.km($0) } : nil, unit: "km")
-                        MetricTile(label: "Engine", value: live ? engineText(t) : nil,
-                                   detail: live ? t.engineTempC.map { "\($0) °C" } : nil,
-                                   color: t[Field.mil] == 1 ? Pal.amber : Pal.tx1)
+                        // A scooter sends neither its engine light nor its temperature.
+                        if bike.scooter == nil {
+                            MetricTile(label: "Engine", value: live ? engineText(t) : nil,
+                                       detail: live ? t.engineTempC.map { "\($0) °C" } : nil,
+                                       color: t[Field.mil] == 1 ? Pal.amber : Pal.tx1)
+                        }
                     }
                     sourceCard(live: live)
                     NavigationLink { HealthView() } label: {
-                        ListRow(title: "Bike health", detail: "Battery, engine light, service and tyres, as the cluster reports them",
+                        ListRow(title: "Bike health", detail: bike.scooter == nil ? "Battery, engine light, service and tyres, as the cluster reports them" : "The battery, as the cluster reports it",
                                 systemImage: "heart.text.square") {
                             Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
                         }
@@ -94,6 +100,22 @@ struct GarageView: View {
         case .bike: return live ? "\(bike.profile.shortName) live" : "\(bike.profile.shortName) · no data for a moment"
         case .none: return bike.hasPairedBike ? bike.link.text : "No bike yet"
         }
+    }
+
+    /// A scooter's fuel under its drawing.
+    private func bars(_ n: Int?, of all: Int) -> some View {
+        VStack(alignment: .leading, spacing: Space.s8) {
+            HStack(alignment: .firstTextBaseline, spacing: Space.s8) {
+                Text(n.map(String.init) ?? "–").font(TGFont.numM).monospacedDigit()
+                    .foregroundStyle(n == nil ? Pal.tx4 : n! <= FuelBars.low ? Pal.amber : Pal.tx1)
+                Text(n == nil ? "No fuel reading yet" : "of \(all) bars of fuel").font(TGFont.bodyS).foregroundStyle(Pal.tx2)
+            }
+            FuelBars(bars: n, of: all, height: 8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(n.map { "Fuel, \($0) of \(all) bars\($0 <= FuelBars.low ? ", low" : "")" } ?? "Fuel, no reading yet")
+        .accessibilityIdentifier("garage-bars")
     }
 
     private var batteryDetail: String? {

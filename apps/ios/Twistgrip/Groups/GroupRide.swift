@@ -18,7 +18,6 @@ final class GroupRide {
     private static let silent: TimeInterval = 15
     private static let trailSpacingM = 100.0
     private static let fixFresh: TimeInterval = 10
-    private static let fuelLowPct = 15
     private static let keepSessions: TimeInterval = 60 * 86_400
 
     private(set) var session: GroupSession?
@@ -305,7 +304,7 @@ final class GroupRide {
         // A position only once the queue is empty: the line needs them in order.
         let caughtUp = !inFlight && Int(acked) >= lastSeq
         let here = fix.flatMap { caughtUp && Date.now.timeIntervalSince($0.at) < Self.fixFresh ? (lat: $0.lat, lon: $0.lon) : nil }
-        send([LiveFrames.state(speedKmh: kmh, status: status, fuelLow: bike.fuel.pct.map { $0 <= Self.fuelLowPct } ?? false, fix: here)])
+        send([LiveFrames.state(speedKmh: kmh, status: status, fuelLow: bike.fuelLow, fix: here)])
     }
 
     /// A position from the ride's GPS, which runs only while a ride records.

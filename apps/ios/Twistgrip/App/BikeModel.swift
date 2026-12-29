@@ -39,6 +39,19 @@ final class BikeModel {
             tellLink()
         }
     }
+    /// The active bike's model when it is a scooter, which sends its fuel in bars and no gear. Nil for the others, and
+    /// while the demo, an Apache, plays.
+    var scooter: ModelProfile? { profile.sendsBars && source != .demo ? profile : nil }
+    /// Whether to tell a group this rider will need to fill up soon.
+    var fuelLow: Bool {
+        if scooter != nil { return telemetry.value(Field.fuelBars).map { $0 <= FuelBars.low } ?? false }
+        return fuel.pct.map { $0 <= 15 } ?? false
+    }
+    /// A scooter's battery to 0.1 V, or the whole volts the other bikes send.
+    var voltsText: String? {
+        if scooter != nil, let d = telemetry.value(Field.batteryDeciV) { return "\(d / 10).\(d % 10)" }
+        return telemetry.value(Field.batteryV).map(String.init)
+    }
     /// The bike the rider is adding, until it has connected or they leave the page.
     private(set) var adding: (name: String, model: ModelProfile)?
 
@@ -194,7 +207,7 @@ final class BikeModel {
         // The demo bike holds the screen until it's stopped, and a frame can still be on its way from a bike let go of.
         if src == .bike, demo != nil || link != .connected { return }
         let now = Date()
-        guard FrameDecoder.decode(plain, into: &telemetry, at: now, model: profile) else { return }
+        guard FrameDecoder.decode(plain, into: &telemetry, at: now, model: src == .demo ? Models.rtr310 : profile) else { return }
         if source != src { source = src }
         lastFrameAt = now
         fuel.push(telemetry)
@@ -210,6 +223,25 @@ final class BikeModel {
         }
         for f in telemetryListeners { f(telemetry, now, live) }
     }
+
+    #if DEBUG
+    /// A scooter riding along with this many bars left, to look at in the simulator: `-previewScooter 4`.
+    func previewScooter(bars: Int) {
+        link = .connected
+        Task { [weak self] in
+            var odo = 81_240.0, n = 0
+            while let self {
+                let o = Int(odo)
+                feed([0x5A, 0x10, 42, UInt8(o >> 16 & 0xFF), UInt8(o >> 8 & 0xFF), UInt8(o & 0xFF), UInt8(bars), 0, 0, 71, 60, 0, 0, 92,
+                      0, 0, 0, 0x14, 0x50, 0xFF], from: .bike)
+                if n % 4 == 0 { feed([0x5A, 0x18, 0, 0, 0, 0, 0, 0, 0, 0, 0, 141, 0, 0, 0, 0, 0, 0, 0, 0xFF], from: .bike) }
+                n += 1
+                odo += 42.0 / 3600 / 4 * 10
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+        }
+    }
+    #endif
 }
 
 extension EngineTemp {

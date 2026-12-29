@@ -44,8 +44,9 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-openHealth` | Opens Bike health |
 | `-previewTyres 33,21` | With `-uiPreview`, leaves the demo bike off and shows these as the last tyre pressures read, front then rear, in psi |
 | `-previewBikes` | With `-uiPreview`, three bikes to switch between. Add `-previewSwitched` for the strip that says the app moved to one, `-openBikes` for the list, `-openAddBike` for the page that adds one |
+| `-previewScooter 4` | With `-uiPreview`, a scooter riding along with that many bars of fuel, in place of the demo bike |
 | `-previewUpdate 9.0` | Shows the Garage and Settings as if the App Store had that version |
-| `-openAlerts` | Opens Alerts; add `-openAlertSettings` for its settings |
+| `-openAlerts` | Opens Alerts; add `-openAlertSettings` for its settings, and `-openLowFuel` for a scooter's low fuel page |
 | `-openInsights`, `-openRecords` | Opens Insights or Records (with `-tab logbook`) |
 | `-openNewRecord` | Shows the new-record screen for the latest ride, if it set one (with `-uiPreview -previewAsReal`) |
 | `-scrollTo gearing`, `-scrollTo end` | Scrolls Insights or Records down, for screenshots |

@@ -5,6 +5,10 @@ import UIKit
 /// What raises an alert, each with its own switch. The cluster's over-speed and sensor warnings are always logged.
 struct AlertSettingsView: View {
     @Environment(AlertCenter.self) private var center
+    @Environment(BikeModel.self) private var bike
+    @AppStorage(AlertPrefs.fuel) private var fuelOn = true
+    @AppStorage(AlertPrefs.lowFuelBars) private var lowFuelBars = AlertSettings().lowFuelBars
+    @State private var openLowFuel = LaunchArgs.has("-openLowFuel")
     @AppStorage(AlertPrefs.indicatorS) private var indicatorS = 25
     @AppStorage(AlertPrefs.lowFuelPct) private var lowFuelPct = 10
     @AppStorage(AlertPrefs.tyreLowPsi) private var tyreLowPsi = AlertSettings().tyreLowPsi
@@ -39,6 +43,7 @@ struct AlertSettingsView: View {
         .background(Pal.bg0)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $openLowFuel) { LowFuelView() }
         .task { await center.refreshNotifications() }
     }
 
@@ -56,14 +61,26 @@ struct AlertSettingsView: View {
             VStack(alignment: .leading, spacing: Space.s8) {
                 ForEach(Array(rules.enumerated()), id: \.element.id) { i, r in
                     if i > 0 { Rectangle().fill(Pal.hairline).frame(height: 1) }
-                    RuleRow(rule: r)
+                    if r.kind == .fuelLow, bike.profile.sendsBars { lowBars(r) } else { RuleRow(rule: r) }
                     if r.kind == .indicator { steps("After", AlertSettings.indicatorSteps, "s", $indicatorS) }
-                    if r.kind == .fuelLow { steps("At or below", AlertSettings.lowFuelSteps, "%", $lowFuelPct) }
+                    if r.kind == .fuelLow, !bike.profile.sendsBars { steps("At or below", AlertSettings.lowFuelSteps, "%", $lowFuelPct) }
                     if r.kind == .tyreLow { steps("Below, psi", AlertSettings.tyreLowSteps, "", $tyreLowPsi) }
                 }
             }
             .card(padding: Space.s16)
         }
+    }
+
+    /// A scooter's level is a number of bars, picked on a page of its own.
+    private func lowBars(_ r: AlertRule) -> some View {
+        Button { openLowFuel = true } label: {
+            ListRow(title: r.name, detail: !fuelOn ? "Off" : "At \(AlertWatch.bars(lowFuelBars))\(lowFuelBars > 1 ? " or fewer" : "")",
+                    systemImage: AlertRule.icon(r.id)) {
+                Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("open-low-fuel")
     }
 
     private func steps(_ label: String, _ values: [Int], _ unit: String, _ value: Binding<Int>) -> some View {

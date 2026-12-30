@@ -23,6 +23,8 @@ final class InsightsModel {
     private(set) var trends: [TrendTile: Trend] = [:]
     private(set) var roads: Figure<NewRoads<Date>>?
     private(set) var road: RoadMap.Sketch?
+    /// Of the last 90 days whichever month is shown, so it stays while the month changes. Nil until it is worked out.
+    private(set) var efficiency: [BikeEfficiency]?
     /// Everything about the month is in.
     private(set) var done = false
 
@@ -41,19 +43,21 @@ final class InsightsModel {
     func trend(_ tile: TrendTile) -> Trend? { trends[tile] }
 
     /// Works the month out, unless `key` says that is done or under way. `every` reads the logbook; `counts` says which
-    /// rides are this bike's. The work is the model's own, so it goes on when a page opens over the one that asked.
-    func load(_ key: String, bike: String?, every: @escaping @Sendable () -> [InsightRide], counts: @escaping @Sendable (InsightRide) -> Bool) {
+    /// rides are this bike's, and `model` which model a bike is. The work is the model's own, so it goes on when a page opens over the one that asked.
+    func load(_ key: String, bike: String?, every: @escaping @Sendable () -> [InsightRide], counts: @escaping @Sendable (InsightRide) -> Bool,
+              model: @escaping @Sendable (String?) -> String?) {
         guard key != self.key else { return }
         self.key = key
         work?.cancel()
         done = false
         work = Task {
-            await read(bike: bike, every: every, counts: counts)
+            await read(bike: bike, every: every, counts: counts, model: model)
             if !Task.isCancelled { done = true }
         }
     }
 
-    private func read(bike: String?, every: @escaping @Sendable () -> [InsightRide], counts: @escaping @Sendable (InsightRide) -> Bool) async {
+    private func read(bike: String?, every: @escaping @Sendable () -> [InsightRide], counts: @escaping @Sendable (InsightRide) -> Bool,
+                      model: @escaping @Sendable (String?) -> String?) async {
         let month = month, next = Self.start(back: back - 1), last = last
         if shown != month {
             data = nil; rides = []; before = nil; figures = nil; profile = []; daylight = nil; trends = [:]; roads = nil; road = nil
@@ -70,6 +74,10 @@ final class InsightsModel {
         rides = list
         data = d
         economy = eco
+
+        let scores = await off { InsightStore.efficiency(all, active: bike, model: model) }
+        guard !Task.isCancelled else { return }
+        efficiency = scores
 
         let was = await off { Self.month(mine.filter { $0.start >= last && $0.start < month }).0.rider }
         guard !Task.isCancelled else { return }

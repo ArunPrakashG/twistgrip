@@ -77,7 +77,7 @@ final class AppServices {
         if inMemory {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
             #if DEBUG
-            if LaunchArgs.has("-previewMonths") { DemoMonths.seed(into: container.mainContext) }
+            if LaunchArgs.has("-previewMonths") { DemoMonths.seed(into: container.mainContext, other: bikes.all.dropFirst().first?.key) }
             #endif
             #if DEBUG
             DemoCosts.seed(into: container.mainContext)

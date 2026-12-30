@@ -4,7 +4,7 @@ import SwiftData
 import TwistgripRides
 
 /// Half a year of calm, invented riding, so a preview can show Insights with every figure and chart filled:
-/// `-uiPreview -previewMonths`. The same every time but for its dates. The places are made up, like the demo loop's.
+/// `-uiPreview -previewMonths`. With `-previewBikes` last month was ridden on the second bike. The same every time but for its dates. The places are made up, like the demo loop's.
 enum DemoMonths {
     private struct Dice {
         var seed: UInt64
@@ -17,7 +17,7 @@ enum DemoMonths {
     /// Speed in each gear at 1,000 rpm.
     private static let ratios = [7.4, 11.2, 14.6, 17.6, 20.4, 22.8]
 
-    static func seed(into context: ModelContext, now: Date = .now) {
+    static func seed(into context: ModelContext, other: String? = nil, now: Date = .now) {
         let cal = Calendar.current
         var dice = Dice(seed: 310)
         for back in 0..<6 {
@@ -28,16 +28,17 @@ enum DemoMonths {
                       let start = cal.date(bySettingHour: hour, minute: 5 + i * 4, second: 0, of: date), start < now.addingTimeInterval(-3_600) else { continue }
                 // Two in three go the usual way; the others, and more of them lately, go somewhere new.
                 let heading = i % 3 == 0 ? Double(back * 11 + i) * 0.7 : Double(i % 3)
-                record(start, minutes: i % 4 == 3 ? 7 : dice.roll(18...32), heading: heading, dice: &dice, into: context)
+                record(start, minutes: i % 4 == 3 ? 7 : dice.roll(18...32), heading: heading, dice: &dice, bike: back == 1 ? other : nil, into: context)
             }
         }
         try? context.save()
     }
 
-    private static func record(_ start: Date, minutes: Double, heading: Double, dice: inout Dice, into context: ModelContext) {
+    private static func record(_ start: Date, minutes: Double, heading: Double, dice: inout Dice, bike: String?, into context: ModelContext) {
         var v = 0.0, gear = 1, metres = 0.0, used = 0.0, warmth = 58.0, wait = 0.0, target = 52.0, hold = 40.0, slowing = false, rolled = 0.0
         let fuel = 78.0 - dice.roll(0...30), hills = dice.roll(25...70)
         let ride = Ride(start: start, demo: false, startOdoDeciKm: 122_000, startFuelPct: Int(fuel))
+        ride.bikeKey = bike
         var shifts: [RideCounts.Shift] = [], samples: [RideSample] = [], top = 0
         context.insert(ride)
         for t in 0..<Int(minutes * 60) {

@@ -62,17 +62,22 @@ internal fun Throwable.say(): String = when ((this as? ApiError)?.code) {
     "ended" -> "That ride has ended."
     "bad_display_name" -> "A name needs 1 to 40 characters."
     "too_many" -> "Too many new accounts right now. Try again in an hour."
+    "too_many_tries" -> "Too many wrong codes. Try again in an hour."
     "too_many_reports" -> "That's today's limit for reports."
     else -> if ((this as ApiError).status == 404) "That's no longer available." else "That didn't work. Try again."
 }
 
-/** A link or the bare code from one. */
+/** Joining says more than [say] when nothing is found: a code read out at a stop is easy to mistype. */
+private fun Throwable.sayJoin(): String =
+    if (this is ApiError && status == 404) "That link or code doesn't work. Check it, or ask for a new one." else say()
+
+/** A link, the token from one, or a short code. */
 internal fun joinToken(text: String): String = text.trim().substringAfterLast('#').substringAfterLast('/')
 
 internal fun JSONObject.list(key: String): List<JSONObject> = optJSONArray(key)?.let { a -> List(a.length()) { a.getJSONObject(it) } }.orEmpty()
 
 @Composable
-internal fun Field(value: String, onChange: (String) -> Unit, hint: String, tag: String, modifier: Modifier = Modifier, words: Boolean = false, lines: Int = 1) {
+internal fun Field(value: String, onChange: (String) -> Unit, hint: String, tag: String, modifier: Modifier = Modifier, words: Boolean = false, lines: Int = 1, caps: Boolean = false) {
     val c = Pitwall.colors
     BasicTextField(
         value = value,
@@ -81,7 +86,7 @@ internal fun Field(value: String, onChange: (String) -> Unit, hint: String, tag:
         minLines = lines,
         textStyle = Pitwall.type.body.copy(fontSize = 15.sp, color = c.text1),
         cursorBrush = SolidColor(c.accent),
-        keyboardOptions = KeyboardOptions(capitalization = if (words) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, autoCorrectEnabled = false),
+        keyboardOptions = KeyboardOptions(capitalization = if (caps) KeyboardCapitalization.Characters else if (words) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, autoCorrectEnabled = false),
         modifier = modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(14.dp)).background(c.bg2).padding(horizontal = 14.dp, vertical = 13.dp).testTag(tag),
         decorationBox = { inner ->
             Box(contentAlignment = Alignment.CenterStart) {
@@ -131,7 +136,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
         if (!account.exists) { hasAccount = false; error = null }
     }
     LaunchedEffect(joinToken, hasAccount) {
-        if (hasAccount && joinToken != null) runCatching { preview = api.previewLink(joinToken) }.onFailure { error = it.say() }
+        if (hasAccount && joinToken != null) runCatching { preview = api.previewLink(joinToken) }.onFailure { error = it.sayJoin() }
     }
 
     DetailScaffold("Groups", "groups-screen", onBack, modifier) {
@@ -154,7 +159,7 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
         }
         SectionHeader("YOUR GROUPS")
         val list = groups
-        if (list != null && list.isEmpty()) Note("No groups yet. Start one, or join with a link someone sent you.", tag = "groups-empty")
+        if (list != null && list.isEmpty()) Note("No groups yet. Start one, or join with a link or code from someone in it.", tag = "groups-empty")
         if (!list.isNullOrEmpty()) GroupCard {
             list.forEachIndexed { n, g ->
                 val count = g.optInt("member_count")
@@ -183,18 +188,18 @@ fun GroupsScreen(onBack: () -> Unit, onOpenGroup: (String) -> Unit, modifier: Mo
             preview?.let { p ->
                 val count = p.optInt("member_count")
                 Note("${p.getString("title")}, $count ${if (count == 1) "rider" else "riders"}", tag = "join-preview")
-            } ?: Field(link, { link = it }, "Paste the link", "join-link")
+            } ?: Field(link, { link = it }, "Paste a link or type a code", "join-link", caps = true)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PillButton("Cancel", { joining = false; preview = null }, Modifier.weight(1f), style = PillStyle.Secondary)
                 PillButton("Join", {
                     scope.launch {
-                        runCatching { onOpenGroup(api.joinLink(joinToken(link)).getString("id")) }.onFailure { error = it.say() }
+                        runCatching { onOpenGroup(api.joinLink(joinToken(link)).getString("id")) }.onFailure { error = it.sayJoin() }
                     }
                 }, Modifier.weight(1f).testTag("join-go"), enabled = link.isNotBlank())
             }
         } else {
-            PillButton("Join with a link", { joining = true; creating = false }, Modifier.fillMaxWidth().testTag("join-open"), style = PillStyle.Secondary)
+            PillButton("Join with a link or code", { joining = true; creating = false }, Modifier.fillMaxWidth().testTag("join-open"), style = PillStyle.Secondary)
         }
         SectionHeader("YOUR NAME")
         if (renaming) {

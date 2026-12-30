@@ -78,6 +78,7 @@ final class Recorder {
         }
         counts.push(t, live: live, atMs: Int64(now.timeIntervalSince1970 * 1000))
         r.topSpeedKmh = counts.topKmh
+        r.maxRpm = counts.maxRpm
         legTopKmh = max(legTopKmh, counts.kmh ?? 0)
         if let fuel = bike.fuel.pct { r.endFuelPct = fuel }
         if counts.shifts.count != r.upshifts {
@@ -147,7 +148,7 @@ final class Recorder {
         legs[legs.count - 1].unheardKm = RideLegs.unheardKm(gapS: now.timeIntervalSince(r.end), lastKmh: last?.speedKmh ?? 0, lastOdoKm: last?.odoKm, odoKm: odo)
         before = (legs, r.distanceKm, r.upshifts)
         if let a = last?.odoKm, let odo { r.distanceKm += max(0, odo - a) }
-        counts = RideCounts(topKmh: r.topSpeedKmh, shifts: r.shifts ?? [])
+        counts = RideCounts(topKmh: r.topSpeedKmh, maxRpm: r.maxRpm ?? 0, shifts: r.shifts ?? [])
         legTopKmh = 0
         resumedAt = now.timeIntervalSince(r.start)
         r.end = now

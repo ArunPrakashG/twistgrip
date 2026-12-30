@@ -136,13 +136,7 @@ public enum InsightMath {
         }
         let all = shiftRpms.values.flatMap { $0 }
 
-        // Cut at each long silence: speed before a stop against speed after it is not slowing down.
-        let parts = rides.flatMap { r in
-            RideMath.segments(r.samples, at: \.t).map { (list: $0, km: Double($0.count) / Double(r.samples.count) * r.facts.km) }
-        }.map { part -> (list: [InsightSample], km: Double) in
-            let odo = part.list.compactMap(\.odoKm)
-            return odo.isEmpty ? part : (part.list, max(0, odo[odo.count - 1] - odo[0]))
-        }
+        let parts = rides.flatMap { Self.parts($0.samples, km: $0.facts.km) }
         let econ = economy(parts.map(\.list), litresPerPoint: litresPerPoint)
         let known = econ.filter { $0.km >= sweetMinKm && $0.stretches >= sweetMinStretches }.sorted { $0.kmPerLitre < $1.kmPerLitre }
         let level = known.count > 1 && known[known.count - 1].kmPerLitre < known[0].kmPerLitre * levelWithin
@@ -198,6 +192,14 @@ public enum InsightMath {
             level: level,
             rider: RiderMetrics.combine(parts.map { RiderMetrics.of($0.list, km: $0.km, sweetKmh: sweetKmh) })
         )
+    }
+
+    /// A ride cut at each long silence, with each piece's distance: speed before a stop against speed after it is not slowing down.
+    static func parts(_ samples: [InsightSample], km: Double) -> [(list: [InsightSample], km: Double)] {
+        RideMath.segments(samples, at: \.t).map { list in
+            let odo = list.compactMap(\.odoKm)
+            return (list, odo.isEmpty ? Double(list.count) / Double(samples.count) * km : max(0, odo[odo.count - 1] - odo[0]))
+        }
     }
 
     /// Readings looked back over for where the throttle shut before a press.

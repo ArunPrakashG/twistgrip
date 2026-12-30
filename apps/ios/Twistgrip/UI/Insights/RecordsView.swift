@@ -10,6 +10,7 @@ struct RecordsView: View {
     @Environment(\.modelContext) private var context
     /// Each ride's rider score; the smoothest ride waits for them.
     @State private var scores: [PersistentIdentifier: Int] = [:]
+    @State private var extras: RecordExtras?
 
     var body: some View {
         let finished = rides.filter { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
@@ -35,19 +36,9 @@ struct RecordsView: View {
                         }
                         NavigationLink { LaunchView() } label: { launch }.buttonStyle(.plain).accessibilityIdentifier("record-launch")
                     }
-                    if let saddle = counted.max(by: { $0.duration < $1.duration }) {
-                        VStack(alignment: .leading, spacing: Space.s8) {
-                            Text("More bests").labelStyle()
-                            HStack {
-                                Text("Longest time in the saddle").font(TGFont.bodyS).foregroundStyle(Pal.tx2)
-                                Spacer()
-                                Text("\(Fmt.duration(saddle.duration)) · \(RecordText.date(saddle.start))")
-                                    .font(TGFont.caption).foregroundStyle(Pal.tx1)
-                            }
-                            .card(padding: Space.s16)
-                        }
-                        .id("end")
-                    }
+                    RecordsMore(extras: extras, saddle: counted.max { $0.duration < $1.duration }, launch: bike.launch.best(.zeroTo100),
+                                geared: bike.bikes.active?.model.hasGears ?? true, gauged: bike.bikes.active?.model.sendsBars != true)
+                    Color.clear.frame(height: 0).id("end")
                 }
             }
             .padding(.horizontal, Space.s20)
@@ -55,15 +46,30 @@ struct RecordsView: View {
         }
         .scrollIndicators(.hidden)
         .onAppear { if let id = LaunchArgs.value("-scrollTo") { proxy.scrollTo(id, anchor: .bottom) } }
+        // For screenshots: the end of the page grows once the rides are read.
+        .onChange(of: extras?.done) { if let id = LaunchArgs.value("-scrollTo") { proxy.scrollTo(id, anchor: .center) } }
         }
         .background(Pal.bg0)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .task(id: counted.count) {
             let store = context.container, recording = recorder.current?.persistentModelID
-            let read = await Task.detached { RideScores.all(except: recording, store: store) }.value
-            if !Task.isCancelled { scores = read }
+            let read = await off { RideScores.all(except: recording, store: store) }
+            if Task.isCancelled { return }
+            scores = read
+            let key = bike.bikes.active?.key
+            let mine = await off { InsightRide.all(except: recording, store: store).filter { !$0.demo && ($0.bike == nil || $0.bike == key) } }
+            let lately = await off { RecordExtras.lately(mine) }
+            if Task.isCancelled { return }
+            extras = lately
+            let all = await off { lately.withBests(mine) }
+            if !Task.isCancelled { extras = all }
         }
+    }
+
+    private func off<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        let task = Task.detached(priority: .userInitiated, operation: work)
+        return await withTaskCancellationHandler { await task.value } onCancel: { task.cancel() }
     }
 
     private func summary(_ b: RecordBookResult<PersistentIdentifier>) -> some View {

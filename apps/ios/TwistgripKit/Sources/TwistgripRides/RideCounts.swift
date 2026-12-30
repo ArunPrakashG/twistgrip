@@ -2,8 +2,8 @@ import Foundation
 import TwistgripProtocol
 
 /// What has to be read off every frame of a ride, because its samples show only one moment in each second: the highest
-/// speed, and the upshifts with the revs they were made at. Mirrors Android's `rides/RideCounts.kt`, without the parts
-/// the iPhone app doesn't show yet (highest revs, brake presses, clutchless shifts).
+/// speed and revs, and the upshifts with the revs they were made at. Mirrors Android's `rides/RideCounts.kt`, without the
+/// parts the iPhone app doesn't show yet (brake presses, clutchless shifts).
 public struct RideCounts: Sendable {
     /// An upshift out of `gear`, and the highest revs in the moment before it with the speed they were at.
     public struct Shift: Codable, Equatable, Sendable {
@@ -17,6 +17,7 @@ public struct RideCounts: Sendable {
     private static let minShiftKmh = 10
 
     public private(set) var topKmh = 0
+    public private(set) var maxRpm = 0
     public private(set) var shifts: [Shift] = []
 
     private var speed = Steady(), revs = Steady()
@@ -31,13 +32,13 @@ public struct RideCounts: Sendable {
     private var run: [(ms: Int64, kmh: Int, rpm: Int)] = []
 
     /// A ride that carries on after a break starts from what it had.
-    public init(topKmh: Int = 0, shifts: [Shift] = []) { self.topKmh = topKmh; self.shifts = shifts }
+    public init(topKmh: Int = 0, maxRpm: Int = 0, shifts: [Shift] = []) { self.topKmh = topKmh; self.maxRpm = maxRpm; self.shifts = shifts }
 
     /// One decoded frame. Speed and revs count only when `live` says this frame carries them.
     public mutating func push(_ t: Telemetry, live: Bool, atMs: Int64) {
         if live, let v = t.value(Field.speedKmh), let r = t.value(Field.rpm) {
             if speed.push(atMs, v) { topKmh = max(topKmh, speed.value ?? 0) }
-            _ = revs.push(atMs, r)
+            if revs.push(atMs, r) { maxRpm = max(maxRpm, revs.value ?? 0) }
             run.append((atMs, speed.value ?? v, revs.value ?? r))
         }
         run.removeAll { atMs - $0.ms > Self.shiftWindowMs }

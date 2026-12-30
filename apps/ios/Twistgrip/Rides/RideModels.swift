@@ -40,6 +40,8 @@ final class Ride {
     /// From the demo bike: shown with a "Demo" tag, never mixed into real totals.
     var demo: Bool
     var upshifts: Int
+    /// The highest revs any frame showed. Nil on rides recorded before the app kept it; their samples still have one a second.
+    var maxRpm: Int?
     /// `shifts` as JSON. Nil on rides recorded before the app kept them.
     private var shiftData: Data?
     /// The server's id for it, once a group ride has started going up, and when it got there. Nil on every other ride.

@@ -20,6 +20,11 @@ enum AlertPrefs {
     static let tyreLowPsi = "tyre_low_psi"
     static let walkedAway = "alert_walked_away"
     static let service = "alert_service"
+    /// 0 is off. `speedLastKmh` is the last speed it was set to while on.
+    static let speedKmh = "speed_alert_kmh"
+    static let speedLastKmh = "speed_alert_last_kmh"
+    /// The cluster's own over-speed limit, as the bike last sent it. Only the bike can change it.
+    static let clusterLimit = "cluster_speed_limit"
 
     static func load(_ d: UserDefaults = .standard) -> AlertSettings {
         func on(_ k: String) -> Bool { d.object(forKey: k) as? Bool ?? true }
@@ -37,6 +42,7 @@ enum AlertPrefs {
         s.tyreLowPsi = d.object(forKey: tyreLowPsi) as? Int ?? s.tyreLowPsi
         s.walkedAway = on(walkedAway)
         s.service = on(service)
+        s.speedKmh = d.object(forKey: speedKmh) as? Int ?? s.speedKmh
         return s
     }
 }
@@ -46,7 +52,14 @@ enum AlertPrefs {
 @MainActor
 @Observable
 final class AlertCenter {
+    /// The speed alert going off. The cockpit flashes for a fresh one.
+    struct TooFast: Equatable { let at: Date; let kmh: Int }
+
     private(set) var notifications: UNAuthorizationStatus = .notDetermined
+    private(set) var tooFast: TooFast?
+    let voice = Voice()
+    private var speedAlert = SpeedAlert()
+    private var clusterLimit = 0
     private let watch = AlertWatch()
     private let context: ModelContext
     private let bike: BikeModel
@@ -126,7 +139,7 @@ final class AlertCenter {
 
     private func onFrame(_ t: Telemetry, _ now: Date) {
         let src = bike.source
-        if src != lastSource { watch.reset(); gauge.reset(); lastSource = src }
+        if src != lastSource { watch.reset(); gauge.reset(); speedAlert.reset(); clusterLimit = 0; lastSource = src }
         let ms = Self.ms(now)
         let fromBike = src == .bike
         if fromBike {
@@ -137,6 +150,19 @@ final class AlertCenter {
                 try? context.save()
             }
             readGauge(t, ms)
+            // Kept for the alert settings, which show it beside the speed alert.
+            if let limit = t.value(Field.overspeedLimit), limit > 0, limit != clusterLimit {
+                clusterLimit = limit
+                UserDefaults.standard.set(limit, forKey: AlertPrefs.clusterLimit)
+            }
+        }
+        let speed = t.value(Field.speedKmh) ?? 0
+        if speedAlert.onFrame(speed: speed, limit: settings.speedKmh) {
+            tooFast = TooFast(at: now, kmh: speed)
+            if fromBike {
+                voice.chime()
+                voice.alert(.speed, Says.over(settings.speedKmh))
+            }
         }
         for a in watch.onFrame(t, nowMs: ms, fromBike: fromBike, settings: settings) { log(a, demo: !fromBike) }
         // Counted on the bike's own odometer, so the demo never uses up a reminder.
@@ -185,7 +211,10 @@ final class AlertCenter {
         if !demo { e.bikeKey = bike.bikes.active?.key }
         context.insert(e)
         try? context.save()
-        if !demo, !a.quiet { notify(a) }
+        if !demo, !a.quiet {
+            notify(a)
+            if let words = a.say, let says = Says.of(a.kind) { voice.alert(says, words) }
+        }
         return e
     }
 

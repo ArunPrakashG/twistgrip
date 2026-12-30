@@ -21,7 +21,7 @@ final class Bikes {
     private static let activeKey = "activeBike"
     /// Kept for each bike by itself. The active bike's sit under these plain names, where the screens and rules read
     /// them; the others' wait under the name and the bike's key.
-    private static let ownSettings = [EngineTemp.prefKey, AlertPrefs.tyreLowPsi, AlertPrefs.lowFuelPct, AlertPrefs.lowFuelBars, TyreMemory.key,
+    private static let ownSettings = [EngineTemp.prefKey, AlertPrefs.tyreLowPsi, AlertPrefs.lowFuelPct, AlertPrefs.lowFuelBars, AlertPrefs.clusterLimit, TyreMemory.key,
                                        UpkeepStore.key, UpkeepStore.odoKey, FuelStore.baselineKey, LaunchStore.key]
 
     init(context: ModelContext) {

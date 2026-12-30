@@ -8,7 +8,10 @@ struct AlertSettingsView: View {
     @Environment(BikeModel.self) private var bike
     @AppStorage(AlertPrefs.fuel) private var fuelOn = true
     @AppStorage(AlertPrefs.lowFuelBars) private var lowFuelBars = AlertSettings().lowFuelBars
+    @AppStorage(VoicePrefs.on) private var voiceOn = false
+    @AppStorage(VoicePrefs.headsetOnly) private var headsetOnly = true
     @State private var openLowFuel = LaunchArgs.has("-openLowFuel")
+    @State private var openSpoken = LaunchArgs.has("-openSpokenAlerts")
     @AppStorage(AlertPrefs.indicatorS) private var indicatorS = 25
     @AppStorage(AlertPrefs.lowFuelPct) private var lowFuelPct = 10
     @AppStorage(AlertPrefs.tyreLowPsi) private var tyreLowPsi = AlertSettings().tyreLowPsi
@@ -33,6 +36,14 @@ struct AlertSettingsView: View {
                     }
                     .card(padding: Space.s16)
                 }
+                Button { openSpoken = true } label: {
+                    ListRow(title: "Spoken alerts", detail: !voiceOn ? "Off" : headsetOnly ? "On, with a headset" : "On", systemImage: "headphones") {
+                        Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                    }
+                    .card(padding: Space.s16)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("open-spoken-alerts")
                 group("Twistgrip watches", AlertRule.all.filter { !$0.cluster })
                 group("From the cluster", AlertRule.all.filter(\.cluster))
             }
@@ -44,6 +55,7 @@ struct AlertSettingsView: View {
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $openLowFuel) { LowFuelView() }
+        .navigationDestination(isPresented: $openSpoken) { SpokenAlertsView() }
         .task { await center.refreshNotifications() }
     }
 
@@ -59,6 +71,10 @@ struct AlertSettingsView: View {
         VStack(alignment: .leading, spacing: Space.s8) {
             Text(title).labelStyle()
             VStack(alignment: .leading, spacing: Space.s8) {
+                if rules.first?.cluster == false {
+                    SpeedAlertRow()
+                    Rectangle().fill(Pal.hairline).frame(height: 1)
+                }
                 ForEach(Array(rules.enumerated()), id: \.element.id) { i, r in
                     if i > 0 { Rectangle().fill(Pal.hairline).frame(height: 1) }
                     if r.kind == .fuelLow, bike.profile.sendsBars { lowBars(r) } else { RuleRow(rule: r) }

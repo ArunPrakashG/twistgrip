@@ -72,6 +72,8 @@ targets:
         UIBackgroundModes:
           - bluetooth-central
           - location
+          # The speed alert's chime and spoken alerts, with the phone in a pocket.
+          - audio
         # Invite links: the join page's button opens twistgrip://join/<code>.
         CFBundleURLTypes:
           - CFBundleURLName: com.arunprakashg.twistgrip

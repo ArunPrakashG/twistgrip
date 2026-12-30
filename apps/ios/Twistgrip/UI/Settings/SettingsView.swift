@@ -8,6 +8,7 @@ struct SettingsView: View {
     @Environment(BikeModel.self) private var bike
     @Environment(LocationKeeper.self) private var location
     @Environment(\.modelContext) private var context
+    @AppStorage(AlertPrefs.speedKmh) private var speedAlert = SpeedAlert.usual
     @AppStorage(Prefs.riderName) private var riderName = ""
     @AppStorage(Prefs.backgroundLocation) private var backgroundLocation = false
     @AppStorage(EngineTemp.prefKey) private var tempOffset = EngineTemp.offsetA
@@ -161,7 +162,7 @@ struct SettingsView: View {
 
                 section("Alerts") {
                     NavigationLink { AlertSettingsView() } label: {
-                        ListRow(title: "What raises an alert", detail: "Indicator, fuel, side stand, battery and more. Each has its own switch.",
+                        ListRow(title: "What raises an alert", detail: "\(speedAlert > 0 ? "Speed alert at \(speedAlert)\u{00A0}km/h" : "Speed alert off") · indicator, fuel, battery and more",
                                 systemImage: "bell") {
                             Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
                         }

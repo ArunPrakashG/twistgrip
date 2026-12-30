@@ -72,6 +72,9 @@ final class AppServices {
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.
         if inMemory {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
+            #if DEBUG
+            if LaunchArgs.has("-previewMonths") { DemoMonths.seed(into: container.mainContext) }
+            #endif
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
             if !LaunchArgs.has("-previewTyres"), !LaunchArgs.has("-previewScooter") { bike.startDemo() }
             #if DEBUG

@@ -91,7 +91,7 @@ public struct RiderMetrics: Sendable, Equatable {
             before = acc
             if let ta = a.throttlePct, let tb = b.throttlePct { twitch += Double(abs(tb - ta)) / dt; twitchN += 1 }
         }
-        return (jerkN >= 30 ? score(max(0, (jerk2 / Double(jerkN)).squareRoot() - jerkFloor) / jerkScale) : nil,
+        return (jerkN >= 30 ? smooth(meanSquare: jerk2 / Double(jerkN)) : nil,
                 twitchN >= 30 ? score(twitch / Double(twitchN) / twitchScale) : nil)
     }
 
@@ -146,6 +146,9 @@ public struct RiderMetrics: Sendable, Equatable {
         let values = list.compactMap { meter.push($0, sweetKmh: sweetKmh) }
         return values.count >= 60 ? Int((Double(values.count { $0 >= Eco.good }) * 100 / Double(values.count)).rounded()) : nil
     }
+
+    /// The smoothness score of riding whose squared jerk averages this.
+    static func smooth(meanSquare: Double) -> Int { score(max(0, meanSquare.squareRoot() - jerkFloor) / jerkScale) }
 
     /// 100 at zero, easing down: an `x` of 1 is about 37.
     private static func score(_ x: Double) -> Int { min(max(Int((100 * exp(-x)).rounded()), 0), 100) }

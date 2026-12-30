@@ -8,7 +8,8 @@ extension Ride {
         sortedSamples.map { s in
             // The recorder keeps 0 for a reading the bike didn't send; a running engine never reads 0 rpm.
             InsightSample(t: s.t, speedKmh: s.speedKmh, rpm: s.rpm > 0 ? s.rpm : nil, gear: s.gear > 0 ? s.gear : nil,
-                          throttlePct: s.throttlePct, brake: s.brake, fuelPct: s.fuelPct, odoKm: s.odoKm)
+                          throttlePct: s.throttlePct, brake: s.brake, fuelPct: s.fuelPct, odoKm: s.odoKm,
+                          lat: s.lat, lon: s.lon, altM: s.altM, engineTempRaw: s.engineTempRaw)
         }
     }
 

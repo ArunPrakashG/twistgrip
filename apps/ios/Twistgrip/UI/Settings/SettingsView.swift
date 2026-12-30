@@ -264,6 +264,7 @@ struct SettingsView: View {
         .confirmationDialog("Delete all rides, fill-ups and alerts?", isPresented: $confirmWipe, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) {
                 GroupUploads.willDelete((try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.uploadID != nil }))) ?? [])
+                InsightStore.forgetAll()
                 try? context.delete(model: Ride.self)
                 try? context.delete(model: FillUp.self)
                 try? context.delete(model: AlertEvent.self)

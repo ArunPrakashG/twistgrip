@@ -11,9 +11,16 @@ public struct InsightSample: Sendable {
     public let brake: Bool?
     public let fuelPct: Int?
     public let odoKm: Double?
-    public init(t: Double, speedKmh: Int?, rpm: Int?, gear: Int?, throttlePct: Int?, brake: Bool?, fuelPct: Int? = nil, odoKm: Double? = nil) {
+    public let lat: Double?
+    public let lon: Double?
+    public let altM: Double?
+    /// The engine temperature byte as the bike sent it, before any offset.
+    public let engineTempRaw: Int?
+    public init(t: Double, speedKmh: Int?, rpm: Int?, gear: Int?, throttlePct: Int?, brake: Bool?, fuelPct: Int? = nil, odoKm: Double? = nil,
+                lat: Double? = nil, lon: Double? = nil, altM: Double? = nil, engineTempRaw: Int? = nil) {
         self.t = t; self.speedKmh = speedKmh; self.rpm = rpm; self.gear = gear; self.throttlePct = throttlePct; self.brake = brake
         self.fuelPct = fuelPct; self.odoKm = odoKm
+        self.lat = lat; self.lon = lon; self.altM = altM; self.engineTempRaw = engineTempRaw
     }
 }
 
@@ -40,10 +47,17 @@ public struct Insights: Sendable {
     public let upshifts: [Int: Int]
     public let upshiftRpm: Int?
     public let upshiftCount: Int
+    /// The speed and revs of each upshift the bike's frames showed.
+    public let shiftPoints: [RideCounts.Shift]
     /// Of the speed shed, the share lost on the engine: throttle shut, in gear, no brake.
     public let enginePct: Int?
     /// And the share lost with the brake on. What is left went to wind, hills and coasting.
     public let brakePct: Int?
+    /// All the speed shed, in km/h: what the two shares are of.
+    public let speedLostKmh: Int
+    /// Times the brake went on. A tap within the second of another isn't told apart from it.
+    public let presses: Int
+    public let pressesPer10Km: Double?
     public let revBands: [RevBand]
     public let before10Pct: Int?
     public let earliestStart: Date?
@@ -61,8 +75,10 @@ public struct Insights: Sendable {
     public let rollOffS: Double?
     /// Economy by cruising speed, from stretches where the gauge stepped down, slowest first.
     public let econBands: [EconBand]
-    /// The band that returns the most; nil until there is enough riding.
+    /// The band that returns the most; nil until there is enough riding, or when they are `level`.
     public let sweet: EconBand?
+    /// Enough riding at several speeds, and they all come out much the same: none of them is the cheapest.
+    public let level: Bool
     /// How the month was ridden; nil without samples.
     public let rider: RiderMetrics?
 }
@@ -129,7 +145,9 @@ public enum InsightMath {
             return odo.isEmpty ? part : (part.list, max(0, odo[odo.count - 1] - odo[0]))
         }
         let econ = economy(parts.map(\.list), litresPerPoint: litresPerPoint)
-        let sweet = econ.filter { $0.km >= sweetMinKm && $0.stretches >= sweetMinStretches }.max { $0.kmPerLitre < $1.kmPerLitre }
+        let known = econ.filter { $0.km >= sweetMinKm && $0.stretches >= sweetMinStretches }.sorted { $0.kmPerLitre < $1.kmPerLitre }
+        let level = known.count > 1 && known[known.count - 1].kmPerLitre < known[0].kmPerLitre * levelWithin
+        let sweet = level ? nil : known.last
         let sweetKmh = sweet.map { $0.fromKmh + 5 } ?? Eco.defaultSweetKmh
         let rollOffs = parts.flatMap { Self.rollOffs($0.list) }
         let totalBand = bandS.reduce(0, +)
@@ -146,16 +164,23 @@ public enum InsightMath {
         let riding = rides.reduce(0) { $0 + $1.facts.seconds }
         let byHour = hourS.reduce(0, +)
         let lost = brakeLoss + engineLoss + otherLoss
+        let km = rides.reduce(0) { $0 + $1.facts.km }
+        let presses = parts.reduce(0) { n, p in n + p.list.indices.filter { p.list[$0].brake == true && ($0 == 0 || p.list[$0 - 1].brake != true) }.count }
+        let braked = parts.contains { $0.list.contains { $0.brake != nil } }
 
         return Insights(
             rides: rides.count,
-            km: rides.reduce(0) { $0 + $1.facts.km },
+            km: km,
             ridingS: riding,
             upshifts: shiftRpms.mapValues(median),
             upshiftRpm: all.isEmpty ? nil : median(all),
             upshiftCount: all.count,
+            shiftPoints: rides.flatMap { ($0.facts.shifts ?? []).filter { $0.rpm > 0 } },
             enginePct: lost > 0 ? Int((Double(engineLoss) * 100 / Double(lost)).rounded()) : nil,
             brakePct: lost > 0 ? Int((Double(brakeLoss) * 100 / Double(lost)).rounded()) : nil,
+            speedLostKmh: lost,
+            presses: presses,
+            pressesPer10Km: km >= 1 && braked ? Double(presses) * 10 / km : nil,
             revBands: totalBand == 0 ? [] : bands.enumerated().map { i, b in
                 RevBand(label: b.0, seconds: bandS[i], pct: Int((Double(bandS[i]) * 100 / Double(totalBand)).rounded()))
             },
@@ -169,6 +194,7 @@ public enum InsightMath {
             rollOffS: rollOffs.isEmpty ? nil : rollOffs.reduce(0, +) / Double(rollOffs.count),
             econBands: econ,
             sweet: sweet,
+            level: level,
             rider: RiderMetrics.combine(parts.map { RiderMetrics.of($0.list, km: $0.km, sweetKmh: sweetKmh) })
         )
     }
@@ -176,6 +202,8 @@ public enum InsightMath {
     /// Readings looked back over for where the throttle shut before a press.
     private static let rollOffLookBack = 10
     private static let sweetMinKm = 8.0, sweetMinStretches = 2
+    /// Closer together than this the gauge can't tell which speed is the cheapest.
+    private static let levelWithin = 1.03
     /// A stretch has to burn at least this much of the gauge and cover this far for its economy to mean anything.
     private static let stretchMinPoints = 2, stretchMinKm = 3.0, stretchMinMoving = 60
 

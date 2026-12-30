@@ -110,6 +110,28 @@ final class RecordsAndInsightsTests: XCTestCase {
         XCTAssertEqual(i.brakePct, 40, "the other 20% is neither")
     }
 
+    /// Three rides at each speed, a step of the gauge every so many seconds at 20 m a second.
+    func testANearTieHasNoCheapestSpeed() {
+        func rides(_ speed: Int, step: Int, from id: Int) -> [(facts: RideFacts<Int>, samples: [InsightSample])] {
+            (id..<id + 3).map { n in
+                var samples: [InsightSample] = []
+                for i in 0..<step * 3 {
+                    let odo = Double(n) * 100 + Double(i) * 0.02
+                    samples.append(InsightSample(t: Double(i), speedKmh: speed, rpm: 4_000, gear: 4, throttlePct: 20, brake: false, fuelPct: 60 - i / step * 2, odoKm: odo))
+                }
+                return (facts: ride(n, at(n, 7), km: 10), samples: samples)
+            }
+        }
+        let level = InsightMath.of(rides(45, step: 360, from: 1) + rides(72, step: 364, from: 4), calendar: cal)
+        XCTAssertEqual(level.econBands.map(\.fromKmh), [40, 70])
+        XCTAssertTrue(level.level)
+        XCTAssertNil(level.sweet)
+
+        let apart = InsightMath.of(rides(45, step: 360, from: 1) + rides(72, step: 420, from: 4), calendar: cal)
+        XCTAssertFalse(apart.level)
+        XCTAssertEqual(apart.sweet?.fromKmh, 70)
+    }
+
     func testRidingIsSplitByTheClock() {
         // 9:30 to 12:30 on a clock half an hour off UTC's, as in India.
         cal.timeZone = TimeZone(identifier: "Asia/Kolkata")!

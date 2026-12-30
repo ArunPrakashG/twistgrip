@@ -2,83 +2,50 @@ import SwiftData
 import SwiftUI
 import TwistgripRides
 
-/// What a month of rides says about how you ride: the rider score, revs, shifting, slowing, stopping, economy, gearing
-/// and when you ride. Demo rides count here only until there is a bike, as on Android; they never count towards records.
+/// A month of riding as figures and small charts, Android's `insights/InsightsScreen.kt`. Each tile opens a page with the
+/// rest of it. Demo rides count here only until there is a bike; they never count towards records.
 struct InsightsView: View {
-    @Query(sort: \Ride.start) private var rides: [Ride]
+    @Query(sort: \Ride.start) private var logbook: [Ride]
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
-    @State private var lastMonth = false
-    @State private var data: MonthInsights?
-    @Environment(\.modelContext) private var context
-    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    @State private var model = InsightsModel()
+    @State private var open = LaunchArgs.value("-insightPage").flatMap(InsightPage.init(rawValue:))
     /// The pictures already looked at, read again on coming back from one.
     @State private var opened: Set<String> = []
     /// Screenshot runs open the picture straight away.
     @State private var openPicture = LaunchArgs.has("-openPicture")
 
-    private var month: DateInterval {
-        let now = Calendar.current.dateInterval(of: .month, for: .now)!
-        return lastMonth ? Self.before(now) : now
-    }
-
-    private static func before(_ m: DateInterval) -> DateInterval { Calendar.current.dateInterval(of: .month, for: m.start.addingTimeInterval(-1))! }
+    /// A scooter sends no gear and no brake, so there is nothing to say about either.
+    private var geared: Bool { bike.bikes.active?.model.hasGears ?? true }
 
     var body: some View {
-        let inMonth = rides.filter { $0 !== recorder.current && month.contains($0.start) && bike.counts($0) }
         // A shared picture is about real riding, so the demo's rides never count towards one.
-        let real = rides.filter { $0 !== recorder.current && !$0.demo && bike.bikes.own($0.bikeKey) }.map(\.pictured)
-        let offer = RidePicture.offer(real, today: PictureDay.now, bike: bike.bikes.active?.key ?? "", opened: opened)
-        ScrollViewReader { proxy in
-        ScrollView {
-            VStack(alignment: .leading, spacing: Space.s20) {
-                ScreenHeader(title: "Insights", subtitle: "How you ride, from the bike's own speed\(geared ? ", revs and gear" : " and revs").")
-                Picker("Month", selection: $lastMonth) {
-                    Text("This month").tag(false)
-                    Text("Last month").tag(true)
-                }
-                .pickerStyle(.segmented)
-                if let offer { offered(offer) }
-                if inMonth.isEmpty {
-                    Text("No rides in \(month.start.formatted(.dateTime.month(.wide))). Insights appear once you've ridden.")
-                        .font(TGFont.bodyS).foregroundStyle(Pal.tx2)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .card(padding: Space.s16)
-                } else if let m = data, m.month == month {
-                    let d = m.insights
-                    totals(d, demo: inMonth.allSatisfy(\.demo))
-                    if let r = d.rider, r.overall != nil {
-                        RiderScoreCard(now: r, before: m.before, beforeName: Self.before(month).start.formatted(.dateTime.month(.wide))).id("score")
-                    }
-                    revs(d)
-                    // A scooter sends no gear and no brake, so there is nothing to say about either.
-                    if geared {
-                        shifting(d)
-                        slowing(d).id("slowing")
-                    }
-                    stopping(d).id("stopping")
-                    economy(d, fuelPrice: fuelPrice).id("economy")
-                    if geared { gearing(d).id("gearing") }
-                    when(d).id("end")
+        let real = logbook.filter { $0 !== recorder.current && !$0.demo && bike.bikes.own($0.bikeKey) }.map(\.pictured)
+        InsightScaffold(title: "Insights", model: model) {
+            if model.isNow, let offer = RidePicture.offer(real, today: PictureDay.now, bike: bike.bikes.active?.key ?? "", opened: opened) { offered(offer) }
+            if let d = model.data {
+                ScoreHero(data: d, previous: model.before, last: model.last).id("score")
+                if d.rides == 0 {
+                    note(model.isNow ? "The rest fills in as you ride." : "No rides in \(InsightText.month(model.month)).")
                 } else {
-                    ProgressView().frame(maxWidth: .infinity, minHeight: 200)
+                    GroupLabel(text: "Fuel", note: model.trends.isEmpty ? nil : "▲ ▼ against your usual")
+                    Tiles(tiles: [economy, speed(d)], model: model).id("fuel")
+                    GroupLabel(text: "Technique")
+                    Tiles(tiles: (geared ? [slowing(d), shift(d)] : []) + [stopping(d), cold], model: model).id("technique")
+                    GroupLabel(text: "On the road")
+                    Tiles(tiles: [climbed, newRoads, standing, hours(d)], model: model)
+                    note("Worked out on your phone from \(d.rides) \(d.rides == 1 ? "ride" : "rides") of bike data.").id("end")
                 }
+            } else {
+                // Until the month is worked out, its first card holds its place.
+                RoundedRectangle(cornerRadius: Space.card).fill(Pal.bg1).frame(height: 420).accessibilityLabel("Working it out")
             }
-            .padding(.horizontal, Space.s20)
-            .pageEnd()
         }
-        .scrollIndicators(.hidden)
-        .onChange(of: data?.month) {
-            if let id = LaunchArgs.value("-scrollTo") { proxy.scrollTo(id, anchor: .bottom) }
-        }
-        }
-        .background(Pal.bg0)
-        .toolbarBackground(Pal.bg0, for: .navigationBar)
-        .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $open) { InsightPageView(page: $0, model: model) }
         .toolbar {
             if let of = shareable(real) {
                 ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink { of } label: { Image(systemName: "square.and.arrow.up").foregroundStyle(Pal.volt) }
+                    NavigationLink { of } label: { Image(systemName: "square.and.arrow.up").foregroundStyle(Pal.tx1) }
                         .accessibilityLabel("Share \(of.startsWithYear ? String(of.year) : RidePicture.monthName(of.month))")
                         .accessibilityIdentifier("share-picture")
                 }
@@ -88,21 +55,19 @@ struct InsightsView: View {
             SharePictureView(year: PictureDay.today.year, month: PictureDay.today.month, startsWithYear: LaunchArgs.value("-openPicture") == "year")
         }
         .onAppear { opened = PicturesOpened.all }
-        .task(id: "\(lastMonth)-\(inMonth.count)-\(bike.bikes.active?.key ?? "")") {
-            let month = month, before = Self.before(month), store = context.container
-            let recording = recorder.current?.persistentModelID, demo = !bike.hasPairedBike, key = bike.bikes.active?.key
-            let read = await Task.detached { MonthInsights.read(month, before: before, demo: demo, bike: key, except: recording, store: store) }.value
-            if !Task.isCancelled { data = read }
-        }
     }
 
-    private var geared: Bool { bike.bikes.active?.model.hasGears ?? true }
+    // MARK: Pictures to share
 
     /// The picture the share button makes: of the month shown, or in January of the year that just ended while nothing
     /// was ridden in the month. Nil when there is nothing to put on one.
     private func shareable(_ real: [RidePicture.Ride]) -> SharePictureView? {
-        let m = RidePicture.calendar().dateComponents([.year, .month], from: month.start)
-        if real.contains(where: { month.contains($0.start) }) { return SharePictureView(year: m.year!, month: m.month!, startsWithYear: false) }
+        let month = Calendar.current.dateInterval(of: .month, for: model.month)!
+        if real.contains(where: { month.contains($0.start) }) {
+            let m = RidePicture.calendar().dateComponents([.year, .month], from: month.start)
+            return SharePictureView(year: m.year!, month: m.month!, startsWithYear: false)
+        }
+        guard model.isNow else { return nil }
         let year = RidePicture.currentYear(real, today: PictureDay.now)
         return year < PictureDay.today.year ? SharePictureView(year: year, month: 12, startsWithYear: true) : nil
     }
@@ -118,179 +83,127 @@ struct InsightsView: View {
         .accessibilityIdentifier("picture-ready")
     }
 
-    // MARK: Sections
-
-    private func totals(_ d: Insights, demo: Bool) -> some View {
-        VStack(alignment: .leading, spacing: Space.s12) {
-            HStack(spacing: Space.s8) {
-                Text(month.start.formatted(.dateTime.month(.wide).year())).labelStyle()
-                if demo { Chip(text: "Demo", color: Pal.tx3) }
-            }
-            Reading(value: Fmt.km(d.km), unit: "km", font: TGFont.numL)
-            SideBySide(spacing: 0) {
-                stat("Rides", "\(d.rides)")
-                stat("Saddle time", Fmt.duration(d.ridingS))
-                stat("At 90+ km/h", d.fastPct.map { "\($0)%" } ?? "–")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .card(padding: Space.s16)
+    private func note(_ text: String) -> some View {
+        InsightText.small(text).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, Space.s12)
     }
 
-    private func revs(_ d: Insights) -> some View {
-        section("Where the revs sit", note: "Time at each band of revs, from every second of riding.") {
-            if d.revBands.isEmpty { missing("The bike didn't send revs on these rides.") }
-            ForEach(d.revBands, id: \.label) { b in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack {
-                        Text(b.label).font(TGFont.caption).foregroundStyle(Pal.tx2)
-                        Spacer()
-                        Text("\(b.pct)%").font(TGFont.label).foregroundStyle(Pal.tx3).monospacedDigit()
-                    }
-                    bar(Double(b.pct) / 100, Pal.volt)
-                }
-            }
-        }
+    private func bars(_ chart: BarChart) -> AnyView { AnyView(chart) }
+    private func fill(_ count: Int) -> Double { count < 5 ? 0.4 : 0.68 }
+
+    // MARK: Fuel
+
+    private var economy: Tile {
+        let each = model.economy.each.suffix(14).map(\.kmPerLitre), best = each.max(), value = model.economy.kmPerLitre
+        return Tile(label: "Economy", value: value.map { Fmt.km($0) }, unit: "km/L", delta: Delta(model.trend(.economy), goodUp: true) { Fmt.km($0) },
+                    said: value.map { "\(Fmt.km($0)) kilometres per litre" }, foot: value == nil ? "After a longer ride" : nil, page: value == nil ? nil : .economy,
+                    chart: bars(BarChart(heights: each.isEmpty ? Array(repeating: nil, count: 14) : spread(each), share: fill(each.count)) { !each.isEmpty && each[$0] == best ? Pal.volt : Pal.tx2 }))
     }
 
-    private func shifting(_ d: Insights) -> some View {
-        section("Shifting up", note: "The revs just before the gear goes up by one, typical for each gear.") {
-            if let all = d.upshiftRpm {
-                HStack(alignment: .firstTextBaseline, spacing: Space.s8) {
-                    Reading(value: all.formatted(), unit: "rpm", font: TGFont.numM)
-                    Text("over \(d.upshiftCount) upshifts").font(TGFont.caption).foregroundStyle(Pal.tx3)
-                }
-                ForEach(d.upshifts.keys.sorted(), id: \.self) { g in
-                    row("\(g) → \(g + 1)", "\(d.upshifts[g]!.formatted())\u{00A0}rpm")
-                }
-            } else {
-                missing("No upshifts yet: the bike sends its gear on a ride.")
-            }
+    private func speed(_ d: Insights) -> Tile {
+        if d.level {
+            return Tile(label: "Cheapest speed", value: nil, foot: InsightText.level, page: .economy,
+                        chart: bars(BarChart(heights: spread(d.econBands.map(\.kmPerLitre)), height: 24) { _ in Pal.tx2 }))
         }
+        guard let sweet = d.sweet, let at = d.econBands.firstIndex(where: { $0.fromKmh == sweet.fromKmh }) else {
+            return Tile(label: "Cheapest speed", value: nil, foot: "After more riding", chart: bars(BarChart(heights: Array(repeating: nil, count: 8)) { _ in Pal.bg3 }))
+        }
+        let bands = d.econBands
+        let feet = Set([0, at, bands.count - 1]).sorted().map { Foot(at: (Double($0) + 0.5) / Double(bands.count), text: "\(bands[$0].fromKmh)") }
+        return Tile(label: "Cheapest speed", value: "\(sweet.fromKmh)–\(sweet.fromKmh + 10)", unit: "km/h",
+                    delta: Delta(model.trend(.cheapestSpeed), goodUp: nil, unit: "kilometres an hour") { "\(Int($0.rounded()))" },
+                    said: "Best economy between \(sweet.fromKmh) and \(sweet.fromKmh + 10) kilometres an hour", page: .economy,
+                    chart: bars(BarChart(heights: spread(bands.map(\.kmPerLitre)), feet: feet) { $0 == at ? Pal.volt : Pal.tx2 }))
     }
 
-    private func slowing(_ d: Insights) -> some View {
-        section("Slowing down", note: "Speed shed on the engine is with the throttle shut, in gear and no brake. The bike sends one brake signal for both brakes.") {
-            if let e = d.enginePct, let b = d.brakePct {
-                let parts = [(e, Pal.volt, "Engine \(e)%"), (b, Pal.coolant, "Brakes \(b)%"),
-                             (max(0, 100 - e - b), Pal.tx3, "Wind, hills, coasting \(max(0, 100 - e - b))%")]
-                let shown = parts.filter { $0.0 > 0 }
-                GeometryReader { geo in
-                    let width = geo.size.width - 2 * Double(shown.count - 1)
-                    HStack(spacing: 2) {
-                        ForEach(shown, id: \.2) { p in Rectangle().fill(p.1).frame(width: max(0, width * Double(p.0) / 100)) }
-                    }
-                }
-                .frame(height: 10)
-                .clipShape(Capsule())
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: Space.s12) { ForEach(parts, id: \.2) { legend($0.1, $0.2).fixedSize() } }
-                    VStack(alignment: .leading, spacing: Space.s4) { ForEach(parts, id: \.2) { legend($0.1, $0.2) } }
-                }
-            } else {
-                missing("No slowing down recorded yet.")
-            }
-            if let s = d.rollOffS { row("Throttle shut before braking", String(format: "%.1f\u{00A0}s", s)) }
+    // MARK: Technique
+
+    private func slowing(_ d: Insights) -> Tile {
+        guard let engine = d.enginePct, let brakes = d.brakePct else {
+            return Tile(label: "Engine braking", value: nil, foot: "After more riding", page: .braking, chart: AnyView(SharesBar(parts: [(1, Pal.bg3)])))
         }
+        return Tile(label: "Engine braking", value: "\(engine)", unit: "%", delta: Delta(model.trend(.engineBraking), goodUp: true, unit: "points") { "\(Int($0.rounded()))" },
+                    said: "The engine does \(engine) percent of your slowing", page: .braking, chart: AnyView(VStack(alignment: .leading, spacing: 8) {
+            SharesBar(parts: [(engine, Pal.volt), (brakes, Pal.coolant), (max(0, 100 - engine - brakes), Pal.bg4)])
+            ChartKeys(keys: [("Engine", Pal.volt), ("Brakes", Pal.coolant)])
+        }))
     }
 
-    private func gearing(_ d: Insights) -> some View {
-        section("Gearing", note: "Road speed for every 1,000 rpm in each gear, from the bike's own speed and revs.") {
-            if d.ratios.isEmpty { missing("Needs a little riding in each gear.") }
-            ForEach(d.ratios.keys.sorted(), id: \.self) { g in
-                row("Gear \(g)", "\(Fmt.km(d.ratios[g]!))\u{00A0}km/h")
-            }
-        }
+    private static let shiftFrom = 2_000, shiftStep = 500, shiftBars = 14
+
+    private func shift(_ d: Insights) -> Tile {
+        let n = Self.shiftBars
+        var counts = Array(repeating: 0, count: n)
+        for s in d.shiftPoints { counts[min(max((s.rpm - Self.shiftFrom) / Self.shiftStep, 0), n - 1)] += 1 }
+        let most = counts.max() ?? 0
+        let feet = [3_000, 5_000, 7_000].map { Foot(at: Double($0 - Self.shiftFrom) / Double(Self.shiftStep * n), text: "\($0 / 1000)K") }
+        return Tile(label: "Shift up at", value: Fmt.int(d.upshiftRpm), unit: "rpm", delta: Delta(model.trend(.shiftUp), goodUp: nil, unit: "rpm") { ShiftText.rpm($0) },
+                    said: d.upshiftRpm.map { "Typical upshift at \($0) rpm" }, foot: d.upshiftRpm == nil ? "After more riding" : nil, page: .shifting,
+                    chart: bars(BarChart(heights: counts.map { $0 == 0 ? nil : Double($0) / Double(most) }, share: 0.76, feet: feet) { counts[$0] == most ? Pal.volt : Pal.tx2 }))
     }
 
-    private func when(_ d: Insights) -> some View {
-        let peak = max(d.hourS.max() ?? 0, 1)
-        return section("When you ride", note: "Riding time by hour of the day.") {
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(0..<24, id: \.self) { h in
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(d.hourS[h] > 0 ? Pal.volt : Pal.bg3)
-                        .frame(height: max(3, 64 * d.hourS[h] / peak))
-                        .frame(maxWidth: .infinity)
-                }
-            }
-            .frame(height: 64, alignment: .bottom)
-            .accessibilityLabel("Riding time by hour of day")
-            HStack {
-                ForEach(["00", "06", "12", "18"], id: \.self) { Text($0).font(TGFont.label).foregroundStyle(Pal.tx3); Spacer() }
-            }
-            if let b = d.before10Pct { row("Before 10 am", "\(b)%") }
-            if let e = d.earliestStart { row("Earliest start", e.formatted(date: .omitted, time: .shortened)) }
-        }
+    private func stopping(_ d: Insights) -> Tile {
+        let stops = d.stops.filter { (50..<70).contains($0.fromKmh) }.sorted { $0.distanceM < $1.distanceM }
+        guard !stops.isEmpty else { return Tile(label: "Stop from 50–70", value: nil, foot: "No stops from there yet", page: .braking) }
+        let s = stops[stops.count / 2]
+        return Tile(label: "Stop from 50–70", value: "\(Int(s.distanceM.rounded()))", unit: "m", delta: Delta(model.trend(.stopFrom50), goodUp: false) { "\(Int($0.rounded()))" },
+                    said: InsightText.stop("50 to 70", s.distanceM, s.idealM), page: .braking, chart: AnyView(VStack(spacing: 6) {
+            StopBar(hardM: s.idealM, youM: s.distanceM, mostM: max(s.idealM, s.distanceM))
+            HStack { InsightText.small("Hard stop \(Int(s.idealM.rounded()))"); Spacer(minLength: 4); InsightText.small("You", Pal.volt) }
+        }))
     }
 
-    // MARK: Pieces
-
-    func section<C: View>(_ title: String, note: String, @ViewBuilder _ content: () -> C) -> some View {
-        VStack(alignment: .leading, spacing: Space.s8) {
-            Text(title).labelStyle()
-            VStack(alignment: .leading, spacing: Space.s12) {
-                content()
-                Text(note).font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .card(padding: Space.s16)
-        }
+    private var cold: Tile {
+        guard let figure = model.figures?.cold else { return Tile(label: "Ended cold", value: "") }
+        guard let e = figure.value else { return Tile(label: "Ended cold", value: nil, foot: figure.waits) }
+        let n = min(e.starts, 24), bad = Int((Double(e.endedCold * n) / Double(e.starts)).rounded())
+        return Tile(label: "Ended cold", value: "\(e.endedCold)", unit: "of \(e.starts) starts", said: "\(e.endedCold) of \(e.starts) cold starts ended before the engine was warm",
+                    foot: e.minutesToWarm.map { "Warm in \(Int($0.rounded())) min" }, page: .engine,
+                    chart: bars(BarChart(heights: Array(repeating: 0.7, count: n)) { $0 >= n - bad ? Pal.amber : Pal.tx2 }))
     }
 
-    func stat(_ label: String, _ value: String) -> some View {
-        VStack(alignment: .leading, spacing: Space.s4) {
-            Text(label).labelStyle()
-            Text(value).font(TGFont.numS).foregroundStyle(Pal.tx1)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+    // MARK: On the road
+
+    private var climbed: Tile {
+        guard let figure = model.figures?.hills else { return Tile(label: "Climbed", value: "") }
+        guard let h = figure.value else { return Tile(label: "Climbed", value: nil, foot: figure.waits) }
+        return Tile(label: "Climbed", value: h.climbM.formatted(), unit: "m", said: "\(h.climbM) metres", page: .climb,
+                    chart: AnyView(HeightChart(heights: model.profile, foot: h.highest.map { "LOW TO HIGH \($0.aboveLowestM.formatted()) M" })))
     }
 
-    func row(_ label: String, _ value: String) -> some View {
-        HStack {
-            Text(label).font(TGFont.bodyS).foregroundStyle(Pal.tx2)
-            Spacer()
-            Text(value).font(TGFont.button).foregroundStyle(Pal.tx1).monospacedDigit()
-        }
+    private var newRoads: Tile {
+        guard let figure = model.roads else { return Tile(label: "New roads", value: "") }
+        guard let r = figure.value else { return Tile(label: "New roads", value: nil, foot: figure.waits) }
+        return Tile(label: "New roads", value: InsightText.km(r.newKm), unit: "km", page: .roads, chart: model.road.map { AnyView(RoadLine(sketch: $0)) } ?? AnyView(EmptyView()))
     }
 
-    func bar(_ f: Double, _ c: Color) -> some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Pal.bg3)
-                Capsule().fill(c).frame(width: max(f > 0 ? 6 : 0, geo.size.width * f))
-            }
-        }
-        .frame(height: 6)
+    private var standing: Tile {
+        guard let figure = model.figures?.standing else { return Tile(label: "Standing still", value: "") }
+        guard let s = figure.value else { return Tile(label: "Standing still", value: nil, foot: figure.waits) }
+        let time = InsightText.big(s.standingS)
+        return Tile(label: "Standing still", value: time.value, unit: time.unit, note: "\(s.pct)%", said: InsightText.time(s.standingS), page: .standing, chart: AnyView(StandingBars(still: s)))
     }
 
-    func legend(_ c: Color, _ text: String) -> some View {
-        HStack(spacing: 6) {
-            Circle().fill(c).frame(width: 8, height: 8)
-            Text(text).font(TGFont.caption).foregroundStyle(Pal.tx2)
-        }
-    }
-
-    func missing(_ text: String) -> some View {
-        Text(text).font(TGFont.bodyS).foregroundStyle(Pal.tx3)
+    private func hours(_ d: Insights) -> Tile {
+        let peak = d.hourS.indices.max { d.hourS[$0] < d.hourS[$1] } ?? 0
+        return Tile(label: "When you ride", value: Hour.span(peak), note: model.figures?.night.value.map { "\($0.pct)% after dark" }, said: "Mostly at \(Hour.span(peak))", wide: true, page: .hours,
+                    chart: AnyView(DayBars(hourS: d.hourS, daylight: model.daylight)))
     }
 }
 
-/// A month worked out, with the rider score of the month before it to compare with.
-struct MonthInsights: Sendable {
-    let month: DateInterval
-    let insights: Insights
-    let before: RiderMetrics?
+enum ShiftText {
+    /// Rounded to 100, as a shift point is.
+    static func rpm(_ v: Double) -> String { (Int((v / 100).rounded()) * 100).formatted() }
+}
 
-    /// Reads every sample of two months, so away from the main thread.
-    nonisolated static func read(_ month: DateInterval, before: DateInterval, demo: Bool, bike: String?, except recording: PersistentIdentifier?, store: ModelContainer) -> MonthInsights {
-        func of(_ m: DateInterval) -> Insights {
-            autoreleasepool {
-                let from = m.start, to = m.end
-                let rides = (try? ModelContext(store).fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.start >= from && $0.start < to && (demo || !$0.demo) }))) ?? []
-                return InsightMath.of(rides.filter { $0.persistentModelID != recording && ($0.bikeKey == nil || $0.bikeKey == bike) }.map { ($0.facts(), $0.insightSamples) }, litresPerPoint: Tank.litres / 100)
-            }
-        }
-        return MonthInsights(month: month, insights: of(month), before: of(before).rider)
+/// Standing by hour of the day, from five in the morning to nine at night unless some was outside it. The worst stands out.
+struct StandingBars: View {
+    let still: InsightFigures<Date>.Standing
+    var height: CGFloat = 38
+
+    var body: some View {
+        let s = still.byHour.map(\.standingS), most = max(s.max() ?? 0, 1)
+        let from = min(5, s.firstIndex { $0 > 0 } ?? 5), to = max(21, s.lastIndex { $0 > 0 } ?? 21), hours = Array(from...to)
+        let feet = [6, 12, 18].map { Foot(at: (Double($0 - from) + 0.5) / Double(hours.count), text: Hour.short($0)) }
+        BarChart(heights: hours.map { s[$0] == 0 ? nil : s[$0] / most }, height: height, share: 0.76, feet: feet) { s[hours[$0]] == most ? Pal.volt : Pal.tx2 }
     }
 }

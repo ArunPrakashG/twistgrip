@@ -72,6 +72,7 @@ struct RideDetailView: View {
         .confirmationDialog("Delete this ride?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete ride", role: .destructive) {
                 GroupUploads.willDelete([ride])
+                InsightStore.forget(ride.start)
                 context.delete(ride)
                 try? context.save()
                 uploads.kick()

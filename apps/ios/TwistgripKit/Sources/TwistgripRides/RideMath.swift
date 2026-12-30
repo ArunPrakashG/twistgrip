@@ -16,6 +16,12 @@ public enum RideMath {
     /// Samples are a second apart, so a hole this long is a stop: nothing is measured across it.
     public static let stopGapS = 60.0
 
+    /// The longest one reading is taken to hold. In a longer silence nobody knows what the bike did.
+    static let readingHoldsS = 3.0
+
+    /// How long the reading at `a` held: until the next one, `b`, or nothing across a gap.
+    static func heldS(_ a: Double, _ b: Double) -> Double { b > a && b - a <= readingHoldsS ? b - a : 0 }
+
     /// How long the bike has to stand still with the key on before it can have been filled up there.
     private static let pumpStopS = 30.0
     /// Moving readings compared on each side of a standstill, and the fewest that say anything.

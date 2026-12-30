@@ -86,7 +86,9 @@ final class Ride {
         return distanceKm / (Tank.litres * Double(used) / 100)
     }
 
-    var title: String {
+    var title: String { Self.title(start) }
+
+    static func title(_ start: Date) -> String {
         let h = Calendar.current.component(.hour, from: start)
         switch h {
         case 5...11: return "Morning ride"
@@ -117,6 +119,8 @@ final class RideSample {
     var fuelPct: Int?
     var odoKm: Double?
     var altM: Double?
+    /// The engine temperature byte as the bike sent it: its offset is the rider's to set, and may change.
+    var engineTempRaw: Int?
     var ride: Ride?
 
     init(t: Double, speedKmh: Int, rpm: Int, gear: Int, throttlePct: Int, lat: Double?, lon: Double?) {
@@ -134,6 +138,7 @@ final class RideSample {
         brake = t.value(Field.brake).map { _ in braked }
         fuelPct = t.value(Field.fuelPct)
         odoKm = t.value(Field.odoDeciKm).map { Double($0) / 10 }
+        engineTempRaw = t.value(Field.engineTempRaw)
     }
 }
 

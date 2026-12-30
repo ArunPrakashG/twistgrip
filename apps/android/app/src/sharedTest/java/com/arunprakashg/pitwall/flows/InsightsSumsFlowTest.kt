@@ -1,7 +1,8 @@
 package com.arunprakashg.pitwall.flows
 
 import android.content.Context
-import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -10,7 +11,6 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
@@ -19,10 +19,13 @@ import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.ui.MainActivity
 import com.arunprakashg.pitwall.ui.common.forgetLastReads
+import com.arunprakashg.pitwall.ui.insights.RideSumsStore
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.Calendar
 
 /**
@@ -63,44 +66,50 @@ class InsightsSumsFlowTest {
 
     @Test fun theMonthsSumsAddUp() {
         rule.tab("Insights").performClick()
-        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-economy-open").fetchSemanticsNodes().isNotEmpty() }
-
-        // 112 km on 4.73 L against 140 km on 4.95 L. Averaging each ride's own figure would hand it to the slow ones.
-        rule.onNodeWithTag("insight-economy-open").scrollTap()
-        rule.onNode(hasText("Open roads return the most. Slower rides average 23.7 km/l, faster ones 28.3.")).performScrollTo().assertExists()
+        // 252 km on 9.68 L. Averaging each ride's own figure would make it 28.9.
+        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("insight-economy") and hasText("26.0")).fetchSemanticsNodes().isNotEmpty() }
 
         // Half an hour of the six was before ten, though a three-hour ride started then.
-        rule.onNodeWithContentDescription("8% of your riding before 10 AM").performScrollTo().assertExists()
-
-        // Slowing with the clutch in is neither the engine's nor the brakes'.
-        rule.onNodeWithTag("insight-braking-open").scrollTap()
-        for (share in listOf("Engine 40%", "Brakes 40%", "Wind, hills, coasting 20%")) slowing(share)
+        beforeTen(8)
+        slowing()
     }
 
-    private fun slowing(share: String) =
-        rule.onNode(hasText(share, substring = true) and hasAnyAncestor(hasTestTag("slowing-split"))).performScrollTo().assertExists()
+    /** The page behind the hours, read and left again. */
+    private fun beforeTen(pct: Int) = page("insight-when") { rule.waitUntil(5_000) { rule.onAllNodesWithContentDescription("Before 10 AM. $pct% of your riding").fetchSemanticsNodes().isNotEmpty() } }
+
+    /** Slowing with the clutch in is neither the engine's nor the brakes'. */
+    private fun slowing() = page("insight-braking") {
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("slowing-split").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("slowing-split").assert(hasContentDescription("Engine 40%, Brakes 40%, Wind, hills 20%"))
+    }
+
+    private fun page(tile: String, check: () -> Unit) {
+        rule.onNodeWithTag(tile).scrollTap()
+        check()
+        rule.onNodeWithContentDescription("Back").scrollTap()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("insights").fetchSemanticsNodes().isNotEmpty() }
+    }
 
     private fun openAfterARestart() {
         rule.tab("Garage").performClick()
         rule.waitForIdle()
         forgetLastReads()
         rule.tab("Insights").performClick()
-        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-braking-open").fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-braking").fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun aRideIsReadOnceAndAgainWhenItChanges() {
         rule.tab("Insights").performClick()
-        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-braking-open").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithContentDescription("8% of your riding before 10 AM").performScrollTo().assertExists()
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-braking").fetchSemanticsNodes().isNotEmpty() }
+        beforeTen(8)
 
         // With its samples out of the way, the morning ride's figures can only come from what was kept.
         val db = PitwallDb.get(freshApp.context)
         val ride = runBlocking { db.rides().allFinished() }.first { it.startMs == today(9, 30) }
         db.openHelper.writableDatabase.execSQL("DELETE FROM sample")
         openAfterARestart()
-        rule.onNodeWithContentDescription("8% of your riding before 10 AM").performScrollTo().assertExists()
-        rule.onNodeWithTag("insight-braking-open").scrollTap()
-        for (share in listOf("Engine 40%", "Brakes 40%")) slowing(share)
+        beforeTen(8)
+        slowing()
 
         // Cut to what was ridden from ten, it is a different ride, and is read again.
         val later = morning().filter { it.tMs >= today(10, 0) }.map { it.copy(rideId = ride.id) }
@@ -109,6 +118,23 @@ class InsightsSumsFlowTest {
             db.rides().update(RideMath.summarise(ride.copy(startMs = later.first().tMs), later))
         }
         openAfterARestart()
-        rule.waitUntil(15_000) { rule.onAllNodesWithContentDescription("0% of your riding before 10 AM").fetchSemanticsNodes().isNotEmpty() }
+        beforeTen(0)
+    }
+
+    @Test fun aYearOfRidesStaysReadyForTheTrends() {
+        val context = freshApp.context
+        val day = 86_400_000L
+        val (kept, gone) = runBlocking {
+            val dao = PitwallDb.get(context).rides()
+            listOf(150, 500).map { ago ->
+                val samples = morning().take(200).map { it.copy(tMs = it.tMs - ago * day) }
+                dao.insertWithSamples(RideMath.summarise(Ride(origin = RideOrigin.BIKE, startMs = samples.first().tMs), samples), samples)
+            }.also { ids -> RideSumsStore.of(context, ids.map { dao.get(it)!! }) }
+        }
+        fun file(id: Long) = File(context.noBackupFilesDir, "insights/$id")
+        assertTrue(file(kept).exists() && file(gone).exists())
+        rule.tab("Insights").performClick()
+        rule.waitUntil(15_000) { !file(gone).exists() }
+        assertTrue("five months ago is still wanted", file(kept).exists())
     }
 }

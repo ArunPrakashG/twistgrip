@@ -2,7 +2,7 @@ package com.arunprakashg.pitwall.flows
 
 import android.content.Context
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -62,7 +62,8 @@ abstract class EfficiencyScoreFlowBase(private val count: Int, private val readi
         rule.tab("Insights").performClick()
         rule.waitUntil(20_000) { rule.onAllNodesWithTag("insight-efficiency").fetchSemanticsNodes().isNotEmpty() }
         var node = hasTestTag("insight-efficiency")
-        for (t in text) node = node and hasAnyDescendant(hasText(t, substring = true))
+        for (t in text) node = node and hasText(t, substring = true)
+        rule.waitUntil(20_000) { rule.onAllNodes(node).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(node).performScrollTo().assertExists()
     }
 
@@ -75,29 +76,28 @@ abstract class EfficiencyScoreFlowBase(private val count: Int, private val readi
 class EfficiencyScoreFlowTest : EfficiencyScoreFlowBase(5) {
     @Test fun fiveRidesGiveTheServersScore() {
         val want = JSONObject(File(EFFICIENCY).readText()).getInt("five_rides_350_km")
-        card("From 5 rides and 350\u00A0km")
-        // How it's worked out sits behind the ⓘ.
-        rule.onNodeWithText("Worked out on this phone", substring = true).assertDoesNotExist()
-        rule.onNodeWithTag("efficiency-info").performScrollTo().performClick()
-        card("Worked out on this phone")
-        // The breakdown is folded away until asked for.
-        rule.onNodeWithText("Engine braking").assertDoesNotExist()
-        rule.onNodeWithTag("efficiency-breakdown").performScrollTo().performClick()
-        card("Engine braking", "Shifts")
+        card("$want", "EFFICIENCY · 90 DAYS")
+        // What it is made of is on its own page.
+        rule.onNodeWithTag("efficiency-shifts").assertDoesNotExist()
+        rule.onNodeWithTag("insight-efficiency").performClick()
+        rule.waitUntil(20_000) { rule.onAllNodesWithTag("efficiency-shifts").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithContentDescription("Efficiency score $want out of 100").assertExists()
-        rule.onNodeWithText("EFFICIENCY SCORE · RTR 310 · 90 DAYS").assertExists()
+        rule.onNodeWithText("RTR 310").assertExists()
+        rule.onNodeWithText("5 rides · 350\u00A0km").assertExists()
+        rule.onNodeWithTag("efficiency-engine-braking").performScrollTo().assertExists()
+        rule.onNodeWithTag("efficiency-info").performScrollTo().assertTextContains("not how safely", substring = true)
     }
 }
 
 class EfficiencyScoreProgressFlowTest : EfficiencyScoreFlowBase(2) {
     @Test fun twoRidesSayHowFarToGo() {
-        card("140 of 300 km and 2 of 5 rides so far")
+        card("140 of 300 km · 2 of 5 rides")
     }
 }
 
 class EfficiencyScoreNoReadingsFlowTest : EfficiencyScoreFlowBase(5, readings = false) {
     @Test fun enoughRidingWithoutReadingsSaysWhatIsMissing() {
-        card("There's enough riding, but too few of the readings")
-        rule.onNodeWithText("rides so far", substring = true).assertDoesNotExist()
+        card("Too few readings recorded")
+        rule.onNodeWithText("of 5 rides", substring = true).assertDoesNotExist()
     }
 }

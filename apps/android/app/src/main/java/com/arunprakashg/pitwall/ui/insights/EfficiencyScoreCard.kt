@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -32,6 +33,7 @@ import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.designsystem.Pitwall
+import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.protocol.Models
 import java.util.Locale
 
@@ -94,52 +96,44 @@ private val LABELS = mapOf(
     "shifts" to ("Shifts" to "Where gear changes landed. Best guess from one reading a second"),
 )
 
-/** The 90-day efficiency score, one section per bike ridden in that time. About using the bike efficiently; never a safety rating. */
+internal fun bikeName(bike: BikeEfficiency) = Models.all.firstOrNull { it.id == bike.model }?.shortName ?: "Your bike"
+
+/** What a bike without a score is still waiting for. */
+internal fun efficiencyWaits(bike: BikeEfficiency): String =
+    // Past both marks and still no score: the rides are there, the readings in them aren't.
+    if (EfficiencyScore.enoughRiding(bike.km, bike.rides)) "Too few readings recorded"
+    else "%.0f of %.0f %s · %d of %d rides".format(Locale.UK, Units.dist(bike.km), Units.dist(EfficiencyScore.MIN_KM), Units.distUnit, bike.rides, EfficiencyScore.MIN_RIDES)
+
+/** The 90-day efficiency score of each bike ridden in that time, and what it is made of. Never a safety rating. */
 @Composable
-internal fun EfficiencyScoreCard(bikes: List<BikeEfficiency>) {
+internal fun EfficiencyScreen(onBack: () -> Unit, modifier: Modifier) {
     val c = Pitwall.colors
-    bikes.forEachIndexed { i, bike ->
-        val name = Models.all.firstOrNull { it.id == bike.model }?.shortName ?: "YOUR BIKE"
-        val tag = if (i == 0) "insight-efficiency" else "insight-efficiency-$i"
-        Section(
-            "EFFICIENCY SCORE · ${name.uppercase(Locale.UK)} · ${EfficiencyScore.WINDOW_DAYS} DAYS", tag,
-            infoTopic = "the efficiency score", infoTag = if (i == 0) "efficiency-info" else "efficiency-info-$i",
-            info = {
-                InfoText(
-                    "How efficiently you ride, not how safely: it can't see traffic or the road. Worked out on this phone from your rides of the last ${EfficiencyScore.WINDOW_DAYS} days, the same way groups score a group ride.",
-                )
-            },
-        ) {
+    val bikes = rememberEfficiency(emptyList())
+    InsightScaffold("Efficiency", "efficiency-page", modifier, onBack = onBack, shown = null) {
+        bikes.forEachIndexed { i, bike ->
             val score = bike.score
-            if (score == null) {
-                // Past both marks and still no score: the rides are there, the readings in them aren't.
-                val text = if (EfficiencyScore.enoughRiding(bike.km, bike.rides)) {
-                    "No score yet. There's enough riding, but too few of the readings a score needs, like revs, gear and throttle, were recorded with it."
-                } else {
-                    "%.0f of %.0f %s and %d of %d rides so far. Your score starts once you've ridden that much in %d days.".format(
-                        Locale.UK, Units.dist(bike.km), Units.dist(EfficiencyScore.MIN_KM), Units.distUnit, bike.rides, EfficiencyScore.MIN_RIDES, EfficiencyScore.WINDOW_DAYS,
-                    )
+            InsightCard(Modifier.testTag("efficiency-bike-$i")) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    DataLabel(bikeName(bike)); BasicText("${EfficiencyScore.WINDOW_DAYS} days", style = small())
                 }
-                BasicText(text, style = Pitwall.type.callout.copy(color = c.text2))
-            } else {
-                // The rider score above already lists most of these for the month; the breakdown waits to be asked for.
-                Fold(if (i == 0) "efficiency-breakdown" else "efficiency-breakdown-$i", "what the score is made of", summary = {
-                    Big("${score.score}", "/\u00A0100", "Efficiency score ${score.score} out of 100", 44)
-                    Line("From %d rides and %,.0f\u00A0%s.".format(Locale.UK, bike.rides, Units.dist(bike.km), Units.distUnit))
-                }) {
+                if (score == null) {
+                    Figures("--", null, size = 56, color = c.text4)
+                    BasicText(efficiencyWaits(bike), style = small())
+                } else {
+                    Figures("${score.score}", "of 100", Modifier.semantics(mergeDescendants = true) { contentDescription = "Efficiency score ${score.score} out of 100" }, size = 56)
+                    BasicText("%d rides · %,.0f\u00A0%s".format(Locale.UK, bike.rides, Units.dist(bike.km), Units.distUnit) + if (bike.tested) "" else " · Provisional, this model hasn't been tested on a real bike", style = small())
+                    CardLine()
                     for ((key, _) in EfficiencyScore.WEIGHTS) {
                         val (label, hint) = LABELS.getValue(key)
                         score.parts[key]?.let { ScoreRow(label, hint, it) }
                     }
                 }
-                if (!bike.tested) {
-                    BasicText(
-                        "Provisional: this model hasn't been tested on a real bike yet.",
-                        Modifier.padding(top = 8.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text2),
-                    )
-                }
             }
         }
+        BasicText(
+            "How efficiently you ride, not how safely: it can't see traffic or the road. Group rides are scored the same way.",
+            Modifier.fillMaxWidth().padding(top = 6.dp).testTag("efficiency-info"), style = small(),
+        )
     }
 }
 

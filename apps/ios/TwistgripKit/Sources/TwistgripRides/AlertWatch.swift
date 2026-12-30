@@ -8,6 +8,8 @@ public enum AlertSource: String, Sendable { case twistgrip = "pitwall", cluster 
 public enum AlertKind: String, CaseIterable, Sendable {
     case indicator, notCharging = "not_charging", batteryLow = "battery_low", mil, fuelLow = "fuel_low", overspeed, sensor
     case walkedAway = "walked_away", stand, engineHot = "engine_hot", tyreLow = "tyre_low"
+    /// Counted on the odometer by `Upkeep`, not by the watch.
+    case service, chainLube = "chain_lube"
 }
 
 /// The rider's alert choices. Defaults are Android's: every rule on, indicator after 25 s, fuel at 10 %, tyres at 25 psi.
@@ -25,6 +27,8 @@ public struct AlertSettings: Equatable, Sendable {
     public var tyre = true
     public var tyreLowPsi = 25
     public var walkedAway = true
+    /// The service and the chain lube.
+    public var service = true
 
     public static let indicatorSteps = [15, 20, 25, 30]
     public static let lowFuelSteps = [10, 15, 20, 25]
@@ -44,8 +48,8 @@ public struct FiredAlert: Equatable, Sendable {
 }
 
 /// Twistgrip's alert rules and the cluster's warnings, run on every decoded frame. A line-by-line port of Android's
-/// `alerts/Watch.kt`, without the parts the iPhone app doesn't have yet (service, chain lube, the speed chime). Each
-/// alert fires once per occurrence. Whether it also posts a notification (never for the demo bike) is the app's call.
+/// `alerts/Watch.kt`, without the speed chime, which the iPhone app doesn't have yet. Service and chain lube are in
+/// `Upkeep`. Each alert fires once per occurrence. Whether it also posts a notification (never for the demo bike) is the app's call.
 public final class AlertWatch {
     public static let notChargingMs: Int64 = 30_000
     public static let weakBatteryMs: Int64 = 15_000

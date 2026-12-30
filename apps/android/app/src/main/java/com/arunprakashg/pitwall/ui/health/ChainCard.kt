@@ -61,6 +61,7 @@ import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.NavRow
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.Panel
+import com.arunprakashg.pitwall.ui.insights.LubeBars
 import com.arunprakashg.pitwall.ui.common.RowDivider
 import com.arunprakashg.pitwall.ui.common.ValueRow
 import com.arunprakashg.pitwall.ui.common.rowSub
@@ -292,6 +293,7 @@ fun PastLubesScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
     DetailScaffold("Past lubes", "past-lubes", onBack, modifier, subtitle = sub) {
         if (lubes.isEmpty()) return@DetailScaffold
+        if (gaps.isNotEmpty()) Panel(null) { LubeBars(care, ownOdoKm()?.let(care::sinceKm)) }
         GroupCard {
             lubes.forEachIndexed { i, l ->
                 val gap = lubes.getOrNull(i + 1)?.let { l.km - it.km }

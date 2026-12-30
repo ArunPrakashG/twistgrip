@@ -88,14 +88,23 @@ struct RunsOutRows: View {
         .sheet(isPresented: $picking) { UntilSheet(until: until, canClear: !needsDate && until != nil, onSet: onUntil) }
         if needsDate || until != nil {
             RowDivider()
-            ListRow(title: "Remind me", detail: next) {
-                Picker("Remind me", selection: Binding(get: { remindDays }, set: onRemind)) {
-                    ForEach(BikeDocument.remindSteps, id: \.self) { Text($0 == 0 ? "Off" : "\($0) days before").tag($0) }
+            if large {
+                VStack(alignment: .leading, spacing: 0) {
+                    ListRow(title: "Remind me", detail: next) { EmptyView() }
+                    when.padding(.leading, -12) // the picker's own margin
                 }
-                .pickerStyle(.menu).labelsHidden().tint(remindDays == 0 ? Pal.tx3 : Pal.tx1).fixedSize(horizontal: !large, vertical: false)
-                .accessibilityIdentifier("document-remind")
+            } else {
+                ListRow(title: "Remind me", detail: next) { when }
             }
         }
+    }
+
+    private var when: some View {
+        Picker("Remind me", selection: Binding(get: { remindDays }, set: onRemind)) {
+            ForEach(BikeDocument.remindSteps, id: \.self) { Text($0 == 0 ? "Off" : "\($0) days before").tag($0) }
+        }
+        .pickerStyle(.menu).labelsHidden().tint(remindDays == 0 ? Pal.tx3 : Pal.tx1).fixedSize()
+        .accessibilityIdentifier("document-remind")
     }
 }
 

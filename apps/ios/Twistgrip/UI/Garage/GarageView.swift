@@ -7,6 +7,7 @@ import TwistgripRides
 struct GarageView: View {
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
+    @Environment(AlertCenter.self) private var alerts
     @AppStorage(Prefs.riderName) private var riderName = ""
     @State private var openHealth = LaunchArgs.has("-openHealth")
     @State private var openAlerts = LaunchArgs.has("-openAlerts")
@@ -47,7 +48,7 @@ struct GarageView: View {
                     }
                     sourceCard(live: live)
                     NavigationLink { HealthView() } label: {
-                        ListRow(title: "Bike health", detail: bike.scooter == nil ? "Battery, engine light, service and tyres, as the cluster reports them" : "The battery, as the cluster reports it",
+                        ListRow(title: "Bike health", detail: bike.scooter == nil ? "Battery, engine light, tyres, service and chain" : "Battery and service",
                                 systemImage: "heart.text.square") {
                             Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
                         }
@@ -65,6 +66,11 @@ struct GarageView: View {
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $openBikes) { BikesSheet() }
         .navigationDestination(isPresented: $openHealth) { HealthView() }
+        .onChange(of: alerts.openHealth, initial: true) { _, open in
+            guard open else { return }
+            alerts.openHealth = false
+            openHealth = true
+        }
         .navigationDestination(isPresented: $openAlerts) { AlertsView() }
     }
 

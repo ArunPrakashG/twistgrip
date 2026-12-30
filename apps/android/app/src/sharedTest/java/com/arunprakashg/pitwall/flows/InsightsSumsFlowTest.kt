@@ -19,10 +19,13 @@ import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.ui.MainActivity
 import com.arunprakashg.pitwall.ui.common.forgetLastReads
+import com.arunprakashg.pitwall.ui.insights.RideSumsStore
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.File
 import java.util.Calendar
 
 /**
@@ -110,5 +113,22 @@ class InsightsSumsFlowTest {
         }
         openAfterARestart()
         rule.waitUntil(15_000) { rule.onAllNodesWithContentDescription("0% of your riding before 10 AM").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun aYearOfRidesStaysReadyForTheTrends() {
+        val context = freshApp.context
+        val day = 86_400_000L
+        val (kept, gone) = runBlocking {
+            val dao = PitwallDb.get(context).rides()
+            listOf(150, 500).map { ago ->
+                val samples = morning().take(200).map { it.copy(tMs = it.tMs - ago * day) }
+                dao.insertWithSamples(RideMath.summarise(Ride(origin = RideOrigin.BIKE, startMs = samples.first().tMs), samples), samples)
+            }.also { ids -> RideSumsStore.of(context, ids.map { dao.get(it)!! }) }
+        }
+        fun file(id: Long) = File(context.noBackupFilesDir, "insights/$id")
+        assertTrue(file(kept).exists() && file(gone).exists())
+        rule.tab("Insights").performClick()
+        rule.waitUntil(15_000) { !file(gone).exists() }
+        assertTrue("five months ago is still wanted", file(kept).exists())
     }
 }

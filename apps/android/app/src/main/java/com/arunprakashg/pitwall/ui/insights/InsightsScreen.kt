@@ -130,7 +130,8 @@ fun InsightsScreen(
         val sweetNow = Settings(context).sweetKmh.takeIf { it > 0 } ?: Eco.DEFAULT_SWEET_KMH
         previous = withContext(Dispatchers.Default) {
             val both = dao.finishedBetween(lastFrom, Long.MAX_VALUE)
-            RideSumsStore.keepOnly(context, both.mapTo(HashSet()) { it.id })
+            // The trends look back further than this page does, and would have to read those rides again.
+            RideSumsStore.keepOnly(context, dao.finishedBetween(InsightTrends.from(from), lastFrom).mapTo(HashSet()) { it.id }.apply { both.mapTo(this) { it.id } })
             InsightMath.rider(RideSumsStore.of(context, both.filter { it.startMs < from && bikeScope.counts(it) }).values, sweetNow)
         }
         lastPrevious = bikeScope.active to previous

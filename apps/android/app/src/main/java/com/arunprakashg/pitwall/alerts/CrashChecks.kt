@@ -57,6 +57,8 @@ object CrashChecks {
 
     var all by mutableStateOf<List<CrashRecord>>(emptyList()); private set
     @Volatile private var loaded = false
+    /** The last alert being written, which a ride ending right then has to see. */
+    @Volatile private var adding: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     fun of(uuid: String): CrashRecord? = all.firstOrNull { it.uuid == uuid }
@@ -103,7 +105,7 @@ object CrashChecks {
     /** Logs [r] as not answered, on the ride [rideId]. */
     fun add(context: Context, r: CrashRecord, rideId: Long?): Job {
         synchronized(this) { load(context); keep(context, all + r) }
-        return scope.launch {
+        val job = scope.launch {
             PitwallDb.get(context).garage().insert(
                 AlertEvent(
                     atMs = r.atMs, kind = AlertKind.CRASH, source = AlertSource.PITWALL, origin = RideOrigin.BIKE,
@@ -114,6 +116,8 @@ object CrashChecks {
             // Answered while the alert was still being written.
             of(r.uuid)?.let { if (it.answer != r.answer) PitwallDb.get(context).garage().setAlertTitle(it.uuid, it.answer.title) }
         }
+        adding = job
+        return job
     }
 
     /** What the rider said, or changed it to. The job ends once it is written. */
@@ -152,6 +156,8 @@ object CrashChecks {
 
     /** A ride too short for the logbook stays all the same when the rider came off on it, or hasn't said yet. */
     suspend fun keepsRide(context: Context, rideId: Long): Boolean {
+        if (CrashCheck.waitsOn(rideId)) return true
+        adding?.join()
         load(context)
         return PitwallDb.get(context).garage().alertUuids(AlertKind.CRASH, rideId).any { of(it)?.answer.let { a -> a != null && a != CrashAnswer.FalseAlarm } }
     }

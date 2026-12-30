@@ -14,9 +14,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.atan2
-import kotlin.math.cos
 
 /** Which way the route lies from where the bike is heading. */
 enum class Toward(val words: String) { Left("to your left"), Right("to your right"), Ahead("ahead of you"), Behind("behind you") }
@@ -151,7 +148,7 @@ object PlannedRide {
         val wasOff = _now.value is RouteNow.Off
         val limit = if (wasOff) ON_M else OFF_M
         // Near where it was, first: a route that crosses or doubles back passes close to itself.
-        val here = was?.let { route.nearest(lat, lon, maxOf(0.0, it - BACK_M), it + AHEAD_M) }?.takeIf { it.offM <= limit }
+        val here = was?.let { route.nearest(lat, lon, maxOf(0.0, it - BACK_M), it + AHEAD_M, heading) }?.takeIf { it.offM <= limit }
             ?: route.firstWithin(lat, lon, ON_M, was ?: 0.0)
             ?: route.firstWithin(lat, lon, ON_M)
         if (here == null) {
@@ -193,16 +190,13 @@ object PlannedRide {
         val from = headingFrom
         if (from == null) { headingFrom = lat to lon; return }
         if (PlannedRoute.metres(from.first, from.second, lat, lon) < HEADING_M) return
-        heading = bearing(from.first, from.second, lat, lon)
+        heading = PlannedRoute.bearing(from.first, from.second, lat, lon)
         headingFrom = lat to lon
     }
 
     private fun toward(lat: Double, lon: Double, to: Nearest): Toward? {
         val h = heading ?: return null
-        val d = ((bearing(lat, lon, to.lat, to.lon) - h) % 360 + 540) % 360 - 180
+        val d = PlannedRoute.turned(h, PlannedRoute.bearing(lat, lon, to.lat, to.lon))
         return when { d in -35.0..35.0 -> Toward.Ahead; d < -145 || d > 145 -> Toward.Behind; d < 0 -> Toward.Left; else -> Toward.Right }
     }
-
-    private fun bearing(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double =
-        atan2((bLon - aLon) * cos(aLat * PI / 180), bLat - aLat) * 180 / PI
 }

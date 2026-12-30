@@ -164,4 +164,21 @@ class PlannedRouteFlowTest {
             rule.awaitNode(hasTestTag("route-instruction") and hasText("Off the route. It's to your left"))
         }
     }
+
+    @Test fun aRoadRiddenBothWaysIsCountedInOrder() {
+        // 1 km north and back again: every place is on the line twice.
+        val out = (0..100).map { 12.0 + it * 10 / 111_320.0 }
+        val lats = out + out.reversed()
+        val line = lats.joinToString("") { "<trkpt lat=\"$it\" lon=\"77.0\"/>" }
+        ActivityScenario.launch<MainActivity>(open("<gpx><trk><trkseg>$line</trkseg></trk></gpx>", "back.gpx")).use {
+            rule.awaitNode(hasTestTag("route-follow")).scrollTap()
+            rule.awaitNode(hasTestTag("route-following"))
+            for (i in 0..lats.size - 50 step 5) {
+                // A few metres to either side, as GPS is.
+                PlannedRide.onLocation(lats[i], 77.0 + if (i % 10 == 0) 0.00004 else -0.00004, 5f)
+                waitUntil { (PlannedRide.now.value as? RouteNow.On)?.at?.lat == lats[i] }
+                assertEquals("after $i points", i * 10.0, (PlannedRide.now.value as RouteNow.On).at.alongM, 60.0)
+            }
+        }
+    }
 }

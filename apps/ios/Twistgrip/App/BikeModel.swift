@@ -31,6 +31,10 @@ final class BikeModel {
     private(set) var lastFrameAt: Date?
     /// The key has gone off, whatever still arrives: the gauge no longer reads true.
     private(set) var keyOff = false
+    /// The rider's own bike was switched on: its first frame, or the first after its key went off or a long quiet.
+    @ObservationIgnored var onSwitchOn: (() -> Void)?
+    /// The bike that is on, and when it last sent something. A link that drops for a moment isn't a switch-on.
+    @ObservationIgnored private var onBike: (key: String, at: Date)?
     private(set) var framesPerSecond: Double = 0
     /// Throttle and brake over the last 10 seconds, newest last, for the cockpit trace.
     private(set) var throttleTrace: [(t: Date, pct: Int, brake: Bool)] = []
@@ -247,11 +251,15 @@ final class BikeModel {
         } else if scooter == nil, plain[0] == Frame.startBike, plain[1] == Frame.idLive, plain[11] == Frame.keyOffEvent {
             keyOff = true
         }
+        let key = bikes.active?.key ?? ""
+        let wasOn = onBike.map { $0.key == key && now.timeIntervalSince($0.at) < 180 } ?? false
+        onBike = keyOff ? nil : (key, now)
+        if !keyOff, !wasOn { onSwitchOn?() }
     }
 
     #if DEBUG
     /// The bike on its stand at the pump, to look at in the simulator: `-previewPump`. The gauge holds 29%, reads nonsense
-    /// after the key goes off, and holds 83% once it's on again. The fill-up is there after some 50 seconds.
+    /// after the key goes off, and holds 83% once the engine runs again. The fill-up is there after some 50 seconds.
     func previewPump() {
         link = .connected
         Task { [weak self] in
@@ -259,8 +267,8 @@ final class BikeModel {
                 guard let self else { return }
                 let off = (23..<27).contains(s)
                 var live = FrameBuilder.live(speedKmh: 0, odoDeciKm: 122_010, fuelPct: s < 23 ? 29 : off ? 5 : 83, topSpeedKmh: 0, throttlePct: 0,
-                                             zeroTo60DeciS: -1, avgKmpl: 34, rpm: 0)
-                if off { live[11] = Frame.keyOffEvent }
+                                             zeroTo60DeciS: -1, avgKmpl: 34, rpm: s < 27 ? 0 : 1_400)
+                if off { live[11] = Frame.keyOffEvent; live[18] &-= Frame.keyOffEvent }   // the checksum still holds
                 feed(FrameBuilder.status(gear: 0, engineTempC: 30, batteryV: 12, sideStandDown: true), from: .bike)
                 feed(live, from: .bike)
                 try? await Task.sleep(for: .seconds(1))

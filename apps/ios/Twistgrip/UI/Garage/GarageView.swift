@@ -24,6 +24,7 @@ struct GarageView: View {
                     header(ctx.date, live: live)
                     SwitchedStrip()
                     UpdateStrip()
+                    RainHeadsUp(now: ctx.date)
                     VStack(spacing: Space.s4) {
                         BikeArtView(fuelPct: live ? bike.fuel.pct : nil, scooter: bike.scooter != nil)
                             .frame(height: BikeArtView.height)

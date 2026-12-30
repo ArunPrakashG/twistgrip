@@ -1,11 +1,13 @@
 import SwiftData
 import SwiftUI
+import TwistgripRides
 import UIKit
 
 /// Every alert that fired, newest first, by day. One that fired during a ride opens that ride.
 struct AlertsView: View {
     @Environment(AlertCenter.self) private var center
     @Environment(BikeModel.self) private var bike
+    @Environment(CrashChecks.self) private var crash
     @Query(sort: \AlertEvent.at, order: .reverse) private var every: [AlertEvent]
     @State private var openSettings = LaunchArgs.has("-openAlertSettings")
 
@@ -69,9 +71,12 @@ struct AlertsView: View {
     }
 
     @ViewBuilder private func row(_ a: AlertEvent) -> some View {
-        if let ride = a.ride {
-            NavigationLink { RideDetailView(ride: ride) } label: { AlertRow(alert: a, opensRide: true) }
-                .buttonStyle(.plain)
+        if let r = crash.of(a), r.answer == .asked || a.ride == nil {
+            Button { crash.show(r.id) } label: { AlertRow(alert: a, opensRide: a.ride != nil, answer: r.answer) }
+                .buttonStyle(.plain).accessibilityIdentifier("alert-crash")
+        } else if let ride = a.ride {
+            NavigationLink { RideDetailView(ride: ride) } label: { AlertRow(alert: a, opensRide: true, answer: crash.of(a)?.answer) }
+                .buttonStyle(.plain).accessibilityIdentifier(a.kind == AlertKind.crash.rawValue ? "alert-crash" : "alert")
         } else {
             AlertRow(alert: a, opensRide: false)
         }
@@ -95,12 +100,20 @@ struct AlertsView: View {
 struct AlertRow: View {
     let alert: AlertEvent
     var opensRide = false
+    /// For a hard knock: what the rider said about it.
+    var answer: CrashAnswer?
+
+    /// Amber is for the cluster's own warnings, and for having come off.
+    private var tone: Color {
+        if let answer { return answer == .cameOff ? Pal.amber : Pal.tx2 }
+        return alert.source == "cluster" ? Pal.amber : Pal.volt
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.s12) {
             Image(systemName: AlertRule.icon(alert.kind))
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(alert.source == "cluster" ? Pal.amber : Pal.volt)
+                .foregroundStyle(tone)
                 .frame(width: 24, height: 22)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: Space.s8) {
@@ -113,7 +126,9 @@ struct AlertRow: View {
                     .font(TGFont.caption).foregroundStyle(Pal.tx3)
             }
             Spacer(minLength: 0)
-            if opensRide {
+            if answer == .asked {
+                Text("Answer").labelStyle(Pal.amber).padding(.top, 4)
+            } else if opensRide || answer != nil {
                 Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Pal.tx4).padding(.top, 4)
             }
         }

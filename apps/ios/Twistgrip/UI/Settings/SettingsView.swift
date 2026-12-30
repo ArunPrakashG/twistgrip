@@ -6,6 +6,7 @@ import TwistgripRides
 
 struct SettingsView: View {
     @Environment(RainCheck.self) private var rain
+    @Environment(CrashChecks.self) private var crash
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @Environment(LocationKeeper.self) private var location
@@ -323,6 +324,7 @@ struct SettingsView: View {
                 InsightStore.forgetAll()
                 RidePlaces.shared.forgetAll()
                 RouteBook.shared.forgetAll()
+                crash.forgetAll()
                 try? context.delete(model: Ride.self)
                 try? context.delete(model: FillUp.self)
                 try? context.delete(model: Expense.self)

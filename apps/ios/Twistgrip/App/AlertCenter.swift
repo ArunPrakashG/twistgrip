@@ -81,6 +81,8 @@ final class AlertCenter {
     var openHealth = false
     /// A tap on a document's reminder, or on its "Remind me in a week".
     var onDocument: ((_ id: String, _ again: Bool) -> Void)?
+    /// A tap on the crash check's question, or on one of its answers.
+    var onCrash: ((_ id: Int64, _ action: String) -> Void)?
 
     init(context: ModelContext, bike: BikeModel, recorder: Recorder, fuels: FuelStore) {
         self.context = context
@@ -89,6 +91,7 @@ final class AlertCenter {
         self.fuels = fuels
         presenter.onAnswer = { [weak self] in self?.answered($0, kind: $1) }
         presenter.onDocument = { [weak self] in self?.onDocument?($0, $1) }
+        presenter.onCrash = { [weak self] in self?.onCrash?($0, $1) }
         UNUserNotificationCenter.current().delegate = presenter
         // Every kind of notification with a button has to be in this one call: the next call replaces it.
         UNUserNotificationCenter.current().setNotificationCategories([
@@ -98,6 +101,10 @@ final class AlertCenter {
             ], intentIdentifiers: []),
             UNNotificationCategory(identifier: DocumentStore.againCategory,
                                    actions: [UNNotificationAction(identifier: DocumentStore.again, title: "Remind me in a week")], intentIdentifiers: []),
+            UNNotificationCategory(identifier: CrashChecks.category, actions: [
+                UNNotificationAction(identifier: CrashChecks.fine, title: "I'm fine"),
+                UNNotificationAction(identifier: CrashChecks.cameOff, title: "Yes, I came off"),
+            ], intentIdentifiers: []),
         ])
         bike.addTelemetryListener { [weak self] t, now, _ in self?.onFrame(t, now) }
         bike.onLinkLost = { [weak self] in self?.onLinkLost() }
@@ -106,6 +113,8 @@ final class AlertCenter {
         }
         Task { await refreshNotifications() }
     }
+
+    var canNotify: Bool { [.authorized, .provisional, .ephemeral].contains(notifications) }
 
     func refreshNotifications() async {
         notifications = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
@@ -247,15 +256,19 @@ private final class NotificationPresenter: NSObject, UNUserNotificationCenterDel
     /// Which button, or the notification itself, and the kind of alert it was on.
     @MainActor var onAnswer: ((_ action: String, _ kind: String) -> Void)?
     @MainActor var onDocument: ((_ id: String, _ again: Bool) -> Void)?
+    @MainActor var onCrash: ((_ id: Int64, _ action: String) -> Void)?
 
     /// Not the async form of this call: that one can answer iOS off the main thread, and the app then stops when the tap opened it.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
         let content = response.notification.request.content
         let action = response.actionIdentifier, kind = content.categoryIdentifier, document = content.userInfo[DocumentStore.idKey] as? String
+        let knock = content.userInfo[CrashChecks.idKey] as? Int64
         Task { @MainActor in
             if let document {
                 if action == DocumentStore.again || action == UNNotificationDefaultActionIdentifier { onDocument?(document, action == DocumentStore.again) }
+            } else if let knock {
+                onCrash?(knock, action)
             } else {
                 onAnswer?(action, kind)
             }
@@ -304,6 +317,7 @@ struct AlertRule: Identifiable {
         case .service: return "wrench.and.screwdriver"
         case .chainLube: return "drop"
         case .breakReminder: return "cup.and.saucer"
+        case .crash: return "exclamationmark.triangle"
         default: return "bell"
         }
     }

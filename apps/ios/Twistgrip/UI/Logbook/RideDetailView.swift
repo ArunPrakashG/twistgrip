@@ -13,6 +13,7 @@ struct RideDetailView: View {
     @Environment(GroupUploads.self) private var uploads
     @Environment(FuelStore.self) private var fuels
     @Environment(Recorder.self) private var recorder
+    @Environment(CrashChecks.self) private var crash
     @AppStorage(Prefs.shiftRpm) private var shiftRpm = ShiftLight.usual
     @State private var cursor: Double = 0
     @State private var playing = false
@@ -57,6 +58,11 @@ struct RideDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s16) {
                 header
+                CrashSection(ride: ride, samples: samples, onMap: !samples.contains { $0.lat != nil } ? nil : { at in
+                    playing = false
+                    cursor = min(length, max(0, at))
+                    withAnimation { scroll.scrollTo("replay", anchor: .top) }
+                })
                 summary
                 if litres != nil, !scooter { CareNote(FuelText.costedAt(fuels.now)) }
                 if let unheard { CareNote(unheard) }
@@ -129,6 +135,7 @@ struct RideDetailView: View {
             Button("Delete ride", role: .destructive) {
                 GroupUploads.willDelete([ride])
                 InsightStore.forget(ride.start)
+                crash.willDelete(ride)
                 context.delete(ride)
                 try? context.save()
                 recorder.reread()

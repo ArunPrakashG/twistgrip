@@ -22,6 +22,8 @@ final class Recorder {
     /// Called when a ride ends, with the ride, or nil when it was too short to keep.
     private var finishedListeners: [(Ride?) -> Void] = []
     func addFinishedListener(_ f: @escaping (Ride?) -> Void) { finishedListeners.append(f) }
+    /// Whether to keep a ride that is too short for the logbook. Set by the crash check.
+    var keepsShort: ((Ride) -> Bool)?
     private let context: ModelContext
     private let bike: BikeModel
     private let location: LocationKeeper
@@ -201,7 +203,7 @@ final class Recorder {
             r.end = r.start.addingTimeInterval(moving.t + 1)
         }
         noteLegs(r)
-        let keep = !before.legs.isEmpty || r.duration >= Ride.minDuration && r.distanceKm >= Ride.minDistanceKm
+        let keep = !before.legs.isEmpty || r.duration >= Ride.minDuration && r.distanceKm >= Ride.minDistanceKm || keepsShort?(r) == true
         before = ([], 0, 0)
         if !keep { context.delete(r) }
         try? context.save()

@@ -93,6 +93,7 @@ targets:
               public.filename-extension: [gpx]
               public.mime-type: [application/gpx+xml]
         NSBluetoothAlwaysUsageDescription: Twistgrip reads your bike's cluster over Bluetooth to show speed, revs, gear and fuel, and sends it the time.
+        NSMotionUsageDescription: With crash check on, Twistgrip feels for a hard knock while a ride records, so it can ask if you came off. The readings are never stored.
         NSLocationWhenInUseUsageDescription: Twistgrip saves the route of a ride while it records, and where you parked. It stays on your phone, unless you ride with a group.
         NSLocationAlwaysAndWhenInUseUsageDescription: With background location on, a ride that starts while Twistgrip is closed still gets its route. Location is read only while a ride records, and stays on your phone unless you ride with a group.
   # The ride on the lock screen and in the Dynamic Island.

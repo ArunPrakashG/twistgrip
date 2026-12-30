@@ -13,6 +13,7 @@ object ClusterFrames {
     const val ID_MUSIC_STATE = 0x60
     const val ID_MUSIC_TITLE = 0x62
     const val ID_MUSIC_ARTIST = 0x63
+    const val ID_MUSIC_ALBUM = 0x61
     const val ID_RIDER_NAME = 0x52
     const val ID_CUSTOM_TEXT = 0x4C
 
@@ -30,6 +31,9 @@ object ClusterFrames {
 
     /** 5B 63: the artist. */
     fun musicArtist(text: String): ByteArray = musicText(ID_MUSIC_ARTIST, text)
+
+    /** 5B 61: the album. The RTR 310 draws this one under the title, and not the artist's [live]. TVS's app puts the playlist in it. */
+    fun musicAlbum(text: String): ByteArray = musicText(ID_MUSIC_ALBUM, text)
 
     /** Accents go and the letter stays, so "Beyoncé" doesn't lose its last one. */
     private fun musicText(id: Int, text: String): ByteArray =
@@ -121,6 +125,7 @@ object ClusterFrames {
             start == Frame.START_CLUSTER && id == ID_CALLER -> "Caller · ${text()}"
             start == Frame.START_CLUSTER && id == ID_MUSIC_TITLE -> "Title · ${text(MUSIC_TEXT_MAX)}"
             start == Frame.START_CLUSTER && id == ID_MUSIC_ARTIST -> "Artist · ${text(MUSIC_TEXT_MAX)}"
+            start == Frame.START_CLUSTER && id == ID_MUSIC_ALBUM -> "Album · ${text(MUSIC_TEXT_MAX)}"
             start == Frame.START_CLUSTER && id == ID_RIDER_NAME -> "Rider name · ${text()}"
             start == Frame.START_CLUSTER && id == ID_CUSTOM_TEXT -> "Message · ${text()}"
             start == Frame.START_CLUSTER && id == ID_MUSIC_STATE -> "Music · ${when (f[3].toInt() and 0xFF) { 0 -> "playing"; 1 -> "paused"; else -> "stopped" }}"

@@ -149,7 +149,7 @@ fun ExperimentalScreen(onBack: () -> Unit, onOpenDiagnostics: () -> Unit, modifi
                 route = it; settings.labsRoute = it
                 if (!it) Guidance.onRoute(null)
             }
-            SwitchRow("Now playing", "Song and artist", music, "labs-music", icon = Icons.Outlined.MusicNote) {
+            SwitchRow("Now playing", "The song, for a few seconds at each change", music, "labs-music", icon = Icons.Outlined.MusicNote) {
                 music = it; settings.labsMusic = it
                 if (it) Labs.resend()
                 if (it && !access) showDisclosure = true

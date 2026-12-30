@@ -27,6 +27,8 @@ import com.arunprakashg.pitwall.cluster.FrameTap
 import com.arunprakashg.pitwall.cluster.Labs
 import com.arunprakashg.pitwall.cluster.LabsListener
 import com.arunprakashg.pitwall.data.Settings
+import com.arunprakashg.pitwall.live.Live
+import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.ClusterFrames
 import com.arunprakashg.pitwall.protocol.Frame
 import com.arunprakashg.pitwall.protocol.FrameBuilder
@@ -179,7 +181,7 @@ class BikeButtonsFlowTest {
                 ClusterSetup.onSwitchOn(context)
                 waitFor("title, artist and state were sent") {
                     shadowOf(Looper.getMainLooper()).idle()
-                    Cluster.sent.value.map { it.text }.containsAll(listOf("Title · Cafe song with a", "Artist · Test band", "Music · playing"))
+                    Cluster.sent.value.map { it.text }.containsAll(listOf("Title · Cafe song with a", "Artist · Test band", "Album · Test band", "Music · playing"))
                 }
             }
         } finally {
@@ -187,9 +189,96 @@ class BikeButtonsFlowTest {
         }
         // Music frames carry a checksum, like the ones the bike sends. The caller's doesn't.
         val state = ClusterFrames.musicState(0, 65, 200, Labs.volume(context))
-        for (f in listOf(state, ClusterFrames.musicTitle("Cafe song with a long name"), ClusterFrames.musicArtist("Test band")))
+        for (f in listOf(state, ClusterFrames.musicTitle("Cafe song with a long name"), ClusterFrames.musicArtist("Test band"), ClusterFrames.musicAlbum("Test band")))
             assertTrue(ClusterFrames.describe(f), Frame.checksumOk(f))
         assertEquals("the volume is a percentage", 100, state[7].toInt())
+    }
+
+    /** The cluster drops a song a moment after it last heard the title, so it hears it for a few seconds at each change, and never during a call. */
+    @Test fun theSongShowsForAFewSecondsAtEachChangeAndGivesWayToCalls() {
+        /** The titles the bike is sent in [ms]. */
+        fun titlesIn(ms: Long, start: String = "Title"): List<String> {
+            val heard = mutableListOf<String>()
+            val end = System.currentTimeMillis() + ms
+            while (System.currentTimeMillis() < end) {
+                shadowOf(Looper.getMainLooper()).idle()
+                heard += generateSequence { Cluster.poll() }.map { ClusterFrames.describe(it) }.filter { it.startsWith(start) }
+                Thread.sleep(50)
+            }
+            return heard
+        }
+        fun assertShowsThenGoes(what: String, title: String) {
+            val heard = titlesIn(3_000)
+            assertTrue("$what: $heard", heard.size in 3..5 && heard.all { it == "Title · $title" })
+            assertEquals("$what: it goes away again", emptyList<String>(), titlesIn(1_200))
+        }
+        link.close()   // so the frames wait in the queue to be counted
+        Settings(context).labsMusic = true
+        val player = MediaSession(context, "player").controller
+        val phone = shadowOf(context.getSystemService(TelephonyManager::class.java))
+        fun play(state: Int) {
+            shadowOf(player).setPlaybackState(PlaybackState.Builder().setState(state, 0, 1f).build())
+            shadowOf(player).executeOnPlaybackStateChanged(player.playbackState!!)
+        }
+        fun song(title: String, artist: String = "") {
+            shadowOf(player).setMetadata(
+                MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, title).putString(MediaMetadata.METADATA_KEY_ARTIST, artist).build(),
+            )
+            shadowOf(player).executeOnMetadataChanged(player.metadata!!)
+        }
+        song("First song")
+        play(PlaybackState.STATE_PLAYING)
+        shadowOf(context.getSystemService(MediaSessionManager::class.java)).addController(player)
+        Live.switchTo(Source.Bike)
+        Settings(context).callsOnCluster = true
+        Calls.watch(context)
+        try {
+            Labs.watchMedia(context, ComponentName(context, LabsListener::class.java))
+            assertShowsThenGoes("already playing", "First song")
+            play(PlaybackState.STATE_PLAYING)
+            assertEquals("a seek or the volume is no change", emptyList<String>(), titlesIn(700))
+            song("Second song")
+            assertShowsThenGoes("next track", "Second song")
+            // A player can pause and play on while it loads the next track. That is still one change, not three.
+            song("Loading song")
+            val loading = titlesIn(500).toMutableList()
+            play(PlaybackState.STATE_PAUSED)
+            loading += titlesIn(700)
+            play(PlaybackState.STATE_PLAYING)
+            loading += titlesIn(3_000)
+            assertTrue("a track that loads: $loading", loading.size in 3..5)
+            // The artist is on the line under the title, and a player can be late with it. The last one may not stay there.
+            song("Song by one", "First artist")
+            assertTrue(titlesIn(3_000, "Album").let { it.size in 3..5 && it.all { a -> a == "Album · First artist" } })
+            song("Song by two", "First artist")
+            titlesIn(200)
+            song("Song by two", "Second artist")
+            val artists = titlesIn(3_000, "Album")
+            assertTrue("the new artist: $artists", artists.size in 3..5 && artists.all { it == "Album · Second artist" })
+            song("Second song")
+            titlesIn(3_000)
+            play(PlaybackState.STATE_PAUSED)
+            assertShowsThenGoes("paused", "Second song")
+            play(PlaybackState.STATE_PLAYING)
+            assertTrue(titlesIn(1_000).isNotEmpty())
+
+            // The phone rings while the song still shows. Nothing until the call is over, whatever the player does.
+            phone.setCallState(TelephonyManager.CALL_STATE_RINGING)
+            waitFor("ringing") { Calls.busy.value }
+            titlesIn(200)
+            play(PlaybackState.STATE_PAUSED)
+            assertEquals("ringing", emptyList<String>(), titlesIn(1_200))
+            phone.setCallState(TelephonyManager.CALL_STATE_OFFHOOK)
+            song("Third song")
+            play(PlaybackState.STATE_PLAYING)
+            assertEquals("in the call", emptyList<String>(), titlesIn(1_200))
+            phone.setCallState(TelephonyManager.CALL_STATE_IDLE)
+            assertShowsThenGoes("after the call", "Third song")
+        } finally {
+            Labs.stopMedia()
+            Live.switchTo(Source.None)
+            Cluster.clearQueue()
+        }
     }
 
     @Test fun volumeButtonsStepTheMediaVolume() {

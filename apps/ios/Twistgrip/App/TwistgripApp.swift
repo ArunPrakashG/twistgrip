@@ -22,6 +22,7 @@ struct TwistgripApp: App {
                 .environment(app.fuels)
                 .environment(app.rain)
                 .environment(app.planned)
+                .environment(app.crash)
                 .modelContainer(app.container)
                 .preferredColorScheme(.dark)
         }
@@ -47,6 +48,7 @@ final class AppServices {
     let fuels: FuelStore
     let rain: RainCheck
     let planned: PlannedRide
+    let crash: CrashChecks
 
     init() {
         let inMemory = LaunchArgs.has("-uiPreview")
@@ -71,6 +73,7 @@ final class AppServices {
         alerts = AlertCenter(context: container.mainContext, bike: bike, recorder: recorder, fuels: fuels)
         rain = RainCheck(context: container.mainContext, bike: bike, recorder: recorder)
         planned = PlannedRide(bike: bike, recorder: recorder, location: location)
+        crash = CrashChecks(context: container.mainContext, bike: bike, recorder: recorder)
         lockScreen = LockScreenRide(bike: bike, recorder: recorder)
         group = GroupRide(context: container.mainContext, account: account, bike: bike, location: location, alerts: alerts)
         uploads = GroupUploads(context: container.mainContext, account: account, bike: bike, recorder: recorder)
@@ -78,6 +81,7 @@ final class AppServices {
         store = AppStore(context: container.mainContext, bike: bike, recorder: recorder)
         documents = DocumentStore(bikes: bikes)
         alerts.onDocument = { [documents] id, again in if again { documents.remindAgain(id) } else { documents.toOpen = id } }
+        alerts.onCrash = { [crash] in crash.tapped($0, $1) }
 
         // Screenshot and preview runs: start on the demo bike with a few demo rides already logged.
         if inMemory {
@@ -95,8 +99,10 @@ final class AppServices {
             #if DEBUG
             DemoCosts.seedFuels(fuels, bike: bikes.active?.key)
             if LaunchArgs.has("-previewPump") { bike.previewPump() }
+            if let how = LaunchArgs.value("-previewCrash") { crash.preview(how) }
+            if let s = LaunchArgs.value("-previewKnock").flatMap(Int.init) { bike.previewKnock(after: s) { [crash] in crash.onKnock(.now) } }
             #endif
-            if !LaunchArgs.has("-previewTyres"), !LaunchArgs.has("-previewPump"), !LaunchArgs.has("-previewScooter") { bike.startDemo() }
+            if !LaunchArgs.has("-previewTyres"), !LaunchArgs.has("-previewPump"), !LaunchArgs.has("-previewScooter"), !LaunchArgs.has("-previewKnock") { bike.startDemo() }
             #if DEBUG
             if let scooterBars { bike.previewScooter(bars: scooterBars) }
             #endif

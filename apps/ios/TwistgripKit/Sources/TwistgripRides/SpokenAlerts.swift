@@ -69,7 +69,7 @@ public enum Says: String, CaseIterable, Sendable {
         case .indicator: return .indicator
         case .stand: return .stand
         case .mil, .sensor, .engineHot, .notCharging, .batteryLow, .tyreLow: return .faults
-        case .overspeed, .walkedAway, .service, .chainLube, .breakReminder: return nil
+        case .overspeed, .walkedAway, .service, .chainLube, .breakReminder, .crash: return nil
         }
     }
 

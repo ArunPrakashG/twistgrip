@@ -12,6 +12,8 @@ struct AlertSettingsView: View {
     @AppStorage(VoicePrefs.headsetOnly) private var headsetOnly = true
     @Environment(RainCheck.self) private var rain
     @State private var openRain = LaunchArgs.has("-openRainCheck")
+    @Environment(CrashChecks.self) private var crash
+    @State private var openCrash = LaunchArgs.has("-openCrashCheck")
     @State private var openLowFuel = LaunchArgs.has("-openLowFuel")
     @State private var openSpoken = LaunchArgs.has("-openSpokenAlerts")
     @AppStorage(AlertPrefs.indicatorS) private var indicatorS = 25
@@ -55,6 +57,15 @@ struct AlertSettingsView: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("open-rain-check")
+                Button { openCrash = true } label: {
+                    ListRow(title: "Crash check", detail: !crash.on ? "Off" : center.canNotify ? "On" : "Needs notifications",
+                            systemImage: AlertRule.icon(AlertKind.crash.rawValue)) {
+                        Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                    }
+                    .card(padding: Space.s16)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("open-crash-check")
                 group("Twistgrip watches", AlertRule.all.filter { !$0.cluster })
                 group("From the cluster", AlertRule.all.filter(\.cluster))
             }
@@ -67,6 +78,7 @@ struct AlertSettingsView: View {
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(isPresented: $openLowFuel) { LowFuelView() }
         .navigationDestination(isPresented: $openRain) { RainCheckView() }
+        .navigationDestination(isPresented: $openCrash) { CrashCheckView() }
         .navigationDestination(isPresented: $openSpoken) { SpokenAlertsView() }
         .task { await center.refreshNotifications() }
     }

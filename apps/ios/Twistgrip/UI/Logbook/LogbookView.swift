@@ -34,7 +34,10 @@ struct LogbookView: View {
                     link("Records", "Your bests", "trophy") { RecordsView() }
                 }
                 calendar(done)
-                if done.contains(where: { !$0.demo }) { LongTripsSection() }
+                if done.contains(where: { !$0.demo }) {
+                    RegularRoutesSection()
+                    LongTripsSection()
+                }
                 if done.isEmpty {
                     Text("No rides yet. Ride off with the bike connected, or start the demo bike, and the ride appears here.")
                         .font(TGFont.bodyS).foregroundStyle(Pal.tx3).card()
@@ -54,6 +57,7 @@ struct LogbookView: View {
         .scrollIndicators(.hidden)
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
+        .looksForRoutes()
         .navigationDestination(isPresented: $openInsights) { InsightsView() }
         .navigationDestination(isPresented: $openRecords) { RecordsView() }
         .navigationDestination(isPresented: $openDay) { LogDayView(day: rides.first?.start ?? .now) }

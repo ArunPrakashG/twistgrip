@@ -33,7 +33,7 @@ struct RideDetailView: View {
 
     var body: some View {
         // Moved off again while its page was open.
-        if recorder.current === ride { carriedOn } else { page }
+        if recorder.current === ride { carriedOn } else { page.looksForRoutes() }
     }
 
     private var carriedOn: some View {
@@ -59,6 +59,7 @@ struct RideDetailView: View {
                 summary
                 if litres != nil, !scooter { CareNote(FuelText.costedAt(fuels.now)) }
                 if let unheard { CareNote(unheard) }
+                RideRouteCard(start: ride.start, seconds: ride.duration)
                 if !legs.isEmpty {
                     LegsSection(start: ride.start, legs: legs, fuel: fuelStops,
                                 onLeg: { leg in

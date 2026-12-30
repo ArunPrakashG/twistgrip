@@ -17,7 +17,7 @@ public enum GaugeFuel {
 
     private static func points(_ rides: [Ride]) -> Int { rides.reduce(0) { $0 + ($1.pct ?? 0) } }
     /// Whether the gauge dropped enough over all the rides for `litres` to go by it.
-    static func reads(_ rides: [Ride]) -> Bool { points(rides) >= minPct }
+    public static func reads(_ rides: [Ride]) -> Bool { points(rides) >= minPct }
 
     /// Distance over fuel for every ride with a reading, or nil when the gauge hardly moved over all of them. A short
     /// ride counts even when it shows no drop: the next one shows a step too many.
@@ -27,6 +27,13 @@ public enum GaugeFuel {
         guard used >= minPct else { return nil }
         let kmpl = read.reduce(0) { $0 + $1.km } / (Double(used) * litresPerPoint)
         return kmpl <= maxKmpl ? kmpl : nil
+    }
+
+    /// What most of the rides return: a band when nearly all of them moved the gauge enough to have a figure of their own,
+    /// else nil. Picking only the thirsty ones out of many short rides would read low.
+    public static func usual(_ rides: [Ride], litresPerPoint: Double) -> Usual? {
+        let own = rides.compactMap { kmPerLitre([$0], litresPerPoint: litresPerPoint) }
+        return Double(own.count) >= Double(rides.filter { $0.pct != nil }.count) * 0.8 ? Usual(own) : nil
     }
 
     /// Litres the rides burned: by the gauge where it says enough, else from the distance at the bike's `usual`

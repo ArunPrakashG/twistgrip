@@ -33,7 +33,29 @@ final class UpkeepStore {
         #endif
     }
 
-    func edit(_ change: (inout Upkeep) -> Void) {
+    /// Keeps a lube, in place of `old` when the rider changed one. Its reminder no longer holds.
+    func log(_ lube: Lube, replacing old: Lube? = nil) {
+        edit { $0.log(lube, replacing: old) }
+        AlertCenter.clear(.chainLube)
+    }
+
+    func remove(_ lube: Lube) {
+        edit { $0.remove(lube) }
+        AlertCenter.clear(.chainLube)
+    }
+
+    func setLubeEvery(_ km: Int) {
+        guard km != care.lubeEveryKm else { return }
+        edit { $0.setLubeEvery(km) }
+        AlertCenter.clear(.chainLube)
+    }
+
+    func logService(at date: Date, km: Double, everyKm: Int) {
+        edit { $0.logService(at: date, km: km, everyKm: everyKm) }
+        AlertCenter.clear(.service)
+    }
+
+    private func edit(_ change: (inout Upkeep) -> Void) {
         change(&care)
         if let d = try? JSONEncoder().encode(care) { defaults.set(d, forKey: Self.key) }
     }
@@ -62,7 +84,7 @@ final class UpkeepStore {
     /// "Lubed it" on the reminder: now, at the odometer the bike last gave.
     func lubedNow() {
         guard let odo else { return }
-        edit { $0.log(Lube(at: .now, km: odo.km)) }
+        log(Lube(at: .now, km: odo.km))
     }
 
     /// "Remind me in 50 km" on the reminder.

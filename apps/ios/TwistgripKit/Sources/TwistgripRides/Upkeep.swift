@@ -1,9 +1,10 @@
 import Foundation
 
 /// One time the chain was lubed, by the odometer.
-public struct Lube: Codable, Equatable, Hashable, Sendable {
+public struct Lube: Codable, Equatable, Hashable, Sendable, Identifiable {
     public let at: Date
     public let km: Double
+    public var id: Lube { self }
     public init(at: Date, km: Double) { self.at = at; self.km = km }
 }
 

@@ -1,0 +1,170 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Insights, redesigned</title>
+<style>
+@font-face{font-family:Archivo;src:url(../../../apps/android/core/designsystem/src/main/res/font/archivo.ttf);font-weight:100 900;font-stretch:62% 125%}
+@font-face{font-family:Mono;src:url(../../../apps/android/core/designsystem/src/main/res/font/martian_mono.ttf);font-weight:100 800}
+:root{--bg0:#07080B;--bg1:#0F1014;--bg2:#18191D;--bg3:#23252A;--bg4:#33353B;--t1:#F4F5F8;--t2:#BABEC6;--t3:#8E929B;--t4:#656971;--volt:#D0FA40;--ink:#0B0C08;--amber:#FFB02B;--cool:#53B5F0}
+*{box-sizing:border-box}
+body{margin:0;background:#000;color:var(--t1);font-family:Archivo,sans-serif;font-size:14px;line-height:20px}
+.board{display:flex;gap:28px;padding:28px;align-items:flex-start;width:max-content}
+.cap{font:500 11px/14px Mono,monospace;letter-spacing:.05em;color:var(--t3);text-transform:uppercase;margin:0 0 12px 4px}
+.ph{width:390px;background:var(--bg0);border-radius:32px;padding:18px 16px 28px;position:relative;overflow:hidden}
+.top{display:flex;align-items:center;gap:8px;height:48px;margin-bottom:12px}
+.top h1{margin:0 0 0 4px;flex:1;font-size:31px;line-height:35px;font-stretch:112%;font-weight:700;letter-spacing:-.015em}
+.mon{display:flex;align-items:center;height:44px;border-radius:22px;background:var(--bg2);padding:0 6px;font-weight:600;font-size:14px}
+.mon span{padding:0 4px}.mon svg{color:var(--t2)}.mon .off svg{color:var(--bg4)}
+.ic{width:44px;height:44px;border-radius:22px;background:var(--bg2);display:grid;place-items:center;color:var(--t2);flex:none}
+.card{background:var(--bg1);border-radius:16px;padding:16px;position:relative}
+.lb{font-stretch:87%;font-weight:600;font-size:11px;line-height:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--t3);white-space:nowrap}
+.sec{margin:22px 4px 10px}
+.n{font-stretch:66%;font-weight:700;font-variant-numeric:tabular-nums;color:var(--t1)}
+.u{line-height:1;font-size:13px;color:var(--t2);font-weight:400;font-stretch:100%;margin-left:4px}
+.c{font-size:12px;line-height:16px;color:var(--t3)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{padding:14px;height:150px;display:flex;flex-direction:column}
+.tile .n{font-size:32px;line-height:34px;margin-top:4px;white-space:nowrap}
+.tile .v{margin-top:auto;height:52px}
+.tile svg{display:block;width:100%;height:100%;overflow:visible}
+.wide{grid-column:1/-1}.tr{letter-spacing:0;font-size:12px;font-variant-numeric:tabular-nums;text-transform:none}
+.amb{color:var(--amber)}.vo{color:var(--volt)}
+.three{display:grid;grid-template-columns:repeat(3,1fr)}
+.three>div{text-align:center}.three>div+div{border-left:1px solid rgba(244,245,248,.08)}
+.three .n{font-size:24px;line-height:28px}
+.leds{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:18px}
+.led{display:flex;flex-direction:column;align-items:center;gap:3px}
+.led i{width:26px;height:5px;border-radius:2.5px;background:var(--bg3)}
+.led b{font-size:17px;line-height:20px;margin-top:4px}
+.led em{font-style:normal;font-size:11px;line-height:13px;color:var(--t3);font-stretch:87%;font-weight:500}
+.fix{display:flex;align-items:center;gap:12px;background:var(--bg2);border-radius:14px;min-height:56px;padding:8px 14px;margin-top:16px}
+.fix .t{flex:1;font-weight:600;font-size:16px}
+.dots{display:flex;gap:4px}.dots i{width:10px;height:10px;border-radius:5px;background:var(--bg4)}
+.care{display:grid;grid-template-columns:repeat(4,1fr);padding:16px 6px}
+.care>div{display:flex;flex-direction:column;align-items:center;gap:2px}
+.care .n{font-size:19px;line-height:22px;height:22px;margin-top:8px}
+.leg{display:flex;gap:16px;margin-top:10px;font-size:12px;color:var(--t2);white-space:nowrap}
+.leg i{display:inline-block;width:8px;height:8px;border-radius:4px;margin-right:6px}
+.row{display:flex;align-items:center;gap:12px;min-height:44px}
+.bar{height:8px;border-radius:4px;background:var(--bg3);position:relative;flex:1}
+.bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--t2)}
+.bar u{position:absolute;top:-4px;height:16px;width:2px;border-radius:1px;background:var(--t1)}
+.btn{min-height:56px;border-radius:28px;display:grid;place-items:center;font-weight:600;font-size:16px;background:var(--bg2);margin-top:16px}
+hr{border:0;border-top:1px solid rgba(244,245,248,.08);margin:14px 0}
+.dim{filter:brightness(.35)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--bg1);border-radius:24px 24px 0 0;padding:10px 20px 28px}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--bg4);margin:0 auto 18px}
+.back{color:var(--t2);display:grid;place-items:center;width:32px;height:44px;margin-left:-6px}
+</style></head><body><div class="board" id="board"></div>
+<script>
+const V='var(--volt)',A='var(--amber)',T1='var(--t1)',T2='var(--t2)',T3='var(--t3)',T4='var(--t4)',B2='var(--bg2)',B3='var(--bg3)',B4='var(--bg4)',C='var(--cool)';
+const svg=(w,h,s,x='')=>`<svg viewBox="0 0 ${w} ${h}" ${x} fill="none">${s}</svg>`;
+const pt=(cx,cy,r,d)=>{const a=d*Math.PI/180;return[cx+r*Math.cos(a),cy+r*Math.sin(a)]};
+const arc=(cx,cy,r,a,b,c,w,cap='round')=>{const[x,y]=pt(cx,cy,r,a),[X,Y]=pt(cx,cy,r,b);return`<path d="M${x} ${y}A${r} ${r} 0 ${b-a>180?1:0} 1 ${X} ${Y}" stroke="${c}" stroke-width="${w}" stroke-linecap="${cap}"/>`};
+const txt=(x,y,s,o={})=>`<text x="${x}" y="${y}" fill="${o.c||T3}" font-family="Archivo" font-size="${o.s||10}" font-weight="${o.w||600}" text-anchor="${o.a||'middle'}" style="font-stretch:${o.f||87}%;font-variant-numeric:tabular-nums">${s}</text>`;
+const icon={
+ l:svg(24,24,'<path d="M14.5 7l-5 5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>','width=24 height=24'),
+ r:svg(24,24,'<path d="M9.5 7l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>','width=24 height=24'),
+ share:svg(24,24,'<path d="M12 14V4m0 0L8.5 7.5M12 4l3.5 3.5M7 11H5.5v9h13v-9H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>','width=22 height=22'),
+ chain:'<rect x="-10" y="-4.5" width="12" height="9" rx="4.5"/><rect x="-2" y="-4.5" width="12" height="9" rx="4.5"/>',
+ wrench:'<path d="M8.6-5.6L5-2 2-5 5.6-8.6A6 6 0 0 0-1.6-1.2L-8.4 5.6a2 2 0 0 0 2.8 2.8L1.2 1.6A6 6 0 0 0 8.6-5.6Z"/>',
+ batt:'<rect x="-9" y="-5" width="18" height="11.5" rx="2"/><path d="M-5.5-5v-2.5M5.5-5v-2.5M-6 1h3.5M3 1h3.500M4.75-.75v3.500"/>',
+ paper:'<path d="M-6-9H2l5 5V9H-6ZM2-9v5h5M-2.500 1h5.500M-2.500 4.500h5.500"/>'};
+const head=(m='Dec',next=false)=>`<div class="top"><h1>Insights</h1><div class="mon">${icon.l}<span>${m}</span><span class="${next?'':'off'}" style="padding:0;display:flex">${icon.r}</span></div><div class="ic">${icon.share}</div></div>`;
+const sub=t=>`<div class="top"><span class="back">${icon.l}</span><h1 style="margin-left:0">${t}</h1><div class="mon">${icon.l}<span>Dec</span><span class="off" style="padding:0;display:flex">${icon.r}</span></div></div>`;
+
+// The score on the rev gauge's own arc; the notch is last month.
+function gauge(score,last){
+  const a0=150,sw=240,at=v=>a0+sw*v/100,cx=150,cy=128,R=112;let s=arc(cx,cy,R,a0,a0+sw,B3,16);
+  if(score!=null)s+=arc(cx,cy,R,a0,at(score),V,16);
+  for(let v=0;v<=100;v+=10){const[x,y]=pt(cx,cy,R-16,at(v)),[X,Y]=pt(cx,cy,R-(v%50?21:25),at(v));s+=`<path d="M${x} ${y}L${X} ${Y}" stroke="${v%50?B4:T4}" stroke-width="2"/>`}
+  if(last!=null){const[x,y]=pt(cx,cy,R-11,at(last)),[X,Y]=pt(cx,cy,R+13,at(last));s+=`<path d="M${x} ${y}L${X} ${Y}" stroke="var(--bg1)" stroke-width="7"/><path d="M${x} ${y}L${X} ${Y}" stroke="${T1}" stroke-width="3" stroke-linecap="round"/>`;const[tx,ty]=pt(cx,cy,R+29,at(last));s+=txt(tx,ty+3,'NOV',{s:10})}
+  s+=txt(cx,148,score??'--',{s:92,w:700,f:66,c:score==null?T4:T1});
+  return svg(300,196,s,'width=300 height=196 style="display:block;margin:0 auto;overflow:visible"')}
+const parts=[['Smooth',84],['Throttle',81],['Gear',88],['Steady',76],['Economy',79],['Braking',82],['Roll-off',28]];
+const leds=p=>`<div class="leds">${p.map(([n,v])=>{const on=v==null?0:Math.round(v/10),c=v<45?A:T2;return`<div class="led">${[...Array(10)].map((_,i)=>`<i style="${10-i<=on?'background:'+c:''}"></i>`).join('')}<b class="n" style="color:${v==null?T4:v<45?A:T1}">${v??'--'}</b><em>${n}</em></div>`}).join('')}</div>`;
+const dots=(k,n,c)=>`<span class="dots">${[...Array(n)].map((_,i)=>`<i style="${i<k?'background:'+c:''}"></i>`).join('')}</span>`;
+const totals=(a,b,c)=>`<div class="three" style="margin-top:2px"><div><div class="n">${a}</div><div class="lb">km</div></div><div><div class="n">${b}</div><div class="lb">rides</div></div><div><div class="n">${c}</div><div class="lb">hours</div></div></div>`;
+const climb=[12,14,13,18,26,40,58,72,95,118,142,160,151,132,120,128,141,138,110,84,60,42,30,22,16,14];
+const hills=`<div class="card tile"><span class="lb">Climbed</span><div class="n">4,180<span class="u">m</span></div><div class="v">${svg(145,52,`<path d="M0 38${climb.map((v,i)=>`L${i*5.8} ${38-v/160*34}`).join('')}L145 38Z" fill="${B4}"/><path d="M${climb.map((v,i)=>`${i*5.8} ${38-v/160*34}`).join('L')}" stroke="${T2}" stroke-width="2" stroke-linejoin="round"/><circle cx="${11*5.8}" cy="4" r="4" fill="${V}"/>`+txt(0,51,'HIGHEST 1,120 M',{a:'start'}))}</div></div><div class="card tile"><span class="lb">New roads</span><div class="n">86<span class="u">km</span></div><div class="v">${svg(145,52,`<g stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M2 34L26 26 44 30 62 16 92 20 118 8 143 12" stroke="${B4}"/><path d="M44 30L58 40 82 36M92 20L104 34 130 38" stroke="${V}"/></g>`)}</div></div>`;
+const hero=`<div class="card" style="padding:18px 16px 16px"><div style="display:flex;justify-content:space-between"><span class="lb">Rider score</span><span class="lb vo">▲ 5</span></div>${gauge(74,69)}${totals(642,14,'15.3')}${leds(parts)}
+<div class="fix"><span class="t">Roll off earlier</span><span class="n amb" style="font-size:20px">1 in 4</span><span style="color:var(--t3);display:flex;margin:0 -8px">${icon.r}</span><span class="n" style="font-size:20px">1 in 2</span></div></div>`;
+
+const ring=(f,c,ic)=>svg(56,56,arc(28,28,24,-90,269.9,B3,4)+(f>0?arc(28,28,24,-90,-90+359*f,c,4):'')+`<g transform="translate(28 28)" stroke="${T1}" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${ic}</g>`,'width=56 height=56');
+const care=`<div class="card care">
+<div>${ring(.36,T2,icon.chain)}<div class="n">180<span class="u">km</span></div><span class="c">Chain</span></div>
+<div>${ring(.52,T2,icon.wrench)}<div class="n">2,608<span class="u">km</span></div><span class="c">Service</span></div>
+<div>${ring(1,T2,icon.batt)}<div class="n">Steady</div><span class="c">Battery</span></div>
+<div>${ring(.05,A,icon.paper)}<div class="n amb">12<span class="u amb">days</span></div><span class="c">Insurance</span></div></div>`;
+
+// Tiles
+const rides=[[31,27.2,18],[34,28.4,12],[36,29.9,26],[38,29.1,9],[41,31.0,40],[43,30.2,22],[46,32.6,64],[48,31.7,35],[52,34.3,92],[55,33.4,70],[58,33.8,58],[63,31.9,84],[67,30.6,47],[72,29.0,65]];
+const econMini=()=>{const w=145,h=52,o=[27.8,29.1,30.9,28.4,31.2,33.0,30.1,31.9,34.3,32.4,30.8,33.1,31.5,32.7];return svg(w,h,o.map((v,i)=>{const H=(v-22)/13*48,b=i==8;return`<rect x="${i*10.6}" y="${h-H}" width="7" height="${H}" rx="2.5" fill="${b?V:B4}"/>`}).join(''))};
+const bands=[[20,24.1],[30,27.6],[40,30.8],[50,34.2],[60,32.9],[70,29.5],[80,26.0],[90,22.4]];
+const bandMini=()=>svg(145,52,bands.map(([k,v],i)=>{const H=(v-18)/17*36,b=k==50;return`<rect x="${i*18.6}" y="${38-H}" width="14" height="${H}" rx="3" fill="${b?V:B4}"/>`+(k%40==10||k==20||k==90?txt(i*18.6+7,51,k,{c:b?T1:T3}):'')}).join(''));
+const split=(w,h,g=3)=>{const s=[[46,V],[38,C],[16,B4]];let x=0;return svg(w,h,s.map(([p,c])=>{const W=(w-2*g)*p/100,r=`<rect x="${x}" width="${W}" height="${h}" rx="5" fill="${c}"/>`;x+=W+g;return r}).join(''))};
+const hist=[2,4,7,12,18,24,20,13,8,4,2,1];
+const shiftMini=()=>svg(145,52,hist.map((v,i)=>`<rect x="${i*10.4}" y="${38-v/24*36}" width="7.6" height="${v/24*36}" rx="2.500" fill="${i==5?V:B4}"/>`).join('')+`<path d="M131 0V38" stroke="${A}" stroke-width="2" stroke-dasharray="4 3"/>`+txt(4,51,'3K',{a:'start'})+txt(131,51,'LIGHT',{c:A}));
+const stopMini=()=>svg(145,52,`<rect y="8" width="145" height="12" rx="6" fill="${B3}"/><rect y="8" width="${145*18/41}" height="12" rx="6" fill="${T2}"/><path d="M142 2v24" stroke="${V}" stroke-width="3" stroke-linecap="round"/>`+txt(0,44,'HARD STOP 18',{a:'start'})+txt(145,44,'YOU',{a:'end',c:T1}));
+const hours=[0,0,0,0,0,1,5,9,7,3,1,0,1,0,0,1,3,6,8,5,2,1,0,0];
+const dayMini=(w=318,h=52)=>svg(w,h,`<rect x="0" y="0" width="${w*6.3/24}" height="38" rx="6" fill="${B2}"/><rect x="${w*18.2/24}" y="0" width="${w*5.8/24}" height="38" rx="6" fill="${B2}"/>`+hours.map((v,i)=>{const s=w/24,H=v?8+v/9*28:4;return`<rect x="${i*s+1.500}" y="${36-H}" width="${s-3}" height="${H}" rx="${v?3:2}" fill="${v==9?V:v?T2:B3}"/>`}).join('')+[[0,'12 AM','start'],[6,'6 AM'],[12,'NOON'],[18,'6 PM']].map(([i,t,a])=>txt(i*w/24+(a?0:w/48),50,t,{a})).join(''));
+const tr=(d,good)=>d?`<span class="tr" style="color:${good?V:T3}">${d}</span>`:'';
+const tile=(l,v,u,viz,c='',d='',good=false)=>`<div class="card tile ${c}"><span class="lb" style="display:flex;justify-content:space-between"><span>${l}</span>${tr(d,good)}</span><div class="n">${v}${u?`<span class="u">${u}</span>`:''}</div><div class="v">${viz}</div></div>`;
+// Cold rides as a row of engines: how warm each ride got. Amber ended cold.
+const warm=[1,1,.55,1,1,1,.4,1,1,1,1,.7,1,1];
+const coldMini=()=>svg(145,52,warm.map((v,i)=>`<rect x="${i*10.6}" y="0" width="7" height="36" rx="2.5" fill="${B3}"/><rect x="${i*10.6}" y="${36-36*v}" width="7" height="${36*v}" rx="2.5" fill="${v<1?A:B4}"/>`).join('')+txt(0,51,'WARM IN 6 MIN',{a:'start'}));
+const still=[0,0,0,0,0,0,1,3,9,7,2,1,1,1,1,2,4,8,10,5,1,0,0,0];
+const stillMini=()=>svg(145,52,`<rect y="2" width="145" height="12" rx="6" fill="${B3}"/><rect y="2" width="${145*.14}" height="12" rx="6" fill="${T2}"/>`+still.slice(5,22).map((v,i)=>`<rect x="${i*8.6}" y="${40-Math.max(2,v*1.9)}" width="6" height="${Math.max(2,v*1.9)}" rx="2" fill="${v==10?V:v?B4:B3}"/>`).join('')+txt(i6(1),51,'6 AM',{a:'start'})+txt(i6(13)+3,51,'6 PM'));
+function i6(i){return i*8.6}
+const g=(t,x,r='')=>`<div class="lb sec" style="display:flex;justify-content:space-between"><span>${t}</span><span class="tr" style="font-weight:500">${r}</span></div><div class="grid">${x}</div>`;
+const tiles=g('Fuel',`${tile('Economy',31.4,'km/l',econMini(),'','▲ 1.9',true)}${tile('Cheapest speed','50–60','km/h',bandMini())}${`<div class="card wide row" style="padding:10px 16px;min-height:64px"><span style="flex:1"><span class="lb">Efficiency · 90 days</span></span><div class="bar" style="max-width:120px"><i style="width:81%"></i></div><span class="n" style="font-size:28px;line-height:32px">81</span></div>`}`,'▲ ▼ against your usual')+g('Technique',`${tile('Engine braking',46,'%',`<div style="height:14px;margin-top:8px">${split(145,14)}</div><div class="leg" style="gap:12px"><span><i style="background:${V}"></i>Engine</span><span><i style="background:${C}"></i>Brakes</span></div>`,'','▲ 6',true)}${tile('Shift up at','5,400','rpm',shiftMini(),'','▼ 200')}${tile('Stop from 50–70',41,'m',stopMini(),'','▼ 2 m')}${tile('Ended cold','3 <span class="u" style="margin:0">of 14 rides</span>','',coldMini())}`)+g('On the road',`${hills}${tile('Standing still','2 h 10','',stillMini(),'','▲ 12 min')}${tile('Breaks',6,'',svg(145,52,[12,24,9,31,17,19].map((v,i)=>`<rect x="${i*25}" y="${36-v}" width="18" height="${v}" rx="4" fill="${v==31?V:B4}"/>`).join('')+txt(0,51,'1 H 52 MIN OFF THE BIKE',{a:'start'})))}${tile('When you ride','7–8 am','',dayMini(),'wide','18% after dark')}`);
+
+const ph=(cap,body,st='')=>`<div><p class="cap">${cap}</p><div class="ph" style="${st}">${body}</div></div>`;
+const p1=head()+hero+`<div class="lb sec">Your bike</div>`+care+tiles;
+
+// 2: one part, and all of them against last month
+const nov=[80,82,83,77,72,74,20];
+const p2=`<div class="dim">${head()+hero}<div class="lb sec">Your bike</div>${care}</div><div class="sheet"><div class="grab"></div>
+<div style="font-size:26px;line-height:32px;font-stretch:112%;font-weight:700">Roll off earlier</div><div style="color:var(--t2);margin-top:4px">Shut the throttle a moment before you brake.</div>
+<div class="grid" style="margin:18px 0 6px"><div><div class="lb">Now</div><div class="n amb" style="font-size:36px;line-height:42px">1 in 4</div><div class="big">${dots(1,4,A)}</div></div><div><div class="lb">Aim</div><div class="n" style="font-size:36px;line-height:42px">1 in 2</div>${dots(2,4,T1)}</div></div><hr>
+<div class="lb" style="display:flex;justify-content:space-between;margin-bottom:4px"><span>All seven</span><span><span style="color:var(--t1)">|</span> Nov</span></div>
+${parts.map(([n,v],i)=>({n,v,o:nov[i]})).sort((a,b)=>b.v-a.v).map(({n,v,o})=>`<div class="row" style="min-height:36px"><span style="width:72px">${n}</span><div class="bar"><i style="width:${v}%;${v<45?'background:'+A:''}"></i><u style="left:${o}%"></u></div><span class="n" style="width:26px;text-align:right;font-size:18px;${v<45?'color:'+A:''}">${v}</span><span class="n" style="width:28px;text-align:right;font-size:14px;color:${v>=o?T2:T3}">${v>=o?'+':'−'}${Math.abs(v-o)}</span></div>`).join('')}</div>`;
+
+// 3: economy
+const sc=()=>{const w=326,h=210,L=26,x=v=>L+(v-25)/(75-25)*(w-L-8),y=v=>h-22-(v-26)/(35-26)*(h-36);let s='';[26,29,32,35].forEach(v=>s+=`<path d="M${L} ${y(v)}H${w}" stroke="rgba(244,245,248,.07)"/>`+txt(0,y(v)+4,v,{a:'start'}));[30,40,50,60,70].forEach(v=>s+=txt(x(v),h-2,v));
+ rides.forEach(([a,b,k],i)=>{const r=3+k/14;s+=i==8?`<path d="M${L} ${y(b)}H${x(a)}V${h-22}" stroke="${V}" stroke-opacity=".5" stroke-dasharray="3 3"/><circle cx="${x(a)}" cy="${y(b)}" r="${r+5}" fill="${V}" fill-opacity=".22"/><circle cx="${x(a)}" cy="${y(b)}" r="${r}" fill="${V}"/>`:`<circle cx="${x(a)}" cy="${y(b)}" r="${r}" fill="${B4}"/>`});return svg(w,h,s,'width=326 height=210 style="display:block;margin-top:2px"')};
+const by=()=>{const w=326,h=150;return svg(w,h,bands.map(([k,v],i)=>{const W=34,X=i*41.700,H=(v-16)/19*98,b=k==50;return`<rect x="${X}" y="${122-H}" width="${W}" height="${H}" rx="6" fill="${b?V:B4}"/>`+txt(X+W/2,114-H,Math.round(v),{s:14,w:700,f:66,c:b?T1:T2})+txt(X+W/2,142,k,{s:11,c:b?T1:T3})}).join(''),'width=326 height=150 style="display:block;margin-top:12px"')};
+const nav=(d)=>`<span class="ic">${icon[d]}</span>`;
+const months=[['Jul',29.0],['Aug',28.4],['Sep',29.6],['Oct',30.1],['Nov',30.4],['Dec',31.4]];
+const trend=(w=326,h=110)=>{const y=v=>86-(v-27.5)/4.500*70,x=i=>16+i*58.800,u=29.5;return svg(w,h,`<path d="M0 ${y(u)}H${w}" stroke="${T4}" stroke-dasharray="4 4"/>`+txt(w,y(u)-6,'USUAL '+u,{a:'end'})+`<path d="M${months.map(([m,v],i)=>`${x(i)} ${y(v)}`).join('L')}" stroke="${T2}" stroke-width="2.5" stroke-linejoin="round"/>`+months.map(([m,v],i)=>`<circle cx="${x(i)}" cy="${y(v)}" r="${i==5?6:4}" fill="${i==5?V:T2}" stroke="var(--bg1)" stroke-width="2"/>`+txt(x(i),106,m.toUpperCase(),{c:i==5?T1:T3})).join('')+txt(x(5),y(31.4)-12,'31.4',{s:15,w:700,f:66,c:T1}),'width=326 height=110 style="display:block;margin-top:14px;overflow:visible"')};
+const cost=(l,a,v,c)=>`<div class="row" style="min-height:40px"><span style="width:92px">${l}</span><div class="bar"><i style="width:${v}%;${c?'background:'+c:''}"></i></div><span class="n" style="width:52px;text-align:right;font-size:18px">${a}</span></div>`;
+const p3=sub('Economy')+`<div class="card"><div class="lb">Km per litre by ride</div><div class="n" style="font-size:56px;line-height:58px;margin-top:4px">31.4<span class="u" style="font-size:16px">km/l</span></div>${sc()}<div class="lb" style="text-align:center;margin-top:6px">Average speed, km/h</div>
+<div class="row" style="margin-top:14px">${nav('l')}<div style="flex:1"><div style="font-weight:600;font-size:15px">Sunday morning ride</div><div class="c">Sun 13 Dec · 92 km</div></div><span class="n vo" style="font-size:26px">34.3</span>${nav('r')}</div></div>
+<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between"><div><div class="lb">Cheapest speed</div><div class="n" style="font-size:40px;line-height:44px;margin-top:2px">50–60<span class="u">km/h</span></div></div><div style="text-align:right"><div class="lb">Costs</div><div class="n" style="font-size:40px;line-height:44px;margin-top:2px">₹3.2<span class="u">/km</span></div></div></div>${by()}<div class="lb" style="text-align:center;margin-top:4px">Km/l at each speed</div></div>
+<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between"><span class="lb">Six months</span><span class="lb vo tr">▲ 1.9 on usual</span></div>${trend()}</div>
+<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between"><span class="lb">Where the fuel went</span><span class="lb">Estimate</span></div><div style="margin-top:8px">${cost('Open road','11.8 l',58)}${cost('Town','6.9 l',34)}${cost('Short trips','1.7 l',8)}</div><hr style="margin:8px 0"><div class="row" style="min-height:40px"><span style="flex:1">High revs added</span><span class="n" style="font-size:18px">~0.9 l</span></div></div>`;
+
+// 4: braking
+const road=(f,n,you,hard)=>`<div style="margin-top:16px"><div style="display:flex;align-items:baseline"><span style="font-weight:600;flex:1">${f}<span class="u">km/h</span></span><span class="n" style="font-size:24px">${you}<span class="u">m</span></span></div>${svg(326,30,`<rect y="8" width="${326*you/74}" height="14" rx="7" fill="${B4}"/><rect y="8" width="${326*hard/74}" height="14" rx="7" fill="${T2}"/><path d="M${326*you/74} 2v26" stroke="${V}" stroke-width="3" stroke-linecap="round"/>`,'width=326 height=30 style="display:block;overflow:visible"')}</div>`;
+const p4=sub('Braking')+`<div class="card"><div class="lb">What slows you down</div><div style="display:flex;gap:4px;margin:14px 0 0;height:88px">${[[46,V,'Engine','var(--ink)'],[38,C,'Brakes','var(--ink)'],[16,B4,'Rest','var(--t1)']].map(([p,c,l,i])=>`<div style="flex:${p};background:${c};color:${i};border-radius:12px;padding:10px 12px;min-width:0"><div class="n" style="font-size:32px;line-height:34px;color:inherit">${p}<span style="font-size:18px">%</span></div><div style="font-weight:600;font-size:13px">${l}</div></div>`).join('')}</div>
+<div class="three" style="margin-top:18px"><div><div class="lb">Presses</div><div class="n">312</div><div class="c">4.9 per 10 km</div></div><div><div class="lb">Roll-off</div><div class="n">0.8<span class="u">s</span></div><div class="c">before braking</div></div><div><div class="lb">Hard stops</div><div class="n">2</div><div class="c">hardest 0.56 g</div></div></div></div>
+<div class="card" style="margin-top:10px"><div style="display:flex;justify-content:space-between"><span class="lb">Stopping distance</span></div>${road('30–50',22,19,8)}${road('50–70',9,41,18)}${road('70 and over',3,68,31)}<div class="leg"><span><i style="background:${T2}"></i>A hard stop</span><span><i style="background:${V}"></i>You, usually</span></div></div>
+<div class="card" style="margin-top:10px;display:flex;align-items:center;gap:16px"><div style="flex:1"><div class="lb">Grip used in emergencies</div><div class="n" style="font-size:40px;line-height:44px;margin-top:4px">62<span class="u">%</span></div></div>${svg(120,66,arc(60,60,50,180,360,B3,12)+arc(60,60,50,180,180+180*.62,T2,12),'width=120 height=66')}</div>`;
+
+// 5: engine and the long ride
+const warmLine=()=>{const w=326,h=150,x=m=>24+m*29,y=t=>122-t*1.05;const c=[[0,8],[1,26],[2,46],[3,62],[4,76],[5,88],[6,96],[8,100],[10,100]],q=[[0,10],[1,24],[2,40],[3,52]];return svg(w,h,`<rect x="24" y="0" width="${6*29}" height="122" rx="8" fill="${B2}"/><path d="M24 ${y(96)}H${w}" stroke="${T4}" stroke-dasharray="4 4"/>`+txt(w,y(96)+14,'WARM',{a:'end'})+`<path d="M${c.map(([a,b])=>`${x(a)} ${y(b)}`).join('L')}" stroke="${T2}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M${q.map(([a,b])=>`${x(a)} ${y(b)}`).join('L')}" stroke="${A}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${x(3)}" cy="${y(52)}" r="5" fill="${A}"/>`+txt(x(3)+10,y(52)+14,'ENDED COLD',{a:'start',c:A})+[0,2,4,6,8,10].map(m=>txt(x(m),142,m)).join(''),'width=326 height=150 style="display:block;margin-top:14px"')};
+const fade=()=>{const v=[[1,84],[2,83],[3,74],[4,66]];return svg(326,150,v.map(([h,s],i)=>{const X=i*84,H=(s-40)/50*100,c=i<2?T2:A;return`<rect x="${X}" y="${122-H}" width="74" height="${H}" rx="8" fill="${c}"/>`+txt(X+37,114-H,s,{s:18,w:700,f:66,c:T1})+txt(X+37,142,['1ST','2ND','3RD','4TH'][i]+' HOUR',{c:i==2?T1:T3})}).join(''),'width=326 height=150 style="display:block;margin-top:12px"')};
+const p5b=sub('Engine')+`<div class="card"><div style="display:flex;justify-content:space-between"><div><div class="lb">Warm in</div><div class="n" style="font-size:40px;line-height:44px;margin-top:2px">6<span class="u">min</span></div></div><div style="text-align:right"><div class="lb">Ended cold</div><div class="n amb" style="font-size:40px;line-height:44px;margin-top:2px">3<span class="u">of 14</span></div></div></div>${warmLine()}<div class="lb" style="text-align:center;margin-top:4px">Minutes from the start</div>
+<hr><div style="display:flex;align-items:center;gap:16px"><div style="flex:1"><div class="lb">Highest revs while cold</div><div class="n" style="font-size:28px;line-height:32px;margin-top:2px">6,800<span class="u">rpm</span></div></div><div style="text-align:right"><div class="lb">Usually</div><div class="n" style="font-size:28px;line-height:32px;margin-top:2px">4,900</div></div></div></div>`;
+const p5c=sub('Breaks')+`<div class="card"><div class="lb">Smoothness drops in the</div><div class="n" style="font-size:40px;line-height:44px;margin-top:2px">3rd<span class="u">hour</span></div>${fade()}<div class="c" style="margin-top:10px;display:flex;justify-content:space-between"><span>Open road only</span><span>7 rides over 2 hours</span></div></div>
+<div class="card" style="margin-top:10px"><div class="three"><div><div class="lb">Breaks</div><div class="n">6</div></div><div><div class="lb">Average</div><div class="n">19<span class="u">min</span></div></div><div><div class="lb">Longest</div><div class="n">31<span class="u">min</span></div></div></div></div>
+<div class="card" style="margin-top:10px"><div class="lb">Standing still</div><div class="n" style="font-size:40px;line-height:44px;margin-top:2px">2 h 10<span class="u">of 15 h 18</span></div><div class="lb" style="margin-top:14px;display:flex;justify-content:space-between"><span>Worst</span><span>6–7 pm · 31 min</span></div></div>`;
+// 6: a new rider
+const empty=(l,why,v)=>`<div class="card tile"><span class="lb">${l}</span><div class="n" style="color:var(--t4)">--</div><div class="v" style="height:auto"><div style="height:30px;opacity:.75">${v}</div><div class="c" style="margin-top:8px">${why}</div></div></div>`;
+const flat=(n,w)=>svg(145,30,[...Array(n)].map((_,i)=>`<rect x="${i*145/n}" y="24" width="${w}" height="6" rx="3" fill="${B3}"/>`).join(''));
+const p5=head()+`<div class="card" style="padding:18px 16px 16px"><span class="lb">Rider score</span>${gauge(72,null)}${totals(38,2,'1.1')}${leds([['Smooth',80],['Throttle',74],['Gear',82],['Steady',null],['Economy',71],['Braking',78],['Roll-off',46]])}</div>
+<div class="lb sec">Your bike</div><div class="card care"><div>${ring(0,T2,icon.chain)}<div class="n vo">Log</div><span class="c">Chain</span></div><div>${ring(0,T2,icon.wrench)}<div class="n vo">Log</div><span class="c">Service</span></div><div>${ring(0,T2,icon.batt)}<div class="n" style="color:var(--t4)">--</div><span class="c">Battery</span></div><div>${ring(0,T2,icon.paper)}<div class="n vo">Add</div><span class="c">Papers</span></div></div>
+<div class="lb sec">Fuel</div><div class="grid">${empty('Economy','After a longer ride',flat(14,7))}${tile('Cheapest speed','~65','km/h',`<div style="height:30px">${flat(8,14)}</div><div class="c" style="margin-top:6px">From top gear for now</div>`)}
+<div class="card wide row" style="padding:10px 16px;min-height:64px"><span style="flex:1"><span class="lb">Efficiency · 90 days</span><div class="c" style="margin-top:2px">38 of 300 km · 2 of 5 rides</div></span><div class="bar" style="max-width:120px"><i style="width:13%"></i></div><span class="n" style="font-size:28px;line-height:32px;color:var(--t4)">--</span></div></div>`;
+const only=new URLSearchParams(location.search).get('only');
+const all=[['1 · Everything at a glance',p1],['2 · Tap the score',p2],['3 · Tap economy or cheapest speed',p3],['4 · Tap braking or a stop',p4],['5 · Tap ended cold',p5b],['6 · Tap breaks or standing still',p5c],['7 · The first rides',p5]];
+document.getElementById('board').innerHTML=only?`<div class="ph" style="border-radius:0">${all[only-1][1]}</div>`:all.map(([c,b])=>ph(c,b)).join('');
+if(only){document.querySelector('.board').style.padding=0}
+</script></body></html>

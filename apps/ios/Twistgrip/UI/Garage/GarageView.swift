@@ -58,7 +58,7 @@ struct GarageView: View {
                         .card()
                     }
                     .buttonStyle(.plain)
-                    FindBikeLink(bike: bike.bikes.active?.key)
+                    FindBikeLink()
                     LaunchLink()
                     AlertsLink(bike: bike.bikes.active?.key, now: ctx.date)
                 }

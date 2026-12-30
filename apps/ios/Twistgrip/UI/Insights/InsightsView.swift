@@ -5,7 +5,6 @@ import TwistgripRides
 /// A month of riding as figures and small charts, Android's `insights/InsightsScreen.kt`. Each tile opens a page with the
 /// rest of it. Demo rides count here only until there is a bike; they never count towards records.
 struct InsightsView: View {
-    @Query(sort: \Ride.start) private var logbook: [Ride]
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @State private var model = InsightsModel()
@@ -20,7 +19,7 @@ struct InsightsView: View {
 
     var body: some View {
         // A shared picture is about real riding, so the demo's rides never count towards one.
-        let real = logbook.filter { $0 !== recorder.current && !$0.demo && bike.bikes.own($0.bikeKey) }.map(\.pictured)
+        let real = recorder.finished.filter { !$0.demo && bike.bikes.own($0.bikeKey) }.map(\.pictured)
         InsightScaffold(title: "Insights", model: model) {
             if model.isNow, let offer = RidePicture.offer(real, today: PictureDay.now, bike: bike.bikes.active?.key ?? "", opened: opened) { offered(offer) }
             if let d = model.data {

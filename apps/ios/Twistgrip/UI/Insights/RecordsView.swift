@@ -4,7 +4,6 @@ import TwistgripRides
 
 /// The record book: each best, when it was set and what it beat. Demo rides never count, as on Android.
 struct RecordsView: View {
-    @Query(sort: \Ride.start) private var rides: [Ride]
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @Environment(\.modelContext) private var context
@@ -13,7 +12,7 @@ struct RecordsView: View {
     @State private var extras: RecordExtras?
 
     var body: some View {
-        let finished = rides.filter { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
+        let finished = recorder.finished.filter { bike.bikes.own($0.bikeKey) }
         let counted = finished.filter { !$0.demo }
         let byID = Dictionary(uniqueKeysWithValues: counted.map { ($0.persistentModelID, $0) })
         let book = RecordBook.build(counted.map { $0.facts(score: scores[$0.persistentModelID]) })

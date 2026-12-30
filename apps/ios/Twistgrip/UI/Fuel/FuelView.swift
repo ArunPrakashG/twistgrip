@@ -9,7 +9,6 @@ struct FuelView: View {
     @Environment(Recorder.self) private var recorder
     @Environment(\.modelContext) private var context
     @Query(sort: \FillUp.date, order: .reverse) private var everyFill: [FillUp]
-    @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
     @Environment(FuelStore.self) private var fuels
     @State private var editing: FillUpDraft?
     @State private var openPrices = LaunchArgs.has("-openFuelPrices")
@@ -173,7 +172,7 @@ struct FuelView: View {
         let mine = fills.filter { month.contains($0.date) }
         let paid = mine.filter { !$0.auto }.reduce(0) { $0 + ($1.cost ?? 0) }
         let waiting = mine.count { $0.auto }
-        let real = rides.filter { month.contains($0.start) && !$0.demo && $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
+        let real = recorder.finished.filter { month.contains($0.start) && !$0.demo && bike.bikes.own($0.bikeKey) }
         let ridden = real.reduce(0) { $0 + $1.distanceKm }
         let used = bike.scooter == nil ? burned : pumpKmPerLitre.map { (litres: ridden / $0, km: ridden) }
         let cost = used.flatMap { $0.litres > 0 ? $0.litres * fuels.now.perLitre : nil }

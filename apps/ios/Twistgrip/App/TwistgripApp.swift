@@ -95,6 +95,7 @@ final class AppServices {
             DemoRoutes.seed(into: container.mainContext)
             #endif
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
+            recorder.reread()
             fuels.refresh()
             #if DEBUG
             DemoCosts.seedFuels(fuels, bike: bikes.active?.key)

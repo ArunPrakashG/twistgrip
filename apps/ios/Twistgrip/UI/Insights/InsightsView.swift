@@ -1,18 +1,28 @@
+import SwiftData
 import SwiftUI
 import TwistgripRides
 
 /// A month of riding as figures and small charts, Android's `insights/InsightsScreen.kt`. Each tile opens a page with the
 /// rest of it. Demo rides count here only until there is a bike; they never count towards records.
 struct InsightsView: View {
+    @Query(sort: \Ride.start) private var logbook: [Ride]
     @Environment(BikeModel.self) private var bike
+    @Environment(Recorder.self) private var recorder
     @State private var model = InsightsModel()
     @State private var open = LaunchArgs.value("-insightPage").flatMap(InsightPage.init(rawValue:))
+    /// The pictures already looked at, read again on coming back from one.
+    @State private var opened: Set<String> = []
+    /// Screenshot runs open the picture straight away.
+    @State private var openPicture = LaunchArgs.has("-openPicture")
 
     /// A scooter sends no gear and no brake, so there is nothing to say about either.
     private var geared: Bool { bike.bikes.active?.model.hasGears ?? true }
 
     var body: some View {
+        // A shared picture is about real riding, so the demo's rides never count towards one.
+        let real = logbook.filter { $0 !== recorder.current && !$0.demo && bike.bikes.own($0.bikeKey) }.map(\.pictured)
         InsightScaffold(title: "Insights", model: model) {
+            if model.isNow, let offer = RidePicture.offer(real, today: PictureDay.now, bike: bike.bikes.active?.key ?? "", opened: opened) { offered(offer) }
             if let d = model.data {
                 ScoreHero(data: d, previous: model.before, last: model.last).id("score")
                 if d.rides == 0 {
@@ -32,6 +42,45 @@ struct InsightsView: View {
             }
         }
         .navigationDestination(item: $open) { InsightPageView(page: $0, model: model) }
+        .toolbar {
+            if let of = shareable(real) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { of } label: { Image(systemName: "square.and.arrow.up").foregroundStyle(Pal.tx1) }
+                        .accessibilityLabel("Share \(of.startsWithYear ? String(of.year) : RidePicture.monthName(of.month))")
+                        .accessibilityIdentifier("share-picture")
+                }
+            }
+        }
+        .navigationDestination(isPresented: $openPicture) {
+            SharePictureView(year: PictureDay.today.year, month: PictureDay.today.month, startsWithYear: LaunchArgs.value("-openPicture") == "year")
+        }
+        .onAppear { opened = PicturesOpened.all }
+    }
+
+    // MARK: Pictures to share
+
+    /// The picture the share button makes: of the month shown, or in January of the year that just ended while nothing
+    /// was ridden in the month. Nil when there is nothing to put on one.
+    private func shareable(_ real: [RidePicture.Ride]) -> SharePictureView? {
+        let month = Calendar.current.dateInterval(of: .month, for: model.month)!
+        if real.contains(where: { month.contains($0.start) }) {
+            let m = RidePicture.calendar().dateComponents([.year, .month], from: month.start)
+            return SharePictureView(year: m.year!, month: m.month!, startsWithYear: false)
+        }
+        guard model.isNow else { return nil }
+        let year = RidePicture.currentYear(real, today: PictureDay.now)
+        return year < PictureDay.today.year ? SharePictureView(year: year, month: 12, startsWithYear: true) : nil
+    }
+
+    private func offered(_ o: RidePicture.Offer) -> some View {
+        NavigationLink { SharePictureView(year: o.year, month: o.month ?? 12, startsWithYear: o.month == nil) } label: {
+            ListRow(title: o.title, detail: o.detail, systemImage: "square.and.arrow.up") {
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Pal.tx4)
+            }
+            .card(padding: Space.s12)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("picture-ready")
     }
 
     private func note(_ text: String) -> some View {

@@ -1,13 +1,16 @@
 package com.arunprakashg.pitwall.flows
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.account.Account
 import com.arunprakashg.pitwall.account.Accounts
@@ -171,7 +174,38 @@ class GroupsFlowTest {
         rule.onNodeWithTag("invite-qr").assertIsEnabled()
     }
 
-    @Test fun invites_are_links_only_and_report_and_block_go_through() {
+    @Test fun a_lead_reads_out_a_code_and_a_rider_types_it() {
+        signIn()
+        val id = runBlocking { Api(url!!, { token }).createGroup("Tea stop", "").getString("id") }
+        var joining by mutableStateOf(false)
+        var opened by mutableStateOf<String?>(null)
+        rule.setContent { PitwallTheme { if (joining) GroupsScreen(onBack = {}, onOpenGroup = { opened = it }) else GroupDetailScreen(id, onBack = {}, onOpenLive = {}) } }
+        waitFor("invite-code-new")
+        rule.onNodeWithTag("invite-code-new").scrollTap()
+        waitFor("invite-code")
+        val code = rule.onNodeWithTag("invite-code").fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        assertTrue(code, Regex("[2-9B-Z]{3}-[2-9B-Z]{3}").matches(code))
+        rule.onNodeWithContentDescription(code.replace("-", "").toList().chunked(3).joinToString { it.joinToString(" ") }).assertExists()
+        rule.onNodeWithTag("invite-code-done").scrollTap()
+        rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("invite-code-sheet")).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("invite-code-new").assertIsEnabled()
+
+        // On the other rider's phone: a slip first, then the code as they'd type it.
+        Account(freshApp.context).apply { userId = "e2e-2"; displayName = "Second"; token = token2 }
+        joining = true
+        waitFor("join-open")
+        rule.onNodeWithTag("join-open").scrollTap()
+        rule.onNodeWithTag("join-link").performTextInput(if (code == "222-222") "333333" else "222222")
+        rule.onNodeWithTag("join-go").scrollTap()
+        waitFor("groups-error")
+        rule.onNodeWithTag("groups-error").assertTextEquals("That link or code doesn't work. Check it, or ask for a new one.")
+        rule.onNodeWithTag("join-link").performTextReplacement(code.replace("-", "").lowercase())
+        rule.onNodeWithTag("join-go").scrollTap()
+        rule.waitUntil(15_000) { opened != null }
+        assertEquals(id, opened)
+    }
+
+    @Test fun report_and_block_go_through() {
         signIn()
         val me = Api(url!!, { token })
         val other = Api(url, { token2 })

@@ -106,6 +106,8 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
     // The invite link on show as a QR code. Kept when the phone is turned, which it will be while it's held up.
     var qr by rememberSaveable { mutableStateOf<String?>(null) }
     var makingQr by remember { mutableStateOf(false) }
+    var code by rememberSaveable { mutableStateOf<String?>(null) }
+    var makingCode by remember { mutableStateOf(false) }
 
     fun act(done: String? = null, block: suspend () -> Unit) {
         scope.launch { runCatching { block(); said = done; error = null; reload++ }.onFailure { error = it.say(); said = null } }
@@ -289,7 +291,7 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
 
         if (manager) {
             SectionHeader("INVITE")
-            Note("Riders join with a link or by scanning a QR code. Each one works for 30 days.")
+            Note("Riders join with a link, a QR code or a short code you read out. Links and QR codes work for 30 days, a short code for 24 hours.")
             Spacer(Modifier.height(6.dp))
             PillButton("Share a link", {
                 scope.launch {
@@ -308,10 +310,19 @@ fun GroupDetailScreen(id: String, onBack: () -> Unit, onOpenLive: (String) -> Un
                 }
             }, Modifier.fillMaxWidth().testTag("invite-qr"), style = PillStyle.Secondary, enabled = !makingQr)
             Spacer(Modifier.height(8.dp))
-            PillButton("Turn off old links", { act("Old links no longer work") { api.revokeLinks(id) } }, Modifier.fillMaxWidth().testTag("invite-revoke"), style = PillStyle.Secondary)
+            PillButton("Get a code to read out", {
+                makingCode = true
+                scope.launch {
+                    runCatching { code = api.newCode(id).getString("code") }.onFailure { error = it.say() }
+                    makingCode = false
+                }
+            }, Modifier.fillMaxWidth().testTag("invite-code-new"), style = PillStyle.Secondary, enabled = !makingCode)
+            Spacer(Modifier.height(8.dp))
+            PillButton("Turn off old invites", { act("Old links and codes no longer work") { api.revokeLinks(id) } }, Modifier.fillMaxWidth().testTag("invite-revoke"), style = PillStyle.Secondary)
         }
 
         qr?.let { link -> remember(link) { QrCode.of(link) } }?.let { InviteQrSheet(title0, it, onDismiss = { qr = null }) }
+        code?.let { JoinCodeSheet(title0, it, onDismiss = { code = null }) }
 
         SectionHeader("THIS GROUP")
         if (reporting == "group") ReportBox(reason, { reason = it }, onCancel = { reporting = null }) {

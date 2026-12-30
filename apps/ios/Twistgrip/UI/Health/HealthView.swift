@@ -2,8 +2,8 @@ import SwiftUI
 import TwistgripProtocol
 import TwistgripRides
 
-/// What the cluster reports about the bike's health, decoded as it is. Nothing is guessed: a value the bike hasn't
-/// sent shows as missing.
+/// What the cluster reports about the bike's health, decoded as it is, and the service and chain the rider logs.
+/// Nothing is guessed: a value the bike hasn't sent shows as missing.
 struct HealthView: View {
     @Environment(BikeModel.self) private var bike
 
@@ -15,23 +15,42 @@ struct HealthView: View {
         let detail: String
     }
 
+    /// Held here, not on the cards: the chain's moves up the page once a lube is due.
+    private enum Sheet: String, Identifiable {
+        case lube, every, service
+        var id: String { rawValue }
+    }
+
+    @State private var sheet: Sheet?
+    @State private var openPast = false
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
             let live = bike.isLive(at: ctx.date)
             let checks = checks(bike.telemetry, live: live)
             let good = checks.filter { $0.ok == true }.count
             let bad = checks.filter { $0.ok == false }.count
+            let hasChain = bike.scooter == nil   // a scooter has a belt
+            // Due, it comes first: that is what its alert opens.
+            let chainDue = hasChain && bike.upkeep.care.chainCare(bike.upkeep.odo?.km) == .due
             ScrollView {
                 VStack(alignment: .leading, spacing: Space.s20) {
-                    ScreenHeader(title: "Bike health", subtitle: "Decoded from what the cluster reports.")
+                    ScreenHeader(title: "Bike health", subtitle: "What the bike reports, and what you log.")
                     summary(good: good, bad: bad, of: checks.count, live: live, at: bike.lastFrameAt)
+                    if chainDue { chain }
                     TyresCard(now: ctx.date)
-                    ForEach(checks) { c in card(c) }
-                    if bike.scooter != nil {
-                        Text("Your scooter sends nothing about its engine light, sensors, temperature or service, so they aren't here.")
+                    ForEach(checks.filter { $0.id != Self.service }) { c in card(c) }
+                    ServiceCard(flag: live ? bike.telemetry.value(Field.serviceDue) : nil) { sheet = .service }
+                    if hasChain, !chainDue { chain }
+                    if let from = countedFrom {
+                        CareNote("With the bike switched off, the distance is from the last time it was connected: \(Tyre.when(from)).")
+                    }
+                    if !hasChain {
+                        Text("Your scooter sends nothing about its engine light, sensors or temperature, so they aren't here.")
                             .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, Space.s4)
                     }
+                    DocumentsSection()
                 }
                 .padding(.horizontal, Space.s20)
                 .pageEnd()
@@ -41,15 +60,46 @@ struct HealthView: View {
         .background(Pal.bg0)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $openPast) { PastLubesView() }
+        .sheet(item: $sheet) { s in
+            let care = bike.upkeep.care, odo = bike.upkeep.odo, key = bike.bikes.active?.key
+            switch s {
+            case .lube: LubeSheet(old: nil, odo: odo, everyKm: care.lubeEveryKm, bikeKey: key)
+            case .every: LubeEverySheet(everyKm: care.lubeEveryKm, bikeKey: key)
+            case .service: ServiceSheet(odo: odo, everyKm: care.serviceEveryKm, bikeKey: key)
+            }
+        }
+        // What was being logged was for the other bike.
+        .onChange(of: bike.bikes.active?.key) { sheet = nil }
+    }
+
+    private var chain: some View {
+        ChainCard(onLog: { sheet = .lube }, onEvery: { sheet = .every }, onPast: { openPast = true })
+    }
+
+    /// When the bike last gave the odometer, if something is counted from it and the bike is off.
+    private var countedFrom: Date? {
+        let care = bike.upkeep.care
+        guard bike.source != .bike, care.serviceKm != nil || (bike.scooter == nil && care.lastLube != nil) else { return nil }
+        return bike.upkeep.odo?.at
+    }
+
+    private static let service = "Service"
+
+    /// Fine, or due, by the cluster's reminder or the distance the rider logged. The demo's flag says nothing about
+    /// the rider's own service, nor the rider's odometer about the demo.
+    private func serviceCheck(_ flag: Int?, live: Bool) -> Check {
+        let toGo = live && bike.source == .bike ? bike.upkeep.odo.flatMap { bike.upkeep.care.serviceToGoKm($0.km) } : nil
+        let due = (flag ?? 0) != 0 || (toGo.map { $0 <= 0 } ?? false)
+        return Check(id: Self.service, ok: due ? false : flag == nil && toGo == nil ? nil : true, value: nil, unit: "", detail: "")
     }
 
     private func checks(_ t: Telemetry, live: Bool) -> [Check] {
         func v(_ f: Int) -> Int? { live ? t.value(f) : nil }
         let battery = v(Field.batteryV)
-        if bike.scooter != nil { return [batteryCheck(battery, engineOn: (v(Field.rpm) ?? 0) > 0)] }
+        if bike.scooter != nil { return [batteryCheck(battery, engineOn: (v(Field.rpm) ?? 0) > 0), serviceCheck(nil, live: live)] }
         let mil = v(Field.mil)
         let faults = v(Field.sensorFaults)
-        let service = v(Field.serviceDue)
         let temp = live ? t.engineTempC : nil
         return [
             batteryCheck(battery, engineOn: (v(Field.rpm) ?? 0) > 0),
@@ -57,8 +107,7 @@ struct HealthView: View {
                   detail: mil == nil ? "No reading yet." : mil == 0 ? "The cluster reports no engine fault." : "The cluster reports the engine light on. Have the bike checked."),
             Check(id: "Sensors", ok: faults.map { $0 == 0 }, value: faults.map { $0 == 0 ? "Normal" : "Fault" }, unit: "",
                   detail: faults == nil ? "No reading yet." : faults == 0 ? "No sensor faults reported." : "The cluster reports a fault: \(SensorFaults.words(faults!))."),
-            Check(id: "Service", ok: service.map { $0 == 0 }, value: service.map { $0 == 0 ? "Not due" : "Due" }, unit: "",
-                  detail: service == nil ? "No reading yet." : service == 0 ? "The cluster isn't asking for a service." : "The cluster shows a service reminder."),
+            serviceCheck(v(Field.serviceDue), live: live),
             Check(id: "Temperature", ok: temp.map { $0 <= 105 }, value: temp.map(String.init), unit: "°C",
                   detail: temp == nil ? "No reading yet." : "Coolant temperature, read with a +\(EngineTemp.offset) °C offset."),
         ]

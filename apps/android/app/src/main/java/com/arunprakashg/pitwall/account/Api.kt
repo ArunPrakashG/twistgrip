@@ -71,6 +71,7 @@ class Api(private val base: String, private val token: () -> String?, private va
     suspend fun putAvatar(id: String, image: ByteArray) { send("PUT", "/groups/$id/avatar", image.toRequestBody(bytes)) }
     suspend fun avatar(id: String): ByteArray = send("GET", "/groups/$id/avatar", null)
     suspend fun newLink(id: String): JSONObject = call("POST", "/groups/$id/link")
+    suspend fun newCode(id: String): JSONObject = call("POST", "/groups/$id/code")
     suspend fun revokeLinks(id: String) { call("DELETE", "/groups/$id/link") }
     suspend fun previewLink(token: String): JSONObject = call("GET", "/join/$token")
     suspend fun joinLink(token: String): JSONObject = call("POST", "/join/$token")

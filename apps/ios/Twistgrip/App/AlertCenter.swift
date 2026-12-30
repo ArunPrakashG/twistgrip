@@ -19,6 +19,7 @@ enum AlertPrefs {
     static let tyre = "alert_tyre"
     static let tyreLowPsi = "tyre_low_psi"
     static let walkedAway = "alert_walked_away"
+    static let service = "alert_service"
 
     static func load(_ d: UserDefaults = .standard) -> AlertSettings {
         func on(_ k: String) -> Bool { d.object(forKey: k) as? Bool ?? true }
@@ -35,6 +36,7 @@ enum AlertPrefs {
         s.tyre = on(tyre)
         s.tyreLowPsi = d.object(forKey: tyreLowPsi) as? Int ?? s.tyreLowPsi
         s.walkedAway = on(walkedAway)
+        s.service = on(service)
         return s
     }
 }
@@ -55,12 +57,27 @@ final class AlertCenter {
     private var walkedAlert: AlertEvent?
     private var askedForNotifications = false
     private var prefsObserver: NSObjectProtocol?
+    /// A tap on a chain or service reminder asked for Bike health. The app clears it once it has gone there.
+    var openHealth = false
+    /// A tap on a document's reminder, or on its "Remind me in a week".
+    var onDocument: ((_ id: String, _ again: Bool) -> Void)?
 
     init(context: ModelContext, bike: BikeModel, recorder: Recorder) {
         self.context = context
         self.bike = bike
         self.recorder = recorder
+        presenter.onAnswer = { [weak self] in self?.answered($0, kind: $1) }
+        presenter.onDocument = { [weak self] in self?.onDocument?($0, $1) }
         UNUserNotificationCenter.current().delegate = presenter
+        // Every kind of notification with a button has to be in this one call: the next call replaces it.
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: AlertKind.chainLube.rawValue, actions: [
+                UNNotificationAction(identifier: Self.lubed, title: "Lubed it"),
+                UNNotificationAction(identifier: Self.lubeAgain, title: "Remind me in \(Upkeep.km(Upkeep.againKm))"),
+            ], intentIdentifiers: []),
+            UNNotificationCategory(identifier: DocumentStore.againCategory,
+                                   actions: [UNNotificationAction(identifier: DocumentStore.again, title: "Remind me in a week")], intentIdentifiers: []),
+        ])
         bike.addTelemetryListener { [weak self] t, now, _ in self?.onFrame(t, now) }
         bike.onLinkLost = { [weak self] in self?.onLinkLost() }
         prefsObserver = NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -75,10 +92,13 @@ final class AlertCenter {
 
     /// Asked the first time the real bike streams, so the rider sees why. Also from the alert settings.
     func requestNotifications() {
-        Task {
-            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-            await refreshNotifications()
-        }
+        Task { await askForNotifications() }
+    }
+
+    /// Comes back once the rider has answered. iOS asks only once, and answers for them after that.
+    func askForNotifications() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        await refreshNotifications()
     }
 
     /// For what's worth nothing without notifications, such as a group ride.
@@ -115,6 +135,29 @@ final class AlertCenter {
             }
         }
         for a in watch.onFrame(t, nowMs: ms, fromBike: fromBike, settings: settings) { log(a, demo: !fromBike) }
+        // Counted on the bike's own odometer, so the demo never uses up a reminder.
+        if fromBike, settings.service, let odo = t.odoKm {
+            for a in bike.upkeep.reminders(at: odo, now: now, hasChain: bike.scooter == nil) { log(a, demo: false) }
+        }
+    }
+
+    // MARK: The chain reminder's buttons
+
+    private static let lubed = "lubed", lubeAgain = "lube_again"
+
+    /// The two buttons work without opening the app. A tap on the reminder itself opens Bike health.
+    private func answered(_ action: String, kind: String) {
+        switch action {
+        case Self.lubed: bike.upkeep.lubedNow()
+        case Self.lubeAgain: bike.upkeep.remindLubeAgain()
+        case UNNotificationDefaultActionIdentifier where [AlertKind.chainLube, .service].map(\.rawValue).contains(kind): openHealth = true
+        default: break
+        }
+    }
+
+    /// Takes a reminder off the lock screen once it no longer holds.
+    static func clear(_ kind: AlertKind) {
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: ["alert-\(kind.rawValue)"])
     }
 
     private func onLinkLost() {
@@ -138,6 +181,7 @@ final class AlertCenter {
         c.title = a.title
         c.body = a.detail
         c.sound = .default
+        c.categoryIdentifier = a.kind.rawValue
         // One per kind, so a repeat replaces the last rather than stacking.
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "alert-\(a.kind.rawValue)", content: c, trigger: nil))
     }
@@ -149,6 +193,25 @@ final class AlertCenter {
 private final class NotificationPresenter: NSObject, UNUserNotificationCenterDelegate {
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
         -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
+
+    /// Which button, or the notification itself, and the kind of alert it was on.
+    @MainActor var onAnswer: ((_ action: String, _ kind: String) -> Void)?
+    @MainActor var onDocument: ((_ id: String, _ again: Bool) -> Void)?
+
+    /// Not the async form of this call: that one can answer iOS off the main thread, and the app then stops when the tap opened it.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
+        let content = response.notification.request.content
+        let action = response.actionIdentifier, kind = content.categoryIdentifier, document = content.userInfo[DocumentStore.idKey] as? String
+        Task { @MainActor in
+            if let document {
+                if action == DocumentStore.again || action == UNNotificationDefaultActionIdentifier { onDocument?(document, action == DocumentStore.again) }
+            } else {
+                onAnswer?(action, kind)
+            }
+            done()
+        }
+    }
 }
 
 /// Names and descriptions for the alert settings, in Android's order and words.
@@ -168,6 +231,7 @@ struct AlertRule: Identifiable {
         .init(kind: .batteryLow, name: "Weak battery", desc: "Not charging, or 11\u{00A0}V or less for 15\u{00A0}s, engine off", cluster: false, key: AlertPrefs.battery),
         .init(kind: .engineHot, name: "Engine hot", desc: "105\u{00A0}°C or more for 20\u{00A0}s", cluster: false, key: AlertPrefs.engine),
         .init(kind: .tyreLow, name: "Low tyre pressure", desc: "On a bike with tyre sensors, while you ride", cluster: false, key: AlertPrefs.tyre),
+        .init(kind: .service, name: "Service due", desc: "1,500\u{00A0}km before it's due, and when the chain needs lube", cluster: false, key: AlertPrefs.service),
         .init(kind: .overspeed, name: "Over speed", desc: "Logged when you pass the cluster's own limit", cluster: true, key: nil),
         .init(kind: .mil, name: "Engine light", desc: "When it stays on with the engine running", cluster: true, key: AlertPrefs.mil),
         .init(kind: .sensor, name: "Sensor faults", desc: "The cluster flags a sensor", cluster: true, key: nil),
@@ -185,6 +249,8 @@ struct AlertRule: Identifiable {
         case .overspeed: return "speedometer"
         case .mil: return "engine.combustion"
         case .sensor: return "sensor"
+        case .service: return "wrench.and.screwdriver"
+        case .chainLube: return "drop"
         default: return "bell"
         }
     }

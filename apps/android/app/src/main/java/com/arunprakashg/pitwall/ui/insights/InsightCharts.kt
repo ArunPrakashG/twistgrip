@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.designsystem.Pitwall
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -191,7 +192,7 @@ internal fun MonthLine(values: List<Double?>, labels: List<String>, usual: Doubl
     Canvas(modifier.fillMaxWidth().height(92.dp + foot)) {
         val shown = values.filterNotNull() + usual
         // Months much alike stay a level line in the middle, not a jagged one.
-        val spread = shown.max() - shown.min(); val range = spread.coerceAtLeast(shown.max() * 0.04 + 0.1)
+        val spread = shown.max() - shown.min(); val range = spread.coerceAtLeast(shown.max() / 5 + 0.1)
         val low = shown.min() - (range - spread) / 2
         val bottom = 76.dp.toPx(); val top = 26.dp.toPx(); val edge = 16.dp.toPx()
         fun x(i: Int) = edge + (size.width - edge * 2) * i / values.lastIndex.coerceAtLeast(1)
@@ -261,9 +262,10 @@ internal fun ScoreArc(score: Int?, last: Int?, lastName: String, modifier: Modif
     val c = Pitwall.colors
     val ink = rememberInk()
     Canvas(modifier) {
-        // Drawn for 300 by 196 and scaled to what there is.
-        val u = size.width / 300f
-        val mid = Offset(150 * u, 128 * u); val r = 112 * u; val w = 16 * u
+        // Drawn for 300 by 196 and scaled to what there is, a little smaller when large text needs the room beside it.
+        val name = ink.measurer.measure(lastName, ink.label, softWrap = false, maxLines = 1).size
+        val u = minOf(size.width / 300f, (size.width / 2 - name.width) / 130)
+        val mid = Offset(size.width / 2, 128 * size.width / 300); val r = 112 * u; val w = 16 * u
         fun at(v: Float) = 150f + 240f * v / 100f
         fun on(radius: Float, v: Float) = Math.toRadians(at(v).toDouble()).let { Offset(mid.x + (radius * cos(it)).toFloat(), mid.y + (radius * sin(it)).toFloat()) }
         val box = Size(r * 2, r * 2); val tl = Offset(mid.x - r, mid.y - r)
@@ -273,12 +275,10 @@ internal fun ScoreArc(score: Int?, last: Int?, lastName: String, modifier: Modif
         if (last != null) {
             val a = on(r - 11 * u, last.toFloat()); val b = on(r + 13 * u, last.toFloat())
             drawLine(c.bg1, a, b, 7 * u); drawLine(c.text1, a, b, 3 * u, StrokeCap.Round)
-            // Near either end of the arc the name goes beside the notch, clear of the figures underneath.
-            val name = on(r + 28 * u, last.toFloat()); val lowest = size.height - 14.sp.toPx()
-            val y = name.y - 6.sp.toPx()
-            if (y <= lowest) write(ink, lastName, name.x, y)
-            else if (last > 50) write(ink, lastName, b.x + 5 * u, minOf(b.y - 6.sp.toPx(), lowest), 0f)
-            else write(ink, lastName, b.x - 5 * u, minOf(b.y - 6.sp.toPx(), lowest), 1f)
+            // Just past the notch, whichever way it points, and clear of the figures underneath.
+            val turn = Math.toRadians(at(last.toFloat()).toDouble())
+            val beside = on(r + 18 * u + ((name.width * abs(cos(turn)) + name.height * abs(sin(turn))) / 2).toFloat(), last.toFloat())
+            write(ink, lastName, beside.x, minOf(beside.y - name.height / 2f, size.height - 14.sp.toPx()))
         }
     }
 }

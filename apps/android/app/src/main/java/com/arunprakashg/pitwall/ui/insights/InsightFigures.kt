@@ -85,7 +85,14 @@ class InsightFigures(
         val topRpm: Int?,
         val highRevS: Long,
         val coldS: Long,
-    )
+        val curve: Curve?,
+    ) {
+        /**
+         * A usual warm-up, and the longest start that never got there. Each point is minutes from the start and how
+         * much of the way to warm; either line is empty when no start was like that.
+         */
+        class Curve(val warmed: List<Pair<Float, Float>>, val cold: List<Pair<Float, Float>>)
+    }
 
     class Hills(
         val climbM: Int,
@@ -206,12 +213,13 @@ class InsightFigures(
             var ended = 0
             val minutes = ArrayList<Double>()
             val cold = ArrayList<FigureSums.Step>()
+            val warmedUp = ArrayList<FigureSums.WarmUp>(); val gaveUp = ArrayList<FigureSums.WarmUp>()
             for (w in all.flatMap { it.warmUps }) {
                 if (w.startRaw > warm - COLD_BELOW || w.steps.last().atMs < MIN_START_MS) continue
                 val warmed = w.steps.firstOrNull { it.raw >= warm }
                 // The phone lost the bike while it was warming up: nobody saw when it got there, or whether it did.
                 if (w.silentFromMs != null && (warmed == null || warmed.atMs > w.silentFromMs)) continue
-                if (warmed == null) ended++ else minutes += warmed.atMs / 60_000.0
+                if (warmed == null) { ended++; gaveUp += w } else { minutes += warmed.atMs / 60_000.0; warmedUp += w }
                 cold += warmed ?: w.steps.last()
             }
             if (cold.size < MIN_COLD_STARTS) return Figure.NotYet(Need.COLD_STARTS, cold.size, MIN_COLD_STARTS)
@@ -220,9 +228,19 @@ class InsightFigures(
                 ColdEngine(
                     cold.size, ended, if (minutes.size >= MIN_WARMED) Usual.middle(minutes) else null,
                     if (held > 0) Math.round(cold.sumOf { it.rpmMs }.toDouble() / held / 100).toInt() * 100 else null,
-                    cold.maxOf { it.topRpm }.takeIf { it > 0 }, cold.sumOf { it.highMs } / 1000, held / 1000,
+                    cold.maxOf { it.topRpm }.takeIf { it > 0 }, cold.sumOf { it.highMs } / 1000, held / 1000, curve(warm, warmedUp, gaveUp),
                 ),
             )
+        }
+
+        private fun curve(warm: Double, warmedUp: List<FigureSums.WarmUp>, gaveUp: List<FigureSums.WarmUp>): ColdEngine.Curve? {
+            fun toWarm(w: FigureSums.WarmUp) = w.steps.indexOfFirst { it.raw >= warm }
+            val usual = warmedUp.sortedBy { it.steps[toWarm(it)].atMs }.let { it.getOrNull(it.size / 2) }
+            val longest = gaveUp.maxByOrNull { it.steps.last().atMs }
+            val from = listOfNotNull(usual, longest).minOfOrNull { it.startRaw } ?: return null
+            fun line(w: FigureSums.WarmUp?, steps: List<FigureSums.Step>) =
+                if (w == null) emptyList() else steps.map { it.atMs / 60_000f to ((it.raw - from) / (warm - from)).toFloat().coerceIn(0f, 1f) }
+            return ColdEngine.Curve(line(usual, usual?.let { it.steps.take(toWarm(it) + 1) }.orEmpty()), line(longest, longest?.steps.orEmpty()))
         }
 
         private fun hills(all: List<Pair<Ride, FigureSums>>): Figure<Hills> {
@@ -232,7 +250,12 @@ class InsightFigures(
             return Figure.Known(
                 Hills(
                     Math.round(all.sumOf { it.second.climbM }).toInt(), Math.round(all.sumOf { it.second.descentM }).toInt(), km,
-                    top?.let { (r, f) -> Hills.Highest(r.id, f.highestAtMs, Math.round(f.highestM!!).toInt(), Math.round(f.highestM - f.lowestM!!).toInt()) },
+                    top?.let { (r, f) ->
+                        // The climb leaves out what is under one step at the top; the same hill shouldn't have two heights.
+                        val range = f.highestM!! - f.lowestM!!
+                        val rise = if (range - f.climbM in 0.0..FigureSums.HILL_M) f.climbM else range
+                        Hills.Highest(r.id, f.highestAtMs, Math.round(f.highestM).toInt(), Math.round(rise).toInt())
+                    },
                 ),
             )
         }

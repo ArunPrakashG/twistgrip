@@ -22,6 +22,8 @@ class NewRoads(
     val routedKm: Double,
     /** New kilometres of each ride that had any. */
     val byRide: Map<Long, Double>,
+    /** Where along those rides, as pairs of metres from the start: see [RoadStore.sketch]. */
+    internal val stretches: Map<Long, FloatArray>,
 ) {
     val pct: Int get() = if (routedKm > 0) Math.round(newKm * 100 / routedKm).toInt() else 0
 
@@ -38,9 +40,15 @@ class NewRoads(
             val mine = month.mapNotNull { r -> found[r.id]?.let { r.id to it } }
             val routed = mine.sumOf { it.second.routedM } / 1000
             if (routed <= 0) return Figure.NotYet(Need.THIS_MONTH, 0, 1)
-            return Figure.Known(NewRoads(mine.sumOf { it.second.newM } / 1000, routed, mine.filter { it.second.newM > 0 }.associate { (id, f) -> id to f.newM / 1000 }))
+            return Figure.Known(NewRoads(mine.sumOf { it.second.newM } / 1000, routed, mine.filter { it.second.newM > 0 }.associate { (id, f) -> id to f.newM / 1000 }, mine.associate { (id, f) -> id to f.newAt }))
         }
     }
+}
+
+/** A ride's route in metres from its top left corner, cut where it goes on to a new road or off it. */
+internal class RoadSketch(val parts: List<Part>, val widthM: Float, val heightM: Float) {
+    /** [xy] is x and y in turn. */
+    class Part(val new: Boolean, val xy: FloatArray)
 }
 
 /**
@@ -92,7 +100,7 @@ private class RoadMap {
  * ridden so far are kept, and a new ride is only checked against them.
  */
 internal object RoadStore {
-    private const val VERSION = 1
+    private const val VERSION = 2
     private const val CELL_M = 50.0
     /** The line is measured in steps this long. In shorter ones each fix's error of a few metres would add to the distance. */
     private const val STEP_M = 40.0
@@ -103,7 +111,8 @@ internal object RoadStore {
     /** Saved this often while catching up, so stopping halfway loses little. */
     private const val SAVE_EVERY = 100
 
-    class Found(val newM: Double, val routedM: Double)
+    /** [newAt] is where each new stretch starts and ends, in metres of route from the start. */
+    class Found(val newM: Double, val routedM: Double, val newAt: FloatArray = FloatArray(0))
     private class Done(val id: Long, val stamp: Long, val found: Found)
 
     private val lock = Mutex()
@@ -124,7 +133,7 @@ internal object RoadStore {
             val f = file(context)
             if (f.exists()) DataInputStream(f.inputStream().buffered()).use { from ->
                 if (from.readInt() != VERSION) return@use
-                val kept = List(from.readInt()) { Done(from.readLong(), from.readLong(), Found(from.readDouble(), from.readDouble())) }
+                val kept = List(from.readInt()) { Done(from.readLong(), from.readLong(), Found(from.readDouble(), from.readDouble(), FloatArray(from.readInt()) { from.readFloat() })) }
                 if (!fits(kept)) return@use
                 // Nothing new to check: the squares can stay on disk.
                 if (kept.size < order.size) repeat(from.readInt()) { map.put(from.readLong(), from.readLong()) }
@@ -153,7 +162,7 @@ internal object RoadStore {
             DataOutputStream(part.outputStream().buffered()).use { out ->
                 out.writeInt(VERSION)
                 out.writeInt(done.size)
-                for (d in done) { out.writeLong(d.id); out.writeLong(d.stamp); out.writeDouble(d.found.newM); out.writeDouble(d.found.routedM) }
+                for (d in done) { out.writeLong(d.id); out.writeLong(d.stamp); out.writeDouble(d.found.newM); out.writeDouble(d.found.routedM); out.writeInt(d.found.newAt.size); d.found.newAt.forEach(out::writeFloat) }
                 out.writeInt(map.size)
                 map.each { key, mask -> out.writeLong(key); out.writeLong(mask) }
             }
@@ -165,6 +174,7 @@ internal object RoadStore {
     private fun ride(line: List<Fix>, map: RoadMap): Found {
         if (line.size < 2) return Found(0.0, 0.0)
         var new = 0.0; var routed = 0.0
+        val newAt = ArrayList<Float>()
         /** When this ride was first in each square, in metres from its start. */
         val mine = HashMap<Long, Double>()
         fun key(x: Int, y: Int) = (y.toLong() shl 32) or (x.toLong() and 0xffffffffL)
@@ -177,7 +187,11 @@ internal object RoadStore {
             if (m <= LOST_M) {
                 // The road is judged at its middle, against the squares around it, since a GPS fix can be a lane or two off.
                 square((at.lat + next.lat) / 2, (at.lon + next.lon) / 2) { x, y ->
-                    if (!near(x, y) { a, b -> map.has(a, b) } && !near(x, y) { a, b -> mine[key(a, b)]?.let { routed - it >= AGAIN_M } == true }) new += m
+                    if (!near(x, y) { a, b -> map.has(a, b) } && !near(x, y) { a, b -> mine[key(a, b)]?.let { routed - it >= AGAIN_M } == true }) {
+                        new += m
+                        if (newAt.isNotEmpty() && newAt.last() == routed.toFloat()) newAt.removeAt(newAt.lastIndex) else newAt += routed.toFloat()
+                        newAt += (routed + m).toFloat()
+                    }
                 }
                 routed += m
                 val parts = (m / (CELL_M / 2)).toInt()
@@ -187,7 +201,45 @@ internal object RoadStore {
             at = next
         }
         for (k in mine.keys) map.add(k.toInt(), (k shr 32).toInt())
-        return Found(new, routed)
+        return Found(new, routed, newAt.toFloatArray())
+    }
+
+    /** A ride's route to draw, its new stretches apart from the rest, stepping along it as [ride] did. */
+    suspend fun sketch(context: Context, rideId: Long, newAt: FloatArray): RoadSketch? {
+        val line = PitwallDb.get(context).rides().line(rideId)
+        if (line.size < 2) return null
+        val origin = line.first()
+        val across = 111_320.0 * cos(Math.toRadians(origin.lat))
+        var left = 0f; var right = 0f; var top = 0f; var bottom = 0f
+        val parts = ArrayList<RoadSketch.Part>()
+        var isNew = false
+        val xy = ArrayList<Float>()
+        fun point(f: Fix) {
+            val x = ((f.lon - origin.lon) * across).toFloat(); val y = ((origin.lat - f.lat) * 111_320.0).toFloat()
+            xy += x; xy += y
+            left = minOf(left, x); right = maxOf(right, x); top = minOf(top, y); bottom = maxOf(bottom, y)
+        }
+        fun close() { if (xy.size >= 4) parts += RoadSketch.Part(isNew, xy.toFloatArray()); xy.clear() }
+        var routed = 0.0
+        var k = 0
+        var at = origin
+        for (next in line) {
+            val m = Places.km(at.lat, at.lon, next.lat, next.lon) * 1000
+            if (m < STEP_M) continue
+            if (m <= LOST_M) {
+                val middle = routed + m / 2
+                while (k + 1 < newAt.size && newAt[k + 1] < middle) k += 2
+                val now = k + 1 < newAt.size && newAt[k] <= middle
+                if (now != isNew || xy.isEmpty()) { close(); isNew = now; point(at) }
+                point(next)
+                routed += m
+            } else close()
+            at = next
+        }
+        close()
+        if (parts.isEmpty()) return null
+        for (p in parts) for (i in p.xy.indices step 2) { p.xy[i] -= left; p.xy[i + 1] -= top }
+        return RoadSketch(parts, right - left, bottom - top)
     }
 
     private inline fun near(x: Int, y: Int, test: (Int, Int) -> Boolean): Boolean {

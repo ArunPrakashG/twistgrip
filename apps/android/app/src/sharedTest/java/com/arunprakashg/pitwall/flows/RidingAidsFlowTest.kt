@@ -157,8 +157,8 @@ class RidingAidsFlowTest {
 
         rule.tab("Insights").performClick()   // the month's economy moved here from the Garage's Fuel card (#54)
         // The month is added up off the main thread, so the figure comes a moment after the screen.
-        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("3.3 litres per 100 kilometres in $month")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithContentDescription("3.3 litres per 100 kilometres in $month").performScrollTo().assertExists()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("insight-economy") and hasContentDescription("3.3 litres per 100 kilometres", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasTestTag("insight-economy") and hasContentDescription("3.3 litres per 100 kilometres", substring = true)).performScrollTo().assertExists()
 
         // It sticks across a restart, and km/l comes back the same way.
         rule.activityRule.scenario.recreate()
@@ -167,8 +167,8 @@ class RidingAidsFlowTest {
         rule.onNodeWithTag("economy-km/l").scrollTap()
         rule.onNodeWithTag("economy-sub").assertTextEquals("$month: 30.0 km/l")
         rule.tab("Insights").performClick()
-        rule.waitUntil(10_000) { rule.onAllNodes(hasContentDescription("30.0 kilometres per litre in $month")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithContentDescription("30.0 kilometres per litre in $month").performScrollTo().assertExists()
+        rule.waitUntil(10_000) { rule.onAllNodes(hasTestTag("insight-economy") and hasContentDescription("30.0 kilometres per litre", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasTestTag("insight-economy") and hasContentDescription("30.0 kilometres per litre", substring = true)).performScrollTo().assertExists()
     }
 
     @Test fun autoThemeFollowsTheLightOnlyInTheCockpit() {

@@ -66,10 +66,13 @@ Twistgrip is an independent app. It is not made, affiliated with or endorsed by 
 | App Store header | 3840 × 1646 | `appstore/header.png` |
 | App Store search results image | 1920 × 1280 | `appstore/search.png` |
 | Wear OS screenshots (5) | 454 × 454 | `play/wear-01…05-*.png` |
+| GitHub banner | 1920 × 810 | `github/banner.png` |
+| GitHub link preview | 1280 × 640 | `github/social.png` |
+| GitHub screens (4) | 720 × 1280 | `github/screen-*.png` |
 | Instagram carousel (9) | 1080 × 1350 | `instagram/carousel-01…09-*.png` |
 | Instagram story | 1080 × 1920 | `instagram/story.png` |
 
-Screens come from the emulator with demo data (the debug-only showcase seeder), with the status bar, navigation bar and demo banner cropped off. `shots.py` lays out the Play phone screenshots and the feature graphic from seven captures (`garage`, `cockpit`, `ride`, `replay`, `logbook`, `fuel`, `health`): `uv run python store/shots.py <captures dir> <out dir>`. `compose.py` makes the icon, the Wear OS and watch face images and the Instagram set. Both need the Archivo and Martian Mono fonts from `core/designsystem` visible to fontconfig. The boards are in `design/mockups/2026-12-store-listing/`.
+Screens come from the emulator with demo data (the debug-only showcase seeder), with the status bar, navigation bar and demo banner cropped off. `shots.py` lays out the Play phone screenshots and the feature graphic from seven captures (`garage`, `cockpit`, `ride`, `replay`, `logbook`, `fuel`, `health`): `uv run python store/shots.py <captures dir> <out dir>`. `compose.py` makes the icon, the Wear OS and watch face images and the Instagram set. `github.py` makes the pictures for the GitHub page from the same captures. All three need the Archivo and Martian Mono fonts from `core/designsystem` visible to fontconfig. The boards are in `design/mockups/2026-12-store-listing/`.
 
 The App Store images come from the iPhone app instead: Debug-build captures from an iPhone 18 Pro simulator and the iPhone Duo's outer display, with the demo bike, laid out by `appstore.py` in the same style (`uv run python store/appstore.py <iphone dir> <duo dir> <out dir>`; its docstring has the capture commands). The app is iPhone only, so the iPad and Apple Watch slots stay empty.
 

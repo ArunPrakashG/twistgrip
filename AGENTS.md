@@ -4,7 +4,7 @@ Guidance for anyone changing this repository, person or coding agent. `CLAUDE.md
 
 ## What this is
 
-Twistgrip is a free Android app, with a Wear OS app and watch face, for TVS bikes with a Bluetooth cluster. A native iPhone app is being built beside it in `apps/ios`. It reads the cluster over Bluetooth LE and shows a live cockpit, logs rides, tracks fuel and raises alerts. The TVS Apache RTR 310 is the bike it was built and tested on.
+Twistgrip is a free Android app, with a Wear OS app and watch face, for TVS bikes with a Bluetooth cluster. The native iPhone app is in `apps/ios` and on the App Store. Both read the cluster over Bluetooth LE and show a live cockpit, log rides, track fuel and raise alerts. The TVS Apache RTR 310 is the bike it was built and tested on.
 
 **Naming.** The product is Twistgrip. The codename is Pitwall: packages are `com.arunprakashg.pitwall`, the theme is `PitwallTheme`. Don't rename code from Pitwall to Twistgrip; use Twistgrip in anything a rider sees.
 

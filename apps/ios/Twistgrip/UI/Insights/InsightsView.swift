@@ -25,6 +25,8 @@ struct InsightsView: View {
             if model.isNow, let offer = RidePicture.offer(real, today: PictureDay.now, bike: bike.bikes.active?.key ?? "", opened: opened) { offered(offer) }
             if let d = model.data {
                 ScoreHero(data: d, previous: model.before, last: model.last).id("score")
+                GroupLabel(text: "Your bike")
+                BikeCareCard().id("care")
                 if d.rides == 0 {
                     note(model.isNow ? "The rest fills in as you ride." : "No rides in \(InsightText.month(model.month)).")
                 } else {

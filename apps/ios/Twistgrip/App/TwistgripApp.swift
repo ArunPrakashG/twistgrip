@@ -46,7 +46,7 @@ final class AppServices {
         let inMemory = LaunchArgs.has("-uiPreview")
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         do {
-            container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, AlertEvent.self, Bike.self, GroupSession.self, TrailPoint.self,
+            container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, Expense.self, AlertEvent.self, Bike.self, GroupSession.self, TrailPoint.self,
                                            configurations: config)
         } catch {
             fatalError("Could not open the ride store: \(error)")
@@ -74,6 +74,9 @@ final class AppServices {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)
             #if DEBUG
             if LaunchArgs.has("-previewMonths") { DemoMonths.seed(into: container.mainContext) }
+            #endif
+            #if DEBUG
+            DemoCosts.seed(into: container.mainContext)
             #endif
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
             if !LaunchArgs.has("-previewTyres"), !LaunchArgs.has("-previewScooter") { bike.startDemo() }

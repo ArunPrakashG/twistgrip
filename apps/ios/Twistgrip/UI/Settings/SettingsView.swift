@@ -176,7 +176,7 @@ struct SettingsView: View {
 
                 section("Privacy") {
                     ListRow(title: "No tracking",
-                            detail: "Your solo rides, fill-ups, alerts and documents stay on this phone. Only a ride you take with a group is sent, to that group.",
+                            detail: "Your solo rides, fill-ups, expenses, alerts and documents stay on this phone. Only a ride you take with a group is sent, to that group.",
                             systemImage: "hand.raised")
                     divider
                     Link(destination: URL(string: "https://twistgrip.arunprakashg.com/privacy/")!) {
@@ -190,7 +190,7 @@ struct SettingsView: View {
                     }
                     divider
                     Button { confirmWipe = true } label: {
-                        ListRow(title: "Delete all rides, fill-ups and alerts", systemImage: "trash")
+                        ListRow(title: "Delete all rides, costs and alerts", systemImage: "trash")
                     }
                     .foregroundStyle(Pal.red)
                 }
@@ -261,12 +261,13 @@ struct SettingsView: View {
                 Text("Your rides and documents stay. You can pair again any time.")
             }
         }
-        .confirmationDialog("Delete all rides, fill-ups and alerts?", isPresented: $confirmWipe, titleVisibility: .visible) {
+        .confirmationDialog("Delete all rides, costs and alerts?", isPresented: $confirmWipe, titleVisibility: .visible) {
             Button("Delete everything", role: .destructive) {
                 GroupUploads.willDelete((try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.uploadID != nil }))) ?? [])
                 InsightStore.forgetAll()
                 try? context.delete(model: Ride.self)
                 try? context.delete(model: FillUp.self)
+                try? context.delete(model: Expense.self)
                 try? context.delete(model: AlertEvent.self)
                 try? context.save()
                 uploads.kick()

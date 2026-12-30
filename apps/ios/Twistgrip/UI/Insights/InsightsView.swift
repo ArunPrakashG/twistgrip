@@ -28,10 +28,13 @@ struct InsightsView: View {
                 GroupLabel(text: "Your bike")
                 BikeCareCard().id("care")
                 if d.rides == 0 {
+                    if model.efficiency?.isEmpty == false { GroupLabel(text: "Fuel") }
+                    efficiency
                     note(model.isNow ? "The rest fills in as you ride." : "No rides in \(InsightText.month(model.month)).")
                 } else {
                     GroupLabel(text: "Fuel", note: model.trends.isEmpty ? nil : "▲ ▼ against your usual")
                     Tiles(tiles: [economy, speed(d)], model: model).id("fuel")
+                    efficiency
                     GroupLabel(text: "Technique")
                     Tiles(tiles: (geared ? [slowing(d), shift(d)] : []) + [stopping(d), cold], model: model).id("technique")
                     GroupLabel(text: "On the road")
@@ -115,6 +118,15 @@ struct InsightsView: View {
                     delta: Delta(model.trend(.cheapestSpeed), goodUp: nil, unit: "kilometres an hour") { "\(Int($0.rounded()))" },
                     said: "Best economy between \(sweet.fromKmh) and \(sweet.fromKmh + 10) kilometres an hour", page: .economy,
                     chart: bars(BarChart(heights: spread(bands.map(\.kmPerLitre)), feet: feet) { $0 == at ? Pal.volt : Pal.tx2 }))
+    }
+
+    @ViewBuilder private var efficiency: some View {
+        let bikes = model.efficiency ?? []
+        ForEach(Array(bikes.enumerated()), id: \.offset) { i, b in
+            NavigationLink { InsightPageView(page: .efficiency, model: model) } label: { EfficiencyRow(bike: b, named: bikes.count > 1) }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier(i == 0 ? "insight-efficiency" : "insight-efficiency-\(i)")
+        }
     }
 
     // MARK: Technique

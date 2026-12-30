@@ -3,7 +3,7 @@ import TwistgripRides
 
 /// The pages behind Insights' tiles.
 enum InsightPage: String, Hashable, Identifiable {
-    case economy, braking, shifting, engine, climb, roads, breaks, hours
+    case economy, braking, shifting, engine, climb, roads, breaks, hours, efficiency
     var id: String { rawValue }
 
     var title: String {
@@ -16,6 +16,7 @@ enum InsightPage: String, Hashable, Identifiable {
         case .roads: "New roads"
         case .breaks: "Breaks"
         case .hours: "Hours"
+        case .efficiency: "Efficiency"
         }
     }
 }
@@ -25,8 +26,10 @@ struct InsightPageView: View {
     let model: InsightsModel
 
     var body: some View {
-        InsightScaffold(title: page.title, model: model) {
-            if let d = model.data {
+        InsightScaffold(title: page.title, model: model, monthly: page != .efficiency) {
+            if page == .efficiency, let bikes = model.efficiency {
+                EfficiencyPage(bikes: bikes)
+            } else if page != .efficiency, let d = model.data {
                 if d.rides == 0 { Waits(label: page.title, why: "No rides in \(InsightText.month(model.month)).") } else {
                     switch page {
                     case .economy: EconomyPage(model: model, d: d)
@@ -37,6 +40,7 @@ struct InsightPageView: View {
                     case .roads: RoadsPage(model: model)
                     case .breaks: BreaksPage(model: model, d: d)
                     case .hours: HoursPage(model: model, d: d)
+                    case .efficiency: EmptyView()
                     }
                 }
                 Color.clear.frame(height: 1).id("end").accessibilityHidden(true)

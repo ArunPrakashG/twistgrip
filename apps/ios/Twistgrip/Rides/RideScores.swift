@@ -5,10 +5,13 @@ import TwistgripRides
 extension Ride {
     /// The samples as the insights read them.
     var insightSamples: [InsightSample] {
-        sortedSamples.map { s in
+        let sorted = sortedSamples
+        // A shut throttle still reads a few percent, so a ride at 0 throughout is on a bike that doesn't send it.
+        let throttled = sorted.contains { $0.throttlePct > 0 }
+        return sorted.map { s in
             // The recorder keeps 0 for a reading the bike didn't send; a running engine never reads 0 rpm.
             InsightSample(t: s.t, speedKmh: s.speedKmh, rpm: s.rpm > 0 ? s.rpm : nil, gear: s.gear > 0 ? s.gear : nil,
-                          throttlePct: s.throttlePct, brake: s.brake, fuelPct: s.fuelPct, odoKm: s.odoKm,
+                          throttlePct: throttled ? s.throttlePct : nil, brake: s.brake, fuelPct: s.fuelPct, odoKm: s.odoKm,
                           lat: s.lat, lon: s.lon, altM: s.altM, engineTempRaw: s.engineTempRaw)
         }
     }
@@ -22,7 +25,7 @@ extension Ride {
 enum RideScores {
     private static let key = "rideScores"
     /// Raise when `RiderMetrics` or `Eco` works a score out another way, so kept scores are too.
-    private static let version = 1
+    private static let version = 2
 
     /// Scores every ride long enough to judge, reading samples only for rides not scored before. Away from the main thread.
     nonisolated static func all(except recording: PersistentIdentifier?, store: ModelContainer) -> [PersistentIdentifier: Int] {

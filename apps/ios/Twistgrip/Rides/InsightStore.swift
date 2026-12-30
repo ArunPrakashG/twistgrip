@@ -54,7 +54,7 @@ struct RideSummary: Codable, Sendable {
     let gears: GearTime
 
     /// Raise when `RiderMetrics` or `GearTime` works something out another way.
-    private static let version = 1
+    private static let version = 2
 
     static func stamp(_ r: InsightRide) -> String { "\(RideFigures.version).\(version):\(r.stamp)" }
 
@@ -68,6 +68,16 @@ struct RideSummary: Codable, Sendable {
         rider = RiderMetrics.parts(samples, km: r.km)
         gears = GearTime(samples)
     }
+}
+
+/// One bike's efficiency score over the last 90 days, or how far it is from having one.
+struct BikeEfficiency: Sendable, Equatable {
+    let bike: String?
+    let km: Double
+    let rides: Int
+    let score: EfficiencyScore.Overall?
+    /// Whether the score's limits come from riding this model.
+    let tested: Bool
 }
 
 /// What Insights has worked out, in files that stay on this phone and out of its backup: a summary of each ride, each
@@ -106,6 +116,38 @@ enum InsightStore {
         let made = RideSummary(r, samples ?? r.samples())
         if !r.demo { write(made, name) }
         return made
+    }
+
+    // MARK: Efficiency
+
+    private struct Kept: Codable { let stamp: String; let parts: EfficiencyScore.RideParts }
+    private static let efficiencyFile = "efficiency"
+
+    /// The efficiency score of each bike ridden in the last 90 days, the most ridden first. Rides on the demo bike never
+    /// count. `active` is the bike a ride without one belongs to, and `model` says which model a bike is.
+    static func efficiency(_ rides: [InsightRide], active: String?, now: Date = .now, model: (String?) -> String?) -> [BikeEfficiency] {
+        let since = now.addingTimeInterval(-Double(EfficiencyScore.windowDays) * 86_400)
+        let these = rides.filter { !$0.demo && $0.end >= since }
+        // Without the lock: a first look reads 90 days of rides, and deleting one mustn't wait for that. A ride deleted
+        // meanwhile goes from the file with the next look, which the deletion itself starts.
+        let old = read(efficiencyFile, as: [String: Kept].self) ?? [:]
+        var kept: [String: Kept] = [:]
+        for r in these {
+            if Task.isCancelled { return [] }
+            let id = model(r.bike ?? active), stamp = "\(EfficiencyScore.formula):\(r.stamp):\(id ?? "")"
+            if let k = old[r.key], k.stamp == stamp { kept[r.key] = k } else {
+                kept[r.key] = Kept(stamp: stamp, parts: autoreleasepool { EfficiencyScore.parts(r.samples(), EfficiencyScore.limits(id)) })
+            }
+        }
+        // Rides that have left the 90 days or the phone go from the file too.
+        if kept.mapValues(\.stamp) != old.mapValues(\.stamp) { write(kept, efficiencyFile) }
+        return Dictionary(grouping: these) { $0.bike ?? active }.map { bike, list in
+            let km = list.reduce(0) { $0 + $1.km }, parts = list.compactMap { kept[$0.key]?.parts }
+            return BikeEfficiency(bike: bike, km: km, rides: list.count,
+                                  score: EfficiencyScore.enoughRiding(km: km, rides: list.count) ? EfficiencyScore.overall(parts, km: km) : nil,
+                                  tested: EfficiencyScore.limits(model(bike)).tested)
+        }
+        .sorted { $0.km > $1.km }
     }
 
     // MARK: Months
@@ -172,6 +214,7 @@ enum InsightStore {
         let month = "month-\(c.year!)-\(c.month!)-"
         let months = folder.flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) }?.filter { $0.hasPrefix(month) } ?? []
         for name in ["ride-\(Int(start.timeIntervalSince1970 * 1000))", roadsFile] + months { remove(name) }
+        if var kept = read(efficiencyFile, as: [String: Kept].self), kept.removeValue(forKey: String(Int(start.timeIntervalSince1970 * 1000))) != nil { write(kept, efficiencyFile) }
     }
 
     static func forgetAll() {

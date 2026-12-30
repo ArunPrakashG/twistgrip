@@ -12,11 +12,15 @@ final class RiderScoreTests: XCTestCase {
         let smooth, throttle, anticipation, steady, gear_fit, eco, stop_smooth, grip: Int?
     }
 
-    func testTheSharedRideScoresTheSameAsOnAndroid() throws {
+    func sharedRide() throws -> [InsightSample] {
         let blob = try XCTUnwrap(RideBlob.decode(Data(contentsOf: Self.vectors.appendingPathComponent("score-1.tgs"))))
-        let list = blob.map {
+        return blob.map {
             InsightSample(t: Double($0.tMs - blob[0].tMs) / 1000, speedKmh: $0.speedKmh, rpm: $0.rpm, gear: $0.gear, throttlePct: $0.throttlePct, brake: $0.brake)
         }
+    }
+
+    func testTheSharedRideScoresTheSameAsOnAndroid() throws {
+        let list = try sharedRide()
         let m = RiderMetrics.of(list, km: 30)
         let want = try JSONDecoder().decode(Figures.self, from: Data(contentsOf: Self.vectors.appendingPathComponent("score-1.json")))
         XCTAssertEqual(want, Figures(moving_s: m.movingS, hard_brakes: m.hardBrakes, smooth: m.smooth, throttle: m.throttle, anticipation: m.anticipation,
@@ -24,6 +28,32 @@ final class RiderScoreTests: XCTestCase {
         // (69·25 + 64·10 + 100·15 + 65·15 + 92·15 + 66·20 + 89·10) / 110 = 76.6, less 2 hard stops in 30 km, 10 points.
         XCTAssertEqual(m.overall, 67)
         XCTAssertEqual(RiderMetrics.combine([m, m])?.overall, 67, "twice the same riding is the same score")
+    }
+
+    struct Efficiency: Decodable { let moving_s, hard_brakes, five_rides_350_km: Int; let parts: [String: Int] }
+
+    func testTheEfficiencyScoreIsTheSameAsOnAndroidAndTheServer() throws {
+        let want = try JSONDecoder().decode(Efficiency.self, from: Data(contentsOf: Self.vectors.appendingPathComponent("score-1.efficiency.json")))
+        let list = try sharedRide()
+        let ride = EfficiencyScore.parts(list, EfficiencyScore.limits("rtr310"))
+        XCTAssertEqual(ride, .init(parts: want.parts, movingS: want.moving_s, hardBrakes: want.hard_brakes))
+        let five = Array(repeating: ride, count: 5)
+        XCTAssertEqual(EfficiencyScore.overall(five, km: 350)?.score, want.five_rides_350_km)
+        XCTAssertEqual(EfficiencyScore.Part.allCases.reduce(0) { $0 + $1.weight }, 100)
+
+        // A scooter sends no gear, throttle or brake: what is left is judged, and nothing is made up for the rest.
+        let scooter = EfficiencyScore.parts(list.map { InsightSample(t: $0.t, speedKmh: $0.speedKmh, rpm: $0.rpm, gear: nil, throttlePct: nil, brake: nil) }, EfficiencyScore.limits("ntorq"))
+        XCTAssertEqual(Set(scooter.parts.keys), ["eco", "smooth", "steady"])
+        XCTAssertNotNil(EfficiencyScore.overall([scooter], km: 350))
+        XCTAssertFalse(EfficiencyScore.limits("ntorq").tested)
+
+        // Under a minute of riding has no parts, and no score.
+        let short = EfficiencyScore.parts(Array(list.prefix(40)), EfficiencyScore.limits(nil))
+        XCTAssertTrue(short.parts.isEmpty)
+        XCTAssertNil(EfficiencyScore.overall([short], km: 350))
+        XCTAssertFalse(EfficiencyScore.enoughRiding(km: 299, rides: 9))
+        XCTAssertFalse(EfficiencyScore.enoughRiding(km: 900, rides: 4))
+        XCTAssertTrue(EfficiencyScore.enoughRiding(km: 300, rides: 5))
     }
 
     func sample(_ i: Int, _ kmh: Int, _ rpm: Int = 5_000, throttle: Int = 25, gear: Int = 6, brake: Bool = false) -> InsightSample {

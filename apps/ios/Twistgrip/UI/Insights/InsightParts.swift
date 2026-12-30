@@ -334,6 +334,8 @@ struct InsightScaffold<Content: View>: View {
     @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
     let title: String
     let model: InsightsModel
+    /// Off on a page that isn't about one month.
+    var monthly = true
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -344,7 +346,7 @@ struct InsightScaffold<Content: View>: View {
                     layout {
                         Text(title).font(TGFont.heading).foregroundStyle(Pal.tx1).lineLimit(large ? 2 : 1).minimumScaleFactor(0.7)
                             .frame(maxWidth: .infinity, alignment: .leading).accessibilityAddTraits(.isHeader)
-                        MonthPill(model: model)
+                        if monthly { MonthPill(model: model) }
                     }
                     .padding(.bottom, 4)
                     content()
@@ -373,11 +375,13 @@ private struct InsightLoading: ViewModifier {
 
     func body(content: Content) -> some View {
         let recording = recorder.current?.persistentModelID, active = bike.bikes.active?.key, demo = !bike.hasPairedBike
-        let key = "\(model.back)-\(rides.count)-\(recording == nil)-\(active ?? "")-\(demo)"
+        let models = Dictionary(bike.bikes.all.map { ($0.key, $0.modelID) }, uniquingKeysWith: { a, _ in a })
+        let key = "\(model.back)-\(rides.count)-\(recording == nil)-\(active ?? "")-\(demo)-\(models.sorted { $0.key < $1.key }.map(\.value))"
         content.onChange(of: key, initial: true) {
             let store = context.container
             model.load(key, bike: active, every: { InsightRide.all(except: recording, store: store) },
-                       counts: { ($0.bike == nil || $0.bike == active) && (demo || !$0.demo) })
+                       counts: { ($0.bike == nil || $0.bike == active) && (demo || !$0.demo) },
+                       model: { $0.flatMap { models[$0] } })
         }
     }
 }

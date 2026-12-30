@@ -88,7 +88,7 @@ struct BarChart: View {
         Canvas { ctx, size in
             let slot = size.width / CGFloat(max(1, heights.count)), w = min(slot * share, widest), r = min(w / 3, 6)
             for (i, v) in heights.enumerated() {
-                let h = v.map { max(3, height * min(max($0, 0), 1)) } ?? 3
+                let full: Double = min(max(v ?? 0, 0), 1), h: CGFloat = max(3, height * full)
                 ctx.bar(CGFloat(i) * slot + (slot - w) / 2, height - h, w, h, r, v == nil ? Pal.bg3 : color(i))
                 if i < over.count { ctx.write(over[i], ink.number, overColor(i), x: (CGFloat(i) + 0.5) * slot, y: height - h - 3, above: true, in: size) }
             }

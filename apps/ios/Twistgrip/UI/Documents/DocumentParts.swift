@@ -67,6 +67,7 @@ struct CopyRows: View {
 
 /// The day it runs out, and how long before it to be reminded.
 struct RunsOutRows: View {
+    @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
     let until: CalendarDay?
     let remindDays: Int
     let needsDate: Bool
@@ -91,7 +92,7 @@ struct RunsOutRows: View {
                 Picker("Remind me", selection: Binding(get: { remindDays }, set: onRemind)) {
                     ForEach(BikeDocument.remindSteps, id: \.self) { Text($0 == 0 ? "Off" : "\($0) days before").tag($0) }
                 }
-                .pickerStyle(.menu).labelsHidden().tint(remindDays == 0 ? Pal.tx3 : Pal.tx1)
+                .pickerStyle(.menu).labelsHidden().tint(remindDays == 0 ? Pal.tx3 : Pal.tx1).fixedSize(horizontal: !large, vertical: false)
                 .accessibilityIdentifier("document-remind")
             }
         }

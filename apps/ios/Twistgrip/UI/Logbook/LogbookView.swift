@@ -11,10 +11,13 @@ struct LogbookView: View {
     @Environment(Recorder.self) private var recorder
     @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
     @State private var month = Calendar.current.dateInterval(of: .month, for: .now)!
+    /// The month in the calendar, which goes back as far as the logbook does.
+    @State private var shown = Calendar.current.dateInterval(of: .month, for: .now)!
     /// Screenshot runs open the newest ride straight away.
     @State private var openNewest = LaunchArgs.has("-openFirstRide")
     @State private var openInsights = LaunchArgs.has("-openInsights")
     @State private var openRecords = LaunchArgs.has("-openRecords")
+    @State private var openDay = LaunchArgs.has("-openDay")
 
     var body: some View {
         let done = rides.filter { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
@@ -29,7 +32,7 @@ struct LogbookView: View {
                     link("Insights", "How you ride", "chart.bar.xaxis") { InsightsView() }
                     link("Records", "Your bests", "trophy") { RecordsView() }
                 }
-                MonthCalendar(month: month, rides: inMonth, fills: fills.filter { month.contains($0.date) && bike.bikes.own($0.bikeKey) })
+                calendar(done)
                 if done.isEmpty {
                     Text("No rides yet. Ride off with the bike connected, or start the demo bike, and the ride appears here.")
                         .font(TGFont.bodyS).foregroundStyle(Pal.tx3).card()
@@ -51,6 +54,7 @@ struct LogbookView: View {
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $openInsights) { InsightsView() }
         .navigationDestination(isPresented: $openRecords) { RecordsView() }
+        .navigationDestination(isPresented: $openDay) { LogDayView(day: rides.first?.start ?? .now) }
         .navigationDestination(isPresented: $openNewest) {
             if let r = rides.first(where: { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }) { RideDetailView(ride: r) }
         }
@@ -62,6 +66,34 @@ struct LogbookView: View {
     private var asked: Ride? {
         rideToOpen.flatMap { d in rides.first { $0 !== recorder.current && abs($0.start.timeIntervalSince(d)) < 1 } }
     }
+
+    private func calendar(_ done: [Ride]) -> some View {
+        let cal = Calendar.current
+        let counted = done.filter(bike.counts), filled = fills.filter { bike.bikes.own($0.bikeKey) }
+        let rides = counted.filter { shown.contains($0.start) }
+        // Both lists are newest first.
+        let oldest = [counted.last?.start, filled.last?.date].compactMap { $0 }.min()
+        let current = cal.isDate(shown.start, equalTo: .now, toGranularity: .month)
+        return VStack(spacing: Space.s12) {
+            HStack(spacing: Space.s8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(shown.start.formatted(cal.isDate(shown.start, equalTo: .now, toGranularity: .year) ? .dateTime.month(.wide) : .dateTime.month(.wide).year()))
+                        .font(TGFont.button).foregroundStyle(Pal.tx1).accessibilityIdentifier("calendar-month")
+                    // This month's distance is right above; an earlier one's is only here.
+                    if !current {
+                        Text("\(Fmt.km(rides.reduce(0) { $0 + $1.distanceKm })) km").font(TGFont.caption).foregroundStyle(Pal.tx2)
+                    }
+                }
+                Spacer(minLength: 0)
+                StepButton(back: true, label: "Earlier month", id: "calendar-earlier",
+                           to: oldest.flatMap { $0 < shown.start ? shown.start.addingTimeInterval(-1) : nil }) { show($0) }
+                StepButton(back: false, label: "Later month", id: "calendar-later", to: current ? nil : shown.end) { show($0) }
+            }
+            MonthCalendar(month: shown, rides: rides, fills: filled.filter { shown.contains($0.date) })
+        }
+    }
+
+    private func show(_ date: Date) { shown = Calendar.current.dateInterval(of: .month, for: date)! }
 
     private func link<D: View>(_ title: String, _ detail: String, _ icon: String, @ViewBuilder _ dest: @escaping () -> D) -> some View {
         NavigationLink { dest() } label: {
@@ -133,7 +165,7 @@ struct RideRow: View {
     }
 }
 
-/// A month of days, each shaded by how far it was ridden.
+/// A month of days, each shaded by how far it was ridden. A day opens its rides.
 struct MonthCalendar: View {
     let month: DateInterval
     let rides: [Ride]
@@ -160,7 +192,16 @@ struct MonthCalendar: View {
                     if i < 0 {
                         Color.clear.frame(height: 40)
                     } else {
-                        dayCell(i + 1, km: kmByDay[i + 1] ?? 0, maxKm: maxKm, today: today, fill: fillDays.contains(i + 1))
+                        let km = kmByDay[i + 1] ?? 0, fill = fillDays.contains(i + 1)
+                        let cell = dayCell(i + 1, km: km, maxKm: maxKm, today: today, fill: fill)
+                        if let date = cal.date(byAdding: .day, value: i, to: month.start), date <= .now {
+                            NavigationLink { LogDayView(day: date) } label: { cell.contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("\(i + 1): \(km > 0 ? "\(Fmt.km(km)) km" : "no rides")\(fill ? ", fill-up" : "")")
+                                .accessibilityIdentifier("calendar-day-\(i + 1)")
+                        } else {
+                            cell
+                        }
                     }
                 }
             }

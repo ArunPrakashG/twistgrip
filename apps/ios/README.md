@@ -47,6 +47,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-previewScooter 4` | With `-uiPreview`, a scooter riding along with that many bars of fuel, in place of the demo bike |
 | `-previewUpdate 9.0` | Shows the Garage and Settings as if the App Store had that version |
 | `-openAlerts` | Opens Alerts; add `-openAlertSettings` for its settings, and `-openLowFuel` for a scooter's low fuel page |
+| `-openDay` | Opens the day of the newest ride (with `-tab logbook`) |
 | `-openInsights`, `-openRecords` | Opens Insights or Records (with `-tab logbook`) |
 | `-openPicture month`, `-openPicture year` | With `-openInsights`, opens the picture to share. Add `-pictureStyle paper` for another look and `-pictureAll` for everything on it |
 | `-pictureDay 2027-01-02` | Makes pictures as if it were that day, such as for the year's row in January |

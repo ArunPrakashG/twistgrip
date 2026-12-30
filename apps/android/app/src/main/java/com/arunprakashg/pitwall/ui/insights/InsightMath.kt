@@ -56,8 +56,10 @@ class Insights(
     val clutchlessUpshifts: Int = 0,
     /** Economy by cruising speed, from stretches where the gauge stepped down. */
     val econBands: List<EconBand> = emptyList(),
-    /** The speed band that returns the most, from [econBands]; null until there is enough riding. */
+    /** The speed band that returns the most, from [econBands]; null until there is enough riding, or when they are [level]. */
     val sweet: EconBand? = null,
+    /** Enough riding at several speeds, and they all come out much the same: none of them is the cheapest. */
+    val level: Boolean = false,
     /** Top gear's km/h at 4,000 rpm, rounded to 5: the fallback when the gauge has not given a [sweet] band. */
     val sweetFromGearKmh: Int? = null,
     /** Share of moving time at 90 km/h or more, in percent. */
@@ -181,7 +183,9 @@ object InsightMath {
                 val km = xs.sumOf { it.first.km }
                 EconBand(band, km, km / xs.sumOf { it.second }, xs.sumOf { it.first.stretches })
             }
-        val sweet = bands.filter { it.km >= SWEET_MIN_KM && it.stretches >= SWEET_MIN_STRETCHES }.maxByOrNull { it.kmpl }
+        val known = bands.filter { it.km >= SWEET_MIN_KM && it.stretches >= SWEET_MIN_STRETCHES }
+        val level = known.size > 1 && known.maxOf { it.kmpl } < known.minOf { it.kmpl } * LEVEL_WITHIN
+        val sweet = if (level) null else known.maxByOrNull { it.kmpl }
 
         val perGear = TreeMap<Int, TreeMap<Int, Int>>()
         for (s in all) for ((gear, counts) in s.ratios) perGear.getOrPut(gear) { TreeMap() }.let { into -> counts.forEach { (r, n) -> into.merge(r, n, Int::plus) } }
@@ -236,6 +240,7 @@ object InsightMath {
             clutchlessUpshifts = rides.sumOf { it.clutchlessUpshifts },
             econBands = bands,
             sweet = sweet,
+            level = level,
             sweetFromGearKmh = ratios.entries.maxByOrNull { it.key }?.takeIf { it.key >= 5 }?.let { (Math.round(it.value * 4 / 5) * 5).toInt() },
             fastPct = if (moving >= 300) Math.round(all.sumOf { it.fast } * 100.0 / moving).toInt() else null,
             idlePct = if (totalBand > 0) Math.round(bandMs[0] * 100.0 / totalBand).toInt() else null,
@@ -282,6 +287,8 @@ object InsightMath {
     private const val ROLL_OFF_LOOK_BACK = 10
     private const val SWEET_MIN_KM = 8.0
     private const val SWEET_MIN_STRETCHES = 2
+    /** Closer together than this the gauge can't tell which speed is the cheapest. */
+    private const val LEVEL_WITHIN = 1.03
     /** A stretch has to burn at least this much of the gauge (0.22 L) and cover this far for the economy to mean anything. */
     private const val STRETCH_MIN_STEPS = 2
     private const val STRETCH_MIN_KM = 3.0

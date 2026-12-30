@@ -158,6 +158,7 @@ object InsightMath {
             ridden = RideMath.stretches(samples).map { it.first().tMs to it.last().tMs },
             breakS = RideMath.stops(samples).map { it.seconds },
             upshifts, brakeLoss, engineLoss, otherLoss, bandMs, ratios, rollOffs, rollOffMs, stops, standstills, moving, fast, econ, rider,
+            figures = FigureSums.of(ride, samples),
         )
     }
 
@@ -260,7 +261,7 @@ object InsightMath {
         }
 
     /** Adds the time from [fromMs] to [toMs] to the hours of the day it covers. */
-    private fun addByHour(fromMs: Long, toMs: Long, into: LongArray) {
+    internal fun addByHour(fromMs: Long, toMs: Long, into: LongArray) {
         val cal = Calendar.getInstance()
         var at = fromMs
         while (at < toMs) {

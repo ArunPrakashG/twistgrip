@@ -66,6 +66,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-scrollTo technique`, `-scrollTo end`, `-scrollTo replay` | Scrolls Insights or Records down, or a ride to its replay, for screenshots |
 | `-previewMonths` | With `-uiPreview`, half a year of invented riding, so Insights has every figure and chart to show |
 | `-previewStops` | With `-uiPreview`, a newest ride of a few legs, with a fuel stop, a break and a stretch the phone didn't hear |
+| `-previewTrip`, `-previewTrip bare` | With `-uiPreview`, a made-up weekend away, or one without a name, costs, fill-ups or a route on its last ride. Add `-tab logbook -openTrip` to open it, with `-scrollTo costs`, or `-openTripEdit` to change it. `-openNewTrip` opens the page that makes one |
 | `-previewAsReal` | With `-uiPreview`, logs the earlier demo rides as the bike's own, so Records and the pictures have something to show |
 | `-apiBase http://127.0.0.1:18080/api/v1` | Uses that group server. Without it, groups talk to the live one, so never test groups without it |
 | `-demoInGroup` | With the demo bike, shares its invented position in a group ride and uploads the ride |

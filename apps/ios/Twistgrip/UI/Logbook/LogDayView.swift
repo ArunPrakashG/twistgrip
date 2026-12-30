@@ -195,15 +195,20 @@ struct DayRead: Sendable {
     let lines: [Line]
     /// Points of the tank each ride used, for the ones that read the gauge.
     let used: [PersistentIdentifier: Int]
+    /// How many of the rides have no route.
+    let noRoute: Int
+    /// The longest stretch without a break, in seconds; nil with no readings.
+    let longestS: Double?
 
-    /// Reads every sample of the day's rides, so away from the main thread.
+    /// Reads every sample of the day's rides, given oldest first, so away from the main thread.
     nonisolated static func of(_ ids: [PersistentIdentifier], store: ModelContainer) -> DayRead {
-        var lines: [Line] = [], used: [PersistentIdentifier: Int] = [:]
+        var lines: [Line] = [], used: [PersistentIdentifier: Int] = [:], noRoute = 0, moving: [Double] = []
         for id in ids {
             autoreleasepool {
                 guard let ride = ModelContext(store).model(for: id) as? Ride else { return }
-                let samples = ride.sortedSamples
+                let samples = ride.sortedSamples, start = ride.start.timeIntervalSince1970, before = lines.count
                 used[id] = ride.fuelUsedPct(samples)
+                moving += samples.lazy.filter { $0.speedKmh >= LongTripMath.movingKmh }.map { start + $0.t }
                 // Cut where the phone had no position for a while, so the map draws no straight line across it.
                 var points: [Point] = [], last = 0.0
                 func close() {
@@ -217,8 +222,9 @@ struct DayRead: Sendable {
                     last = s.t
                 }
                 close()
+                if lines.count == before { noRoute += 1 }
             }
         }
-        return DayRead(lines: lines, used: used)
+        return DayRead(lines: lines, used: used, noRoute: noRoute, longestS: LongTripMath.longestS(moving: moving))
     }
 }

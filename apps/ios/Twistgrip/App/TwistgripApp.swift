@@ -49,6 +49,7 @@ final class AppServices {
         let config = ModelConfiguration(isStoredInMemoryOnly: inMemory)
         do {
             container = try ModelContainer(for: Ride.self, RideSample.self, FillUp.self, Expense.self, AlertEvent.self, Bike.self, GroupSession.self, TrailPoint.self,
+                                           LongTrip.self, TripCost.self,
                                            configurations: config)
         } catch {
             fatalError("Could not open the ride store: \(error)")
@@ -80,6 +81,7 @@ final class AppServices {
             #endif
             #if DEBUG
             DemoCosts.seed(into: container.mainContext)
+            DemoTrip.seed(into: container.mainContext)
             #endif
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
             fuels.refresh()

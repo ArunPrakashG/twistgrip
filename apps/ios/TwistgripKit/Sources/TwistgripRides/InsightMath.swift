@@ -49,6 +49,12 @@ public struct Insights: Sendable {
     public let upshiftCount: Int
     /// The speed and revs of each upshift the bike's frames showed.
     public let shiftPoints: [RideCounts.Shift]
+    /// Percent of `clutchlessOf` upshifts made with the throttle held open, an estimate; nil until there are enough.
+    public let clutchlessPct: Int?
+    /// The upshifts whose throttle was looked at.
+    public let clutchlessOf: Int
+    /// Seconds off the bike in each stop a ride was joined across, oldest first.
+    public let breaks: [Double]
     /// Of the speed shed, the share lost on the engine: throttle shut, in gear, no brake.
     public let enginePct: Int?
     /// And the share lost with the brake on. What is left went to wind, hills and coasting.
@@ -83,12 +89,14 @@ public struct Insights: Sendable {
     public let rider: RiderMetrics?
 }
 
-/// Android's `insights/InsightMath.kt`, without its count of the breaks within a ride.
+/// Android's `insights/InsightMath.kt`.
 public enum InsightMath {
     /// At or under this the throttle is shut.
     static let throttleClosedPct = 8
     /// Below this the clutch is in or the engine is idling, so it isn't what slows the bike.
     static let engineBrakingRpm = 1_800
+    /// Fewer upshifts than this say nothing about the clutch.
+    static let clutchlessMin = 10
 
     static let bands: [(String, Range<Int>)] = [
         ("Idle, under 2,000 rpm", 0..<2_000),
@@ -161,6 +169,7 @@ public enum InsightMath {
         let lost = brakeLoss + engineLoss + otherLoss
         let km = rides.reduce(0) { $0 + $1.facts.km }
         let presses = parts.reduce(0) { n, p in n + p.list.indices.filter { p.list[$0].brake == true && ($0 == 0 || p.list[$0 - 1].brake != true) }.count }
+        let looked = rides.flatMap { ($0.facts.shifts ?? []).compactMap(\.open) }
         let braked = parts.contains { $0.list.contains { $0.brake != nil } }
 
         return Insights(
@@ -171,6 +180,9 @@ public enum InsightMath {
             upshiftRpm: all.isEmpty ? nil : median(all),
             upshiftCount: all.count,
             shiftPoints: rides.flatMap { ($0.facts.shifts ?? []).filter { $0.rpm > 0 } },
+            clutchlessPct: looked.count >= clutchlessMin ? looked.filter { $0 }.count * 100 / looked.count : nil,
+            clutchlessOf: looked.count,
+            breaks: rides.flatMap { r in zip(r.facts.rode, r.facts.rode.dropFirst()).map { max(0, $1.start.timeIntervalSince($0.end)) } },
             enginePct: lost > 0 ? Int((Double(engineLoss) * 100 / Double(lost)).rounded()) : nil,
             brakePct: lost > 0 ? Int((Double(brakeLoss) * 100 / Double(lost)).rounded()) : nil,
             speedLostKmh: lost,

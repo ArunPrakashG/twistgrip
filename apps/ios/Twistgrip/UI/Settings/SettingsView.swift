@@ -14,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.cockpitTheme) private var cockpitTheme = CockpitTheme.night
     @AppStorage(Prefs.keepScreenOn) private var keepScreenOn = true
     @AppStorage(Prefs.rideOnLockScreen) private var rideOnLockScreen = true
+    @AppStorage(Prefs.shiftRpm) private var shiftRpm = ShiftLight.usual
     @AppStorage(Prefs.joinStopMin) private var joinStopMin = RideLegs.usualWindow
     @Environment(LockScreenRide.self) private var lockScreen
     @Environment(\.openURL) private var openURL
@@ -130,6 +131,19 @@ struct SettingsView: View {
                     }
                     .tint(Pal.volt)
                     divider
+                    if bike.bikes.active?.model.hasGears ?? bike.profile.hasGears {
+                        VStack(spacing: Space.s4) {
+                            ListRow(title: "Shift light", detail: "Flashes here; fills from \((shiftRpm - ShiftLight.fill).formatted())", systemImage: "light.max") {
+                                Reading(value: shiftRpm.formatted(), unit: "rpm", font: TGFont.numS, color: Pal.volt)
+                            }
+                            Slider(value: Binding(get: { Double(shiftRpm) }, set: { shiftRpm = ShiftLight.within(Int(($0 / 100).rounded()) * 100) }),
+                                   in: Double(ShiftLight.range.lowerBound)...Double(ShiftLight.range.upperBound), step: Double(ShiftLight.step))
+                                .tint(Pal.volt)
+                                .accessibilityLabel("Shift light").accessibilityValue("\(shiftRpm) rpm").accessibilityIdentifier("shift-slider")
+                        }
+                        .id("shift-light")
+                        divider
+                    }
                     if lockScreen.allowed {
                         Toggle(isOn: $rideOnLockScreen) {
                             ListRow(title: "Ride on the lock screen", detail: "Time, distance and fuel. No route or place is shown.",

@@ -13,6 +13,7 @@ struct RideDetailView: View {
     @Environment(GroupUploads.self) private var uploads
     @Environment(FuelStore.self) private var fuels
     @Environment(Recorder.self) private var recorder
+    @AppStorage(Prefs.shiftRpm) private var shiftRpm = ShiftLight.usual
     @State private var cursor: Double = 0
     @State private var playing = false
     @State private var rate: Double = 60
@@ -76,7 +77,7 @@ struct RideDetailView: View {
                 }
                 .id("replay")
                 chart("Speed", unit: "km/h", value: { Double($0.speedKmh) }, color: Pal.volt)
-                chart("RPM", unit: "", value: { Double($0.rpm) }, color: Pal.coolant)
+                chart("RPM", unit: "", value: { Double($0.rpm) }, color: Pal.coolant, light: scooter ? nil : shiftRpm).id("rpm")
                 Button("Delete ride", role: .destructive) { confirmDelete = true }
                     .font(TGFont.button).foregroundStyle(Pal.red)
                     .frame(maxWidth: .infinity, minHeight: 44)
@@ -86,7 +87,7 @@ struct RideDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
-        .task { if LaunchArgs.value("-scrollTo") == "replay" { try? await Task.sleep(for: .seconds(1)); scroll.scrollTo("replay", anchor: .top) } }
+        .task { if let id = LaunchArgs.value("-scrollTo") { try? await Task.sleep(for: .seconds(1)); scroll.scrollTo(id, anchor: .top) } }
         }
         .background(Pal.bg0)
         .navigationBarTitleDisplayMode(.inline)
@@ -314,10 +315,11 @@ struct RideDetailView: View {
         }
     }
 
-    private func chart(_ title: String, unit: String, value: @escaping (RideSample) -> Double, color: Color) -> some View {
+    private func chart(_ title: String, unit: String, value: @escaping (RideSample) -> Double, color: Color, light: Int? = nil) -> some View {
         VStack(alignment: .leading, spacing: Space.s8) {
             HStack {
                 Text(title).labelStyle()
+                if let light { Text("Shift light \(light.formatted())").labelStyle(Pal.amber) }
                 Spacer()
                 if let c = heard { Text("\(Int(value(c)).formatted()) \(unit)".uppercased()).font(TGFont.mono(11, weight: 600)).foregroundStyle(Pal.tx1) }
             }
@@ -330,6 +332,7 @@ struct RideDetailView: View {
                             .interpolationMethod(.stepEnd)
                     }
                 }
+                if let light { RuleMark(y: .value("Shift light", light)).foregroundStyle(Pal.amber).lineStyle(StrokeStyle(lineWidth: 1, dash: [5, 4])) }
                 RuleMark(x: .value("Now", cursor)).foregroundStyle(Pal.tx2.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1))
             }
             .chartXAxis(.hidden)

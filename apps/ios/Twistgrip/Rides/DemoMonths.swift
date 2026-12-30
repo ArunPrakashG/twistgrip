@@ -57,7 +57,7 @@ enum DemoMonths {
                 v = v < target - 2 ? v + pull : v + dice.roll(-1.2...1.2)
                 let rpm = v / ratios[gear - 1] * 1_000
                 if gear < 6, rpm > dice.roll(4_300...5_900) {
-                    shifts.append(.init(gear: gear, kmh: Int(v), rpm: Int(rpm)))
+                    shifts.append(.init(gear: gear, kmh: Int(v), rpm: Int(rpm), open: shifts.count % 7 < 3))
                     gear += 1
                 }
                 if v >= target - 2 { hold -= 1 }
@@ -79,8 +79,17 @@ enum DemoMonths {
             s.engineTempRaw = Int(warmth)
             samples.append(s)
         }
+        // A third of the longer ones stop for a while on the way: tea, fuel, a view.
+        let pause = Double(Int(minutes * 7) % 5 + 1) * 340, stops = minutes > 15 && Int(minutes * 10) % 3 == 0
+        if stops, let at = samples.indices.dropFirst(samples.count * 2 / 5).first(where: { samples[$0].speedKmh == 0 }) {
+            let first = samples[at].odoKm! - 12_200, before = samples[at].t
+            for s in samples[(at + 1)...] { s.t += pause }
+            let up = Int(Double(shifts.count) * before / (minutes * 60))
+            ride.legs = [RideLeg(fromS: 0, toS: before, km: first, topKmh: top, upshifts: up),
+                         RideLeg(fromS: before + pause, toS: minutes * 60 + pause, km: metres / 1_000 - first, topKmh: top, upshifts: shifts.count - up)]
+        }
         ride.samples = samples // in one go: one at a time gets slower with every sample
-        ride.end = start.addingTimeInterval(minutes * 60)
+        ride.end = start.addingTimeInterval(minutes * 60 + (ride.legs.isEmpty ? 0 : pause))
         ride.distanceKm = metres / 1_000
         ride.topSpeedKmh = top
         ride.endFuelPct = Int(fuel - used / (Tank.litres / 100))

@@ -94,7 +94,7 @@ final class GroupUploads {
             "rev": rev, "origin": "bike", "start_ms": start, "end_ms": ms(ride.end), "duration_s": Int(ride.duration), "distance_km": ride.distanceKm,
             "meta": [
                 "max_speed_kmh": ride.topSpeedKmh, "avg_speed_kmh": moving.isEmpty ? 0 : Double(moving.reduce(0, +)) / Double(moving.count),
-                "max_rpm": xs.map(\.rpm).max() ?? 0, "brake_count": zip(braked, [false] + braked).filter { $0 && !$1 }.count,
+                "max_rpm": max(ride.maxRpm ?? 0, xs.map(\.rpm).max() ?? 0), "brake_count": zip(braked, [false] + braked).filter { $0 && !$1 }.count,
                 "fuel_used_pct": ride.fuelUsedPct(xs) ?? NSNull(), "has_route": xs.contains { $0.lat != nil }, "upshifts": ride.upshifts,
                 "model": bike.bikes.model(of: ride.bikeKey).id, "session": session,
             ] as [String: Any],

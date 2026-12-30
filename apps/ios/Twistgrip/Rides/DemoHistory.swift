@@ -96,6 +96,7 @@ enum DemoHistory {
             }
             counts.push(t, live: live, atMs: Int64(at.timeIntervalSince1970 * 1000))
             r.topSpeedKmh = counts.topKmh
+            r.maxRpm = counts.maxRpm
             r.end = at
             if f.at - lastSample >= 1, live {
                 lastSample = f.at

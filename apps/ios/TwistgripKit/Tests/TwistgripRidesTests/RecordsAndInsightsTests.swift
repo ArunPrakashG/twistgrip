@@ -165,3 +165,56 @@ final class RecordsAndInsightsTests: XCTestCase {
         XCTAssertEqual(InsightMath.median([5_940]), 5_900)
     }
 }
+
+/// The end of the records page: time in each gear, and the score week by week.
+final class RecentRidingTests: XCTestCase {
+    private func second(_ t: Double, _ v: Int, _ rpm: Int?, _ gear: Int?) -> InsightSample {
+        InsightSample(t: t, speedKmh: v, rpm: rpm, gear: gear, throttlePct: 10, brake: false)
+    }
+
+    func testTimeInGearLeavesOutStandingAndSilences() {
+        var ride = (0..<10).map { second(Double($0), 0, 1_500, 1) }          // standing
+        ride += (10..<40).map { second(Double($0), 40, 5_000, 3) }
+        ride += (40..<50).map { second(Double($0), 20, 1_800, 2) }           // lugging
+        ride.append(second(50, 90, 10_400, 4))                               // then nothing for a while
+        ride += [second(80, 60, 1_700, nil), second(81, 60, 4_000, nil)]     // clutch in: neither a gear nor lugging
+        let g = GearTime(ride)
+        XCTAssertEqual(g.gearS, [0, 0, 10, 30, 0, 0, 0, 0])
+        XCTAssertEqual(g.lugS, 10)
+        XCTAssertEqual(g.limiterS, 0)
+        XCTAssertEqual(g.movingS, 41)
+        XCTAssertEqual(g.shares.map(\.gear), [2, 3])
+        XCTAssertEqual(g.shares.map(\.pct), [25, 75])
+        XCTAssertEqual((g + g).gearS[3], 60)
+        XCTAssertTrue(GearTime().shares.isEmpty)
+    }
+
+    func testWeeksAreScoredOverAllTheirRidingAndCompared() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func ridden(_ daysAgo: Double, _ score: Int, _ seconds: Int) -> (start: Date, parts: [RiderMetrics]) {
+            var m = RiderMetrics.of([], km: 10)
+            m.movingS = seconds
+            (m.smooth, m.anticipation, m.eco) = (score, score, score)
+            return (now.addingTimeInterval(-daysAgo * 86_400), [m])
+        }
+        let two = ScoreWeeks([ridden(60, 10, 900), ridden(22, 70, 900), ridden(8, 60, 900), ridden(9, 90, 300)], now: now)
+        XCTAssertEqual(two.scores, [nil, nil, nil, nil, 70, nil, 68, nil])   // 60 for three times as long as 90
+        XCTAssertEqual(two.trend, "Down 2 points on 2 weeks before.")
+        let next = ScoreWeeks([ridden(8, 60, 900), ridden(1, 61, 900)], now: now)
+        XCTAssertEqual(next.trend, "Up 1 point on the week before.")
+        XCTAssertEqual(ScoreWeeks([ridden(8, 60, 900), ridden(1, 60, 900)], now: now).trend, "Level with the week before.")
+        XCTAssertNil(ScoreWeeks([ridden(1, 60, 900)], now: now).trend)
+    }
+
+    func testHighestRevsLeaveOutAReadingNothingBearsOut() {
+        var counts = RideCounts(maxRpm: 6_000)
+        XCTAssertEqual(counts.maxRpm, 6_000)
+        for (i, rpm) in [4_000, 7_000, 7_200, 16_000, 7_300, 7_100].enumerated() {
+            var t = Telemetry()
+            t.set(Field.speedKmh, 50)
+            t.set(Field.rpm, rpm)
+            counts.push(t, live: true, atMs: Int64(i) * 100)
+        }
+        XCTAssertEqual(counts.maxRpm, 7_300)
+    }
+}

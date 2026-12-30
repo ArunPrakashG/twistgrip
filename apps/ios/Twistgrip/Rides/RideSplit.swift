@@ -30,6 +30,10 @@ extension Ride {
         let every = shifts, mine = parts.first.reduce(0) { $0 + $1.upshifts }
         shifts = every.map { Array($0.prefix(mine)) }
         r.shifts = every.map { Array($0.dropFirst(mine)) }
+        // The highest revs belong to one side. The other falls back to its samples.
+        let peak = maxRpm, atLate = (late.map(\.rpm).max() ?? 0) > (early.map(\.rpm).max() ?? 0)
+        maxRpm = atLate ? nil : peak
+        r.maxRpm = atLate ? peak : nil
         take(parts.first)
         r.take(parts.second)
         if uploadID != nil { rev += 1 }

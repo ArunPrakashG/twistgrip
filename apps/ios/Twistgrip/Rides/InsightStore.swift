@@ -12,6 +12,7 @@ struct InsightRide: Sendable, Identifiable {
     let rode: [DateInterval]
     let km: Double
     let topSpeedKmh: Int
+    let maxRpm: Int?
     let shifts: [RideCounts.Shift]?
     /// The gauge's first and last reading, for rides from before samples kept it.
     let gaugeDrop: Int?
@@ -30,7 +31,7 @@ struct InsightRide: Sendable, Identifiable {
         let rides = (try? ModelContext(store).fetch(FetchDescriptor<Ride>(sortBy: [SortDescriptor(\.start)]))) ?? []
         return rides.filter { $0.persistentModelID != recording }.map { r in
             let start = r.start
-            return InsightRide(start: start, end: r.end, seconds: r.duration, rode: r.rode, km: r.distanceKm, topSpeedKmh: r.topSpeedKmh, shifts: r.shifts,
+            return InsightRide(start: start, end: r.end, seconds: r.duration, rode: r.rode, km: r.distanceKm, topSpeedKmh: r.topSpeedKmh, maxRpm: r.maxRpm, shifts: r.shifts,
                                gaugeDrop: r.startFuelPct.flatMap { a in r.endFuelPct.map { max(0, a - $0) } }, demo: r.demo, bike: r.bikeKey) {
                 autoreleasepool {
                     (try? ModelContext(store).fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.start == start })).first)?.insightSamples ?? []
@@ -47,8 +48,15 @@ struct RideSummary: Codable, Sendable {
     let fuelUsedPct: Int?
     /// Average speed while moving.
     let movingKmh: Double
+    /// The highest revs of its samples, which are a second apart.
+    let maxRpm: Int
+    let rider: [RiderMetrics]
+    let gears: GearTime
 
-    static func stamp(_ r: InsightRide) -> String { "\(RideFigures.version):\(r.stamp)" }
+    /// Raise when `RiderMetrics` or `GearTime` works something out another way.
+    private static let version = 1
+
+    static func stamp(_ r: InsightRide) -> String { "\(RideFigures.version).\(version):\(r.stamp)" }
 
     init(_ r: InsightRide, _ samples: [InsightSample]) {
         stamp = Self.stamp(r)
@@ -56,6 +64,9 @@ struct RideSummary: Codable, Sendable {
         fuelUsedPct = RideMath.fuelUsedPct(samples.map { FuelReading(t: $0.t, speedKmh: $0.speedKmh, fuelPct: $0.fuelPct) }) ?? r.gaugeDrop
         let moving = samples.compactMap(\.speedKmh).filter { $0 > 0 }
         movingKmh = moving.isEmpty ? 0 : Double(moving.reduce(0, +)) / Double(moving.count)
+        maxRpm = samples.compactMap(\.rpm).max() ?? 0
+        rider = RiderMetrics.parts(samples, km: r.km)
+        gears = GearTime(samples)
     }
 }
 

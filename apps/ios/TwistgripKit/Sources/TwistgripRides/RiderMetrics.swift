@@ -3,7 +3,7 @@ import Foundation
 /// How a ride was ridden, as scores from 0 to 100 (higher is smoother and cheaper to run). Android's
 /// `analytics/RiderMetrics.kt`, and the two must give a ride the same score: both read `scored-ride.txt` in
 /// `shared/protocol-fixtures`. Nil means the ride had too little of that kind of riding to judge.
-public struct RiderMetrics: Sendable, Equatable {
+public struct RiderMetrics: Codable, Sendable, Equatable {
     /// Seconds spent moving; the weight when several rides are put together.
     public var movingS: Int
     /// How abruptly the bike speeds up and slows down.
@@ -50,6 +50,11 @@ public struct RiderMetrics: Sendable, Equatable {
                             anticipation: mean(\.anticipation), steady: mean(\.steady), gearFit: mean(\.gearFit), eco: mean(\.eco),
                             stopSmooth: mean(\.stopSmooth), grip: mean(\.grip), hardBrakes: rides.reduce(0) { $0 + $1.hardBrakes },
                             km: rides.reduce(0) { $0 + $1.km })
+    }
+
+    /// Each stretch of a ride without a long silence, scored on its own; `combine` puts them together.
+    public static func parts(_ samples: [InsightSample], km: Double, sweetKmh: Int = Eco.defaultSweetKmh) -> [RiderMetrics] {
+        InsightMath.parts(samples, km: km).map { of($0.list, km: $0.km, sweetKmh: sweetKmh) }
     }
 
     private static let minMovingS = 60

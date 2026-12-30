@@ -31,6 +31,7 @@ struct SettingsView: View {
     @Environment(FuelStore.self) private var fuels
     /// The document whose reminder was tapped.
     @State private var openDocument: String?
+    @State private var openLeftOut = LaunchArgs.has("-openRoutesLeftOut")
     @State private var openReport = LaunchArgs.has("-openReport") || LaunchArgs.has("-openReportReady")
 
     var body: some View {
@@ -164,6 +165,17 @@ struct SettingsView: View {
                     .pickerStyle(.navigationLink)
                     .accessibilityIdentifier("join-stops")
                     divider
+                    // Only there once a route has been left out, so there is always a way back to it.
+                    if !RouteBook.shared.leftOut.isEmpty {
+                        Button { openLeftOut = true } label: {
+                            ListRow(title: "Routes left out", detail: "\(RouteBook.shared.leftOut.count)", systemImage: RouteText.icon) {
+                                Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("open-routes-left-out")
+                        divider
+                    }
                     Toggle(isOn: Binding(get: { backgroundLocation }, set: { on in
                         if on { disclosure = true } else { backgroundLocation = false }
                     })) {
@@ -262,6 +274,7 @@ struct SettingsView: View {
         }
         .navigationDestination(isPresented: $groups) { GroupsView() }
         .navigationDestination(isPresented: $openReport) { HistoryReportView() }
+        .navigationDestination(isPresented: $openLeftOut) { RoutesLeftOutView() }
         .navigationDestination(item: $openDocument) { DocumentView(id: $0) }
         .onChange(of: documents.toOpen, initial: true) { _, id in
             guard let id else { return }
@@ -292,6 +305,7 @@ struct SettingsView: View {
                 GroupUploads.willDelete((try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.uploadID != nil }))) ?? [])
                 InsightStore.forgetAll()
                 RidePlaces.shared.forgetAll()
+                RouteBook.shared.forgetAll()
                 try? context.delete(model: Ride.self)
                 try? context.delete(model: FillUp.self)
                 try? context.delete(model: Expense.self)

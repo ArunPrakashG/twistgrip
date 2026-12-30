@@ -82,6 +82,7 @@ final class AppServices {
             #if DEBUG
             DemoCosts.seed(into: container.mainContext)
             DemoTrip.seed(into: container.mainContext)
+            DemoRoutes.seed(into: container.mainContext)
             #endif
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
             fuels.refresh()
@@ -95,6 +96,7 @@ final class AppServices {
             #endif
         }
 
+        RouteBook.shared.start(container, recorder)
         RidePlaces.shared.start(container, recorder)
 
         // Recording check on the real store: the same calls as "Explore with a demo bike" and the Garage's Stop.

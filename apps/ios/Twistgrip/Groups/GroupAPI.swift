@@ -18,6 +18,8 @@ extension Error {
         case "ended": return "That ride has ended."
         case "bad_display_name": return "A name needs 1 to 40 characters."
         case "too_many": return "Too many new accounts right now. Try again in an hour."
+        case "no_invite": return "That link or code doesn't work. Check it, or ask for a new one."
+        case "too_many_tries": return "Too many wrong codes. Try again in an hour."
         case "too_many_reports": return "That's today's limit for reports."
         default: return e.status == 404 ? "That's no longer available." : "That didn't work. Try again."
         }
@@ -83,6 +85,7 @@ struct GroupAPI {
     struct Blocked: Decodable, Identifiable, Hashable { let id, name: String }
 
     private struct Blocks: Decodable { let blocked: [Blocked] }
+    private struct Code: Decodable { let code: String }
     private struct Started: Decodable { let id: String }
     private struct Groups: Decodable { let groups: [Summary] }
     private struct Board: Decodable { let riders: [Score] }
@@ -106,9 +109,16 @@ struct GroupAPI {
     func setAvatar(_ id: String, _ jpeg: Data) async throws { _ = try await send("PUT", "/groups/\(id)/avatar", jpeg, "application/octet-stream") }
 
     func newLink(_ id: String) async throws -> String { (try await get("POST", "/groups/\(id)/link") as Link).url }
+    func newCode(_ id: String) async throws -> String { (try await get("POST", "/groups/\(id)/code") as Code).code }
     func turnOffLinks(_ id: String) async throws { try await run("DELETE", "/groups/\(id)/link") }
-    func invite(_ token: String) async throws -> Invite { try await get("GET", "/join/\(Self.safe(token))") }
-    func join(_ token: String) async throws -> Group { try await get("POST", "/join/\(Self.safe(token))") }
+    func invite(_ token: String) async throws -> Invite { try await follow("GET", token) }
+    func join(_ token: String) async throws -> Group { try await follow("POST", token) }
+    /// `token` is a link's or a short code. Not finding it gets its own words: a code read out at a stop is easy to mistype.
+    private func follow<T: Decodable>(_ method: String, _ token: String) async throws -> T {
+        do { return try await get(method, "/join/\(Self.safe(token))") } catch let e as APIError where e.status == 404 {
+            throw APIError(status: 404, code: "no_invite")
+        }
+    }
 
     func scores(_ id: String) async throws -> [Score] { (try await get("GET", "/groups/\(id)/leaderboard") as Board).riders }
     func pastRides(_ id: String) async throws -> [PastRide] { (try await get("GET", "/groups/\(id)/rides") as Past).sessions }

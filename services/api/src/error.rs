@@ -27,6 +27,10 @@ impl ApiError {
     pub fn too_many() -> Self {
         Self(StatusCode::TOO_MANY_REQUESTS, "too_many")
     }
+    /// Too many wrong join codes: not `too_many`, which the apps read as too many new accounts.
+    pub fn too_many_tries() -> Self {
+        Self(StatusCode::TOO_MANY_REQUESTS, "too_many_tries")
+    }
     /// Busy right now: the phone retries later, as it does for any 5xx.
     pub fn busy() -> Self {
         Self(StatusCode::SERVICE_UNAVAILABLE, "busy")

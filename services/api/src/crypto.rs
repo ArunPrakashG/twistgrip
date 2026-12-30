@@ -7,7 +7,7 @@ use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use hkdf::Hkdf;
 use hmac::{Hmac, Mac};
-use rand::RngCore;
+use rand::{Rng, RngCore};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
@@ -19,6 +19,7 @@ pub struct Crypto {
     wrap_key: [u8; 32],
     email_key: [u8; 32],
     nonce_key: [u8; 32],
+    code_key: [u8; 32],
 }
 
 /// A user's unwrapped data key.
@@ -32,7 +33,7 @@ impl Crypto {
             hk.expand(info, &mut out).expect("32 bytes is a valid HKDF length");
             out
         };
-        Self { wrap_key: derive(b"wrap"), email_key: derive(b"email-hash"), nonce_key: derive(b"sign-in-nonce") }
+        Self { wrap_key: derive(b"wrap"), email_key: derive(b"email-hash"), nonce_key: derive(b"sign-in-nonce"), code_key: derive(b"join-code") }
     }
 
     pub fn new_wrapped_dek(&self, user: Uuid) -> Vec<u8> {
@@ -51,6 +52,13 @@ impl Crypto {
     pub fn email_hash(&self, email: &str) -> Vec<u8> {
         let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.email_key).expect("any key length");
         mac.update(email.trim().to_lowercase().as_bytes());
+        mac.finalize().into_bytes().to_vec()
+    }
+
+    /// A join code is short enough to try them all, so a leaked table only holds it under a key.
+    pub fn code_hash(&self, code: &str) -> Vec<u8> {
+        let mut mac = <Hmac<Sha256> as Mac>::new_from_slice(&self.code_key).expect("any key length");
+        mac.update(code.as_bytes());
         mac.finalize().into_bytes().to_vec()
     }
 
@@ -117,6 +125,22 @@ pub fn new_token() -> String {
     let mut raw = [0u8; 32];
     rand::thread_rng().fill_bytes(&mut raw);
     URL_SAFE_NO_PAD.encode(raw)
+}
+
+/// What a join code is made of: no 0, O, 1, I or L, which look alike, and no vowels, so it can't spell a word.
+const CODE_LETTERS: &[u8] = b"23456789BCDFGHJKMNPQRSTVWXYZ";
+const CODE_LEN: usize = 6;
+
+/// A code to read out, without its dash: about 480 million of them.
+pub fn new_code() -> String {
+    let mut rng = rand::thread_rng();
+    (0..CODE_LEN).map(|_| CODE_LETTERS[rng.gen_range(0..CODE_LETTERS.len())] as char).collect()
+}
+
+/// A code as someone typed it, in either case and with or without the dash. None if it can't be one.
+pub fn typed_code(text: &str) -> Option<String> {
+    let code: String = text.chars().filter(|c| !c.is_whitespace() && *c != '-').map(|c| c.to_ascii_uppercase()).collect();
+    (code.len() == CODE_LEN && code.bytes().all(|b| CODE_LETTERS.contains(&b))).then_some(code)
 }
 
 pub fn sha256(data: &[u8]) -> Vec<u8> {

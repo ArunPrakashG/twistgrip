@@ -35,7 +35,7 @@ struct InsightsView: View {
                     GroupLabel(text: "Technique")
                     Tiles(tiles: (geared ? [slowing(d), shift(d)] : []) + [stopping(d), cold], model: model).id("technique")
                     GroupLabel(text: "On the road")
-                    Tiles(tiles: [climbed, newRoads, standing, hours(d)], model: model)
+                    Tiles(tiles: [climbed, newRoads, standing, breaks(d), hours(d)], model: model)
                     note("Worked out on your phone from \(d.rides) \(d.rides == 1 ? "ride" : "rides") of bike data.").id("end")
                 }
             } else {
@@ -182,7 +182,13 @@ struct InsightsView: View {
         guard let figure = model.figures?.standing else { return Tile(label: "Standing still", value: "") }
         guard let s = figure.value else { return Tile(label: "Standing still", value: nil, foot: figure.waits) }
         let time = InsightText.big(s.standingS)
-        return Tile(label: "Standing still", value: time.value, unit: time.unit, note: "\(s.pct)%", said: InsightText.time(s.standingS), page: .standing, chart: AnyView(StandingBars(still: s)))
+        return Tile(label: "Standing still", value: time.value, unit: time.unit, note: "\(s.pct)%", said: InsightText.time(s.standingS), page: .breaks, chart: AnyView(StandingBars(still: s)))
+    }
+
+    private func breaks(_ d: Insights) -> Tile {
+        let each = Array(d.breaks.suffix(16)), longest = each.max(), n = d.breaks.count
+        return Tile(label: "Breaks", value: "\(n)", said: "\(n) \(n == 1 ? "break" : "breaks")", foot: n == 0 ? "None this month" : "\(InsightText.time(d.breaks.reduce(0, +))) off the bike", page: .breaks,
+                    chart: bars(BarChart(heights: each.isEmpty ? Array(repeating: nil, count: 14) : each.map { $0 / max(longest ?? 1, 1) }, height: 30, share: fill(each.count)) { !each.isEmpty && each[$0] == longest ? Pal.volt : Pal.tx2 }))
     }
 
     private func hours(_ d: Insights) -> Tile {

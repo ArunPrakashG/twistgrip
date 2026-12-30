@@ -336,23 +336,29 @@ struct GaugeArc: Shape {
     }
 }
 
-/// Indicator arrows at each end and shift lights that build towards the redline.
+/// Indicator arrows at each end and lights that fill towards the rider's shift light and flash at it.
 struct IndicatorRow: View {
     @Environment(\.pal) private var p
     let indicator: Int
     let rpm: Int
+    @AppStorage(Prefs.shiftRpm) private var light = ShiftLight.usual
+    @Environment(\.accessibilityReduceMotion) private var still
+    private static let lights = 15
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: 0.4)) { ctx in
+        let over = rpm >= light && !still
+        TimelineView(.periodic(from: .now, by: over ? 0.1 : 0.4)) { ctx in
+            let dim = over && Int(ctx.date.timeIntervalSinceReferenceDate / 0.1) % 2 == 0
             let on = Int(ctx.date.timeIntervalSinceReferenceDate / 0.4) % 2 == 0
             HStack(spacing: Space.s8) {
                 arrow("arrowshape.left.fill", lit: (indicator == Indicator.left || indicator == Indicator.hazard) && on)
                 HStack(spacing: 4) {
-                    ForEach(0..<12, id: \.self) { i in
-                        let threshold = 6_000 + i * 400
+                    ForEach(0..<Self.lights, id: \.self) { i in
+                        let lit = rpm >= light - ShiftLight.fill + i * (ShiftLight.fill / (Self.lights - 1))
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(rpm >= threshold ? (i >= 9 ? p.danger : i >= 6 ? p.warn : p.accent) : p.bg3)
+                            .fill(lit ? (i >= 10 ? p.danger : i >= 5 ? p.warn : p.accent) : p.bg3)
                             .frame(height: 8)
+                            .opacity(lit && dim ? 0.2 : 1)
                     }
                 }
                 arrow("arrowshape.right.fill", lit: (indicator == Indicator.right || indicator == Indicator.hazard) && on)

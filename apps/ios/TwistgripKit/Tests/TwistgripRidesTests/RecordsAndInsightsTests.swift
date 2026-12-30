@@ -217,4 +217,44 @@ final class RecentRidingTests: XCTestCase {
         }
         XCTAssertEqual(counts.maxRpm, 7_300)
     }
+
+    func testAShiftWithTheThrottleHeldOpenIsWithoutTheClutch() throws {
+        var counts = RideCounts()
+        func ride(_ frames: [(ms: Int64, gear: Int, throttle: Int?)]) {
+            for f in frames {
+                var t = Telemetry()
+                t.set(Field.speedKmh, 40)
+                t.set(Field.rpm, 5_000)
+                t.set(Field.gear, f.gear)
+                if let pct = f.throttle { t.set(Field.throttlePct, pct) }
+                counts.push(t, live: true, atMs: f.ms)
+            }
+        }
+        ride([(0, 1, 40), (100, 1, 42), (200, 2, 41)])                      // held open
+        ride([(2_000, 2, 40), (2_300, 2, 4), (2_600, 3, 30)])               // rolled off inside the window
+        ride([(4_000, 3, 4), (4_800, 3, 35), (4_900, 3, 35), (5_000, 4, 35)]) // rolled off too long ago to be this shift's
+        ride([(9_000, 5, 50)])                                              // one reading says nothing
+        XCTAssertEqual(counts.shifts.map(\.open), [true, false, true, nil])
+
+        // Kept before the app looked at the throttle.
+        let old = try JSONDecoder().decode([RideCounts.Shift].self, from: Data(#"[{"gear":1,"kmh":20,"rpm":4000}]"#.utf8))
+        XCTAssertNil(old[0].open)
+        func month(_ shifts: [RideCounts.Shift]) -> Insights {
+            InsightMath.of([(RideFacts(id: 1, start: .now, km: 5, seconds: 600, topSpeedKmh: 60, shifts: shifts), [])])
+        }
+        let nine = Array(counts.shifts.prefix(3)) + Array(counts.shifts.prefix(3)) + Array(counts.shifts.prefix(3))
+        XCTAssertNil(month(nine + old + [counts.shifts[3]]).clutchlessPct, "one that can't be told isn't one of the ten")
+        let ten = month(nine + old + [counts.shifts[1]])
+        XCTAssertEqual(ten.clutchlessPct, 60)
+        XCTAssertEqual(ten.clutchlessOf, 10)
+        XCTAssertEqual(ten.upshiftCount, 11)
+    }
+
+    func testBreaksAreTheTimeBetweenTheStretchesRidden() {
+        let t = Date(timeIntervalSince1970: 1_700_000_000)
+        func from(_ a: Double, _ b: Double) -> DateInterval { DateInterval(start: t.addingTimeInterval(a), end: t.addingTimeInterval(b)) }
+        let one = RideFacts(id: 1, start: t, km: 20, seconds: 2_400, topSpeedKmh: 60, rode: [from(0, 1_200), from(1_800, 2_400), from(3_300, 3_900)])
+        let two = RideFacts(id: 2, start: t, km: 5, seconds: 600, topSpeedKmh: 60)
+        XCTAssertEqual(InsightMath.of([(one, []), (two, [])]).breaks, [600, 900])
+    }
 }

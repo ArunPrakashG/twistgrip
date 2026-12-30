@@ -421,13 +421,15 @@ struct ShiftChart: View {
     @Environment(\.dynamicTypeSize) private var setting
     let shifts: [RideCounts.Shift]
     let ratios: [Int: Double]
+    /// The rpm the shift light is set to.
+    let light: Int
     /// A busy month has thousands of shifts: an even spread of them is drawn.
     private static let most = 300
 
     var body: some View {
         let ink = Ink(setting)
         let dots = shifts.count <= Self.most ? shifts : (0..<Self.most).map { shifts[$0 * shifts.count / Self.most] }
-        let top = Double((max(10_000, (shifts.map(\.rpm).max() ?? 0) + 500) + 999) / 1000 * 1000)
+        let top = Double((max(10_000, light + 1_000, (shifts.map(\.rpm).max() ?? 0) + 500) + 999) / 1000 * 1000)
         Canvas { ctx, full in
             let size = CGSize(width: full.width, height: full.height - ink.foot - 4), left = ink.foot + 12, bottom = size.height - 2
             func at(_ kmh: Double, _ rpm: Double) -> CGPoint { CGPoint(x: left + kmh / 120 * (size.width - left), y: bottom - rpm / top * bottom) }
@@ -441,6 +443,10 @@ struct ShiftChart: View {
                 let end = min(120, top * ratio / 1000)
                 ctx.line(at(0, 0), at(end, end * 1000 / ratio), Pal.tx1.opacity(0.18))
             }
+            var mark = Path()
+            mark.move(to: at(0, Double(light)))
+            mark.addLine(to: CGPoint(x: size.width, y: at(0, Double(light)).y))
+            ctx.stroke(mark, with: .color(Pal.amber), style: StrokeStyle(lineWidth: 1, dash: [5, 4]))
             for s in dots { ctx.dot(at(min(Double(s.kmh), 120), Double(s.rpm)), 2.5, Pal.volt.opacity(0.7)) }
             ctx.line(CGPoint(x: left, y: bottom), CGPoint(x: size.width, y: bottom), Pal.tx1.opacity(0.15))
             for v in [0, 40, 80, 120] {

@@ -3,7 +3,7 @@ import TwistgripRides
 
 /// The pages behind Insights' tiles.
 enum InsightPage: String, Hashable, Identifiable {
-    case economy, braking, shifting, engine, climb, roads, standing, hours
+    case economy, braking, shifting, engine, climb, roads, breaks, hours
     var id: String { rawValue }
 
     var title: String {
@@ -14,7 +14,7 @@ enum InsightPage: String, Hashable, Identifiable {
         case .engine: "Engine"
         case .climb: "Climbed"
         case .roads: "New roads"
-        case .standing: "Standing still"
+        case .breaks: "Breaks"
         case .hours: "Hours"
         }
     }
@@ -35,7 +35,7 @@ struct InsightPageView: View {
                     case .engine: EnginePage(model: model)
                     case .climb: ClimbPage(model: model)
                     case .roads: RoadsPage(model: model)
-                    case .standing: StandingPage(model: model)
+                    case .breaks: BreaksPage(model: model, d: d)
                     case .hours: HoursPage(model: model, d: d)
                     }
                 }
@@ -280,28 +280,89 @@ private struct BrakingPage: View {
 
 // MARK: Shifting
 
-/// Where the rider changes up, each gear's line, and where the revs go.
+/// Where the rider changes up against the shift light, each gear's line, and where the revs go.
 private struct ShiftingPage: View {
     @Environment(BikeModel.self) private var bike
     let model: InsightsModel
     let d: Insights
     @State private var gear: Int?
+    @AppStorage(Prefs.shiftRpm) private var light = ShiftLight.usual
+    @State private var editing = LaunchArgs.has("-openShiftLight")
 
     private static let tones = [Pal.tx4, Pal.coolant, Pal.volt, Pal.amber, Pal.red]
 
     var body: some View {
         if let rpm = d.upshiftRpm {
             VStack(alignment: .leading, spacing: 14) {
-                Stat(label: "Typical upshift", value: rpm.formatted(), unit: "rpm")
-                ShiftChart(shifts: d.shiftPoints, ratios: d.ratios)
+                if d.shiftPoints.isEmpty {
+                    Stat(label: "Typical upshift", value: rpm.formatted(), unit: "rpm")
+                } else {
+                    Pair2 { Stat(label: "Typical upshift", value: rpm.formatted(), unit: "rpm") } second: { end in
+                        Stat(label: "Before the light", value: "\(d.shiftPoints.filter { $0.rpm < light }.count * 100 / d.shiftPoints.count)", unit: "%", end: end)
+                    }
+                }
+                ShiftChart(shifts: d.shiftPoints, ratios: d.ratios, light: light)
                 InsightText.small("From \(d.upshiftCount.formatted()) \(d.upshiftCount == 1 ? "upshift" : "upshifts")")
+                lightRow
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
         } else { Waits(label: "Typical upshift", why: "No gear changes recorded yet") }
         if let t = model.trend(.shiftUp) { TrendCard(trend: t, delta: Delta(t, goodUp: nil, unit: "rpm") { ShiftText.rpm($0) }, month: model.month) { ShiftText.rpm($0) } }
         if let top = d.ratios.keys.max() { gears(top) }
+        if let pct = d.clutchlessPct { clutchless(pct) }
         if !d.revBands.isEmpty { revs }
+    }
+
+    private var lightRow: some View {
+        VStack(alignment: .leading, spacing: Space.s8) {
+            Button { withAnimation(.snappy) { editing.toggle() } } label: {
+                HStack(spacing: 10) {
+                    Circle().fill(Pal.amber).frame(width: 8, height: 8)
+                    Text("Shift light at \(light.formatted())\u{00A0}rpm").font(TGFont.archivo(14, weight: 600)).foregroundStyle(Pal.tx1)
+                        .multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(editing ? "Done" : "Change").font(TGFont.archivo(13)).foregroundStyle(Pal.tx2)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48)
+                .background(Pal.bg2, in: RoundedRectangle(cornerRadius: 14))
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("shift-light")
+            if editing {
+                HStack {
+                    step("minus", "Lower", -ShiftLight.step)
+                    Text("\(light.formatted())\u{00A0}rpm").font(TGFont.archivo(16, weight: 600)).monospacedDigit().foregroundStyle(Pal.tx1).frame(maxWidth: .infinity)
+                        .accessibilityIdentifier("shift-rpm")
+                    step("plus", "Raise", ShiftLight.step)
+                }
+                InsightText.small("Match the rpm your cluster's shift light is set to. The bike doesn't send it.")
+            }
+        }
+    }
+
+    private func step(_ icon: String, _ says: String, _ by: Int) -> some View {
+        Button { light = ShiftLight.within(light + by) } label: {
+            Image(systemName: icon).font(.system(size: 17, weight: .semibold)).foregroundStyle(Pal.tx1).frame(width: 48, height: 48).background(Pal.bg3, in: Circle())
+        }
+        .buttonStyle(.plain)
+        .buttonRepeatBehavior(.enabled)
+        .disabled(ShiftLight.within(light + by) == light)
+        .accessibilityLabel(says)
+    }
+
+    private func clutchless(_ pct: Int) -> some View {
+        VStack(alignment: .leading, spacing: Space.s8) {
+            SideBySide(alignment: .firstTextBaseline, spacing: Space.s8) {
+                Text("Without the clutch").labelStyle().frame(maxWidth: .infinity, alignment: .leading)
+                InsightText.small("Estimate")
+            }
+            Reading(value: "\(pct)", unit: "% of \(d.clutchlessOf.formatted()) upshifts", font: TGFont.numL)
+            InsightText.small("Counted when the throttle stayed open. The bike doesn't send the clutch.")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .card()
+        .id("clutch")
     }
 
     private func gears(_ top: Int) -> some View {
@@ -321,7 +382,8 @@ private struct ShiftingPage: View {
                     .accessibilityAddTraits(g == picked ? .isSelected : [])
                 }
             }
-            Facts(facts: [Fact(label: "Per 1,000 rpm", value: Fmt.km(ratio), unit: "km/h"), Fact(label: "At 80 km/h", value: (Int((8_000 / ratio).rounded()) * 10).formatted(), unit: "rpm")])
+            Facts(facts: [Fact(label: "Per 1,000 rpm", value: Fmt.km(ratio), unit: "km/h"), Fact(label: "At 80 km/h", value: (Int((8_000 / ratio).rounded()) * 10).formatted(), unit: "rpm"),
+                          Fact(label: "At the light", value: "\(Int(Double(light) * ratio / 1_000))", unit: "km/h")])
         }
         .card()
     }
@@ -440,15 +502,19 @@ private struct RoadsPage: View {
     }
 }
 
-// MARK: Standing still
+// MARK: Breaks
 
-/// The time spent standing, and whether a long ride gets less smooth. The iPhone keeps no breaks within a ride yet.
-private struct StandingPage: View {
+/// Whether a long ride gets less smooth, the breaks taken, and the time spent standing.
+private struct BreaksPage: View {
     let model: InsightsModel
+    let d: Insights
     /// Points of smoothness lost before it is worth saying.
     private static let tired = 8
 
     var body: some View {
+        if let h = model.figures?.holding.value, !h.isEmpty { holding(h) }
+        Facts(facts: [Fact(label: "Breaks", value: "\(d.breaks.count)"), time("Average", d.breaks.isEmpty ? nil : d.breaks.reduce(0, +) / Double(d.breaks.count)),
+                      time("Longest", d.breaks.max())]).card()
         if let s = model.figures?.standing.value {
             let time = InsightText.big(s.standingS)
             VStack(alignment: .leading, spacing: 14) {
@@ -462,7 +528,11 @@ private struct StandingPage: View {
             }
             .card()
         } else { Waits(label: "Standing still", why: model.figures?.standing.waits) }
-        if let h = model.figures?.holding.value, !h.isEmpty { holding(h) }
+    }
+
+    private func time(_ label: String, _ s: Double?) -> Fact {
+        let t = s.map(InsightText.big)
+        return Fact(label: label, value: t?.value, unit: t?.unit ?? "")
     }
 
     /// Each hour is compared at the same speeds as the first, so it is drawn as the first hour less what was lost.

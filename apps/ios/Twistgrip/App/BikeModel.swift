@@ -306,4 +306,14 @@ enum Prefs {
     static let rideOnLockScreen = "rideOnLockScreen"
     /// The longest break that stays one ride, in minutes. 0 is never.
     static let joinStopMin = "joinStopMin"
+    /// Where the cockpit's shift lights flash, in rpm.
+    static let shiftRpm = "shift_rpm"
+}
+
+/// The rpm the rider's cluster lights its shift light at. The bike doesn't send it. The cockpit's lights flash there and
+/// fill over the `fill` below it, as on Android.
+enum ShiftLight {
+    static let usual = 9_100, fill = 2_660, step = 100
+    static let range = 4_000...9_500
+    static func within(_ rpm: Int) -> Int { min(max(rpm, range.lowerBound), range.upperBound) }
 }

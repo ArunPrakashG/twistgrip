@@ -11,9 +11,16 @@ public struct InsightSample: Sendable {
     public let brake: Bool?
     public let fuelPct: Int?
     public let odoKm: Double?
-    public init(t: Double, speedKmh: Int?, rpm: Int?, gear: Int?, throttlePct: Int?, brake: Bool?, fuelPct: Int? = nil, odoKm: Double? = nil) {
+    public let lat: Double?
+    public let lon: Double?
+    public let altM: Double?
+    /// The engine temperature byte as the bike sent it, before any offset.
+    public let engineTempRaw: Int?
+    public init(t: Double, speedKmh: Int?, rpm: Int?, gear: Int?, throttlePct: Int?, brake: Bool?, fuelPct: Int? = nil, odoKm: Double? = nil,
+                lat: Double? = nil, lon: Double? = nil, altM: Double? = nil, engineTempRaw: Int? = nil) {
         self.t = t; self.speedKmh = speedKmh; self.rpm = rpm; self.gear = gear; self.throttlePct = throttlePct; self.brake = brake
         self.fuelPct = fuelPct; self.odoKm = odoKm
+        self.lat = lat; self.lon = lon; self.altM = altM; self.engineTempRaw = engineTempRaw
     }
 }
 
@@ -44,6 +51,8 @@ public struct Insights: Sendable {
     public let enginePct: Int?
     /// And the share lost with the brake on. What is left went to wind, hills and coasting.
     public let brakePct: Int?
+    /// All the speed shed, in km/h: what the two shares are of.
+    public let speedLostKmh: Int
     public let revBands: [RevBand]
     public let before10Pct: Int?
     public let earliestStart: Date?
@@ -156,6 +165,7 @@ public enum InsightMath {
             upshiftCount: all.count,
             enginePct: lost > 0 ? Int((Double(engineLoss) * 100 / Double(lost)).rounded()) : nil,
             brakePct: lost > 0 ? Int((Double(brakeLoss) * 100 / Double(lost)).rounded()) : nil,
+            speedLostKmh: lost,
             revBands: totalBand == 0 ? [] : bands.enumerated().map { i, b in
                 RevBand(label: b.0, seconds: bandS[i], pct: Int((Double(bandS[i]) * 100 / Double(totalBand)).rounded()))
             },

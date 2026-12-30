@@ -142,15 +142,22 @@ final class RideSample {
     }
 }
 
-/// A trip to the pump, entered by the rider.
+/// A trip to the pump, entered by the rider or noticed in the fuel gauge.
 @Model
 final class FillUp {
     var date: Date
     var litres: Double
+    /// 0 when nobody said; read `price`.
     var pricePerLitre: Double
     var odoKm: Double?
     var fullTank: Bool
     var bikeKey: String?
+    /// Read off the fuel gauge, so the litres are an estimate until the rider types the pump's.
+    var auto: Bool = false
+    var fuel: String = "E20"
+    /// The gauge before and after, when it was read around the fill-up.
+    var fromPct: Int?
+    var toPct: Int?
 
     init(date: Date, litres: Double, pricePerLitre: Double, odoKm: Double?, fullTank: Bool) {
         self.date = date
@@ -160,8 +167,12 @@ final class FillUp {
         self.fullTank = fullTank
     }
 
-    var cost: Double { litres * pricePerLitre }
-    var burn: RunningCost.Fill { .init(date: date, litres: litres, pricePerLitre: pricePerLitre, odoKm: odoKm, full: fullTank) }
+    var price: Double? { pricePerLitre > 0 ? pricePerLitre : nil }
+    var cost: Double? { price.map { litres * $0 } }
+    /// "₹ 708", or "≈ ₹ 708" while the litres are the gauge's. Nil without a price.
+    var costText: String? { cost.map { auto ? Fmt.about(Fmt.money($0)) : Fmt.money($0) } }
+    var burn: RunningCost.Fill { .init(date: date, litres: litres, pricePerLitre: price, odoKm: odoKm, full: fullTank, fuel: fuel, auto: auto) }
+    var pumped: PumpMileage.Fill { .init(date: date, litres: litres, odoKm: odoKm, full: fullTank, fuel: fuel, auto: auto) }
 }
 
 /// Something other than fuel that the rider paid for. It stays on the phone, and in the rider's own file.

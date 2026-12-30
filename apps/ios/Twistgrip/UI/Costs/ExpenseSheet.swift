@@ -63,13 +63,16 @@ struct ExpenseSheet: View {
     var body: some View {
         let typed = self.typed
         CareSheet(title: draft.saved == nil ? "Add an expense" : "Change an expense", tall: kind == .insurance || draft.saved != nil) {
-            FlowLayout { ForEach(ExpenseKind.allCases, id: \.self) { choice($0) } }
+            FlowLayout {
+                ForEach(ExpenseKind.allCases, id: \.self) { k in
+                    PickChip(text: Text(k.label), picked: k == kind) { kind = k }.accessibilityIdentifier("expense-kind-\(k.rawValue)")
+                }
+            }
             CareField(label: "Amount") {
                 HStack(alignment: .firstTextBaseline, spacing: Space.s4) {
                     Text("₹").font(TGFont.numM).foregroundStyle(Pal.tx1).accessibilityHidden(true)
-                    entry($amount, "–", name: "Amount in rupees", id: "expense-amount", font: TGFont.numM, keyboard: .decimalPad) { t in
-                        String(t.filter { ("0"..."9").contains($0) || $0 == "." || $0 == "," }.prefix(10))
-                    }
+                    EntryField(text: $amount, empty: "–", name: "Amount in rupees", id: "expense-amount", font: TGFont.numM, keyboard: .decimalPad,
+                               keep: EntryField.amount(10))
                 }
             }
             CareField(label: kind == .insurance ? "Paid on" : "Date") {
@@ -83,7 +86,7 @@ struct ExpenseSheet: View {
                 }
                 CareField(label: "Covers") {
                     HStack(alignment: .firstTextBaseline, spacing: Space.s4) {
-                        entry($months, "12", name: "Months covered", id: "expense-months", font: TGFont.numM, keyboard: .numberPad) { t in
+                        EntryField(text: $months, empty: "12", name: "Months covered", id: "expense-months", font: TGFont.numM, keyboard: .numberPad) { t in
                             String(t.filter { ("0"..."9").contains($0) }.prefix(2))
                         }
                         Text(months == "1" ? "month" : "months").font(TGFont.bodyS).foregroundStyle(Pal.tx3).accessibilityHidden(true)
@@ -91,7 +94,7 @@ struct ExpenseSheet: View {
                 }
             }
             CareField(label: "Note, if you want one") {
-                entry($note, "Add a note", name: "Note", id: "expense-note", font: TGFont.body, keyboard: .default) { String($0.prefix(60)) }
+                EntryField(text: $note, empty: "Add a note", name: "Note", id: "expense-note", font: TGFont.body, keyboard: .default) { String($0.prefix(60)) }
             }
             Button("Save") {
                 if let typed { keep(typed) }
@@ -117,31 +120,6 @@ struct ExpenseSheet: View {
         let used = s.counted(since: since, today: CalendarDay(.now))
         return "A year's insurance on one day would make every kilometre look dear. Only the part used so far counts: "
             + "\(used.days ?? 0) of \(used.ofDays ?? 0) days, \(Fmt.money(used.rupees)). Every other type counts in full on its date."
-    }
-
-    private func choice(_ k: ExpenseKind) -> some View {
-        let picked = k == kind
-        return Button { kind = k } label: {
-            Text(k.label).font(TGFont.bodyS).foregroundStyle(picked ? Pal.inkOnFill : Pal.tx1)
-                .padding(.horizontal, Space.s16).padding(.vertical, Space.s8).frame(minHeight: 44)
-                .background(picked ? Pal.volt : Pal.bg2, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(picked ? .isSelected : [])
-        .accessibilityIdentifier("expense-kind-\(k.rawValue)")
-    }
-
-    private func entry(_ text: Binding<String>, _ empty: String, name: String, id: String, font: TGType, keyboard: UIKeyboardType,
-                       keep: @escaping (String) -> String) -> some View {
-        TextField("", text: text, prompt: Text(empty).foregroundStyle(Pal.tx4))
-            .keyboardType(keyboard)
-            .font(font).monospacedDigit().foregroundStyle(Pal.tx1).tint(Pal.volt)
-            .accessibilityLabel(name)
-            .accessibilityIdentifier(id)
-            .onChange(of: text.wrappedValue) { _, t in
-                let kept = keep(t)
-                if kept != t { text.wrappedValue = kept }
-            }
     }
 
     private func keep(_ s: Spend) {

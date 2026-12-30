@@ -70,6 +70,8 @@ struct CareNote: View {
 
 /// The page the lube and service sheets share.
 struct CareSheet<Content: View>: View {
+    /// A small line above the title.
+    var kicker: String? = nil
     let title: String
     /// More in it than half the screen holds.
     var tall = false
@@ -78,7 +80,10 @@ struct CareSheet<Content: View>: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s12) {
-                Text(title).font(TGFont.titleM).foregroundStyle(Pal.tx1).accessibilityAddTraits(.isHeader)
+                VStack(alignment: .leading, spacing: Space.s4) {
+                    if let kicker { Text(kicker).labelStyle() }
+                    Text(title).font(TGFont.titleM).foregroundStyle(Pal.tx1).accessibilityAddTraits(.isHeader)
+                }
                 content()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,6 +103,8 @@ struct CareSheet<Content: View>: View {
 /// A labelled box in a sheet, with what it holds under the label.
 struct CareField<Content: View>: View {
     let label: String
+    /// As tall as the box beside it.
+    var stretch = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -107,8 +114,53 @@ struct CareField<Content: View>: View {
         }
         .padding(.horizontal, Space.s16)
         .padding(.vertical, Space.s12)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, maxHeight: stretch ? .infinity : nil, alignment: .topLeading)
         .background(Pal.bg2, in: RoundedRectangle(cornerRadius: Space.card, style: .continuous))
+    }
+}
+
+/// One of a few to pick from. The one picked is filled in.
+struct PickChip: View {
+    let text: Text
+    let picked: Bool
+    let pick: () -> Void
+
+    var body: some View {
+        Button(action: pick) {
+            text.font(TGFont.bodyS).foregroundStyle(picked ? Pal.inkOnFill : Pal.tx1)
+                .padding(.horizontal, Space.s16).padding(.vertical, Space.s8).frame(minHeight: 44)
+                .background(picked ? Pal.volt : Pal.bg2, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(picked ? .isSelected : [])
+    }
+}
+
+/// What is typed into a sheet's box. `keep` takes out what doesn't belong there.
+struct EntryField: View {
+    @Binding var text: String
+    let empty: String
+    let name: String
+    let id: String
+    let font: TGType
+    let keyboard: UIKeyboardType
+    let keep: (String) -> String
+
+    var body: some View {
+        TextField("", text: $text, prompt: Text(empty).foregroundStyle(Pal.tx4))
+            .keyboardType(keyboard)
+            .font(font).monospacedDigit().foregroundStyle(Pal.tx1).tint(Pal.volt)
+            .accessibilityLabel(name)
+            .accessibilityIdentifier(id)
+            .onChange(of: text) { _, t in
+                let kept = keep(t)
+                if kept != t { text = kept }
+            }
+    }
+
+    /// Digits and one kind of decimal mark, up to `most` characters.
+    static func amount(_ most: Int) -> (String) -> String {
+        { String($0.filter { ("0"..."9").contains($0) || $0 == "." || $0 == "," }.prefix(most)) }
     }
 }
 

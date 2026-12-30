@@ -55,6 +55,14 @@ final class RunningCostTests: XCTestCase {
         XCTAssertEqual(c.fuel, 1_400, "both fill-ups since, but not the tank the count started with")
     }
 
+    func testAFillUpOffTheGaugeMakesTheFigureAnEstimate() throws {
+        let spotted = RunningCost.Fill(date: today.adding(-50).at(hour: 12, in: utc), litres: 4, pricePerLitre: nil, odoKm: nil, full: false, auto: true)
+        let c = try XCTUnwrap(cost([fill(80, 10_000), spotted, fill(20, 10_600)], odo: 10_600))
+        XCTAssertEqual(c.fuel, 1_400, "with no price of its own it counts at today's")
+        XCTAssertTrue(c.estimated)
+        XCTAssertFalse(try XCTUnwrap(cost([fill(80, 10_000), fill(20, 10_600)], odo: 10_600)).estimated)
+    }
+
     func testInsuranceCountsOnlyTheDaysItCovered() {
         let old = Spend(kind: .insurance, rupees: 3_650, paid: today.adding(-500), starts: today.adding(-400), months: 12)
         XCTAssertEqual(old.counted(since: nil, today: today).days, 365, "it ended, so no more than all of it")
@@ -66,13 +74,16 @@ final class RunningCostTests: XCTestCase {
 
     func testTheFileHasAndroidsColumns() {
         let csv = SpendingFile.csv(
-            fills: [(bike: "My RTR 310", fill: fill(1, 10_300))],
+            fills: [(bike: "My RTR 310", fill: fill(1, 10_300)),
+                    (bike: "My RTR 310", fill: .init(date: today.adding(-2).at(hour: 12, in: utc), litres: 6.5, pricePerLitre: nil, odoKm: nil, full: false,
+                                                     fuel: "XP95", auto: true))],
             spends: [(bike: "My RTR 310", spend: Spend(kind: .service, rupees: 1_840, paid: today, note: "Second service, \"free\"")),
                      (bike: "", spend: Spend(kind: .insurance, rupees: 3_650, paid: today.adding(-3), starts: today, months: 12))], in: utc)
         XCTAssertEqual(csv.split(separator: "\n").map(String.init), [
             SpendingFile.header,
             "2026-12-23,,Insurance,3650.00,,,,,,2026-12-26,12",
-            "2026-12-25,My RTR 310,Fuel,1000.00,,10.00,100.00,10300.0,,,",
+            "2026-12-24,My RTR 310,Fuel,,XP95,6.50,,,from the gauge,,",
+            "2026-12-25,My RTR 310,Fuel,1000.00,E20,10.00,100.00,10300.0,,,",
             "2026-12-26,My RTR 310,Service,1840.00,,,,,\"Second service, \"\"free\"\"\",,",
         ])
     }

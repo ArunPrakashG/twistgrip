@@ -55,10 +55,10 @@ struct PictureFacts: Sendable {
             .filter { $0.persistentModelID != recording && ($0.bikeKey == nil || $0.bikeKey == bike) }
             .map { $0.pictured(fuelPct: used[$0.persistentModelID]) }
         let fills = ((try? context.fetch(FetchDescriptor<FillUp>())) ?? []).filter { $0.bikeKey == nil || $0.bikeKey == bike }
-        let pump = PumpMileage.kmPerLitre(fills.map { .init(date: $0.date, litres: $0.litres, odoKm: $0.odoKm, full: $0.fullTank) })
+        let pump = PumpMileage.kmPerLitre(fills.map(\.pumped))
         func figures(_ y: Int, _ m: Int?) -> PictureFigures? {
             // Without the gauge the cost would change under the rider's eyes, so it waits for it.
-            RidePicture.figures(year: y, month: m, every: rides, today: today, pumpKmpl: pump, price: fuel && price > 0 ? price : nil,
+            RidePicture.figures(year: y, month: m, every: rides, today: today, pumpKmpl: pump, price: fuel ? price : nil,
                                 litresPerPoint: Tank.litres / 100)
         }
         let whole = RidePicture.currentYear(rides, today: today)

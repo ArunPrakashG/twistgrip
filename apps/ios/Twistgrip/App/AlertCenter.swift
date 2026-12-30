@@ -51,6 +51,8 @@ final class AlertCenter {
     private let context: ModelContext
     private let bike: BikeModel
     private let recorder: Recorder
+    private let fuels: FuelStore
+    private var gauge = FuelJump()
     private let presenter = NotificationPresenter()
     private var lastSource: Source = .none
     private var settings = AlertPrefs.load()
@@ -62,10 +64,11 @@ final class AlertCenter {
     /// A tap on a document's reminder, or on its "Remind me in a week".
     var onDocument: ((_ id: String, _ again: Bool) -> Void)?
 
-    init(context: ModelContext, bike: BikeModel, recorder: Recorder) {
+    init(context: ModelContext, bike: BikeModel, recorder: Recorder, fuels: FuelStore) {
         self.context = context
         self.bike = bike
         self.recorder = recorder
+        self.fuels = fuels
         presenter.onAnswer = { [weak self] in self?.answered($0, kind: $1) }
         presenter.onDocument = { [weak self] in self?.onDocument?($0, $1) }
         UNUserNotificationCenter.current().delegate = presenter
@@ -123,7 +126,7 @@ final class AlertCenter {
 
     private func onFrame(_ t: Telemetry, _ now: Date) {
         let src = bike.source
-        if src != lastSource { watch.reset(); lastSource = src }
+        if src != lastSource { watch.reset(); gauge.reset(); lastSource = src }
         let ms = Self.ms(now)
         let fromBike = src == .bike
         if fromBike {
@@ -133,12 +136,21 @@ final class AlertCenter {
                 walkedAlert = nil
                 try? context.save()
             }
+            readGauge(t, ms)
         }
         for a in watch.onFrame(t, nowMs: ms, fromBike: fromBike, settings: settings) { log(a, demo: !fromBike) }
         // Counted on the bike's own odometer, so the demo never uses up a reminder.
         if fromBike, settings.service, let odo = t.odoKm {
             for a in bike.upkeep.reminders(at: odo, now: now, hasChain: bike.scooter == nil) { log(a, demo: false) }
         }
+    }
+
+    /// A scooter's bars are too coarse to tell a fill-up from.
+    private func readGauge(_ t: Telemetry, _ ms: Int64) {
+        guard bike.scooter == nil, !bike.keyOff else { return gauge.reset() }
+        let held = gauge.onFrame(fuelPct: t.value(Field.fuelPct), sideStandDown: t.value(Field.sideStandDown).map { $0 == 1 },
+                                 speedKmh: t.value(Field.speedKmh) ?? 0, nowMs: ms)
+        if let held { fuels.settled(held, odoKm: t.odoKm, bikeKey: bike.bikes.active?.key) }
     }
 
     // MARK: The chain reminder's buttons
@@ -161,6 +173,7 @@ final class AlertCenter {
     }
 
     private func onLinkLost() {
+        gauge.reset()
         guard let a = watch.onLinkLost(nowMs: Self.ms(.now), settings: settings) else { return }
         walkedAlert = log(a, demo: false)
     }

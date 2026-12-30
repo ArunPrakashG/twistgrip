@@ -51,11 +51,16 @@ public struct RunningCost: Equatable, Sendable {
     public struct Fill: Sendable {
         public let date: Date
         public let litres: Double
-        public let pricePerLitre: Double
+        /// Nil when nobody said what it cost.
+        public let pricePerLitre: Double?
         public let odoKm: Double?
         public let full: Bool
-        public init(date: Date, litres: Double, pricePerLitre: Double, odoKm: Double?, full: Bool) {
+        public let fuel: String
+        /// The litres were read off the gauge, not the pump.
+        public let auto: Bool
+        public init(date: Date, litres: Double, pricePerLitre: Double?, odoKm: Double?, full: Bool, fuel: String = Fuels.e20, auto: Bool = false) {
             self.date = date; self.litres = litres; self.pricePerLitre = pricePerLitre; self.odoKm = odoKm; self.full = full
+            self.fuel = fuel; self.auto = auto
         }
     }
 
@@ -71,7 +76,7 @@ public struct RunningCost: Equatable, Sendable {
     /// Nil when no fill-up or ride says what the fuel cost.
     public let fuel: Double?
     public let other: Double
-    /// Much of `fuel` is from the average economy, and not from the pump.
+    /// Much of `fuel` is from the gauge or the average economy, and not from the pump.
     public let estimated: Bool
 
     public var spent: Double? { fuel.map { $0 + other } }
@@ -93,9 +98,9 @@ public struct RunningCost: Equatable, Sendable {
         self.since = since
         fromFirstFill = byTime[0].date == first.fill.date
         riddenKm = max(0, now - first.km)
-        fuel = burnedSince.map { $0 + pumped.reduce(0) { $0 + $1.litres * $1.pricePerLitre } }
+        fuel = burnedSince.map { $0 + pumped.reduce(0) { $0 + $1.litres * ($1.pricePerLitre ?? perLitre) } }
         other = spends.reduce(0) { $0 + $1.counted(since: since, today: today).rupees }
-        estimated = rest > riddenKm * Self.guessedPart
+        estimated = pumped.contains { $0.auto || $0.pricePerLitre == nil } || rest > riddenKm * Self.guessedPart
     }
 }
 
@@ -109,7 +114,8 @@ public enum SpendingFile {
         func n(_ v: Double) -> String { String(format: "%.2f", v) }
         var rows: [(day: CalendarDay, cells: [String])] = fills.sorted { $0.fill.date < $1.fill.date }.map { bike, f in
             let day = CalendarDay(f.date, in: zone)
-            return (day, [day.iso, bike, "Fuel", n(f.litres * f.pricePerLitre), "", n(f.litres), n(f.pricePerLitre), f.odoKm.map { String(format: "%.1f", $0) } ?? "", "", "", ""])
+            return (day, [day.iso, bike, "Fuel", f.pricePerLitre.map { n(f.litres * $0) } ?? "", f.fuel, n(f.litres), f.pricePerLitre.map(n) ?? "",
+                          f.odoKm.map { String(format: "%.1f", $0) } ?? "", f.auto ? "from the gauge" : "", "", ""])
         }
         rows += spends.map { bike, s in
             (s.paid, [s.paid.iso, bike, s.kind.label, n(s.rupees), "", "", "", "", s.note ?? "", s.starts?.iso ?? "", s.months.map(String.init) ?? ""])

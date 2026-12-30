@@ -19,6 +19,7 @@ struct TwistgripApp: App {
                 .environment(app.records)
                 .environment(app.store)
                 .environment(app.documents)
+                .environment(app.fuels)
                 .modelContainer(app.container)
                 .preferredColorScheme(.dark)
         }
@@ -41,6 +42,7 @@ final class AppServices {
     let records: RecordMoments
     let store: AppStore
     let documents: DocumentStore
+    let fuels: FuelStore
 
     init() {
         let inMemory = LaunchArgs.has("-uiPreview")
@@ -60,7 +62,8 @@ final class AppServices {
         #endif
         bike = BikeModel(bikes: bikes)
         recorder = Recorder(context: container.mainContext, bike: bike, location: location)
-        alerts = AlertCenter(context: container.mainContext, bike: bike, recorder: recorder)
+        fuels = FuelStore(context: container.mainContext)
+        alerts = AlertCenter(context: container.mainContext, bike: bike, recorder: recorder, fuels: fuels)
         lockScreen = LockScreenRide(bike: bike, recorder: recorder)
         group = GroupRide(context: container.mainContext, account: account, bike: bike, location: location, alerts: alerts)
         uploads = GroupUploads(context: container.mainContext, account: account, bike: bike, recorder: recorder)
@@ -79,7 +82,12 @@ final class AppServices {
             DemoCosts.seed(into: container.mainContext)
             #endif
             DemoHistory.seed(into: container.mainContext, asReal: LaunchArgs.has("-previewAsReal"))
-            if !LaunchArgs.has("-previewTyres"), !LaunchArgs.has("-previewScooter") { bike.startDemo() }
+            fuels.refresh()
+            #if DEBUG
+            DemoCosts.seedFuels(fuels, bike: bikes.active?.key)
+            if LaunchArgs.has("-previewPump") { bike.previewPump() }
+            #endif
+            if !LaunchArgs.has("-previewTyres"), !LaunchArgs.has("-previewPump"), !LaunchArgs.has("-previewScooter") { bike.startDemo() }
             #if DEBUG
             if let scooterBars { bike.previewScooter(bars: scooterBars) }
             #endif

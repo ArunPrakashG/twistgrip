@@ -10,9 +10,9 @@ struct FuelView: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \FillUp.date, order: .reverse) private var everyFill: [FillUp]
     @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
-    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
-    @State private var adding = false
-    @State private var editingPrice = false
+    @Environment(FuelStore.self) private var fuels
+    @State private var editing: FillUpDraft?
+    @State private var openPrices = LaunchArgs.has("-openFuelPrices")
     @State private var openCosts = LaunchArgs.has("-openCosts") || LaunchArgs.has("-openExpense")
     /// What the gauge says this month's rides burned, and the distance of the rides that read it.
     @State private var burned: (litres: Double, km: Double)?
@@ -46,37 +46,27 @@ struct FuelView: View {
                             }
                         }
                     }
+                    if let seen = fills.first(where: { $0.auto && $0.date > ctx.date.addingTimeInterval(-86_400) }) { noticed(seen) }
                     costCard
                     VStack(spacing: Space.s8) {
                         Button { openCosts = true } label: { RunningCostsRow() }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("open-costs")
                         RowDivider()
-                        Button { editingPrice = true } label: {
-                            ListRow(title: "Fuel price", detail: bike.scooter == nil ? "Used to price each ride from the fuel it burned" : "Used to work out what riding costs") {
-                                Text(fuelPrice > 0 ? Fmt.paise(fuelPrice) : "Set").font(TGFont.button).foregroundStyle(Pal.tx1)
+                        Button { openPrices = true } label: {
+                            ListRow(title: "Fuel prices", detail: "\(Fuels.label(fuels.usual)) is your usual fuel") {
+                                Text(Fmt.paise(fuels.now.perLitre)).font(TGFont.numS).monospacedDigit().foregroundStyle(Pal.tx1).fixedSize()
                                 Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
                             }
                         }
                         .buttonStyle(.plain)
+                        .accessibilityIdentifier("open-prices")
                     }
                     .card(padding: Space.s16)
-                    Button("Add a fill-up") { adding = true }.buttonStyle(PrimaryButtonStyle())
-                    if !fills.isEmpty {
-                        Text("Fill-ups").labelStyle()
-                        ForEach(fills) { f in
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(f.date.formatted(.dateTime.day().month(.abbreviated).year())).font(TGFont.button).foregroundStyle(Pal.tx1)
-                                    Text(String(format: "%.2f L at ₹ %.2f", f.litres, f.pricePerLitre) + (f.fullTank ? " · full tank" : ""))
-                                        .font(TGFont.caption).foregroundStyle(Pal.tx3)
-                                }
-                                Spacer()
-                                Text(Fmt.money(f.cost)).font(TGFont.numS).foregroundStyle(Pal.tx1)
-                            }
-                            .card()
-                        }
-                    }
+                    Button("Add a fill-up") { editing = FillUpDraft(odoKm: bike.source == .bike ? bike.telemetry.odoKm : nil) }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .accessibilityIdentifier("add-fill")
+                    history
                 }
                 .padding(.horizontal, Space.s20)
                 .pageEnd()
@@ -86,8 +76,51 @@ struct FuelView: View {
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
         .navigationDestination(isPresented: $openCosts) { RunningCostsView() }
-        .sheet(isPresented: $adding) { FillUpSheet(defaultPrice: fuelPrice, odoKm: bike.source == .bike ? bike.telemetry.odoKm : nil) }
-        .sheet(isPresented: $editingPrice) { PriceSheet(price: $fuelPrice) }
+        .navigationDestination(isPresented: $openPrices) { FuelPricesView() }
+        .sheet(item: $editing) { FillUpSheet(draft: $0) }
+        #if DEBUG
+        .onAppear {
+            if LaunchArgs.has("-openFillUp") { editing = fills.first.map(FillUpDraft.init) ?? FillUpDraft(odoKm: nil) }
+            if LaunchArgs.has("-openNewFillUp") { editing = FillUpDraft(odoKm: nil) }
+        }
+        #endif
+    }
+
+    /// The app logged one by itself. It says so for a day, or until the rider has answered.
+    private func noticed(_ f: FillUp) -> some View {
+        VStack(alignment: .leading, spacing: Space.s12) {
+            Text("Fill-up logged for you").font(TGFont.button).foregroundStyle(Pal.tx1).accessibilityAddTraits(.isHeader)
+            Text("The gauge jumped at \(f.date.formatted(date: .omitted, time: .shortened)), so Twistgrip logged about \(FuelText.litres(f.litres)) L"
+                 + (f.cost.map { " (\(Fmt.money($0)))" } ?? "") + ". The gauge reads in steps, so it isn't counted as paid until you type the pump's litres.")
+                .font(TGFont.bodyS).foregroundStyle(Pal.tx2).fixedSize(horizontal: false, vertical: true)
+            Button("Use the pump's litres") { editing = FillUpDraft(f) }.buttonStyle(PrimaryButtonStyle())
+                .accessibilityIdentifier("noticed-edit")
+            Button("Not a fill-up") { fuels.remove(f) }.buttonStyle(SecondaryButtonStyle())
+                .accessibilityIdentifier("noticed-remove")
+        }
+        .card()
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("fill-noticed")
+    }
+
+    @ViewBuilder
+    private var history: some View {
+        if !fills.isEmpty {
+            let legs = Dictionary(PumpMileage.legs(fills.map(\.pumped)).map { ($0.end, $0) }, uniquingKeysWith: { $1 })
+            VStack(alignment: .leading, spacing: Space.s8) {
+                Text("Fill-ups").labelStyle()
+                VStack(spacing: Space.s8) {
+                    ForEach(fills) { f in
+                        if f !== fills.first { RowDivider() }
+                        Button { editing = FillUpDraft(f) } label: { FillUpRow(fill: f, leg: legs[f.date], usual: fuels.usual) }
+                            .buttonStyle(.plain)
+                            .accessibilityHint("Opens this fill-up")
+                            .accessibilityIdentifier("fill-up")
+                    }
+                }
+                .card(padding: Space.s16)
+            }
+        }
     }
 
     /// A scooter's fuel: the bars it sends, and nothing worked out from them.
@@ -107,7 +140,7 @@ struct FuelView: View {
 
     /// From the pump's own litres, which a scooter's bars are too coarse to give.
     private var pumpKmPerLitre: Double? {
-        PumpMileage.kmPerLitre(fills.map { .init(date: $0.date, litres: $0.litres, odoKm: $0.odoKm, full: $0.fullTank) })
+        PumpMileage.kmPerLitre(fills.map(\.pumped))
     }
 
     private var mileage: some View {
@@ -137,11 +170,13 @@ struct FuelView: View {
 
     private var costCard: some View {
         let month = Calendar.current.dateInterval(of: .month, for: .now)!
-        let paid = fills.filter { month.contains($0.date) }.reduce(0) { $0 + $1.cost }
+        let mine = fills.filter { month.contains($0.date) }
+        let paid = mine.filter { !$0.auto }.reduce(0) { $0 + ($1.cost ?? 0) }
+        let waiting = mine.count { $0.auto }
         let real = rides.filter { month.contains($0.start) && !$0.demo && $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
         let ridden = real.reduce(0) { $0 + $1.distanceKm }
         let used = bike.scooter == nil ? burned : pumpKmPerLitre.map { (litres: ridden / $0, km: ridden) }
-        let cost = used.flatMap { fuelPrice > 0 && $0.litres > 0 ? $0.litres * fuelPrice : nil }
+        let cost = used.flatMap { $0.litres > 0 ? $0.litres * fuels.now.perLitre : nil }
         return VStack(alignment: .leading, spacing: Space.s12) {
             HStack {
                 Text("Fuel cost").font(TGFont.button).foregroundStyle(Pal.tx1)
@@ -153,10 +188,14 @@ struct FuelView: View {
                 figure("Burned riding", cost.map { Fmt.about(Fmt.money($0)) })
                 figure("Per km", cost.flatMap { c in used.flatMap { $0.km > 0 ? Fmt.about(String(format: "₹ %.1f", c / $0.km)) : nil } })
             }
-            Text(fuelPrice > 0
-                 ? "≈\u{00A0}is an estimate: \(bike.scooter == nil ? "the litres the gauge says you burned on your own rides" : "litres from the distance you rode and your fill-ups"), at your fuel price. Demo rides don't count."
-                 : "Set your fuel price to see what riding costs.")
-                .font(TGFont.caption).foregroundStyle(Pal.tx3)
+            if waiting > 0 {
+                Text(waiting == 1 ? "One this month was read off the gauge; open it and type the pump's litres to count it."
+                     : "\(waiting) this month were read off the gauge; open them and type the pump's litres to count them.")
+                    .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("fuel-waiting")
+            }
+            Text("≈\u{00A0}is an estimate: \(bike.scooter == nil ? "the litres the gauge says you burned on your own rides" : "litres from the distance you rode and your fill-ups"), at \(Fmt.paise(fuels.now.perLitre)) a litre, \(FuelText.source(fuels.now)). Demo rides don't count.")
+                .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
         }
         .card()
         .task(id: real.map(\.persistentModelID)) {
@@ -185,6 +224,58 @@ struct FuelView: View {
             Reading(value: v, font: TGFont.numS)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// One fill-up: when, how far the tank before it went, and what it cost.
+private struct FillUpRow: View {
+    let fill: FillUp
+    let leg: PumpMileage.Leg?
+    let usual: String
+
+    private var detail: String {
+        let what: String
+        if let leg {
+            what = "\(Fmt.km(leg.km, digits: 0)) km " + (leg.fills > 1 ? "on \(leg.fills) fill-ups" : "since the last fill") + (fill.auto ? " · from the gauge" : "")
+        } else if fill.auto {
+            what = "Logged from the gauge"
+        } else if !fill.fullTank {
+            what = "Top-up"
+        } else {
+            what = fill.odoKm.map { "At \(Fmt.km($0, digits: 0)) km" } ?? "Full tank"
+        }
+        return (fill.fuel == usual ? "" : "\(Fuels.label(fill.fuel)) · ") + what
+    }
+
+    var body: some View {
+        let litres = "\(Fmt.km(fill.litres)) L"
+        let tail = [fill.costText, leg.map { "\(Fmt.km($0.kmPerLitre)) km/l" }].compactMap { $0 }.joined(separator: " · ")
+        SideBySide(alignment: .center) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fill.date.formatted(.dateTime.day().month(.abbreviated).year())).font(TGFont.button).foregroundStyle(Pal.tx1)
+                Text(detail).font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            RowEnd(top: fill.auto ? Fmt.about(litres) : litres, below: tail)
+        }
+        .frame(minHeight: 52)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The right end of a row: a figure over a line about it. On the left once large text has put it under the row.
+struct RowEnd: View {
+    @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
+    let top: String
+    var below = ""
+
+    var body: some View {
+        VStack(alignment: large ? .leading : .trailing, spacing: 2) {
+            Text(top).font(TGFont.numS).foregroundStyle(Pal.tx1)
+            if !below.isEmpty { Text(below).font(TGFont.caption).foregroundStyle(Pal.tx3) }
+        }
+        .monospacedDigit()
     }
 }
 
@@ -240,87 +331,5 @@ struct TankShape: Shape {
         p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - h * 0.1), control: CGPoint(x: r.minX, y: r.maxY))
         p.closeSubpath()
         return p
-    }
-}
-
-struct FillUpSheet: View {
-    let defaultPrice: Double
-    let odoKm: Double?
-    @Environment(\.modelContext) private var context
-    @Environment(\.dismiss) private var dismiss
-    @Environment(BikeModel.self) private var bike
-    @State private var litres = ""
-    @State private var price = ""
-    @State private var full = true
-    @State private var date = Date()
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Litres", text: $litres).keyboardType(.decimalPad)
-                    TextField("Price per litre (₹)", text: $price).keyboardType(.decimalPad)
-                    Toggle("Filled to the brim", isOn: $full)
-                    DatePicker("When", selection: $date, in: ...Date())
-                } footer: {
-                    if let odoKm { Text("Odometer \(Fmt.km(odoKm)) km, from the bike.") }
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Pal.bg0)
-            .navigationTitle("Fill-up")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        guard let l = Double(litres.replacingOccurrences(of: ",", with: ".")), l > 0,
-                              let p = Double(price.replacingOccurrences(of: ",", with: ".")), p > 0 else { return }
-                        let fill = FillUp(date: date, litres: l, pricePerLitre: p, odoKm: odoKm, fullTank: full)
-                        fill.bikeKey = bike.bikes.active?.key
-                        context.insert(fill)
-                        try? context.save()
-                        UserDefaults.standard.set(p, forKey: Prefs.fuelPrice)
-                        dismiss()
-                    }
-                    .disabled(Double(litres.replacingOccurrences(of: ",", with: ".")) == nil || Double(price.replacingOccurrences(of: ",", with: ".")) == nil)
-                }
-            }
-            .onAppear { if defaultPrice > 0 { price = String(format: "%.2f", defaultPrice) } }
-        }
-        .presentationDetents([.medium])
-    }
-}
-
-struct PriceSheet: View {
-    @Binding var price: Double
-    @Environment(\.dismiss) private var dismiss
-    @State private var text = ""
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Price per litre (₹)", text: $text).keyboardType(.decimalPad)
-                } footer: {
-                    Text("Saving a fill-up updates this too.")
-                }
-            }
-            .scrollContentBackground(.hidden)
-            .background(Pal.bg0)
-            .navigationTitle("Fuel price")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        if let v = Double(text.replacingOccurrences(of: ",", with: ".")), v > 0 { price = v }
-                        dismiss()
-                    }
-                }
-            }
-            .onAppear { if price > 0 { text = String(format: "%.2f", price) } }
-        }
-        .presentationDetents([.height(240)])
     }
 }

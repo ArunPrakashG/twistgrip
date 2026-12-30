@@ -13,13 +13,27 @@ import android.service.notification.StatusBarNotification
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.protocol.ClusterFrames
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 
 /**
- * The playing track, read from what the phone already shows. Off by default, needs notification
- * access, and not verified on a bike yet. Directions come through the same access: see [Guidance].
+ * The playing track, read from what the phone already shows. Off by default, and needs notification access.
+ * It shows for a few seconds when the track changes, pauses or plays on, and never during a call, which uses the
+ * same part of the cluster. Directions come through the same access: see [Guidance].
  */
 object Labs {
     private const val TAG = "Labs"
+    /**
+     * The cluster drops a title soon after it last heard it. Eight of these kept it up for 7 to 8 s [live, RTR 310, by eye],
+     * so four, to come near the 5 s TVS's app shows it for.
+     */
+    private const val TITLE_EVERY_MS = 500L
+    private const val TITLE_TIMES = 4
 
     fun isListenerEnabled(context: Context): Boolean {
         val me = ComponentName(context, LabsListener::class.java).flattenToString()
@@ -28,8 +42,14 @@ object Labs {
     }
 
     private var controller: MediaController? = null
-    private var lastTitle: String? = null
-    private var lastArtist: String? = null
+    @Volatile private var lastTitle: String? = null
+    @Volatile private var lastArtist: String? = null
+    /** Null until the player has said, since the track was last sent afresh. */
+    private var lastPlaying: Boolean? = null
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var showing: Job? = null
+    private var callWatch: Job? = null
 
     private val mediaCallback = object : MediaController.Callback() {
         override fun onMetadataChanged(metadata: MediaMetadata?) {
@@ -51,6 +71,8 @@ object Labs {
     fun stopMedia() {
         controller?.unregisterCallback(mediaCallback)
         controller = null
+        showing?.cancel()
+        callWatch?.cancel()
         nowPlaying.value = null
     }
 
@@ -67,8 +89,31 @@ object Labs {
         val c = controller ?: return
         lastTitle = null
         lastArtist = null
+        sendAfresh(c)
+    }
+
+    /** A playing track shows; a paused one is only told. */
+    private fun sendAfresh(c: MediaController) {
+        lastPlaying = null
         pushTrack(c.metadata)
         pushState(c.playbackState)
+    }
+
+    /**
+     * Keeps the song on the cluster for a few seconds from now. The artist goes along every time, and first: sent only
+     * once, the last song's stayed under the new title [live, RTR 310].
+     */
+    private fun show() {
+        showing?.cancel()
+        showing = scope.launch {
+            repeat(TITLE_TIMES) {
+                val title = lastTitle
+                if (title.isNullOrBlank()) return@launch
+                Cluster.repeat(ClusterFrames.musicAlbum(lastArtist.orEmpty()))
+                Cluster.repeat(ClusterFrames.musicTitle(title))
+                delay(TITLE_EVERY_MS)
+            }
+        }
     }
 
     private fun follow(context: Context, c: MediaController?) {
@@ -78,27 +123,44 @@ object Labs {
         appContext = context.applicationContext
         controller = c
         c.registerCallback(mediaCallback)
-        pushTrack(c.metadata)
-        pushState(c.playbackState)
+        sendAfresh(c)
+        callWatch = scope.launch(Dispatchers.Main) {
+            Calls.busy.drop(1).collect { busy -> if (busy) showing?.cancel() else sendAfresh(c) }
+        }
     }
 
     private fun pushTrack(m: MediaMetadata?) {
         val ctx = appContext ?: return
         if (!Settings(ctx).labsMusic || m == null) { BikeLog.i(TAG, "track not sent: Now playing is off"); return }
+        if (Calls.busy.value) return
         val title = m.getString(MediaMetadata.METADATA_KEY_TITLE).orEmpty()
         val artist = m.getString(MediaMetadata.METADATA_KEY_ARTIST).orEmpty()
-        if (title != lastTitle) { lastTitle = title; Cluster.send(ClusterFrames.musicTitle(title)) }
-        if (artist != lastArtist) { lastArtist = artist; Cluster.send(ClusterFrames.musicArtist(artist)) }
+        if (artist != lastArtist) {
+            lastArtist = artist
+            Cluster.send(ClusterFrames.musicArtist(artist))
+            Cluster.send(ClusterFrames.musicAlbum(artist))   // where the RTR 310 has its line under the title
+        }
+        if (title != lastTitle) {
+            lastTitle = title
+            Cluster.send(ClusterFrames.musicTitle(title))
+            if (lastPlaying != null) show()
+        }
         nowPlaying.value = title.takeIf { it.isNotBlank() }?.let { it to artist }
     }
 
     private fun pushState(s: PlaybackState?) {
         val ctx = appContext ?: return
-        if (!Settings(ctx).labsMusic || s == null) return
+        if (!Settings(ctx).labsMusic || s == null || Calls.busy.value) return
         val state = when (s.state) {
             PlaybackState.STATE_PLAYING -> 0
             PlaybackState.STATE_PAUSED -> 1
             else -> 254
+        }
+        val playing = when (state) { 0 -> true; 1 -> false; else -> null }   // stopped or loading says nothing
+        if (playing != null && playing != lastPlaying) {
+            // A player can pause and play on while it loads a track. While the title is still being sent, that is the same change.
+            if (showing?.isActive != true && (playing || lastPlaying != null)) show()
+            lastPlaying = playing
         }
         val lengthS = (controller?.metadata?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L) / 1000
         Cluster.send(ClusterFrames.musicState(state, (s.position / 1000).toInt(), lengthS.toInt(), volume(ctx)))

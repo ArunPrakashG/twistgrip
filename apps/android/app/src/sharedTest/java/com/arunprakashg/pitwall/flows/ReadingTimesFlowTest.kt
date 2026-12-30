@@ -50,11 +50,15 @@ class ReadingTimesFlowTest {
 
     @Test fun anHourOfRidingReadsAsAnHour() {
         rule.tab("Insights").performClick()
-        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-shifts-open").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("insight-shifts-open").scrollTap()
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-shifts").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("insight-shifts").scrollTap()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("rev-band").fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasTestTag("rev-band") and hasText("4,000 – 6,000 rpm", substring = true)).performScrollTo()
             .assert(hasText("1 h 1 min") and hasText("100%"))
 
+        // Shifting is a page of its own, without the tabs.
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("rev-band").fetchSemanticsNodes().isEmpty() }
         rule.tab("Logbook").performClick()
         rule.waitUntil(10_000) { runCatching { rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row")) }.isSuccess }
         rule.onNodeWithTag("ride-row").tap()

@@ -796,6 +796,7 @@ async fn only_members_can_see_anything_of_a_group() {
     for (m, path, body) in [
         (Method::PATCH, format!("/groups/{group}"), Some(json!({"title": "Mine now"}))),
         (Method::POST, format!("/groups/{group}/link"), None),
+        (Method::POST, format!("/groups/{group}/code"), None),
         (Method::DELETE, format!("/groups/{group}/members/{owner_id}"), None),
         (Method::DELETE, format!("/groups/{group}"), None),
         (Method::POST, format!("/sessions/{session}/end"), None),
@@ -827,6 +828,81 @@ async fn a_share_link_joins_a_group_until_it_is_revoked() {
     a.ok(Method::DELETE, &format!("/groups/{group}/link"), &owner, None).await;
     assert_eq!(a.call(Method::POST, &format!("/join/{token}"), &second, None).await.0, StatusCode::NOT_FOUND);
     assert_eq!(a.call(Method::GET, &format!("/join/nonsense"), &second, None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_short_code_joins_a_group_however_it_is_typed_until_it_ends() {
+    let a = app().await;
+    let (owner, _) = a.rider("c-owner").await;
+    let group = a.group_of(&owner, &[]).await;
+    let (outsider, outsider_id) = a.rider("c-outsider").await;
+    assert_eq!(a.call(Method::POST, &format!("/groups/{group}/code"), &outsider, None).await.0, StatusCode::NOT_FOUND);
+
+    let made = a.ok(Method::POST, &format!("/groups/{group}/code"), &owner, None).await;
+    let code = made["code"].as_str().unwrap().to_owned();
+    assert_eq!(made["hours"], 24);
+    assert_eq!((code.len(), &code[3..4]), (7, "-"), "{code}");
+    let bare = code.replace('-', "");
+
+    // The database holds neither the code nor a plain hash of it, which trying them all would undo.
+    for plain in [code.as_str(), bare.as_str()] {
+        let (n,): (i64,) = sqlx::query_as("SELECT count(*) FROM group_links WHERE token_hash IN ($1, sha256($1))").bind(plain.as_bytes()).fetch_one(&a.db).await.unwrap();
+        assert_eq!(n, 0);
+    }
+
+    let typed = [code.clone(), code.to_lowercase(), bare.clone(), format!("{}%20{}", &bare[..3], bare[3..].to_lowercase())];
+    for (i, t) in typed.iter().enumerate() {
+        let (rider, _) = a.rider(&format!("c-{i}")).await;
+        assert_eq!(a.ok(Method::GET, &format!("/join/{t}"), &rider, None).await["title"], "Sunday Riders");
+        assert_eq!(a.ok(Method::POST, &format!("/join/{t}"), &rider, None).await["member_count"], i + 2, "typed as {t}");
+    }
+
+    // Removing a rider ends the code they know, as it does a link.
+    let (kicked, kicked_id) = a.rider("c-kicked").await;
+    a.ok(Method::POST, &format!("/join/{code}"), &kicked, None).await;
+    a.ok(Method::DELETE, &format!("/groups/{group}/members/{kicked_id}"), &owner, None).await;
+    assert_eq!(a.call(Method::POST, &format!("/join/{code}"), &kicked, None).await.0, StatusCode::NOT_FOUND);
+
+    // So do turning invites off, and a day going by.
+    let new = || async { a.ok(Method::POST, &format!("/groups/{group}/code"), &owner, None).await["code"].as_str().unwrap().to_owned() };
+    let off = new().await;
+    a.ok(Method::DELETE, &format!("/groups/{group}/link"), &owner, None).await;
+    assert_eq!(a.call(Method::POST, &format!("/join/{off}"), &outsider, None).await.0, StatusCode::NOT_FOUND);
+    let old = new().await;
+    sqlx::query("UPDATE group_links SET expires_at = expires_at - interval '24 hours' WHERE NOT revoked").execute(&a.db).await.unwrap();
+    assert_eq!(a.call(Method::POST, &format!("/join/{old}"), &outsider, None).await.0, StatusCode::NOT_FOUND);
+
+    // Someone the owner has blocked finds a live code dead.
+    let live = new().await;
+    a.ok(Method::PUT, &format!("/blocks/{outsider_id}"), &owner, None).await;
+    assert_eq!(a.call(Method::POST, &format!("/join/{live}"), &outsider, None).await.0, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn guessing_codes_is_cut_off_and_links_still_work() {
+    let a = app().await;
+    let (owner, _) = a.rider("w-owner").await;
+    let (guesser, _) = a.rider("w-guesser").await;
+    let (friend, _) = a.rider("w-friend").await;
+    let group = a.group_of(&owner, &[]).await;
+    let code = a.ok(Method::POST, &format!("/groups/{group}/code"), &owner, None).await["code"].as_str().unwrap().to_owned();
+    let link = a.ok(Method::POST, &format!("/groups/{group}/link"), &owner, None).await["token"].as_str().unwrap().to_owned();
+    let wrong = if code == "222-222" { "333333" } else { "222222" };
+
+    // Right codes don't use up tries.
+    for _ in 0..30 {
+        a.ok(Method::GET, &format!("/join/{code}"), &friend, None).await;
+    }
+    // Sent all at once, no more than the limit are looked up.
+    let path = format!("/join/{wrong}");
+    let sent = futures_util::future::join_all((0..40).map(|_| a.call(Method::GET, &path, &guesser, None))).await;
+    assert_eq!(sent.iter().filter(|r| r.0 == StatusCode::NOT_FOUND).count(), 20);
+    assert_eq!(sent.iter().filter(|r| r.0 == StatusCode::TOO_MANY_REQUESTS).count(), 20);
+    // Even the right one is refused now, or the answer would give it away. Others aren't held up.
+    let (status, body) = a.call(Method::POST, &format!("/join/{code}"), &guesser, None).await;
+    assert_eq!((status, body["error"].as_str().unwrap()), (StatusCode::TOO_MANY_REQUESTS, "too_many_tries"));
+    assert_eq!(a.ok(Method::POST, &format!("/join/{code}"), &friend, None).await["member_count"], 2);
+    assert_eq!(a.ok(Method::POST, &format!("/join/{link}"), &guesser, None).await["member_count"], 3);
 }
 
 #[tokio::test]

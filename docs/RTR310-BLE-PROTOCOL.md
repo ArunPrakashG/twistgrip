@@ -109,11 +109,11 @@ Observed rates [live]: `5A 10` and `5A 12` about every 0.3 s; `5A 11` about ever
 
 | Frame | Purpose | Risk | Status |
 |---|---|---|---|
-| `5B 4A` | Phone status: signal/battery, overspeed limit, 12h clock, AM/PM, missed calls, network type, date, call state, voice assist. **This is the keep-alive.** | Low. It sets the cluster clock. Sending 120 did not change the stored overspeed limit (stayed 110) | [live] |
+| `5B 4A` | Phone status: [2] the phone's signal bars 0 to 4 (high digit) and battery 0 to 5 (low digit: under 10% 0, 20% 1, 40% 2, 60% 3, 80% 4, else 5) [code], overspeed limit, 12h clock, AM/PM, missed calls, network type, date, call state, voice assist. **This is the keep-alive.** | Low. It sets the cluster clock. Sending 120 did not change the stored overspeed limit (stayed 110) | [live] |
 | `5B 52` | Rider name, up to 17 chars `[A-Za-z0-9 ]` | Low | [code] |
 | `5B 43` | Incoming caller name/number (the app repeats it every 500 ms during a call). The cluster keeps the first one of a call and ignores a different one after it | Low | [live] |
 | `5B 4C` | Custom text line (`5B 4C 00 <feedbackId> <text>`) | Low | [code] |
-| `5B 62/63/61` | Music title / artist / album: [2..17] up to 16 characters, checksum at [18]. The rider name, caller and custom text have no checksum and use [18] for text | Low | [code] |
+| `5B 62/63/61` | Music title / artist / album: [2..17] up to 16 characters, checksum at [18]. A title sent once shows for 1 to 1.5 s [live]. Repeated every 500 ms it stays up, and seems to go a few seconds after the last one [live, by eye]; repeating only `5B 60` doesn't keep it up [live]. The line under the title is the album's `5B 61`; the artist's `5B 63` doesn't show [live]. The app fills them from the player's notification: title, text and sub-text, which is often the playlist. The rider name, caller and custom text have no checksum and use [18] for text | Low | [code] |
 | `5B 60` | Music state: [3] 0 play / 1 pause / 254 stop, [5..6] current m:s, [7] volume 0 to 100, [12..13] total m:s; checksum at [18]. The app sends it right after linking and with every track change | Low | [code] |
 | `5A 4E` | Turn-by-turn navigation: [2..3] distance to turn (m), [4..5] remaining time (min), [6..8] remaining distance (m), [9] pictogram, [11] FF while navigating and 0 once within 20 m of the destination, [13] alert, [14] prefix; checksum at [18]. The app repeats it every 400 ms and has no stop frame: it stops repeating | Low | [code] |
 | `5B 7E` | Rider birth date (`02 day month 00 00 01`) | Low | [code] |

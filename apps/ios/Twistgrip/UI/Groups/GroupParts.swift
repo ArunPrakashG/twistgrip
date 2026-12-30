@@ -97,7 +97,7 @@ struct GroupPicture: View {
 
 func ridersText(_ n: Int) -> String { "\(n) \(n == 1 ? "rider" : "riders")" }
 
-/// The code in an invite link, or a bare code.
+/// The code in an invite link, or a bare code, long or short.
 func inviteCode(_ text: String) -> String {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
     let afterHash = t.split(separator: "#").last.map(String.init) ?? ""
@@ -279,6 +279,42 @@ struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ c: UIActivityViewController, context: Context) {}
 }
 
+/// A short code to read out at a stop, for riders who can't scan or be sent a link. The screen stays on.
+struct InviteCode: View {
+    let title: String
+    let code: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var phase
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: Space.s20) {
+                Text(title).font(TGFont.titleM).foregroundStyle(Pal.tx1).multilineTextAlignment(.center)
+                VStack(spacing: Space.s4) {
+                    Text("Code").labelStyle()
+                    // One line whatever the text size: a code broken in two gets read out wrong.
+                    Text(code).font(TGFont.numL).foregroundStyle(Pal.volt)
+                        .lineLimit(1).minimumScaleFactor(0.4)
+                        .accessibilityLabel(Self.spelledOut(code))
+                }
+                GroupNote("Riders open Groups, tap Join with a link or code, and type this. It works for 24 hours, or until you turn off old invites.")
+                Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle())
+            }
+            .padding(Space.s24)
+        }
+        .background(Pal.bg0)
+        .presentationDetents([.medium, .large])
+        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+        .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+        .onChange(of: phase) { _, p in UIApplication.shared.isIdleTimerDisabled = p == .active }
+    }
+
+    /// "K 7 M, 4 2 Q", so VoiceOver says each letter.
+    private static func spelledOut(_ code: String) -> String {
+        code.split(separator: "-").map { $0.map(String.init).joined(separator: " ") }.joined(separator: ", ")
+    }
+}
+
 /// An invite link as a QR code, for a phone held up to the group: full brightness, and the screen stays on.
 struct InviteQR: View {
     let title: String
@@ -299,7 +335,7 @@ struct InviteQR: View {
                     .clipShape(RoundedRectangle(cornerRadius: Space.card))
                     .accessibilityLabel("QR code to join \(title)")
             }
-            GroupNote("Riders scan this with their phone's camera to join. It works for 30 days, and anyone with a photo of it can use it until you turn off old links.")
+            GroupNote("Riders scan this with their phone's camera to join. It works for 30 days, and anyone with a photo of it can use it until you turn off old invites.")
             Button("Done") { dismiss() }.buttonStyle(PrimaryButtonStyle())
         }
         .padding(Space.s24)

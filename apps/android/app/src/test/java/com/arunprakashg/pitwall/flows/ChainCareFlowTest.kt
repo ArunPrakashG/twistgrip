@@ -2,11 +2,11 @@ package com.arunprakashg.pitwall.flows
 
 import android.app.Application
 import android.app.NotificationManager
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -193,24 +193,21 @@ class ChainCareFlowTest {
 
     @Test fun insightsSaysHowWellTheBikeIsKept() {
         rule.tab("Insights").performClick()
-        rule.waitUntil(10_000) { count("upkeep-start") == 1 }
-        rule.onNodeWithTag("upkeep-papers").performScrollTo().assertTextContains("None added")
+        rule.waitUntil(10_000) { count("care-papers") == 1 }
+        rule.onNodeWithTag("care-papers").performScrollTo().assert(hasContentDescription("Papers. None added yet"))
+        rule.onNodeWithTag("care-chain").assert(hasContentDescription("Chain. No lube logged yet"))
 
         sevenLubes()
         val ends = DocumentReminders.today().plusDays(12)
         rule.runOnUiThread { settings.serviceLastKm = 6_020f; com.arunprakashg.pitwall.data.ServicePlan.changes.intValue++ }
         runBlocking { Documents.save(app, BikeDocument(kind = DocKind.Insurance, bikeId = bikeId, until = ends)) }
-        rule.waitUntil(5_000) { count("upkeep-headline") == 1 }
-        rule.onNodeWithTag("upkeep-headline").assertTextEquals("Well looked after")
-        rule.onNodeWithTag("upkeep-line").assertTextEquals("Chain lubed on time 5 of the last 6 times. Next up: chain in 180\u00A0km.")
-        rule.onNode(hasContentDescription("Kilometres between the last lubes: 467, 488, 690, 441, 495, 474. 320 since the last one.")).assertExists()
-        rule.onNodeWithTag("upkeep-chain").assertTextContains("On track")
-        rule.onNodeWithTag("upkeep-service").assertTextContains("2,608\u00A0km to go")
-        rule.onNodeWithTag("upkeep-battery").assertTextContains("Not enough days yet")
-        rule.waitUntil(5_000) { rule.onAllNodes(hasText("12 days left")).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Chain. 180 kilometres to the next lube")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("care-service").assert(hasContentDescription("Service in 2,608 kilometres"))
+        rule.onNodeWithTag("care-battery").assert(hasContentDescription("Battery. Not enough days yet"))
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("care-papers") and hasContentDescription("Insurance, 12 days left")).fetchSemanticsNodes().isNotEmpty() }
 
-        // Its rows open Bike health, which has the papers too.
-        rule.onNodeWithTag("upkeep-papers").scrollTap()
+        // Each opens Bike health, which has the papers too.
+        rule.onNodeWithTag("care-papers").scrollTap()
         rule.waitUntil(5_000) { count("health") == 1 && count("documents") == 1 }
         rule.onNodeWithTag("document-row-Insurance").performScrollTo().assertTextContains("12 DAYS")
         rule.onNodeWithTag("document-row-Insurance").scrollTap()
@@ -220,8 +217,7 @@ class ChainCareFlowTest {
 
         // Forgotten for 600 km.
         ride(8_700)
-        rule.waitUntil(5_000) { rule.onAllNodes(hasText("Needs a look")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithTag("upkeep-line").assertTextEquals("Chain lubed on time 5 of the last 6 times. The chain lube is 108\u00A0km past.")
+        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("care-chain") and hasContentDescription("Chain lube due, 108 kilometres past")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test @Config(qualifiers = "w360dp-h740dp-xhdpi")
@@ -235,15 +231,15 @@ class ChainCareFlowTest {
         rule.onNodeWithTag("chain-past").scrollTap()
         rule.waitUntil(5_000) { count("past-lubes") == 1 && count("health") == 0 }
         rule.assertTextFits("past-lubes", atLeast = 15)
+        rule.onNode(hasContentDescription("Kilometres between the last lubes: 441, 495, 474. 320 since the last one.")).assertExists()
         rule.onNodeWithContentDescription("Back").performClick()
         rule.waitUntil(5_000) { count("past-lubes") == 0 && count("health") == 1 }
         // The page comes back where it was left, scrolled down to the chain, with its Back above the screen.
         rule.onNodeWithContentDescription("Back").scrollTap()
         rule.waitUntil(5_000) { count("health") == 0 }
         rule.tab("Insights").performClick()
-        rule.waitUntil(10_000) { count("upkeep-headline") == 1 }
-        rule.assertTextFits("insight-upkeep", atLeast = 2)
-        rule.onNodeWithTag("upkeep-papers").performScrollTo()
-        rule.assertTextFits("upkeep-rows", atLeast = 10)
+        rule.waitUntil(10_000) { count("bike-care") == 1 }
+        rule.onNodeWithTag("care-papers").performScrollTo()
+        rule.assertTextFits("bike-care", atLeast = 6)
     }
 }

@@ -419,6 +419,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
                 withContext(Dispatchers.IO) {
                     dao.delete(r.id)
                     CrashChecks.rideDeleted(context, r.id)
+                    com.arunprakashg.pitwall.ui.insights.RideSumsStore.rideDeleted(context, r.id)
                     r.framesFile?.let { File(Recorder.ridesDir(context), it).delete() }
                 }
                 onBack()

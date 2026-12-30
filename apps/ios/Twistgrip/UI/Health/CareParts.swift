@@ -71,6 +71,8 @@ struct CareNote: View {
 /// The page the lube and service sheets share.
 struct CareSheet<Content: View>: View {
     let title: String
+    /// More in it than half the screen holds.
+    var tall = false
     @ViewBuilder var content: () -> Content
 
     var body: some View {
@@ -87,7 +89,7 @@ struct CareSheet<Content: View>: View {
         .scrollIndicators(.hidden)
         .scrollDismissesKeyboard(.interactively)
         .background(Pal.bg1)
-        .presentationDetents([.medium, .large])
+        .presentationDetents(tall ? [.large] : [.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Pal.bg1)
     }

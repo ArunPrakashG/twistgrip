@@ -162,6 +162,7 @@ final class Bikes {
         for r in (try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.bikeKey == nil && !$0.demo }))) ?? [] { r.bikeKey = key }
         for a in (try? context.fetch(FetchDescriptor<AlertEvent>(predicate: #Predicate { $0.bikeKey == nil && !$0.demo }))) ?? [] { a.bikeKey = key }
         for f in (try? context.fetch(FetchDescriptor<FillUp>(predicate: #Predicate { $0.bikeKey == nil }))) ?? [] { f.bikeKey = key }
+        for e in (try? context.fetch(FetchDescriptor<Expense>(predicate: #Predicate { $0.bikeKey == nil }))) ?? [] { e.bikeKey = key }
         if context.hasChanges { try? context.save() }
     }
 

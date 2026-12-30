@@ -13,6 +13,7 @@ struct FuelView: View {
     @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
     @State private var adding = false
     @State private var editingPrice = false
+    @State private var openCosts = LaunchArgs.has("-openCosts") || LaunchArgs.has("-openExpense")
     /// What the gauge says this month's rides burned, and the distance of the rides that read it.
     @State private var burned: (litres: Double, km: Double)?
 
@@ -46,14 +47,20 @@ struct FuelView: View {
                         }
                     }
                     costCard
-                    Button { editingPrice = true } label: {
-                        ListRow(title: "Fuel price", detail: bike.scooter == nil ? "Used to price each ride from the fuel it burned" : "Used to work out what riding costs") {
-                            Text(fuelPrice > 0 ? String(format: "₹ %.2f", fuelPrice) : "Set").font(TGFont.button).foregroundStyle(Pal.tx1)
-                            Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                    VStack(spacing: Space.s8) {
+                        Button { openCosts = true } label: { RunningCostsRow() }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("open-costs")
+                        RowDivider()
+                        Button { editingPrice = true } label: {
+                            ListRow(title: "Fuel price", detail: bike.scooter == nil ? "Used to price each ride from the fuel it burned" : "Used to work out what riding costs") {
+                                Text(fuelPrice > 0 ? Fmt.paise(fuelPrice) : "Set").font(TGFont.button).foregroundStyle(Pal.tx1)
+                                Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                            }
                         }
-                        .card()
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                    .card(padding: Space.s16)
                     Button("Add a fill-up") { adding = true }.buttonStyle(PrimaryButtonStyle())
                     if !fills.isEmpty {
                         Text("Fill-ups").labelStyle()
@@ -78,6 +85,7 @@ struct FuelView: View {
         }
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
+        .navigationDestination(isPresented: $openCosts) { RunningCostsView() }
         .sheet(isPresented: $adding) { FillUpSheet(defaultPrice: fuelPrice, odoKm: bike.source == .bike ? bike.telemetry.odoKm : nil) }
         .sheet(isPresented: $editingPrice) { PriceSheet(price: $fuelPrice) }
     }

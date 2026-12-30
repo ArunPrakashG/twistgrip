@@ -168,7 +168,9 @@ enum Fmt {
         let t = Int(s)
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)
     }
-    static func money(_ v: Double) -> String { "₹ " + v.formatted(.number.precision(.fractionLength(0))) }
+    static func money(_ v: Double) -> String { "₹\u{00A0}" + v.formatted(.number.precision(.fractionLength(0))) }
+    /// To the paisa, for what a kilometre or a litre costs: "₹ 4.48".
+    static func paise(_ v: Double) -> String { "₹\u{00A0}" + v.formatted(.number.precision(.fractionLength(2))) }
     /// Worked out from the gauge, not known to be right: "≈ ₹ 45", "≈ 0.44".
     static func about(_ v: String) -> String { "≈\u{00A0}" + v }
 }

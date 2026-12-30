@@ -17,12 +17,14 @@ struct HealthView: View {
 
     /// Held here, not on the cards: the chain's moves up the page once a lube is due.
     private enum Sheet: String, Identifiable {
-        case lube, every, service
+        case lube, every, service, cost
         var id: String { rawValue }
     }
 
     @State private var sheet: Sheet?
     @State private var openPast = false
+    /// The day of a service logged just now, whose cost can still be added.
+    @State private var servicedOn: CalendarDay?
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { ctx in
@@ -40,7 +42,8 @@ struct HealthView: View {
                     if chainDue { chain }
                     TyresCard(now: ctx.date)
                     ForEach(checks.filter { $0.id != Self.service }) { c in card(c) }
-                    ServiceCard(flag: live ? bike.telemetry.value(Field.serviceDue) : nil) { sheet = .service }
+                    ServiceCard(flag: live ? bike.telemetry.value(Field.serviceDue) : nil, onLog: { sheet = .service },
+                                onCost: servicedOn == nil ? nil : { sheet = .cost })
                     if hasChain, !chainDue { chain }
                     if let from = countedFrom {
                         CareNote("With the bike switched off, the distance is from the last time it was connected: \(Tyre.when(from)).")
@@ -66,11 +69,12 @@ struct HealthView: View {
             switch s {
             case .lube: LubeSheet(old: nil, odo: odo, everyKm: care.lubeEveryKm, bikeKey: key)
             case .every: LubeEverySheet(everyKm: care.lubeEveryKm, bikeKey: key)
-            case .service: ServiceSheet(odo: odo, everyKm: care.serviceEveryKm, bikeKey: key)
+            case .service: ServiceSheet(odo: odo, everyKm: care.serviceEveryKm, bikeKey: key) { servicedOn = $0 }
+            case .cost: ExpenseSheet(draft: ExpenseDraft(.service, paid: servicedOn ?? CalendarDay(.now), bikeKey: key), since: nil) { servicedOn = nil }
             }
         }
         // What was being logged was for the other bike.
-        .onChange(of: bike.bikes.active?.key) { sheet = nil }
+        .onChange(of: bike.bikes.active?.key) { (sheet, servicedOn) = (nil, nil) }
     }
 
     private var chain: some View {

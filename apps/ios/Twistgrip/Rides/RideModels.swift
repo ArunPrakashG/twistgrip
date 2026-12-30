@@ -161,6 +161,44 @@ final class FillUp {
     }
 
     var cost: Double { litres * pricePerLitre }
+    var burn: RunningCost.Fill { .init(date: date, litres: litres, pricePerLitre: pricePerLitre, odoKm: odoKm, full: fullTank) }
+}
+
+/// Something other than fuel that the rider paid for. It stays on the phone, and in the rider's own file.
+@Model
+final class Expense {
+    /// An `ExpenseKind`.
+    var kind: String
+    var rupees: Double
+    /// The day it was paid, in days since 1970: a day has no time zone.
+    var paidDay: Int
+    var note: String?
+    /// Insurance only: the first day it covers, and for how many months.
+    var startDay: Int?
+    var months: Int?
+    var bikeKey: String?
+
+    init(_ s: Spend, bikeKey: String?) {
+        kind = s.kind.rawValue
+        rupees = s.rupees
+        paidDay = s.paid.number
+        self.bikeKey = bikeKey
+        set(s)
+    }
+
+    func set(_ s: Spend) {
+        kind = s.kind.rawValue
+        rupees = s.rupees
+        paidDay = s.paid.number
+        note = s.note
+        startDay = s.starts?.number
+        months = s.months
+    }
+
+    var spend: Spend {
+        Spend(kind: ExpenseKind(rawValue: kind) ?? .other, rupees: rupees, paid: CalendarDay(number: paidDay),
+              starts: startDay.map { CalendarDay(number: $0) }, months: months, note: note)
+    }
 }
 
 enum Tank {

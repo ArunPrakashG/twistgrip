@@ -57,8 +57,17 @@ public struct CalendarDay: Hashable, Comparable, Codable, Sendable {
 
     public func adding(_ days: Int) -> CalendarDay { CalendarDay(number: number + days) }
 
+    /// The same day of a later month, or that month's last day when it is shorter.
+    public func adding(months: Int) -> CalendarDay {
+        let to = Self.utc.date(byAdding: .month, value: months, to: Date(timeIntervalSince1970: Double(number) * 86_400))!
+        return CalendarDay(number: Int((to.timeIntervalSince1970 / 86_400).rounded(.down)))
+    }
+
     /// "14 Jan 2027".
     public var text: String { let p = parts; return "\(p.day) \(Self.months[p.month - 1]) \(p.year)" }
+
+    /// "2027-01-14", as files write it.
+    public var iso: String { let p = parts; return String(format: "%04d-%02d-%02d", p.year, p.month, p.day) }
 
     /// "18 Dec", with the year only when it isn't this one.
     public func short(today: CalendarDay) -> String {

@@ -7,6 +7,8 @@ struct ServiceCard: View {
     /// The cluster's service byte, nil without a live reading. It is only a flag, not a distance.
     let flag: Int?
     let onLog: () -> Void
+    /// Set right after a service was logged, until what it cost is saved.
+    var onCost: (() -> Void)? = nil
 
     var body: some View {
         let care = bike.upkeep.care, odo = bike.upkeep.odo?.km
@@ -36,6 +38,15 @@ struct ServiceCard: View {
             }
             Button(care.serviceKm == nil ? "Log last service" : "Log a service", action: onLog)
                 .buttonStyle(SecondaryButtonStyle()).accessibilityIdentifier("service-log")
+            if let onCost {
+                Button(action: onCost) {
+                    ListRow(title: "Add what it cost", detail: "It counts towards the bike's running costs") {
+                        Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("service-cost")
+            }
         }
         .card()
     }
@@ -52,12 +63,14 @@ struct ServiceSheet: View {
     @Environment(\.dismiss) private var dismiss
     private let known: UpkeepStore.Odometer?
     private let bikeKey: String?
+    private let onSaved: (CalendarDay) -> Void
     @State private var at = Date.now
     @State private var typed: OdoText
     @State private var every: String
 
-    init(odo: UpkeepStore.Odometer?, everyKm: Int, bikeKey: String?) {
+    init(odo: UpkeepStore.Odometer?, everyKm: Int, bikeKey: String?, onSaved: @escaping (CalendarDay) -> Void) {
         known = odo
+        self.onSaved = onSaved
         self.bikeKey = bikeKey
         _typed = State(initialValue: OdoText(odo?.km))
         _every = State(initialValue: String(everyKm))
@@ -76,7 +89,10 @@ struct ServiceSheet: View {
             CareNote(everyKm == nil ? "Between \(Upkeep.km(Double(Upkeep.serviceRange.lowerBound))) and \(Upkeep.km(Double(Upkeep.serviceRange.upperBound)))."
                      : "Your bike's handbook has the distance between services.")
             Button("Save") {
-                if let km = typed.km, let everyKm, bike.bikes.active?.key == bikeKey { bike.upkeep.logService(at: at, km: km, everyKm: everyKm) }
+                if let km = typed.km, let everyKm, bike.bikes.active?.key == bikeKey {
+                    bike.upkeep.logService(at: at, km: km, everyKm: everyKm)
+                    onSaved(CalendarDay(at))
+                }
                 dismiss()
             }
             .buttonStyle(PrimaryButtonStyle())

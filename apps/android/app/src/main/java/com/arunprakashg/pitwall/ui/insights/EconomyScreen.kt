@@ -105,22 +105,27 @@ private fun SpeedCard(d: Insights) {
     val c = Pitwall.colors
     val sweet = d.sweet
     val fromGear = d.sweetFromGearKmh
-    if (sweet == null && fromGear == null) return
+    if (sweet == null && fromGear == null && !d.level) return
     val price = rememberFuelPrice()
     InsightCard(Modifier.testTag("economy-speed")) {
-        if (sweet == null) {
+        if (sweet == null && !d.level) {
             Stat("Cheapest speed", "~${Units.speed(fromGear!!)}", Units.speedUnit, said = "About ${Units.speed(fromGear)} ${Units.speedSpoken}")
             BasicText("From top gear for now", style = small())
             return@InsightCard
         }
-        val money = CostText.perKm(price.perLitre / sweet.kmpl)
-        Pair2({ Stat("Cheapest speed", "${Units.speed(sweet.fromKmh)}–${Units.speed(sweet.fromKmh + 10)}", Units.speedUnit, it) }) { mod, end ->
-            Stat("Costs", money.substringBefore('/'), "/" + money.substringAfter('/'), mod.testTag("economy-cost"), end = end)
+        if (sweet == null) {
+            Stat("Cheapest speed", "--", null, color = c.text4, said = LEVEL)
+            BasicText(LEVEL, style = small())
+        } else {
+            val money = CostText.perKm(price.perLitre / sweet.kmpl)
+            Pair2({ Stat("Cheapest speed", "${Units.speed(sweet.fromKmh)}–${Units.speed(sweet.fromKmh + 10)}", Units.speedUnit, it) }) { mod, end ->
+                Stat("Costs", money.substringBefore('/'), "/" + money.substringAfter('/'), mod.testTag("economy-cost"), end = end)
+            }
         }
         Spacer(Modifier.height(16.dp))
         val ink = rememberInk()
         val bands = d.econBands
-        val at = bands.indexOfFirst { it.fromKmh == sweet.fromKmh }
+        val at = bands.indexOfFirst { it.fromKmh == sweet?.fromKmh }
         val tall = spread(bands.map { it.kmpl })
         Box(Modifier.semantics { contentDescription = "Economy by speed: " + bands.joinToString { "${Units.speed(it.fromKmh)}, ${EconomyText.value(it.kmpl)}" } }) {
             // The figure stands on its bar, so the tallest leaves room for it.

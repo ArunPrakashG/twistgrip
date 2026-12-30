@@ -150,13 +150,19 @@ internal fun economyDelta(t: Trend?): Delta? {
     return Delta(text, by > 0, t.change == Trend.Change.HIGHER, "$text ${if (by > 0) "over" else "under"} your usual")
 }
 
+/** Why there is no cheapest speed when the gauge has been read at several. */
+internal const val LEVEL = "Much the same at any speed"
+
 private val STUBS = List<Float?>(14) { null }
 
-/** Bars that show a difference, not a share: the lowest still stands a quarter high. */
+/**
+ * Bars that show a difference, not a share: the lowest still stands a quarter high. Values within a fifth of the highest
+ * don't fill the scale, so a difference too small to matter doesn't look like one.
+ */
 internal fun spread(values: List<Double>): List<Float> {
-    val low = values.minOrNull() ?: return emptyList()
-    val range = values.max() - low
-    return values.map { if (range <= 0) 0.7f else 0.25f + 0.75f * ((it - low) / range).toFloat() }
+    val high = values.maxOrNull() ?: return emptyList()
+    val range = maxOf(high - values.min(), high / 5)
+    return values.map { if (range <= 0) 1f else 1f - 0.75f * ((high - it) / range).toFloat() }
 }
 
 /** The month's economy: every ride the gauge was read on, and [each] ride long enough for a figure of its own. */
@@ -198,6 +204,9 @@ private fun fuelTiles(d: Insights, m: MonthInsights, onOpen: (InsightPage) -> Un
                 m.trend(TrendTile.CHEAPEST_SPEED).delta(null, Units.speedSpoken) { "${Units.speed(it.roundToInt())}" },
                 said = "Best economy between ${Units.speed(sweet.fromKmh)} and ${Units.speed(sweet.fromKmh + 10)} ${Units.speedSpoken}", onClick = { onOpen(InsightPage.ECONOMY) },
             ) { Bars(spread(bands.map { it.kmpl }), { if (it == at) c.accent else c.text2 }, feet = feet) }
+        }
+        d.level -> Tile("Cheapest speed", "insight-sweet", null, foot = LEVEL, onClick = { onOpen(InsightPage.ECONOMY) }) {
+            Bars(spread(d.econBands.map { it.kmpl }), { c.text2 }, height = 24.dp)
         }
         fromGear != null -> Tile(
             "Cheapest speed", "insight-sweet", "~${Units.speed(fromGear)}", Units.speedUnit, said = "About ${Units.speed(fromGear)} ${Units.speedSpoken}", foot = "From top gear for now",

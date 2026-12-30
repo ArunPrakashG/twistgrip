@@ -125,6 +125,20 @@ class GaugeEconomyFlowTest {
         }
     }
 
+    @Test fun speedsThatComeOutTheSameHaveNoCheapestOne() = runBlocking {
+        for ((k, speed) in listOf(45, 72).withIndex()) repeat(3) { n ->
+            val s = readings(thisMonth(60 + (k * 3 + n) * 60), 91 + 182 * 2 + 60, 1_000.0 * (k * 3 + n + 1), speed) { 49 - (it + 91) / 182 }
+            rides.insertWithSamples(RideMath.summarise(Ride(origin = RideOrigin.BIKE, startMs = s.first().tMs, modelId = Models.RTR_310.id, bikeId = bike), s), s)
+        }
+        onInsights {
+            rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("insight-sweet") and hasContentDescription("Much the same at any speed", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("insight-sweet").scrollTap()
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("economy-speed").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasContentDescription("Economy by speed: 40, 33.1, 70, 33.1", substring = true)).performScrollTo().assertIsDisplayed()
+            assertTrue(rule.onAllNodesWithTag("economy-cost").fetchSemanticsNodes().isEmpty())
+        }
+    }
+
     @Test fun thePumpsLitresAreTrustedOverTheGauge() {
         ride(0, 100.0, 50)   // the gauge would say 18.2 km/l
         val garage = PitwallDb.get(ctx).garage()

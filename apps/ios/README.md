@@ -52,6 +52,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-insightPage economy` | With `-openInsights`, opens the page behind a tile: `economy`, `braking`, `shifting`, `engine`, `climb`, `roads`, `standing` or `hours` |
 | `-openScore` | With `-openInsights`, opens the parts of the rider score |
 | `-scrollTo technique`, `-scrollTo end` | Scrolls Insights or Records down, for screenshots |
+| `-previewMonths` | With `-uiPreview`, half a year of invented riding, so Insights has every figure and chart to show |
 | `-previewAsReal` | With `-uiPreview`, logs the earlier demo rides as the bike's own, so Records has something to show |
 | `-apiBase http://127.0.0.1:18080/api/v1` | Uses that group server. Without it, groups talk to the live one, so never test groups without it |
 | `-demoInGroup` | With the demo bike, shares its invented position in a group ride and uploads the ride |

@@ -188,9 +188,14 @@ private final class NotificationPresenter: NSObject, UNUserNotificationCenterDel
     /// Which button, or the notification itself, and the kind of alert it was on.
     @MainActor var onAnswer: ((_ action: String, _ kind: String) -> Void)?
 
-    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// Not the async form of this call: that one can answer iOS off the main thread, which it doesn't allow.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler done: @escaping () -> Void) {
         let action = response.actionIdentifier, kind = response.notification.request.content.categoryIdentifier
-        await MainActor.run { onAnswer?(action, kind) }
+        Task { @MainActor in
+            onAnswer?(action, kind)
+            done()
+        }
     }
 }
 

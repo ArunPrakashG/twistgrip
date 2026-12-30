@@ -108,9 +108,13 @@ final class Ride {
         return distanceKm / (Tank.litres * Double(used) / 100)
     }
 
-    var title: String { Self.title(start) }
+    /// Where it went, or "Morning ride" and so on for one with no route to go by.
+    @MainActor var title: String { Self.title(start) }
 
-    static func title(_ start: Date) -> String {
+    /// The name of the ride that set off then.
+    @MainActor static func title(_ start: Date) -> String { RidePlaces.shared.title(start) ?? timeTitle(start) }
+
+    static func timeTitle(_ start: Date) -> String {
         let h = Calendar.current.component(.hour, from: start)
         switch h {
         case 5...11: return "Morning ride"

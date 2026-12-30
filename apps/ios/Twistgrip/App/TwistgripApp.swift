@@ -95,6 +95,8 @@ final class AppServices {
             #endif
         }
 
+        RidePlaces.shared.start(container, recorder)
+
         // Recording check on the real store: the same calls as "Explore with a demo bike" and the Garage's Stop.
         if LaunchArgs.has("-startDemo") {
             UserDefaults.standard.set(true, forKey: Prefs.firstRunDone)

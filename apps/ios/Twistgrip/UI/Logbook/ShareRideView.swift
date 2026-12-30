@@ -24,7 +24,7 @@ struct ShareRideView: View {
     private var card: RidePictureCard? {
         guard let f = facts else { return nil }
         return RidePictureCard(
-            title: ride.title,
+            title: hideEnds ? Ride.timeTitle(ride.start) : ride.title,
             date: ride.start.formatted(.verbatim("\(day: .twoDigits).\(month: .twoDigits).\(year: .twoDigits)", timeZone: .current, calendar: .current)),
             when: "\(ride.start.formatted(.dateTime.weekday(.wide))) · \(ride.start.formatted(date: .omitted, time: .shortened)) – \(ride.end.formatted(date: .omitted, time: .shortened))",
             line: (hideEnds ? f.inner : f.route) ?? f.speed,
@@ -56,9 +56,9 @@ struct ShareRideView: View {
                     }
                     .card(padding: Space.s16)
                 }
-                PictureShare(name: RideExport.baseName(start: ride.start), title: ride.title,
+                PictureShare(name: RideExport.baseName(start: ride.start), title: card?.title ?? "",
                              image: drawn.flatMap { $0.of == card ? $0.image : nil })
-                Text("The day and the times you rode are on it. There is no map and no place name.")
+                Text("The day and the times you rode are on it. There is no map\(hideEnds || facts?.route == nil ? " and no place name" : "").")
                     .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.horizontal, Space.s20)
@@ -79,7 +79,7 @@ struct ShareRideView: View {
     private var endsText: String {
         guard hideEnds else { return "The whole route is on the picture, from where you started to where you stopped" }
         return facts?.inner == nil ? "This ride stayed too close to where it started or finished, so its speed is drawn instead of its route"
-                                   : "Leaves the route off within 500\u{00A0}m of each end, so home stays private"
+                                   : "Leaves the route off within 500\u{00A0}m of each end, and the places out of the title, so home stays private"
     }
 
     private func spoken(_ c: RidePictureCard) -> String {
@@ -120,7 +120,12 @@ struct RidePictureCard: Equatable, Sendable {
         PictureCard.page(style, corner: date) { pen, c in
             typealias Pen = PictureCard.Pen
             let right = PictureCard.size.width - Pen.edge
-            pen.text(title, x: Pen.edge, y: 208, pen.type(78, style.ink, width: 112, weight: 700, tracking: -0.015))
+            func heading(_ size: CGFloat) -> Pen.TextType { pen.type(size, style.ink, width: 112, weight: 700, tracking: -0.015) }
+            // Place names can run long: they shrink to the card's width, and past reading size they are cut short.
+            var name = title
+            let size = min(78, max(44, 78 * Pen.inner / pen.width(name, heading(78))))
+            while pen.width(name, heading(size)) > Pen.inner + 1 { name = name.dropLast(name.hasSuffix("…") ? 2 : 1).trimmingCharacters(in: .whitespaces) + "…" }
+            pen.text(name, x: Pen.edge, y: 208, heading(size))
             pen.text(when, x: Pen.edge, y: 268, pen.type(34, style.ink2, width: 100, weight: 400))
             rings(c)
             if let line { stroke(line, in: CGRect(x: 120, y: 350, width: 840, height: 650), c) }

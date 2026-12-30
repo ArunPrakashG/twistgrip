@@ -244,7 +244,7 @@ struct SettingsView: View {
                     }
                 }
 
-                Text("Not made by or affiliated with TVS Motor Company.")
+                Text("Not made by or affiliated with TVS Motor Company. Place names from GeoNames, CC BY 4.0.")
                     .font(TGFont.caption).foregroundStyle(Pal.tx4)
             }
             .padding(.horizontal, Space.s20)
@@ -291,6 +291,7 @@ struct SettingsView: View {
             Button("Delete everything", role: .destructive) {
                 GroupUploads.willDelete((try? context.fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.uploadID != nil }))) ?? [])
                 InsightStore.forgetAll()
+                RidePlaces.shared.forgetAll()
                 try? context.delete(model: Ride.self)
                 try? context.delete(model: FillUp.self)
                 try? context.delete(model: Expense.self)

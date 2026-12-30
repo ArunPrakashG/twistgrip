@@ -5,7 +5,7 @@ Please report security problems privately, by email to support@arunprakashg.com,
 In scope:
 
 - The server in `services/api/`, including sign-in, sessions, groups, live rides and backups.
-- The Android and Wear OS apps, including what they store on the phone and what they send.
+- The Android, iPhone and Wear OS apps, including what they store on the phone and what they send.
 
 Out of scope:
 

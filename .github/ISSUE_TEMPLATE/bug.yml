@@ -22,14 +22,14 @@ body:
   - type: input
     id: phone
     attributes:
-      label: Phone and Android version
-      placeholder: Pixel 7, Android 15
+      label: Phone and Android or iOS version
+      placeholder: Pixel 7, Android 15, or iPhone 15, iOS 18
   - type: input
     id: version
     attributes:
       label: Twistgrip version
       description: Settings, at the bottom.
-      placeholder: "0.17"
+      placeholder: "0.27"
   - type: textarea
     id: extra
     attributes:

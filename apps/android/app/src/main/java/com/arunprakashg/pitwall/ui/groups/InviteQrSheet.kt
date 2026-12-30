@@ -67,7 +67,7 @@ internal fun InviteQrSheet(group: String, code: QrCode, onDismiss: () -> Unit) {
             QrImage(code, "QR code to join $group", Modifier.widthIn(max = min(360.dp, tall * 0.6f)).fillMaxWidth().aspectRatio(1f).testTag("invite-qr-code"))
             Spacer(Modifier.height(14.dp))
             BasicText(
-                "Riders scan this with their phone's camera to join. It works for 30 days, and anyone with a photo of it can use it until you turn off old links.",
+                "Riders scan this with their phone's camera to join. It works for 30 days, and anyone with a photo of it can use it until you turn off old invites.",
                 style = Pitwall.type.callout.copy(color = c.text2, textAlign = TextAlign.Center),
             )
             Spacer(Modifier.height(16.dp))
@@ -106,7 +106,7 @@ private const val MARGIN = 4
 
 /** Full brightness for this window only, so the code reads in the sun. It goes back when the sheet closes. */
 @Composable
-private fun BrightWhileOpen() {
+internal fun BrightWhileOpen() {
     val window = LocalActivity.current?.window ?: return
     DisposableEffect(window) {
         val before = window.attributes.screenBrightness

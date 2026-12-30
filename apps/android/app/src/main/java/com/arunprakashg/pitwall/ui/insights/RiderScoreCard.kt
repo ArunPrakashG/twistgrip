@@ -2,31 +2,47 @@ package com.arunprakashg.pitwall.ui.insights
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -34,231 +50,193 @@ import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.analytics.RiderMetrics
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
+import com.arunprakashg.pitwall.ui.common.largeText
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** One of the seven scores the overall is made of, with what it measures and which way it moved. */
-private enum class Part(
-    val label: String,
-    val hint: String,
-    val up: String,
-    val down: String,
-    val pick: (RiderMetrics) -> Int?,
-) {
-    Smooth("Smoothness", "Speed eased up and down, not jerked", "Speed eased up and down more gently", "Speed changed more abruptly", { it.smooth }),
-    Throttle("Throttle", "A calm twist-grip from second to second", "A calmer twist from second to second", "A busier twist from second to second", { it.throttle }),
-    Gear("Gear choice", "No lugging, no screaming", "Less lugging and fewer high revs", "More lugging or high revs", { it.gearFit }),
-    Steady("Steady cruising", "Speed held on open stretches", "Speed held better on open stretches", "Speed wandered more on open stretches", { it.steady }),
-    Eco("Economy", "Time spent in the fuel-friendly zone", "More time in the fuel-friendly zone", "Less time in the fuel-friendly zone", { it.eco }),
-    Stops("Stop smoothness", "Brake squeezed on evenly, not grabbed", "Brake squeezed on more evenly", "Brake grabbed more often", { it.stopSmooth }),
-    Anticipation("Anticipation", "Throttle shut before the brake goes on", "More brake presses came after rolling off", "Fewer brake presses came after rolling off", { it.anticipation }),
+/** One of the seven scores the overall is made of: its name under a bar, its full name, what raises it, and the one thing to do about it. */
+private enum class Part(val short: String, val label: String, val advice: String, val line: String, val pick: (RiderMetrics) -> Int?) {
+    Smooth("Smooth", "Smoothness", "Ease the speed on and off", "Open and close the throttle over a moment, not in a snap.", { it.smooth }),
+    Throttle("Throttle", "Throttle", "Hold the grip steadier", "A steady wrist holds the same speed on less fuel.", { it.throttle }),
+    Gear("Gear", "Gear choice", "Match the gear to the speed", "Drop a gear to pull, go up one to cruise.", { it.gearFit }),
+    Steady("Steady", "Steady cruising", "Hold your cruising speed", "On an open stretch, pick a speed and stay on it.", { it.steady }),
+    Eco("Fuel", "Economy", "Ride in the fuel-friendly zone", "Cruise at a moderate speed in a high gear.", { it.eco }),
+    Stops("Braking", "Stop smoothness", "Squeeze the brake on", "Build the brake up over a moment, don't grab it.", { it.stopSmooth }),
+    Anticipation("Roll-off", "Anticipation", "Roll off earlier", "Shut the throttle a moment before you brake.", { it.anticipation });
+
+    /** Where to get to. Every other brake press after a shut throttle is already good going. */
+    fun aim(score: Int) = if (this == Anticipation) { if (score < 50) 50 else 80 } else GOOD
 }
 
-/** A score past this needs no work; the lowest one under it is the one to work on. */
 private const val GOOD = 75
+/** Below this a score is drawn as a warning. */
+private const val LOW = 45
 
-private val COUNT = listOf("", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN")
+/** "1 in 4" for how often the throttle was shut before the brake. */
+private fun oneIn(pct: Int): String = when {
+    pct <= 0 -> "Never"
+    pct <= 50 -> "1 in ${(100f / pct).roundToInt()}"
+    else -> "${(pct / 10f).roundToInt()} in 10"
+}
 
-/** The month's rider score: the overall, what moved it since last month, one thing to work on, then every part. */
+/** The month's score on the rev gauge's arc with last month's marked, what was ridden, the seven parts, and the one to work on. */
 @Composable
-internal fun RiderScore(d: Insights, previous: RiderMetrics?, previousMonth: String) {
-    val m = d.rider ?: return
-    val overall = m.overall ?: return
+internal fun ScoreHero(d: Insights, previous: RiderMetrics?, lastName: String, lastMonth: String) {
     val c = Pitwall.colors
-    val scores = Part.entries.mapNotNull { p -> p.pick(m)?.let { p to it } }
-    val before = previous?.overall
-    // How each score works sits behind the ⓘ; the score and the one thing to work on stay open.
-    Section("RIDER SCORE", "insight-score", infoTopic = "how each score works", infoTag = "score-how", info = {
-        scores.forEach { (p, _) ->
-            Column(Modifier.padding(vertical = 4.dp)) {
-                BasicText(p.label, style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text1))
-                BasicText(p.hint, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
-            }
-        }
-        BasicText(
-            "The overall weighs these together and takes up to 15 points off for hard stops, 0.5\u00A0g and over. Worked out from speed, throttle, gear, rpm and the brake. Each score is a guide, not a measurement of the bike.",
-            Modifier.padding(top = 8.dp), style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3),
-        )
-    }) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Ring(overall)
-            Spacer(Modifier.width(16.dp))
-            Column(Modifier.weight(1f)) {
-                if (before != null) {
-                    val delta = overall - before
-                    Box(Modifier.clip(CircleShape).background(c.bg2).padding(horizontal = 10.dp, vertical = 4.dp).testTag("score-delta")) {
-                        BasicText(
-                            when {
-                                delta > 0 -> "↑ $delta since $previousMonth"
-                                delta < 0 -> "↓ ${-delta} since $previousMonth"
-                                else -> "Same as $previousMonth"
-                            },
-                            style = Pitwall.type.callout.copy(fontSize = 13.sp, color = if (delta >= 0) c.accent else c.warn),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                }
+    val m = d.rider
+    val overall = m?.overall
+    val before = previous?.overall.takeIf { overall != null }
+    var open by rememberSaveable { mutableStateOf(false) }
+    val scores = m?.let { r -> Part.entries.mapNotNull { p -> p.pick(r)?.let { p to it } } }.orEmpty()
+    val weakest = scores.minByOrNull { it.second }?.takeIf { it.second < GOOD }
+    InsightCard(Modifier.testTag("insight-score")) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            DataLabel("Rider score", Modifier.alignByBaseline())
+            if (overall != null && before != null && overall != before) {
+                val delta = overall - before
                 BasicText(
-                    when {
-                        overall >= 80 -> "Smooth and easy on the bike. Little to fix."
-                        overall >= 60 -> "Mostly smooth, with a few habits worth tidying."
-                        else -> "Plenty of room to ride smoother and spend less."
-                    },
-                    style = Pitwall.type.bodyStrong.copy(fontSize = 16.sp, lineHeight = 22.sp, color = c.text1),
+                    "${if (delta > 0) "▲" else "▼"} ${kotlin.math.abs(delta)}",
+                    Modifier.semantics { contentDescription = "${if (delta > 0) "Up" else "Down"} ${kotlin.math.abs(delta)} since $lastMonth" }.testTag("score-delta").alignByBaseline(),
+                    style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 16.sp, color = if (delta > 0) c.accent else c.warn),
                 )
             }
         }
-
-        val weakest = scores.minByOrNull { it.second }?.takeIf { it.second < GOOD }
+        Box(
+            Modifier.widthIn(max = 300.dp).fillMaxWidth().aspectRatio(300f / 196f).align(Alignment.CenterHorizontally)
+                .semantics(mergeDescendants = true) { contentDescription = if (overall == null) "No rider score yet" else "Rider score $overall out of 100" + if (before != null) ", $before in $lastMonth" else "" },
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            ScoreArc(overall, before, lastName, Modifier.matchParentSize())
+            // The number belongs to the drawing around it, so it keeps its size when text grows.
+            val size = with(LocalDensity.current) { 92.dp.toSp() }
+            BasicText(
+                overall?.toString() ?: "--", Modifier.padding(bottom = 26.dp),
+                style = Pitwall.type.numL.copy(fontSize = size, lineHeight = size, color = if (overall == null) c.text4 else c.text1), maxLines = 1, softWrap = false,
+            )
+        }
+        Facts(
+            listOf(
+                Fact(com.arunprakashg.pitwall.data.Units.distUnit, MonthCard.distance(d.km)), Fact(if (d.rides == 1) "ride" else "rides", num.format(d.rides)),
+                Fact("hours", if (d.ridingS < 36_000) "%.1f".format(Locale.US, d.ridingS / 3600.0) else num.format(Math.round(d.ridingS / 3600.0))),
+            ),
+            Modifier.testTag("insight-totals"), numberFirst = true, stack = false,
+        )
+        Spacer(Modifier.height(18.dp))
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .let { if (scores.isEmpty()) it else it.clickable(role = Role.Button, onClickLabel = "All seven") { open = true } }.testTag("score-all"),
+        ) { Lights(m) }
         if (weakest != null) {
-            Spacer(Modifier.height(20.dp))
-            DataLabel("WORK ON THIS")
-            Spacer(Modifier.height(8.dp))
-            WorkOn(weakest.first, weakest.second)
+            val (p, s) = weakest
+            val (now, aim) = goal(p, s)
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(RoundedCornerShape(14.dp)).background(c.bg2)
+                    .clickable(role = Role.Button, onClickLabel = "How") { open = true }
+                    .semantics { contentDescription = "Work on ${p.label}. ${p.advice}. Now $now, aim for $aim" }
+                    .padding(horizontal = 14.dp, vertical = 8.dp).testTag("score-work-on"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BasicText(p.advice, Modifier.weight(1f), style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, lineHeight = 20.sp, color = c.text1))
+                Spacer(Modifier.width(8.dp))
+                Figures(now, null, size = 20, color = if (s < LOW) c.warn else c.text1)
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, contentDescription = null, tint = c.text3, modifier = Modifier.size(18.dp))
+                Figures(aim, null, size = 20)
+            }
         }
+    }
+    if (open && m != null) ScoreSheet(scores, weakest, previous, lastName, lastMonth) { open = false }
+}
 
-        // What moved it and every part, folded to one line.
-        val moved = if (previous == null) emptyList() else scores.mapNotNull { (p, now) -> p.pick(previous)?.let { Triple(p, now, now - it) } }
-            .filter { abs(it.third) >= 2 }.sortedByDescending { abs(it.third) }.take(3)
-        if (scores.isNotEmpty()) {
-            val all = "All ${COUNT.getOrElse(scores.size) { "${scores.size}" }.lowercase(Locale.UK)} scores"
-            Spacer(Modifier.height(12.dp))
-            Fold("score-all", "every score", summary = {
-                BasicText(
-                    if (moved.isEmpty()) all else "$all, and what moved them",
-                    style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1),
-                )
-            }) {
-                if (moved.isNotEmpty()) {
-                    DataLabel("WHAT MOVED IT")
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        moved.forEach { (p, _, delta) ->
-                            Row(
-                                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.bg2).padding(horizontal = 14.dp, vertical = 12.dp)
-                                    .semantics(mergeDescendants = true) {}.testTag("score-moved"),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                BasicText(
-                                    if (delta > 0) "+$delta" else "−${-delta}", Modifier.width(56.dp),
-                                    style = Pitwall.type.numM.copy(fontSize = 22.sp, color = if (delta > 0) c.accent else c.warn),
-                                )
-                                Column(Modifier.weight(1f)) {
-                                    BasicText(p.label, style = Pitwall.type.bodyStrong.copy(fontSize = 15.sp, color = c.text1))
-                                    BasicText(if (delta > 0) p.up else p.down, style = Pitwall.type.callout.copy(fontSize = 13.sp, color = c.text2))
-                                }
-                            }
-                        }
-                    }
-                    Spacer(Modifier.height(20.dp))
+private fun goal(p: Part, s: Int) = if (p == Part.Anticipation) oneIn(s) to oneIn(p.aim(s)) else "$s" to "${p.aim(s)}"
+
+/** Seven bars of ten lights. At a large text size, seven rows. */
+@Composable
+private fun Lights(m: RiderMetrics?) {
+    val c = Pitwall.colors
+    fun Modifier.said(p: Part, v: Int?) = semantics(mergeDescendants = true) { contentDescription = if (v == null) "${p.label}, no score yet" else "${p.label} $v out of 100" }
+    if (largeText()) {
+        Part.entries.forEach { p ->
+            val v = m?.let(p.pick)
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).said(p, v), verticalAlignment = Alignment.CenterVertically) {
+                BasicText(p.short, Modifier.weight(1f), style = small(c.text2))
+                Meter((v ?: 0) / 100f, Modifier.width(80.dp), if (v != null && v < LOW) c.warn else c.text2)
+                BasicText(v?.toString() ?: "--", Modifier.width(56.dp), style = Pitwall.type.numM.copy(fontSize = 17.sp, lineHeight = 20.sp, textAlign = TextAlign.End, color = if (v == null) c.text4 else if (v < LOW) c.warn else c.text1), maxLines = 1)
+            }
+        }
+        return
+    }
+    Row(Modifier.fillMaxWidth()) {
+        Part.entries.forEach { p ->
+            val v = m?.let(p.pick)
+            val on = (v ?: 0) / 10f
+            val tone = if (v != null && v < LOW) c.warn else c.text2
+            Column(Modifier.weight(1f).said(p, v), horizontalAlignment = Alignment.CenterHorizontally) {
+                Canvas(Modifier.size(width = 26.dp, height = 77.dp)) {
+                    val h = 5.dp.toPx(); val step = 8.dp.toPx()
+                    for (i in 0 until 10) drawRoundRect(if (i < on.roundToInt()) tone else c.bg3, Offset(0f, size.height - h - i * step), Size(size.width, h), CornerRadius(1.5.dp.toPx()))
                 }
-                DataLabel("ALL ${COUNT.getOrElse(scores.size) { "${scores.size}" }}")
                 Spacer(Modifier.height(6.dp))
-                scores.sortedByDescending { it.second }.forEach { (p, s) -> PartRow(p, s) }
+                BasicText(v?.toString() ?: "--", style = Pitwall.type.numM.copy(fontSize = 17.sp, lineHeight = 20.sp, color = if (v == null) c.text4 else if (v < LOW) c.warn else c.text1), maxLines = 1)
+                BasicText(p.short, style = small().copy(fontSize = 11.sp, lineHeight = 14.sp), maxLines = 1, softWrap = false)
             }
         }
     }
 }
 
+/** The one thing to do, where it stands and where to get to, then every part against last month. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun Ring(score: Int) {
+private fun ScoreSheet(scores: List<Pair<Part, Int>>, weakest: Pair<Part, Int>?, previous: RiderMetrics?, lastName: String, lastMonth: String, onClose: () -> Unit) {
     val c = Pitwall.colors
-    Box(Modifier.size(104.dp).semantics(mergeDescendants = true) { contentDescription = "Rider score $score out of 100" }, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(104.dp)) {
-            val w = 11.dp.toPx()
-            val inset = w / 2
-            val arc = androidx.compose.ui.geometry.Size(size.width - w, size.height - w)
-            val tl = androidx.compose.ui.geometry.Offset(inset, inset)
-            drawArc(c.bg3, 0f, 360f, false, tl, arc, style = Stroke(w))
-            drawArc(c.accent, -90f, 360f * score / 100f, false, tl, arc, style = Stroke(w, cap = StrokeCap.Round))
-        }
-        BasicText("$score", style = Pitwall.type.numL.copy(fontSize = 40.sp, lineHeight = 40.sp, color = c.text1))
-    }
-}
-
-/** The one part to work on: what to change, and where it stands against where it could be. */
-@Composable
-private fun WorkOn(p: Part, score: Int) {
-    val c = Pitwall.colors
-    val (title, body) = advice(p, score)
-    val aim = if (p == Part.Anticipation) (if (score < 50) 50 else 80) else GOOD
-    val nowText = if (p == Part.Anticipation) share(score) else "$score"
-    val aimText = if (p == Part.Anticipation) share(aim) else "$aim"
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.dp, c.text1.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
-            .padding(16.dp).testTag("score-work-on"),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            BasicText(title, Modifier.weight(1f), style = Pitwall.type.titleM.copy(fontSize = 20.sp, color = c.text1))
-            Spacer(Modifier.width(8.dp))
-            DataLabel("${p.label.uppercase(Locale.UK)} $score")
-        }
-        Spacer(Modifier.height(8.dp))
-        BasicText(body, style = Pitwall.type.callout.copy(fontSize = 14.sp, lineHeight = 20.sp, color = c.text2))
-        Spacer(Modifier.height(14.dp))
-        Gauge("NOW", score, nowText, c.warn)
-        Spacer(Modifier.height(8.dp))
-        Gauge("AIM", aim, aimText, c.text2)
-    }
-}
-
-@Composable
-private fun Gauge(label: String, value: Int, text: String, color: Color) {
-    val c = Pitwall.colors
-    Row(Modifier.fillMaxWidth().semantics(mergeDescendants = true) { contentDescription = "${label.lowercase()} $text" }, verticalAlignment = Alignment.CenterVertically) {
-        DataLabel(label, Modifier.width(56.dp))
-        Box(Modifier.weight(1f).height(6.dp).clip(CircleShape).background(c.bg3)) {
-            Box(Modifier.fillMaxWidth((value / 100f).coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(color))
-        }
-        BasicText(text, Modifier.width(64.dp), style = Pitwall.type.numM.copy(fontSize = 16.sp, color = c.text1, textAlign = TextAlign.End))
-    }
-}
-
-@Composable
-private fun PartRow(p: Part, score: Int) {
-    val c = Pitwall.colors
-    val tone = when {
-        score >= 70 -> c.accent
-        score >= 45 -> c.text2
-        else -> c.warn
-    }
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 30.dp).semantics(mergeDescendants = true) { contentDescription = "${p.label} $score out of 100" }
-            .testTag("score-" + p.label.lowercase(Locale.UK).replace(' ', '-')),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        BasicText(p.label, Modifier.weight(1f), style = Pitwall.type.callout.copy(fontSize = 14.sp, color = c.text1))
-        Box(Modifier.width(110.dp).height(5.dp).clip(CircleShape).background(c.bg3)) {
-            Box(Modifier.fillMaxWidth((score / 100f).coerceIn(0.02f, 1f)).fillMaxHeight().clip(CircleShape).background(tone))
-        }
-        BasicText(
-            "$score", Modifier.width(40.dp),
-            style = Pitwall.type.numM.copy(fontSize = 15.sp, color = if (score < 45) c.warn else c.text1, textAlign = TextAlign.End),
-        )
-    }
-}
-
-/** A share of brake presses as "1 in 5", the way the board says it; a large share as "8 in 10". */
-private fun share(pct: Int): String = when {
-    pct <= 0 -> "None"
-    pct <= 50 -> "1 in ${(100.0 / pct).roundToInt()}"
-    else -> "${(pct / 10.0).roundToInt()} in 10"
-}
-
-/** What to change for each part, in words that only restate what the score measures. */
-private fun advice(p: Part, score: Int): Pair<String, String> = when (p) {
-    Part.Anticipation -> "Roll off earlier" to when {
-        score <= 0 -> "None of your brake presses came after the throttle was already shut. Roll off a moment sooner and the engine does more of the slowing."
-        else -> {
-            val s = share(score)
-            "Only $s of your brake presses ${if (s.startsWith("1 in")) "comes" else "come"} after the throttle is already shut. Roll off a moment sooner and the engine does more of the slowing."
+    ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = c.bg1, contentColor = c.text1) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).navigationBarsPadding().padding(bottom = 16.dp).testTag("score-sheet")) {
+            BasicText(weakest?.first?.advice ?: "Little to fix", Modifier.semantics { heading() }, style = Pitwall.type.titleM.copy(fontSize = 26.sp, lineHeight = 32.sp, color = c.text1))
+            BasicText(weakest?.first?.line ?: "Every part of your score is good.", Modifier.padding(top = 4.dp), style = Pitwall.type.body.copy(fontSize = 15.sp, lineHeight = 21.sp, color = c.text2))
+            if (weakest != null) {
+                val (p, s) = weakest
+                val (now, aim) = goal(p, s)
+                Spacer(Modifier.height(18.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Stat("Now", now, null, size = 36, color = if (s < LOW) c.warn else c.text1)
+                        Meter(s / 100f, Modifier.fillMaxWidth(), if (s < LOW) c.warn else c.text2)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Stat("Aim", aim, null, size = 36)
+                        Meter(p.aim(s) / 100f, Modifier.fillMaxWidth())
+                    }
+                }
+            }
+            CardLine(18)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                DataLabel(if (scores.size == Part.entries.size) "All seven" else "Every part")
+                if (previous != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(2.dp).height(12.dp).background(c.text1)); Spacer(Modifier.width(6.dp)); DataLabel(lastName)
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            val large = largeText()
+            scores.sortedByDescending { it.second }.forEach { (p, s) ->
+                val was = previous?.let(p.pick)
+                val delta = was?.let { s - it }
+                val tone = if (s < LOW) c.warn else c.text2
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 36.dp).semantics(mergeDescendants = true) {
+                        contentDescription = "${p.label} $s out of 100" + if (delta != null && delta != 0) ", ${if (delta > 0) "up" else "down"} ${kotlin.math.abs(delta)} since $lastMonth" else ""
+                    }.testTag("score-" + p.label.lowercase(Locale.UK).replace(' ', '-')),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    BasicText(p.short, if (large) Modifier.weight(1f) else Modifier.width(72.dp), style = Pitwall.type.callout.copy(fontSize = 14.sp, lineHeight = 20.sp, color = c.text1), maxLines = 1)
+                    Meter(s / 100f, if (large) Modifier.width(64.dp) else Modifier.weight(1f), tone, was?.let { it / 100f })
+                    BasicText("$s", Modifier.width(if (large) 52.dp else 40.dp), style = Pitwall.type.numM.copy(fontSize = 18.sp, lineHeight = 22.sp, textAlign = TextAlign.End, color = if (s < LOW) c.warn else c.text1), maxLines = 1)
+                    if (previous != null) BasicText(
+                        when { delta == null || delta == 0 -> ""; delta > 0 -> "+$delta"; else -> "−${-delta}" },
+                        Modifier.width(if (large) 60.dp else 40.dp), style = small().copy(textAlign = TextAlign.End), maxLines = 1,
+                    )
+                }
+            }
+            BasicText("A guide, not a measurement of the bike. Hard stops, 0.5\u00A0g and over, take up to 15 points off.", Modifier.padding(top = 14.dp), style = small())
         }
     }
-    Part.Smooth -> "Ease the speed on and off" to "Your speed changes in jolts more than it needs to. Open and close the throttle over a moment, not in a snap."
-    Part.Throttle -> "Hold the grip steadier" to "The throttle moves a lot from second to second. A steadier wrist holds the same speed with less fuel."
-    Part.Steady -> "Hold your cruising speed" to "On open stretches your speed drifts up and down. Pick a speed and hold it, and the engine works less."
-    Part.Gear -> "Match the gear to the speed" to "Some of your riding is at low revs with the throttle open, or high in the rev range. Drop a gear to pull, go up one to cruise."
-    Part.Eco -> "Ride in the fuel-friendly zone" to "Cruise at a steady, moderate speed in a high gear and the economy meter stays green for longer. Economy speed, below, shows where the bike returns the most."
-    Part.Stops -> "Squeeze the brake on" to "Your ordinary stops start with a grab. Squeeze the lever on over a moment and the stop is smoother for you and the bike."
 }

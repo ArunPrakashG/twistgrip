@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.rides.PitwallDb
@@ -42,7 +42,9 @@ class ShiftLightFlowTest {
 
     @Test fun theShareBeforeTheShiftLightCountsEveryUpshift() {
         rule.tab("Insights").performClick()
-        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-shifts-open").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(hasText("From 800 upshifts. 50% came before the shift light.")).performScrollTo().assertExists()
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-shifts").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("insight-shifts").scrollTap()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText("From 800 upshifts")).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNode(hasText("BEFORE THE LIGHT") and hasText("50")).assertExists()
     }
 }

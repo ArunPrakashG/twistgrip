@@ -92,6 +92,8 @@ import com.arunprakashg.pitwall.ui.groups.GroupDetailScreen
 import com.arunprakashg.pitwall.ui.groups.GroupsScreen
 import com.arunprakashg.pitwall.ui.groups.LiveRideScreen
 import com.arunprakashg.pitwall.ui.health.HealthScreen
+import com.arunprakashg.pitwall.ui.insights.InsightPage
+import com.arunprakashg.pitwall.ui.insights.InsightPageScreen
 import com.arunprakashg.pitwall.ui.insights.InsightsScreen
 import com.arunprakashg.pitwall.ui.launch.LaunchScreen
 import com.arunprakashg.pitwall.ui.logbook.LogbookScreen
@@ -174,6 +176,8 @@ sealed interface Route {
     data class RecordDetail(val kind: String) : Route
     /** The card for a month of riding, "2026-12". */
     /** A month's card, or with [year] the year's; the screen switches between the two. */
+    /** A page behind one of Insights' tiles. */
+    data class Insight(val page: InsightPage) : Route
     data class ShareMonth(val month: String, val year: Boolean = false) : Route
     /** The record a ride just set, opened as it is saved or from the notification. */
     data class NewRecord(val rideId: Long) : Route
@@ -197,6 +201,7 @@ sealed interface Route {
             is RecordDetail -> "Record:${r.kind}"
             is TripDetail -> "Trip:${r.key}"
             is ShareMonth -> "ShareMonth:${r.month}${if (r.year) ":year" else ""}"
+            is Insight -> "Insight:${r.page.name}"
             is NewRecord -> "NewRecord:${r.rideId}"
             is Crash -> "Crash:${r.uuid}"
             is AddDocument -> "AddDocument:${r.bikeId}"
@@ -224,6 +229,7 @@ sealed interface Route {
             s.startsWith("Record:") -> RecordDetail(s.substringAfter(':'))
             s.startsWith("Trip:") -> TripDetail(s.substringAfter(':'))
             s.startsWith("ShareMonth:") -> s.split(':').let { ShareMonth(it[1], year = it.size > 2) }
+            s.startsWith("Insight:") -> InsightPage.entries.firstOrNull { it.name == s.substringAfter(':') }?.let(::Insight) ?: Insights
             s.startsWith("NewRecord:") -> NewRecord(s.substringAfter(':').toLong())
             s.startsWith("Crash:") -> Crash(s.substringAfter(':'))
             s.startsWith("AddDocument:") -> AddDocument(s.substringAfter(':').toLong())
@@ -364,8 +370,9 @@ fun AppShell(
                         )
                         Route.Insights -> InsightsScreen(
                             Modifier.statusBarsPadding(), onShareMonth = { month, year -> go(Route.ShareMonth(month.toString(), year)) },
-                            onOpenHealth = { go(Route.Health) },
+                            onOpenHealth = { go(Route.Health) }, onOpen = { go(Route.Insight(it)) },
                         )
+                        is Route.Insight -> InsightPageScreen(route.page, onBack = { back() }, modifier = pushed)
                         is Route.ShareMonth -> com.arunprakashg.pitwall.ui.insights.ShareMonthScreen(
                             java.time.YearMonth.parse(route.month), startWithYear = route.year, onBack = { back() }, modifier = pushed,
                         )

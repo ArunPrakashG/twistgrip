@@ -48,10 +48,13 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-previewScooter 4` | With `-uiPreview`, a scooter riding along with that many bars of fuel, in place of the demo bike |
 | `-previewUpdate 9.0` | Shows the Garage and Settings as if the App Store had that version |
 | `-openAlerts` | Opens Alerts; add `-openAlertSettings` for its settings, and `-openLowFuel` for a scooter's low fuel page |
+| `-openDay` | Opens the day of the newest ride (with `-tab logbook`) |
 | `-openInsights`, `-openRecords` | Opens Insights or Records (with `-tab logbook`) |
+| `-openPicture month`, `-openPicture year` | With `-openInsights`, opens the picture to share. Add `-pictureStyle paper` for another look and `-pictureAll` for everything on it |
+| `-pictureDay 2027-01-02` | Makes pictures as if it were that day, such as for the year's row in January |
 | `-openNewRecord` | Shows the new-record screen for the latest ride, if it set one (with `-uiPreview -previewAsReal`) |
 | `-scrollTo gearing`, `-scrollTo end` | Scrolls Insights or Records down, for screenshots |
-| `-previewAsReal` | With `-uiPreview`, logs the earlier demo rides as the bike's own, so Records has something to show |
+| `-previewAsReal` | With `-uiPreview`, logs the earlier demo rides as the bike's own, so Records and the pictures have something to show |
 | `-apiBase http://127.0.0.1:18080/api/v1` | Uses that group server. Without it, groups talk to the live one, so never test groups without it |
 | `-demoInGroup` | With the demo bike, shares its invented position in a group ride and uploads the ride |
 | `-exportRide` | With `-openFirstRide`, writes that ride's GPX and CSV to the app's Documents folder (`xcrun simctl get_app_container booted com.arunprakashg.twistgrip data`) |
@@ -81,7 +84,7 @@ The build number must be higher than every build already uploaded for this versi
 - **Service and chain** (`Upkeep`, `UpkeepStore`) are logged on Bike health and count on the last odometer read, so they show with the bike off too. Not here yet: engine hours since a service, adding what it cost, and Upkeep in Insights.
 - **Insights and records** score riding and work out stops and economy speed with the same sums as Android and the server. Not here yet: breaks within a ride, clutchless upshifts, highest revs, best economy as a record, and the launch timer.
 - **Ride on the lock screen** (iPhone only) shows time, distance and fuel, and has a switch in Settings. iOS lets an app start it only while the app is open, so a ride that begins in the background appears the next time Twistgrip is opened during it. Without readings its clock stops after a minute, and iOS greys the values after about two, even if it has closed the app.
-- **Groups** work with Android riders in the same group and follow the same rules. iOS suspends the app when it isn't in front and location in the background is off, and then the others see "No signal". The group account's key is in the Keychain, so it comes back if the app is deleted and installed again. Delete it in Settings > Groups.
+- **Groups** work with Android riders in the same group and follow the same rules. Riders join with a link, a QR code or a short code read out (24 hours). iOS suspends the app when it isn't in front and location in the background is off, and then the others see "No signal". The group account's key is in the Keychain, so it comes back if the app is deleted and installed again. Delete it in Settings > Groups.
 - **A newer version.** Apple has no in-app update, so once a day at most the app reads its own public App Store page, and the Garage offers a link. Only a copy from the App Store does this, and only such a copy asks iOS for its rating window, by the limits in `RatingRules`.
 - **Pairing** is an in-app scan for the cluster's service. iOS has no companion-device picker. A try that doesn't finish is dropped and made again, and after three the screen says what to do. The link's steps and error codes are kept on the phone (`LinkLog`), and Settings → Connection report shares them.
 - **Ride storage** is one sample a second in SwiftData. The Android frame file and Shortcuts are not here yet.

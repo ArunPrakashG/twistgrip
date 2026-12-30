@@ -95,10 +95,7 @@ class RiderMetrics(
                 val ta = a.throttlePct; val tb = b.throttlePct
                 if (ta != null && tb != null) { twitch += abs(tb - ta) / dt; twitchN++ }
             }
-            val smooth = if (jerkN >= 30) {
-                val rms = sqrt(jerk2 / jerkN)
-                score(maxOf(0.0, rms - JERK_FLOOR) / JERK_SCALE)
-            } else null
+            val smooth = if (jerkN >= 30) smooth(jerk2 / jerkN) else null
             val throttle = if (twitchN >= 30) score(twitch / twitchN / TWITCH_SCALE) else null
 
             // Anticipation: each brake press, and whether the throttle was shut for the second before it.
@@ -164,6 +161,9 @@ class RiderMetrics(
             }
             return if (n >= 60) Math.round(good * 100.0 / n).toInt() else null
         }
+
+        /** [smooth] for riding whose squared jerk averages [meanSquare]. */
+        internal fun smooth(meanSquare: Double): Int = score(maxOf(0.0, sqrt(meanSquare) - JERK_FLOOR) / JERK_SCALE)
 
         /** 100 at zero, easing down: 1.0 of [x] is about 37. */
         private fun score(x: Double): Int = Math.round(100 * exp(-x)).toInt().coerceIn(0, 100)

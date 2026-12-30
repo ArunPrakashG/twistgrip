@@ -206,7 +206,9 @@ paths:
     put: { summary: "Set role to admin or member (owner)", responses: { "204": { description: Set } } }
   /groups/{id}/link:
     post: { summary: A share link that works for 30 days (owner or admin), responses: { "200": { description: "{ token, url, days }" } } }
-    delete: { summary: Revoke every share link, responses: { "204": { description: Revoked } } }
+    delete: { summary: Revoke every share link and code, responses: { "204": { description: Revoked } } }
+  /groups/{id}/code:
+    post: { summary: "A short code to read out, such as K7M-42Q, that works for 24 hours (owner or admin)", responses: { "200": { description: "{ code, hours }" } } }
   /groups/{id}/leaderboard:
     get: { summary: Efficiency scores from group rides only. No minimum distance, responses: { "200": { description: "{ riders: [...] }" } } }
   /groups/{id}/rides:
@@ -217,9 +219,10 @@ paths:
     get: { summary: "A ride's route, clipped to the session and less a kilometre at each end", responses: { "200": { description: "{ route: [[lat, lon], ...] }" } } }
   /groups/{id}/sessions:
     post: { summary: Start a group ride. The starter leads. 409 already_live if one is running, responses: { "200": { description: The session } } }
+  # The token of a share link, or a code in either case, with or without its dash. 20 wrong codes an hour, then 429 too_many_tries.
   /join/{token}:
-    get: { summary: What a share link leads to, responses: { "200": { description: "{ group, title, description, member_count }" } } }
-    post: { summary: Join through a share link, responses: { "200": { description: The group } } }
+    get: { summary: What a share link or code leads to, responses: { "200": { description: "{ group, title, description, member_count }" } } }
+    post: { summary: Join through a share link or code, responses: { "200": { description: The group } } }
   /reports:
     post: { summary: "Report a group or rider, with a reason", responses: { "204": { description: Filed } } }
   /blocks:

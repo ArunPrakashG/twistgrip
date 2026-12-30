@@ -1,0 +1,7 @@
+<en-US>
+• New Insights page: your score, fuel, braking, shifting and engine at a glance. Tap any tile for its charts.
+• New in Insights: climbs, new roads, rides that ended before the engine warmed up, riding after dark, and an estimate of where your fuel went.
+• Group rides: get a short code to read out at a stop. Riders type it in Groups to join. It works for 24 hours.
+
+Insights fill in as you ride.
+</en-US>

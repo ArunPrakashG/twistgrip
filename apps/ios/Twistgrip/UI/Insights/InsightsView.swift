@@ -12,6 +12,10 @@ struct InsightsView: View {
     @State private var data: MonthInsights?
     @Environment(\.modelContext) private var context
     @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    /// The pictures already looked at, read again on coming back from one.
+    @State private var opened: Set<String> = []
+    /// Screenshot runs open the picture straight away.
+    @State private var openPicture = LaunchArgs.has("-openPicture")
 
     private var month: DateInterval {
         let now = Calendar.current.dateInterval(of: .month, for: .now)!
@@ -22,6 +26,9 @@ struct InsightsView: View {
 
     var body: some View {
         let inMonth = rides.filter { $0 !== recorder.current && month.contains($0.start) && bike.counts($0) }
+        // A shared picture is about real riding, so the demo's rides never count towards one.
+        let real = rides.filter { $0 !== recorder.current && !$0.demo && bike.bikes.own($0.bikeKey) }.map(\.pictured)
+        let offer = RidePicture.offer(real, today: PictureDay.now, bike: bike.bikes.active?.key ?? "", opened: opened)
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s20) {
@@ -31,6 +38,7 @@ struct InsightsView: View {
                     Text("Last month").tag(true)
                 }
                 .pickerStyle(.segmented)
+                if let offer { offered(offer) }
                 if inMonth.isEmpty {
                     Text("No rides in \(month.start.formatted(.dateTime.month(.wide))). Insights appear once you've ridden.")
                         .font(TGFont.bodyS).foregroundStyle(Pal.tx2)
@@ -67,6 +75,19 @@ struct InsightsView: View {
         .background(Pal.bg0)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let of = shareable(real) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink { of } label: { Image(systemName: "square.and.arrow.up").foregroundStyle(Pal.volt) }
+                        .accessibilityLabel("Share \(of.startsWithYear ? String(of.year) : RidePicture.monthName(of.month))")
+                        .accessibilityIdentifier("share-picture")
+                }
+            }
+        }
+        .navigationDestination(isPresented: $openPicture) {
+            SharePictureView(year: PictureDay.today.year, month: PictureDay.today.month, startsWithYear: LaunchArgs.value("-openPicture") == "year")
+        }
+        .onAppear { opened = PicturesOpened.all }
         .task(id: "\(lastMonth)-\(inMonth.count)-\(bike.bikes.active?.key ?? "")") {
             let month = month, before = Self.before(month), store = context.container
             let recording = recorder.current?.persistentModelID, demo = !bike.hasPairedBike, key = bike.bikes.active?.key
@@ -76,6 +97,26 @@ struct InsightsView: View {
     }
 
     private var geared: Bool { bike.bikes.active?.model.hasGears ?? true }
+
+    /// The picture the share button makes: of the month shown, or in January of the year that just ended while nothing
+    /// was ridden in the month. Nil when there is nothing to put on one.
+    private func shareable(_ real: [RidePicture.Ride]) -> SharePictureView? {
+        let m = RidePicture.calendar().dateComponents([.year, .month], from: month.start)
+        if real.contains(where: { month.contains($0.start) }) { return SharePictureView(year: m.year!, month: m.month!, startsWithYear: false) }
+        let year = RidePicture.currentYear(real, today: PictureDay.now)
+        return year < PictureDay.today.year ? SharePictureView(year: year, month: 12, startsWithYear: true) : nil
+    }
+
+    private func offered(_ o: RidePicture.Offer) -> some View {
+        NavigationLink { SharePictureView(year: o.year, month: o.month ?? 12, startsWithYear: o.month == nil) } label: {
+            ListRow(title: o.title, detail: o.detail, systemImage: "square.and.arrow.up") {
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Pal.tx4)
+            }
+            .card(padding: Space.s12)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("picture-ready")
+    }
 
     // MARK: Sections
 

@@ -1,6 +1,6 @@
 # Insights, redesigned: December 2026
 
-A proposal, waiting for approval. One board (`Insights.html`, with `Insights.png` beside it) in seven panels, for #311:
+Approved on 30 Dec 2026. One board (`Insights.html`, with `Insights.png` beside it) in seven panels, for #311:
 
 1. Everything at a glance: the score on the rev gauge's arc with last month's notch, its seven parts as lights, the one thing to work on, the bike's upkeep as four dials, then tiles with their own small charts in three groups: fuel, technique, on the road.
 2. The score opened: what to change, now against the aim, and each part against last month.

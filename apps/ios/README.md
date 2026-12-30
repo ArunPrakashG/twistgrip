@@ -45,7 +45,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-openHealth` | Opens Bike health |
 | `-previewTyres 33,21` | With `-uiPreview`, leaves the demo bike off and shows these as the last tyre pressures read, front then rear, in psi |
 | `-previewUpkeep 320` | With `-openHealth`, a chain and service record to look at, with that many km since the last lube. From 500 the lube is due |
-| `-previewCosts`, `-previewCosts early` | With `-uiPreview`, invented fill-ups and expenses, enough for a figure or too few yet. Add `-tab fuel -openCosts` for Running costs, or `-openExpense insurance` (any type) for its sheet |
+| `-previewCosts`, `-previewCosts early`, `-previewCosts long` | With `-uiPreview`, invented fill-ups and expenses, enough for a figure, too few yet, or enough for several pages of the history report. Add `-tab fuel -openCosts` for Running costs, or `-openExpense insurance` (any type) for its sheet |
 | `-previewFillUp` | With `-uiPreview -tab fuel`, a fill-up the app has just noticed in the gauge. Add `-openFillUp` for its sheet (the newest fill-up's), or use `-openNewFillUp` for an empty one |
 | `-previewFuels` | With `-uiPreview -tab fuel -openFuelPrices`, a fuel of the rider's own and a few tanks of another, enough to compare |
 | `-previewPump` | With `-uiPreview -tab fuel`, a bike on its stand in place of the demo bike, filled up with the key off. The app notices it after some 50 seconds |
@@ -69,6 +69,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-apiBase http://127.0.0.1:18080/api/v1` | Uses that group server. Without it, groups talk to the live one, so never test groups without it |
 | `-demoInGroup` | With the demo bike, shares its invented position in a group ride and uploads the ride |
 | `-openRidePicture` | With `-openFirstRide`, opens the picture of that ride. Add `-pictureStyle heat` for another look, `-pictureEnds` to show its start and finish, or `-previewShortRide` to cut it down to its first kilometre |
+| `-openReport` | With `-uiPreview -previewBikes -tab settings`, opens the history report's choices. Use `-openReportReady` for the finished pages, which also writes the PDF to the app's Documents folder, and add `-reportAll` for the amounts and the name. `-previewAsReal -previewCosts` give it something to say |
 | `-exportRide` | With `-openFirstRide`, writes that ride's GPX and CSV to the app's Documents folder (`xcrun simctl get_app_container booted com.arunprakashg.twistgrip data`) |
 
 To try groups, run the server from `services/api` (see its README) on the Mac or forward its port there, then launch with `-uiPreview -demoInGroup -apiBase …`. An invite opens with `xcrun simctl openurl booted twistgrip://join/<code>`.
@@ -95,6 +96,7 @@ The build number must be higher than every build already uploaded for this versi
 - **Alerts** run Android's rules with its thresholds. There is no speed chime yet. Notifications are asked for the first time the bike streams; the demo bike's alerts are logged and never notify.
 - **Service and chain** (`Upkeep`, `UpkeepStore`) are logged on Bike health and count on the last odometer read, so they show with the bike off too. Not here yet: engine hours since a service, and a battery log, so Insights has no battery ring.
 - **Running costs** (`RunningCost`) use Android's sums and words, and are on the Fuel page. Expenses are kept in SwiftData under their bike. The button at the top of Running costs shares every fill-up and expense as a spreadsheet; Android has that in Settings.
+- **History report** (`BikeHistory`, `ReportPDF`) makes Android's PDF from the same figures. It is in Settings, under the documents, because the iPhone has no Your bike page.
 - **Fuel prices and fill-ups** (`FuelStore`, `FuelJump`, `FuelPrice`) follow Android's rules: a price for each fuel, and a fill-up logged when the gauge holds a higher level than it last held in the same position. The iPhone sees that only while it is connected to the bike, before and after. A scooter's bars are too coarse for it. The litres are typed in, where Android asks for the amount paid.
 - **Find my bike** shows the last GPS fix of the bike's latest ride, and a circle when the bike went on without GPS after it (`ParkedSpot`). Android also shows the distance, the walk time and spots tagged from the handlebar. The iPhone's privacy page says location is never read outside a ride, so there is no distance here; Apple Maps shows the way.
 - **Documents** are in Settings and on Bike health, with Android's rules and words. The copies are encrypted while the phone is locked and left out of its backups. iOS shows the reminders itself, scheduled ahead, so they come with the app closed. A copy comes from Photos or Files; taking a photo in the app would need the camera permission, so it isn't here yet.

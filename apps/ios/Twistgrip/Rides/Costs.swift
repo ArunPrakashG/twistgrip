@@ -65,7 +65,7 @@ struct SpendingCSV: Transferable {
 
 #if DEBUG
 /// Three months of invented fill-ups and expenses to look at in the simulator: `-uiPreview -previewCosts`, or
-/// `-previewCosts early` for a bike that hasn't gone far enough yet. The newest fill-up is `DemoHistory`'s.
+/// `-previewCosts early` for a bike that hasn't gone far enough yet, or `long` for sixty repairs more. The newest fill-up is `DemoHistory`'s.
 enum DemoCosts {
     static func seed(into context: ModelContext, now: Date = .now) {
         guard LaunchArgs.has("-previewCosts") else { return }
@@ -79,6 +79,12 @@ enum DemoCosts {
                       Spend(kind: .insurance, rupees: 3_650, paid: today.adding(-57), starts: today.adding(-86), months: 12),
                       Spend(kind: .other, rupees: 640, paid: today.adding(-72), note: "Chain cleaner and lube"),
                       Spend(kind: .tyres, rupees: 9_000, paid: today.adding(-120))] { context.insert(Expense(s, bikeKey: nil)) }
+        }
+        if LaunchArgs.value("-previewCosts") == "long" {
+            for i in 0..<60 {
+                context.insert(Expense(Spend(kind: .repairs, rupees: 100 + Double(i), paid: today.adding(-i),
+                                             note: "Repair \(i + 1), with a note that is far too long to fit on its line of the page"), bikeKey: nil))
+            }
         }
         try? context.save()
     }

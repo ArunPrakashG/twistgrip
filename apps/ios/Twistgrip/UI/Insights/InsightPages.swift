@@ -100,7 +100,7 @@ private struct EconomyPage: View {
             HStack(spacing: Space.s12) {
                 step("chevron.left", "Earlier ride") { pick = rides[(at - 1 + rides.count) % rides.count].id }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Ride.title(one.start)).font(TGFont.archivo(15, weight: 600)).foregroundStyle(Pal.tx1).lineLimit(1)
+                    Text(Ride.title(one.start)).font(TGFont.archivo(15, weight: 600)).foregroundStyle(Pal.tx1).fixedSize(horizontal: false, vertical: true)
                     InsightText.small("\(InsightText.day(one.start)) · \(Int(one.km.rounded())) km")
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -111,7 +111,7 @@ struct Pair2<A: View, B: View>: View {
     @ViewBuilder var second: (Bool) -> B
 
     var body: some View {
-        if large { VStack(alignment: .leading, spacing: 10) { first(); second(false) } }
+        if large { VStack(alignment: .leading, spacing: 10) { first(); second(false) }.frame(maxWidth: .infinity, alignment: .leading) }
         else { HStack(alignment: .top, spacing: Space.s12) { first(); Spacer(minLength: 0); second(true) } }
     }
 }

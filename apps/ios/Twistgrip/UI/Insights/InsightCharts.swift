@@ -252,7 +252,7 @@ struct MonthLine: View {
             let shown = values.compactMap { $0 } + [usual]
             guard let least = shown.min(), let most = shown.max() else { return }
             // Months much alike stay a level line in the middle, not a jagged one.
-            let range = max(most - least, most * 0.04 + 0.1), low = least - (range - (most - least)) / 2
+            let range = max(most - least, most / 5 + 0.1), low = least - (range - (most - least)) / 2
             let bottom: CGFloat = 76, top = 10 + ink.foot, edge: CGFloat = 16
             func x(_ i: Int) -> CGFloat { edge + (size.width - edge * 2) * CGFloat(i) / CGFloat(max(1, values.count - 1)) }
             func y(_ v: Double) -> CGFloat { bottom - (v - low) / range * (bottom - top) }
@@ -326,8 +326,10 @@ struct ScoreArc: View {
     var body: some View {
         let ink = Ink(setting)
         Canvas { ctx, size in
-            // Drawn for 300 by 196 and scaled to what there is.
-            let u = size.width / 300, mid = CGPoint(x: 150 * u, y: 128 * u), r = 112 * u
+            // Drawn for 300 by 196 and scaled to what there is, a little smaller when large text needs the room beside it.
+            let name = ctx.resolve(Text(lastName).font(ink.label)).measure(in: CGSize(width: 1_000, height: 1_000))
+            let u = min(size.width / 300, (size.width / 2 - name.width) / 130)
+            let mid = CGPoint(x: size.width / 2, y: ink.foot + 128 * size.width / 300), r = 112 * u
             func on(_ radius: CGFloat, _ v: Double) -> CGPoint {
                 let a = Angle.degrees(150 + 240 * v / 100).radians
                 return CGPoint(x: mid.x + radius * cos(a), y: mid.y + radius * sin(a))
@@ -345,11 +347,12 @@ struct ScoreArc: View {
             let a = on(r - 11 * u, Double(last)), b = on(r + 13 * u, Double(last))
             ctx.line(a, b, Pal.bg1, 7 * u)
             ctx.line(a, b, Pal.tx1, 3 * u)
-            // Near either end of the arc the name goes beside the notch, clear of the figures underneath.
-            let name = on(r + 28 * u, Double(last)), half = ink.foot / 2, lowest = size.height - ink.foot
-            if name.y - half <= lowest { ctx.write(lastName, ink.label, Pal.tx3, x: name.x, y: name.y - half, in: size) }
-            else { ctx.write(lastName, ink.label, Pal.tx3, x: b.x + (last > 50 ? 5 : -5) * u, y: min(b.y - half, lowest), align: last > 50 ? 0 : 1, in: size) }
+            // Just past the notch, whichever way it points, and clear of the figures underneath.
+            let turn = Angle.degrees(150 + 240 * Double(last) / 100).radians
+            let at = on(r + 18 * u + (name.width * abs(cos(turn)) + name.height * abs(sin(turn))) / 2, Double(last))
+            ctx.write(lastName, ink.label, Pal.tx3, x: at.x, y: min(at.y - name.height / 2, size.height - ink.foot), in: size)
         }
+        .padding(.top, -ink.foot) // for the name at the top of the arc
         .accessibilityHidden(true)
     }
 }
@@ -451,10 +454,11 @@ struct ShiftChart: View {
 
 /// The hours of the day ridden in, midnight at the top.
 struct HourDial: View {
+    @Environment(\.dynamicTypeSize) private var setting
     let hourS: [Double]
 
     var body: some View {
-        let label = TGFont.archivo(9, width: 87, weight: 600).fixed
+        let ink = Ink(setting)
         ZStack {
             Canvas { ctx, size in
                 let mid = CGPoint(x: size.width / 2, y: size.height / 2), inner = size.width * 0.27, outer = size.width * 0.44
@@ -465,15 +469,16 @@ struct HourDial: View {
                     if s > 0 { ctx.line(on(inner), on(inner + (outer - inner) * (0.25 + 0.75 * s / most)), Pal.volt, 5) } else { ctx.dot(on(inner + 4), 2, Pal.bg3) }
                 }
             }
-            VStack { hour("00", label); Spacer(); hour("12", label) }
-            HStack { hour("18", label); Spacer(); hour("06", label) }
+            .padding(max(0, ink.foot - Ink(.large).foot)) // the hours around it grow with the text
+            VStack { hour("00", ink.label); Spacer(); hour("12", ink.label) }
+            HStack { hour("18", ink.label); Spacer(); hour("06", ink.label) }
         }
         .aspectRatio(1, contentMode: .fit)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Riding by hour of day")
     }
 
-    private func hour(_ text: String, _ font: TGType) -> some View { Text(text).font(font).foregroundStyle(Pal.tx3) }
+    private func hour(_ text: String, _ font: Font) -> some View { Text(text).font(font).foregroundStyle(Pal.tx3) }
 }
 
 /// Hours of the day, in the clock the rider's phone is set to.

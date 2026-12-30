@@ -39,6 +39,10 @@ object Cluster {
     @Volatile var missedCalls = 0
         private set
 
+    /** The phone's signal bars, 0 to 4, and battery, set by [PhoneStatus] and carried by every keep-alive. */
+    @Volatile var phoneSignal = 0
+    @Volatile var phoneBatteryPct = 100
+
     /**
      * False for a model whose outbound frames haven't been captured on that bike ([com.arunprakashg.pitwall.protocol.ModelProfile.clusterFeatures]).
      * The keep-alive still goes; everything else is logged and dropped. Set by the link when it starts.
@@ -91,7 +95,7 @@ object Cluster {
     fun statusFrame(now: LocalDateTime = LocalDateTime.now()): ByteArray = ByteArray(Frame.SIZE).also {
         Frame.writePhoneStatus(
             it, now.hour, now.minute, now.second, now.dayOfMonth, now.monthValue, now.year,
-            callStatus, missedCalls, statusLayout,
+            callStatus, missedCalls, statusLayout, phoneSignal, phoneBatteryPct,
         )
     }
 

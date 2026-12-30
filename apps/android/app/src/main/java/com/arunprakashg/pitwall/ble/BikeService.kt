@@ -129,6 +129,7 @@ class BikeService : Service(), LocationFgs {
             return START_NOT_STICKY
         }
         com.arunprakashg.pitwall.cluster.Calls.watch(this)
+        com.arunprakashg.pitwall.cluster.PhoneStatus.watch(this)
         com.arunprakashg.pitwall.audio.HelmetVolume.sync(this)
         if (Settings(this).wantsNotificationAccess) {   // the system does not always rebind notification access after an update
             runCatching { android.service.notification.NotificationListenerService.requestRebind(android.content.ComponentName(this, com.arunprakashg.pitwall.cluster.LabsListener::class.java)) }
@@ -151,6 +152,7 @@ class BikeService : Service(), LocationFgs {
     override fun onDestroy() {
         running = false
         com.arunprakashg.pitwall.cluster.Calls.unwatch(this)
+        com.arunprakashg.pitwall.cluster.PhoneStatus.unwatch(this)
         com.arunprakashg.pitwall.audio.HelmetVolume.stop(this)
         FastScan.arm(this)
         main.removeCallbacksAndMessages(null)

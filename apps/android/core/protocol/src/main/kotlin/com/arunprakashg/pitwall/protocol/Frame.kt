@@ -51,17 +51,19 @@ object Frame {
      * Write the plain 5B 4A phone-status frame (clock, date, calls) into [out].
      * The link XORs it before writing. This frame doubles as the keep-alive.
      * [callStatus] is one of [CallStatus]; [missedCalls] is the count the cluster shows; [layout] is where the model wants the call state.
+     * [signal] is the phone's bars, 0 to 4, and [batteryPct] its battery; the cluster shows both as icons.
      */
     fun writePhoneStatus(
         out: ByteArray, hour24: Int, minute: Int, second: Int, day: Int, month: Int, year: Int,
         callStatus: Int = CallStatus.IDLE, missedCalls: Int = 0,
         layout: ModelProfile.StatusLayout = ModelProfile.StatusLayout.CALL_STATE_AT_15,
+        signal: Int = 4, batteryPct: Int = 100,
     ) {
         out.fill(0)
         val h12 = (hour24 % 12).let { if (it == 0) 12 else it }
         out[0] = START_CLUSTER.toByte()
         out[1] = ID_PHONE_STATUS.toByte()
-        out[2] = 0x45                       // signal/battery digits, the value the stock app sends
+        out[2] = (signal.coerceIn(0, 4) shl 4 or batteryStep(batteryPct)).toByte()
         out[3] = layout.overspeed.toByte()  // overspeed limit sent when the alert is off (the cluster keeps its own)
         out[6] = h12.toByte()
         out[7] = minute.toByte()
@@ -79,6 +81,16 @@ object Frame {
             ModelProfile.StatusLayout.SCOOTER, ModelProfile.StatusLayout.ZEST -> out[4] = 40
         }
         out[19] = 0xFF.toByte()
+    }
+
+    /** The phone's battery as the cluster takes it, 0 to 5, in the official app's steps. */
+    fun batteryStep(pct: Int): Int = when {
+        pct < 10 -> 0
+        pct < 20 -> 1
+        pct < 40 -> 2
+        pct < 60 -> 3
+        pct < 80 -> 4
+        else -> 5
     }
 
     internal fun u8(f: ByteArray, i: Int): Int = f[i].toInt() and 0xFF

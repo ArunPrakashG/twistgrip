@@ -42,6 +42,8 @@ pub struct AppState {
     pub live: Arc<live::Rooms>,
     /// Caps how fast device accounts can be made.
     pub signups: Arc<auth::Signups>,
+    /// Caps how many wrong join codes a rider can try.
+    pub code_tries: Arc<groups::CodeTries>,
 }
 
 impl AppState {
@@ -55,6 +57,7 @@ impl AppState {
             uploads: Arc::default(),
             live: Arc::default(),
             signups: Arc::default(),
+            code_tries: Arc::default(),
         }
     }
 
@@ -97,6 +100,7 @@ pub fn router(state: AppState) -> Router {
         .route("/groups/{id}/leave", post(groups::leave))
         .route("/groups/{id}/members/{user}", delete(groups::kick).put(groups::set_role))
         .route("/groups/{id}/link", post(groups::new_link).delete(groups::revoke_links))
+        .route("/groups/{id}/code", post(groups::new_code))
         .route("/groups/{id}/leaderboard", get(groups::leaderboard))
         .route("/groups/{id}/rides", get(groups::rides))
         .route("/groups/{id}/rides/{session}", delete(groups::remove_ride))
@@ -127,12 +131,12 @@ async fn no_store(mut reply: Response) -> Response {
     reply
 }
 
-/// Clears expired sessions and used nonces once an hour.
+/// Clears expired sessions, used nonces, and links and codes that have run out, once an hour.
 pub fn spawn_sweeper(db: PgPool) {
     tokio::spawn(async move {
         loop {
             tokio::time::sleep(Duration::from_secs(3600)).await;
-            for table in ["sessions", "used_nonces"] {
+            for table in ["sessions", "used_nonces", "group_links"] {
                 let q = format!("DELETE FROM {table} WHERE expires_at < now()");
                 if let Err(e) = sqlx::query(&q).execute(&db).await {
                     tracing::error!("sweeping {table}: {e}");

@@ -1,13 +1,16 @@
 package com.arunprakashg.pitwall.alerts
 
 import android.annotation.SuppressLint
+import android.app.AlarmManager
 import android.content.Context
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
+import android.os.Looper
 import android.os.SystemClock
 import com.arunprakashg.pitwall.data.BikeLog
 import com.arunprakashg.pitwall.data.Settings
@@ -19,6 +22,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -97,11 +101,16 @@ object CrashCheck {
     @Synchronized
     fun refresh() {
         val a = app ?: return
-        val on = Recorder.recording.value == Source.Bike && settings?.crashCheck == true
+        val wanted = settings?.crashCheck == true
+        val on = Recorder.recording.value == Source.Bike && wanted
+        if (!wanted) knock = null
         if (on == armed) return
         armed = on
-        knock = null
+        // A crash can take the cluster, and with it the ride: a knock the bike has already stopped after waits on.
+        val waits = knock?.takeIf { it.stopAt != 0L }
+        knock = waits
         pushed = 0
+        if (!on && waits != null) waitOn(a, waits)
         if (on) feel(a) else {
             sensors(a)?.unregisterListener(listener)
             thread?.quitSafely()
@@ -190,6 +199,30 @@ object CrashCheck {
         knock = null
         ask(k, now)
     }
+
+    /** No more frames or sensor readings to count the wait by. The alarm is for a phone that falls asleep meanwhile. */
+    private fun waitOn(context: Context, k: Knock) {
+        val left = (STILL_MS - (Recorder.clock() - k.stopAt)).coerceIn(0, STILL_MS)
+        scope.launch { delay(left); over(k) }
+        val am = context.getSystemService(AlarmManager::class.java) ?: return
+        val at = SystemClock.elapsedRealtime() + left
+        val main = Handler(Looper.getMainLooper())
+        // Before Android 14 an exact one needs a permission, so a sleeping phone may ask some minutes late there.
+        if (Build.VERSION.SDK_INT >= 34) am.setExact(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, TAG, { over(k) }, main)
+        else am.setWindow(AlarmManager.ELAPSED_REALTIME_WAKEUP, at, 1_000, TAG, { over(k) }, main)
+    }
+
+    /** The wait for [k] is over. Nothing to do when it was asked about, or the bike came back and rode on. */
+    @Synchronized
+    private fun over(k: Knock) {
+        if (knock !== k) return
+        knock = null
+        ask(k, Recorder.clock())
+    }
+
+    /** A knock on the ride [rideId] is about to be asked about. */
+    @Synchronized
+    internal fun waitsOn(rideId: Long): Boolean = knock?.let { it.stopAt != 0L && it.rideId == rideId } == true
 
     private fun ask(k: Knock, now: Long) {
         val a = app ?: return

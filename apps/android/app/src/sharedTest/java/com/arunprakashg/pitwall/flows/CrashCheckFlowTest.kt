@@ -248,6 +248,26 @@ class CrashCheckFlowTest {
         rule.waitUntil(5_000) { rides.isEmpty() && alerts.isEmpty() && CrashChecks.all.isEmpty() }
     }
 
+    @Test fun aClusterThatGoesDarkRightAfterTheKnockIsStillAskedAbout() {
+        turnOn()
+        // Still riding at the last word from the bike: nothing says it stopped, and the ride is too short to keep.
+        setOff(30)
+        knock()
+        bike(40, 1)
+        park()
+        rule.waitUntil(5_000) { !CrashCheck.armed }
+
+        setOff(30)
+        knock()
+        bike(0, 1)
+        park()
+        rule.waitUntil(15_000) { shown("crash-question") }
+        assertEquals("only the knock the bike stopped after", 1, CrashChecks.all.size)
+        rule.onNodeWithTag("crash-came-off").tap()
+        rule.waitUntil(5_000) { alerts.singleOrNull()?.title == "You came off" }
+        assertEquals("the short ride it happened on is kept", alerts.single().rideId, rides.single().id)
+    }
+
     @Test fun nothingIsAskedWithoutAKnockAStopAndTheSwitch() {
         // Off, as it comes.
         setOff(30)

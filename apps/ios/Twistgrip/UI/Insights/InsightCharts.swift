@@ -62,10 +62,12 @@ extension GraphicsContext {
 private func polyline(_ points: [CGPoint]) -> Path { Path { $0.addLines(points) } }
 private let rounded = StrokeStyle(lineWidth: 3, lineCap: .round, lineJoin: .round)
 
-/// Bars that show a difference, not a share: the lowest still stands a quarter high.
+/// Bars that show a difference, not a share: the lowest still stands a quarter high. Values within a fifth of the highest
+/// don't fill the scale, so a difference too small to matter doesn't look like one.
 func spread(_ values: [Double]) -> [Double] {
     guard let low = values.min(), let high = values.max() else { return [] }
-    return values.map { high > low ? 0.25 + 0.75 * ($0 - low) / (high - low) : 0.7 }
+    let range = max(high - low, high / 5)
+    return values.map { range > 0 ? 1 - 0.75 * (high - $0) / range : 1 }
 }
 
 /// Bars of `heights` from 0 to 1; a nil one is only a stub. `over` is written above a bar.

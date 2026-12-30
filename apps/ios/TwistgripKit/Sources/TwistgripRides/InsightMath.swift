@@ -75,8 +75,10 @@ public struct Insights: Sendable {
     public let rollOffS: Double?
     /// Economy by cruising speed, from stretches where the gauge stepped down, slowest first.
     public let econBands: [EconBand]
-    /// The band that returns the most; nil until there is enough riding.
+    /// The band that returns the most; nil until there is enough riding, or when they are `level`.
     public let sweet: EconBand?
+    /// Enough riding at several speeds, and they all come out much the same: none of them is the cheapest.
+    public let level: Bool
     /// How the month was ridden; nil without samples.
     public let rider: RiderMetrics?
 }
@@ -143,7 +145,9 @@ public enum InsightMath {
             return odo.isEmpty ? part : (part.list, max(0, odo[odo.count - 1] - odo[0]))
         }
         let econ = economy(parts.map(\.list), litresPerPoint: litresPerPoint)
-        let sweet = econ.filter { $0.km >= sweetMinKm && $0.stretches >= sweetMinStretches }.max { $0.kmPerLitre < $1.kmPerLitre }
+        let known = econ.filter { $0.km >= sweetMinKm && $0.stretches >= sweetMinStretches }.sorted { $0.kmPerLitre < $1.kmPerLitre }
+        let level = known.count > 1 && known[known.count - 1].kmPerLitre < known[0].kmPerLitre * levelWithin
+        let sweet = level ? nil : known.last
         let sweetKmh = sweet.map { $0.fromKmh + 5 } ?? Eco.defaultSweetKmh
         let rollOffs = parts.flatMap { Self.rollOffs($0.list) }
         let totalBand = bandS.reduce(0, +)
@@ -190,6 +194,7 @@ public enum InsightMath {
             rollOffS: rollOffs.isEmpty ? nil : rollOffs.reduce(0, +) / Double(rollOffs.count),
             econBands: econ,
             sweet: sweet,
+            level: level,
             rider: RiderMetrics.combine(parts.map { RiderMetrics.of($0.list, km: $0.km, sweetKmh: sweetKmh) })
         )
     }
@@ -197,6 +202,8 @@ public enum InsightMath {
     /// Readings looked back over for where the throttle shut before a press.
     private static let rollOffLookBack = 10
     private static let sweetMinKm = 8.0, sweetMinStretches = 2
+    /// Closer together than this the gauge can't tell which speed is the cheapest.
+    private static let levelWithin = 1.03
     /// A stretch has to burn at least this much of the gauge and cover this far for its economy to mean anything.
     private static let stretchMinPoints = 2, stretchMinKm = 3.0, stretchMinMoving = 60
 

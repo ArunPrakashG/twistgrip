@@ -51,6 +51,10 @@ struct InsightsView: View {
     }
 
     private func speed(_ d: Insights) -> Tile {
+        if d.level {
+            return Tile(label: "Cheapest speed", value: nil, foot: InsightText.level, page: .economy,
+                        chart: bars(BarChart(heights: spread(d.econBands.map(\.kmPerLitre)), height: 24) { _ in Pal.tx2 }))
+        }
         guard let sweet = d.sweet, let at = d.econBands.firstIndex(where: { $0.fromKmh == sweet.fromKmh }) else {
             return Tile(label: "Cheapest speed", value: nil, foot: "After more riding", chart: bars(BarChart(heights: Array(repeating: nil, count: 8)) { _ in Pal.bg3 }))
         }

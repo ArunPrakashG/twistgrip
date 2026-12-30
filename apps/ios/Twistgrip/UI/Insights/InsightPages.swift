@@ -87,7 +87,7 @@ private struct EconomyPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .card()
         } else { Waits(label: "Economy", why: "After a longer ride") }
-        if let sweet = d.sweet { speed(sweet) }
+        if d.sweet != nil || d.level { speed(d.sweet) }
         if let t = model.trend(.economy) { TrendCard(trend: t, delta: Delta(t, goodUp: true) { Fmt.km($0) }, month: model.month) { Fmt.km($0) } }
         if let f = model.figures?.fuel.value { fuel(f) }
     }
@@ -118,16 +118,23 @@ private struct EconomyPage: View {
         .accessibilityLabel(label)
     }
 
-    private func speed(_ sweet: EconBand) -> some View {
+    private func speed(_ sweet: EconBand?) -> some View {
         let bands = d.econBands, tall = spread(bands.map(\.kmPerLitre)).map { Optional($0 * 0.8) }
         let feet = bands.indices.map { Foot(at: (Double($0) + 0.5) / Double(bands.count), text: "\(bands[$0].fromKmh)") }
         return VStack(alignment: .leading, spacing: Space.s16) {
-            Pair2 { Stat(label: "Cheapest speed", value: "\(sweet.fromKmh)–\(sweet.fromKmh + 10)", unit: "km/h") } second: { end in
-                if fuelPrice > 0 { Stat(label: "Costs", value: "₹\(String(format: "%.2f", fuelPrice / sweet.kmPerLitre))", unit: "/km", end: end) }
+            if let sweet {
+                Pair2 { Stat(label: "Cheapest speed", value: "\(sweet.fromKmh)–\(sweet.fromKmh + 10)", unit: "km/h") } second: { end in
+                    if fuelPrice > 0 { Stat(label: "Costs", value: "₹\(String(format: "%.2f", fuelPrice / sweet.kmPerLitre))", unit: "/km", end: end) }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 4) {
+                    Stat(label: "Cheapest speed", value: "–", said: InsightText.level)
+                    InsightText.small(InsightText.level)
+                }
             }
             // The figure stands on its bar, so the tallest leaves room for it.
-            BarChart(heights: tall, height: 112, feet: feet, over: bands.map { Fmt.km($0.kmPerLitre) }, overColor: { bands[$0].fromKmh == sweet.fromKmh ? Pal.volt : Pal.tx2 }) {
-                bands[$0].fromKmh == sweet.fromKmh ? Pal.volt : Pal.bg4
+            BarChart(heights: tall, height: 112, feet: feet, over: bands.map { Fmt.km($0.kmPerLitre) }, overColor: { bands[$0].fromKmh == sweet?.fromKmh ? Pal.volt : Pal.tx2 }) {
+                bands[$0].fromKmh == sweet?.fromKmh ? Pal.volt : Pal.bg4
             }
             .under("Km/L at each speed")
             .accessibilityElement(children: .ignore)

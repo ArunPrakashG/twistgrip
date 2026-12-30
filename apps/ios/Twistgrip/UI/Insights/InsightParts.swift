@@ -5,6 +5,9 @@ import TwistgripRides
 /* What Insights and the pages behind its tiles are built from, Android's `insights/InsightParts.kt`. */
 
 enum InsightText {
+    /// Why there is no cheapest speed when the gauge has been read at several.
+    static let level = "Much the same at any speed"
+
     static func small(_ s: String, _ color: Color = Pal.tx3) -> some View { Text(s).font(TGFont.caption).foregroundStyle(color) }
 
     /// "31 min", "2 h 10 min".

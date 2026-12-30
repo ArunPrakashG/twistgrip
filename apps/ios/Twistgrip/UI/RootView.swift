@@ -18,6 +18,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(RecordMoments.self) private var records
     @Environment(AppStore.self) private var store
+    @Environment(DocumentStore.self) private var documents
     @Environment(\.scenePhase) private var phase
     /// The record a ride just set, while its screen is open.
     @State private var newRecord: RecordMoment?
@@ -51,7 +52,15 @@ struct RootView: View {
             }
         }
         .onChange(of: records.pending?.id) { showRecord() }
+        // Settings opens the document itself, and clears it.
+        .onChange(of: documents.toOpen, initial: true) { _, id in
+            guard id != nil, firstRunDone else { return }
+            cockpit = false
+            newRecord = nil
+            tab = .settings
+        }
         .onChange(of: phase, initial: true) { _, p in
+            if p != .inactive { documents.schedule() }
             guard p == .active else { return }
             group.resume()
             uploads.kick()

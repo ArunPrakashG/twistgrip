@@ -44,7 +44,7 @@ internal fun rememberInk(): Ink {
     val type = Pitwall.type
     val c = Pitwall.colors
     return remember(measurer, type, c) {
-        Ink(measurer, type.label.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.sp, color = c.text3), type.numM.copy(fontSize = 14.sp, lineHeight = 16.sp, color = c.text1))
+        Ink(measurer, type.label.copy(fontSize = 10.sp, lineHeight = 12.sp, letterSpacing = 0.3.sp, color = c.text3), type.numM.copy(fontSize = 14.sp, lineHeight = 16.sp, color = c.text1))
     }
 }
 
@@ -65,7 +65,7 @@ private fun DrawScope.feet(ink: Ink, feet: List<Foot>, top: Float) =
 /** Bars of [heights] from 0 to 1, each in [color]; a null one is only a stub. */
 @Composable
 internal fun Bars(
-    heights: List<Float?>, color: (Int) -> Color, modifier: Modifier = Modifier, height: Dp = 38.dp, fill: Float = 0.68f,
+    heights: List<Float?>, color: (Int) -> Color, modifier: Modifier = Modifier, height: Dp = 38.dp, fill: Float = 0.68f, widest: Dp = 44.dp,
     feet: List<Foot> = emptyList(), over: DrawScope.(barsBottom: Float) -> Unit = {},
 ) {
     val c = Pitwall.colors
@@ -74,7 +74,7 @@ internal fun Bars(
     Canvas(modifier.fillMaxWidth().height(height + foot)) {
         val bottom = height.toPx()
         val slot = size.width / heights.size.coerceAtLeast(1)
-        val w = slot * fill
+        val w = minOf(slot * fill, widest.toPx())
         val r = CornerRadius(minOf(w / 3, 6.dp.toPx()))
         heights.forEachIndexed { i, v ->
             val h = if (v == null) 3.dp.toPx() else (bottom * v.coerceIn(0f, 1f)).coerceAtLeast(3.dp.toPx())
@@ -188,14 +188,18 @@ internal fun MonthLine(values: List<Double?>, labels: List<String>, usual: Doubl
     val c = Pitwall.colors
     val ink = rememberInk()
     val foot = footHeight()
-    Canvas(modifier.fillMaxWidth().height(84.dp + foot)) {
+    Canvas(modifier.fillMaxWidth().height(92.dp + foot)) {
         val shown = values.filterNotNull() + usual
-        val low = shown.min(); val range = (shown.max() - low).coerceAtLeast(low * 0.04 + 0.1)
-        val bottom = 84.dp.toPx() - 8.dp.toPx(); val top = 26.dp.toPx(); val edge = 16.dp.toPx()
+        // Months much alike stay a level line in the middle, not a jagged one.
+        val spread = shown.max() - shown.min(); val range = spread.coerceAtLeast(shown.max() * 0.04 + 0.1)
+        val low = shown.min() - (range - spread) / 2
+        val bottom = 76.dp.toPx(); val top = 26.dp.toPx(); val edge = 16.dp.toPx()
         fun x(i: Int) = edge + (size.width - edge * 2) * i / values.lastIndex.coerceAtLeast(1)
         fun y(v: Double) = (bottom - (v - low) / range * (bottom - top)).toFloat()
         drawLine(c.text4, Offset(0f, y(usual)), Offset(size.width, y(usual)), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-        write(ink, usualText, 0f, y(usual) - 3.dp.toPx(), 0f, above = true)
+        // Away from this month's number, which stands above its dot.
+        if ((values.lastOrNull() ?: usual) >= usual) write(ink, usualText, size.width, y(usual) + 8.dp.toPx(), 1f)
+        else write(ink, usualText, 0f, y(usual) - 3.dp.toPx(), 0f, above = true)
         var from: Offset? = null
         values.forEachIndexed { i, v ->
             val at = v?.let { Offset(x(i), y(it)) } ?: return@forEachIndexed
@@ -207,9 +211,16 @@ internal fun MonthLine(values: List<Double?>, labels: List<String>, usual: Doubl
             if (v != null) {
                 drawCircle(c.bg1, (if (last) 8 else 6).dp.toPx(), Offset(x(i), y(v)))
                 drawCircle(if (last) c.accent else c.text2, (if (last) 6 else 4).dp.toPx(), Offset(x(i), y(v)))
-                if (last) write(ink, nowText, x(i), y(v) - 9.dp.toPx(), 0.5f, ink.number, above = true)
+                if (last) {
+                    // On its own patch, or the usual's line would run through it.
+                    val text = ink.measurer.measure(nowText, ink.number, softWrap = false, maxLines = 1).size
+                    val foot = y(v) - 9.dp.toPx(); val pad = 3.dp.toPx()
+                    val left = (x(i) - text.width / 2f).coerceAtMost(size.width - text.width)
+                    drawRect(c.bg1, Offset(left - pad, foot - text.height), Size(text.width + pad * 2, text.height.toFloat()))
+                    write(ink, nowText, x(i), foot, 0.5f, ink.number, above = true)
+                }
             }
-            write(ink, labels[i], x(i), 84.dp.toPx() + 4.dp.toPx(), 0.5f, if (last) ink.label.copy(color = c.text1) else ink.label)
+            write(ink, labels[i], x(i), 96.dp.toPx(), 0.5f, if (last) ink.label.copy(color = c.text1) else ink.label)
         }
     }
 }
@@ -262,8 +273,12 @@ internal fun ScoreArc(score: Int?, last: Int?, lastName: String, modifier: Modif
         if (last != null) {
             val a = on(r - 11 * u, last.toFloat()); val b = on(r + 13 * u, last.toFloat())
             drawLine(c.bg1, a, b, 7 * u); drawLine(c.text1, a, b, 3 * u, StrokeCap.Round)
-            val name = on(r + 28 * u, last.toFloat())
-            write(ink, lastName, name.x, name.y - 6.sp.toPx())
+            // Near either end of the arc the name goes beside the notch, clear of the figures underneath.
+            val name = on(r + 28 * u, last.toFloat()); val lowest = size.height - 14.sp.toPx()
+            val y = name.y - 6.sp.toPx()
+            if (y <= lowest) write(ink, lastName, name.x, y)
+            else if (last > 50) write(ink, lastName, b.x + 5 * u, minOf(b.y - 6.sp.toPx(), lowest), 0f)
+            else write(ink, lastName, b.x - 5 * u, minOf(b.y - 6.sp.toPx(), lowest), 1f)
         }
     }
 }

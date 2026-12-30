@@ -31,9 +31,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.arunprakashg.pitwall.data.GaugePoint
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
-import com.arunprakashg.pitwall.data.db.Ride
+import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Touch
 import com.arunprakashg.pitwall.ui.common.EconomyText
@@ -134,7 +135,7 @@ fun InsightsScreen(
 }
 
 /** What changed against the usual, or nothing when it is as usual. [goodUp] says which way is better, or null for neither. */
-private fun Trend?.delta(goodUp: Boolean?, unit: String, text: (Double) -> String): Delta? {
+internal fun Trend?.delta(goodUp: Boolean?, unit: String, text: (Double) -> String): Delta? {
     val t = this?.takeIf { it.change != Trend.Change.AS_USUAL } ?: return null
     val up = t.change == Trend.Change.HIGHER
     val by = text(abs(t.now - t.usual.middle))
@@ -175,7 +176,7 @@ internal class MonthEconomy(val kmpl: Double?, val each: List<Each>) {
 private fun fuelTiles(d: Insights, m: MonthInsights, onOpen: (InsightPage) -> Unit): List<Tile> {
     val c = Pitwall.colors
     val rides = m.rides.orEmpty()
-    val gauges = com.arunprakashg.pitwall.data.GaugePoint.points
+    val gauges = GaugePoint.points
     val eco = remember(rides, gauges) { MonthEconomy.of(rides) }
     val each = eco.each.takeLast(14)
     val best = each.indices.maxByOrNull { each[it].kmpl }
@@ -232,10 +233,11 @@ private fun techniqueTiles(d: Insights, m: MonthInsights, onOpen: (InsightPage) 
         val counts = IntArray(SHIFT_BARS)
         shifts.forEach { (_, rpm) -> counts[((rpm - SHIFT_FROM) / SHIFT_STEP).coerceIn(0, SHIFT_BARS - 1)]++ }
         val most = counts.max()
+        val lit = ((light - SHIFT_FROM).toFloat() / (SHIFT_STEP * SHIFT_BARS)).coerceIn(0f, 1f).takeIf { light > 0 }
         val feet = listOf(3_000, 5_000, 7_000).map { Foot((it - SHIFT_FROM).toFloat() / (SHIFT_STEP * SHIFT_BARS), "${it / 1000}K") }
+            .filter { lit == null || kotlin.math.abs(it.at - lit) > 0.28f } + listOfNotNull(lit?.let { Foot(it, "LIGHT", color = c.warn) })
         Bars(counts.map { if (it == 0 || most == 0) null else it.toFloat() / most }, { if (counts[it] == most) c.accent else c.text2 }, feet = feet, fill = 0.76f) { bottom ->
-            val x = size.width * ((light - SHIFT_FROM).toFloat() / (SHIFT_STEP * SHIFT_BARS)).coerceIn(0f, 1f)
-            drawLine(c.warn, Offset(x, 0f), Offset(x, bottom), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+            if (lit != null) (size.width * lit).coerceAtMost(size.width - 1.dp.toPx()).let { x -> drawLine(c.warn, Offset(x, 0f), Offset(x, bottom), 1.5.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx()))) }
         }
     }
     val stop = d.stopsToZero.filter { it.fromKmh in 50..69 }.sortedBy { it.distanceM }.let { it.getOrNull(it.size / 2) }
@@ -284,7 +286,7 @@ private fun roadTiles(d: Insights, m: MonthInsights, onOpen: (InsightPage) -> Un
     val climbed = Tile(
         "Climbed", "insight-climb", if (f == null) "" else hills?.let { height(it.climbM) }, heightUnit, foot = (f?.hills as? Figure.NotYet)?.waits(),
         onClick = if (hills == null) null else ({ onOpen(InsightPage.CLIMB) }),
-    ) { if (hills != null) Profile(m.profile, foot = hills.highest?.let { "BIGGEST HILL ${height(it.aboveLowestM)} ${heightUnit.uppercase()}" }) }
+    ) { if (hills != null) Profile(m.profile, foot = hills.highest?.let { "LOW TO HIGH ${height(it.aboveLowestM)} ${heightUnit.uppercase()}" }) }
     val roads = m.roads?.orNull
     val newRoads = Tile(
         "New roads", "insight-roads", if (m.roads == null) "" else roads?.let { MonthCard.distance(it.newKm) }, Units.distUnit, foot = (m.roads as? Figure.NotYet)?.waits(),
@@ -311,7 +313,7 @@ private fun roadTiles(d: Insights, m: MonthInsights, onOpen: (InsightPage) -> Un
 
 /** Standing by hour of the day, from five in the morning to ten at night unless some was outside it. The worst hour stands out. */
 @Composable
-internal fun StandingBars(still: Standing, height: androidx.compose.ui.unit.Dp = 38.dp) {
+internal fun StandingBars(still: InsightFigures.Standing, height: androidx.compose.ui.unit.Dp = 38.dp) {
     val c = Pitwall.colors
     val s = still.byHour.map { it.standingS }
     val from = minOf(5, s.indexOfFirst { it > 0 }.takeIf { it >= 0 } ?: 5)

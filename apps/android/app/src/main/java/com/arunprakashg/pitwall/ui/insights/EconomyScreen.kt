@@ -4,103 +4,56 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.WbTwilight
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.arunprakashg.pitwall.analytics.Eco
-import com.arunprakashg.pitwall.analytics.RiderMetrics
-import com.arunprakashg.pitwall.data.Clock
 import com.arunprakashg.pitwall.data.GaugePoint
-import com.arunprakashg.pitwall.data.rides.PitwallDb
-import com.arunprakashg.pitwall.data.rides.Ride
-import com.arunprakashg.pitwall.data.rides.RideOrigin
-import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.Pitwall
-import com.arunprakashg.pitwall.designsystem.Shapes
-import com.arunprakashg.pitwall.designsystem.Touch
+import com.arunprakashg.pitwall.ui.Appearance
 import com.arunprakashg.pitwall.ui.common.CostText
-import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.EconomyText
-import com.arunprakashg.pitwall.ui.common.GroupCard
-import com.arunprakashg.pitwall.ui.common.InfoButton
+import com.arunprakashg.pitwall.ui.common.EconomyUnit
 import com.arunprakashg.pitwall.ui.common.largeText
-import com.arunprakashg.pitwall.ui.common.LoadingBlock
-import com.arunprakashg.pitwall.ui.common.NavRow
-import com.arunprakashg.pitwall.ui.common.Note
-import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.common.rememberFuelPrice
-import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.ui.logbook.rideTitle
-import java.text.NumberFormat
 import java.text.SimpleDateFormat
-import java.time.YearMonth
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.cos
-import kotlin.math.PI
 import kotlin.math.roundToInt
-import kotlin.math.sin
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 /** Economy by ride, by speed and by month, and where the fuel went. */
 @Composable
@@ -111,7 +64,7 @@ internal fun EconomyScreen(onBack: () -> Unit, modifier: Modifier) = InsightDeta
     InsightCard(Modifier.testTag("economy-rides")) {
         if (kmpl == null) { Stat("Economy", "--", null, color = Pitwall.colors.text4); Quiet("After a longer ride") }
         else {
-            Stat(if (Appearance.economy == EconomyUnit.KmPerLitre) "Km per litre by ride" else "Litres per 100 km by ride", EconomyText.value(kmpl), null, size = 56, said = EconomyText.spoken(kmpl))
+            Stat(if (Appearance.economy == EconomyUnit.KmPerLitre) "Km per litre by ride" else "Litres per 100 km by ride", EconomyText.value(kmpl), EconomyText.unit, size = 56, said = EconomyText.spoken(kmpl))
             if (eco.each.isNotEmpty()) ByRide(eco.each)
         }
     }
@@ -195,7 +148,7 @@ internal fun TrendCard(t: Trend, delta: Delta?, tag: String, convert: (Double) -
 }
 
 @Composable
-private fun FuelCard(f: FuelSplit) {
+private fun FuelCard(f: InsightFigures.FuelSplit) {
     val c = Pitwall.colors
     fun litres(v: Double) = "%.1f".format(Locale.US, v)
     InsightCard(Modifier.testTag("fuel-split")) {
@@ -205,13 +158,14 @@ private fun FuelCard(f: FuelSplit) {
         @Composable fun row(name: String, l: Double, tone: Color) = Row(Modifier.fillMaxWidth().heightIn(min = 36.dp).semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
             BasicText(name, if (largeText()) Modifier.weight(1f) else Modifier.width(88.dp), style = Pitwall.type.callout.copy(color = c.text1))
             Meter((l / most).toFloat(), if (largeText()) Modifier.width(64.dp) else Modifier.weight(1f), tone)
-            Figures(litres(l), "l", Modifier.padding(start = 12.dp), size = 18)
+            // The same room for each number, so the bars end level.
+            Box(Modifier.padding(start = 12.dp).widthIn(min = 48.dp), contentAlignment = Alignment.CenterEnd) { Figures(litres(l), "l", size = 18) }
         }
         row("Open road", f.open.litres, c.text2)
-        row("Town", f.town.litres, c.coolant)
+        row("Town", f.town.litres, c.text2)
         val extra = buildList {
             f.short?.let { add(Triple("Short trips", EconomyText.value(it.kmpl), "against ${EconomyText.text(it.restKmpl)}")) }
-            if (f.highRevFuelPct > 0) add(Triple("High revs", "${f.highRevFuelPct}%", "of the fuel in ${f.highRevTimePct}% of the time"))
+            if (f.highRevFuelPct > 0 && f.highRevTimePct > 0) add(Triple("High revs", "${f.highRevFuelPct}%", "of the fuel in ${f.highRevTimePct}% of the time"))
             if (f.standingPct > 0) add(Triple("Standing still", "${f.standingPct}%", "of the fuel"))
         }
         if (extra.isNotEmpty()) CardLine()
@@ -232,37 +186,33 @@ private fun Arrow(icon: androidx.compose.ui.graphics.vector.ImageVector, label: 
     }
 }
 
-/** Each ride as a dot, average speed while moving across and km/l up (better is higher in either unit), with the trend dashed. */
+/** Each ride as a dot, average speed while moving across and km/l up (better is higher in either unit). The one picked is in the accent. */
 @Composable
 private fun Scatter(list: List<MonthEconomy.Each>, sel: MonthEconomy.Each) {
     val c = Pitwall.colors
+    val ink = rememberInk()
     val minX = (list.minOf { it.ride.avgSpeedKmh } / 10) * 10.0
     val maxX = ((list.maxOf { it.ride.avgSpeedKmh } + 9) / 10) * 10.0
-    val minY = kotlin.math.floor(list.minOf { it.kmpl }) - 0.5
-    val maxY = kotlin.math.ceil(list.maxOf { it.kmpl }) + 0.5
+    // Round steps, few enough to read.
+    val low = list.minOf { it.kmpl } - 0.5; val high = list.maxOf { it.kmpl } + 0.5
+    val step = listOf(1, 2, 5, 10, 20, 50).first { kotlin.math.ceil(high / it) - kotlin.math.floor(low / it) <= 4 }
+    val minY = kotlin.math.floor(low / step) * step; val maxY = kotlin.math.ceil(high / step) * step
     Column {
         Canvas(Modifier.fillMaxWidth().height(200.dp).semantics { contentDescription = "Economy by average speed while moving, ${list.size} rides" }) {
             val left = 28.dp.toPx()
             fun x(v: Double) = left + ((v - minX) / (maxX - minX).coerceAtLeast(1.0) * (size.width - left)).toFloat()
             fun y(v: Double) = ((1 - (v - minY) / (maxY - minY)) * size.height).toFloat()
-            for (k in 0..3) {
-                val yy = size.height * k / 3
+            val lines = ((maxY - minY) / step).roundToInt()
+            for (k in 0..lines) {
+                val yy = size.height * k / lines
                 drawLine(c.text1.copy(alpha = 0.05f), Offset(left, yy), Offset(size.width, yy), 1.dp.toPx())
-            }
-            if (list.size >= 2) {
-                val xs = list.map { it.ride.avgSpeedKmh.toDouble() }; val ys = list.map { it.kmpl }
-                val mx = xs.average(); val my = ys.average()
-                val den = xs.sumOf { (it - mx) * (it - mx) }
-                if (den > 0) {
-                    val b = xs.indices.sumOf { (xs[it] - mx) * (ys[it] - my) } / den
-                    drawLine(c.accent.copy(alpha = 0.6f), Offset(x(minX), y(my + b * (minX - mx))), Offset(x(maxX), y(my + b * (maxX - mx))), 1.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())))
-                }
+                val value = maxY - step * k
+                write(ink, if (Appearance.economy == EconomyUnit.KmPerLitre) "${value.roundToInt()}" else EconomyText.value(value), 0f, (yy - 6.sp.toPx()).coerceIn(0f, size.height - 12.sp.toPx()), 0f)
             }
             list.forEach { e ->
                 val o = Offset(x(e.ride.avgSpeedKmh.toDouble()), y(e.kmpl))
                 val r = (3 + e.ride.distanceKm / 14).coerceAtMost(9.0).dp.toPx()
-                drawCircle(c.text3, r, o, style = Stroke(1.dp.toPx()))
+                drawCircle(c.text4, r, o)
             }
             val o = Offset(x(sel.ride.avgSpeedKmh.toDouble()), y(sel.kmpl))
             drawLine(c.accent.copy(alpha = 0.5f), Offset(left, o.y), o, 1.dp.toPx())
@@ -278,3 +228,4 @@ private fun Scatter(list: List<MonthEconomy.Each>, sel: MonthEconomy.Each) {
             BasicText("${Units.speed(maxX.toInt())}", style = Pitwall.type.label.copy(fontSize = 10.sp, color = c.text3))
         }
     }
+}

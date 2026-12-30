@@ -2,7 +2,6 @@ package com.arunprakashg.pitwall.flows
 
 import android.content.Context
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -99,7 +98,7 @@ class GaugeLearningFlowTest {
 
     private fun insightsSay(kmpl: String) = ActivityScenario.launch(MainActivity::class.java).use {
         rule.tab("Insights").performClick()
-        rule.waitUntil(15_000) { rule.onAllNodes(hasText(kmpl, substring = true) and hasAnyAncestor(hasTestTag("insight-economy"))).fetchSemanticsNodes().isNotEmpty() }
+        rule.waitUntil(15_000) { rule.onAllNodes(hasText(kmpl, substring = true) and hasTestTag("insight-economy")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun untilItKnowsItSaysHowManyMoreFillUpsItNeeds() {

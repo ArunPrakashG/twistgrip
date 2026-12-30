@@ -119,7 +119,7 @@ internal class MonthInsights(val month: YearMonth, private val scope: BikeScope)
             val all = every.filter { it.origin != RideOrigin.DEMO || scope.active == null }
             val found = NewRoads.load(context, list, all)
             roads = found
-            road = found.orNull?.byRide?.maxByOrNull { it.value }?.key?.let { RoadStore.sketch(context, it) }
+            road = found.orNull?.byRide?.maxByOrNull { it.value }?.key?.let { id -> RoadStore.sketch(context, id, found.orNull!!.stretches.getValue(id)) }
         }
     }
 

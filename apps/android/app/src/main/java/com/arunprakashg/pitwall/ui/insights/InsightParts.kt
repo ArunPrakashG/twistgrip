@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -208,9 +209,9 @@ internal class Fact(val label: String, val value: String, val unit: String? = nu
 
 /** Up to three numbers side by side with a line between them, or as rows at a large text size. */
 @Composable
-internal fun Facts(facts: List<Fact>, modifier: Modifier = Modifier, numberFirst: Boolean = false) {
+internal fun Facts(facts: List<Fact>, modifier: Modifier = Modifier, numberFirst: Boolean = false, stack: Boolean = largeText()) {
     val c = Pitwall.colors
-    if (largeText()) {
+    if (stack) {
         Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
             facts.forEach { f ->
                 Column(Modifier.semantics(mergeDescendants = true) {}) { DataLabel(f.label); Figures(f.value, f.unit, size = 24); f.sub?.let { BasicText(it, style = small()) } }
@@ -258,26 +259,32 @@ internal fun Tiles(tiles: List<Tile>) {
     }
 }
 
+/** The whole tile in one breath: what it is, the figure, how it compares. */
+private fun Tile.spoken(): String =
+    listOfNotNull(label, said ?: when (value) { null -> "No figure yet"; "" -> null; else -> listOfNotNull(value, unit).joinToString(" ") }, note, delta?.said, foot).joinToString(". ")
+
 @Composable
 private fun TileCard(t: Tile, modifier: Modifier) {
     val c = Pitwall.colors
     Column(
         modifier.heightIn(min = 150.dp).clip(Shapes.card).background(c.bg1)
             .let { m -> t.onClick?.let { m.clickable(role = Role.Button, onClickLabel = "Open", onClick = it) } ?: m }
+            .semantics(mergeDescendants = true) { contentDescription = t.spoken() }
             .padding(14.dp).testTag(t.tag),
     ) {
-        Row(Modifier.fillMaxWidth()) {
+        // As tall with a change beside the label as without, so the numbers of two tiles stay level.
+        Row(Modifier.fillMaxWidth().heightIn(min = with(LocalDensity.current) { 18.sp.toDp() }), verticalAlignment = Alignment.CenterVertically) {
             DataLabel(t.label, Modifier.weight(1f))
             t.delta?.let { d ->
                 BasicText(
-                    "${if (d.up) "▲" else "▼"} ${d.text}", Modifier.padding(start = 4.dp).semantics { contentDescription = d.said }.testTag("${t.tag}-trend"),
+                    "${if (d.up) "▲" else "▼"} ${d.text}", Modifier.padding(start = 4.dp),
                     style = small(if (d.good) c.accent else c.text3), maxLines = 1, softWrap = false,
                 )
             }
             t.note?.let { BasicText(it, Modifier.padding(start = 4.dp), style = small()) }
         }
         Spacer(Modifier.height(4.dp))
-        Figures(t.value ?: "--", t.unit.takeIf { t.value != null }, Modifier.semantics(mergeDescendants = true) { t.said?.let { contentDescription = it } }, color = if (t.value == null) c.text4 else c.text1)
+        Figures(t.value ?: "--", t.unit.takeIf { t.value != null }, color = if (t.value == null) c.text4 else c.text1)
         Spacer(Modifier.height(12.dp).weight(1f))
         t.chart()
         t.foot?.let { BasicText(it, Modifier.padding(top = 6.dp), style = small()) }

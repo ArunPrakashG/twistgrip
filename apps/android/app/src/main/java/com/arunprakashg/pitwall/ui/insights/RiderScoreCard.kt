@@ -60,7 +60,7 @@ private enum class Part(val short: String, val label: String, val advice: String
     Throttle("Throttle", "Throttle", "Hold the grip steadier", "A steady wrist holds the same speed on less fuel.", { it.throttle }),
     Gear("Gear", "Gear choice", "Match the gear to the speed", "Drop a gear to pull, go up one to cruise.", { it.gearFit }),
     Steady("Steady", "Steady cruising", "Hold your cruising speed", "On an open stretch, pick a speed and stay on it.", { it.steady }),
-    Eco("Economy", "Economy", "Ride in the fuel-friendly zone", "Cruise at a moderate speed in a high gear.", { it.eco }),
+    Eco("Fuel", "Economy", "Ride in the fuel-friendly zone", "Cruise at a moderate speed in a high gear.", { it.eco }),
     Stops("Braking", "Stop smoothness", "Squeeze the brake on", "Build the brake up over a moment, don't grab it.", { it.stopSmooth }),
     Anticipation("Roll-off", "Anticipation", "Roll off earlier", "Shut the throttle a moment before you brake.", { it.anticipation });
 
@@ -91,12 +91,12 @@ internal fun ScoreHero(d: Insights, previous: RiderMetrics?, lastName: String, l
     val weakest = scores.minByOrNull { it.second }?.takeIf { it.second < GOOD }
     InsightCard(Modifier.testTag("insight-score")) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            DataLabel("Rider score")
+            DataLabel("Rider score", Modifier.alignByBaseline())
             if (overall != null && before != null && overall != before) {
                 val delta = overall - before
                 BasicText(
                     "${if (delta > 0) "▲" else "▼"} ${kotlin.math.abs(delta)}",
-                    Modifier.semantics { contentDescription = "${if (delta > 0) "Up" else "Down"} ${kotlin.math.abs(delta)} since $lastMonth" }.testTag("score-delta"),
+                    Modifier.semantics { contentDescription = "${if (delta > 0) "Up" else "Down"} ${kotlin.math.abs(delta)} since $lastMonth" }.testTag("score-delta").alignByBaseline(),
                     style = Pitwall.type.callout.copy(fontSize = 13.sp, lineHeight = 16.sp, color = if (delta > 0) c.accent else c.warn),
                 )
             }
@@ -119,7 +119,7 @@ internal fun ScoreHero(d: Insights, previous: RiderMetrics?, lastName: String, l
                 Fact(com.arunprakashg.pitwall.data.Units.distUnit, MonthCard.distance(d.km)), Fact(if (d.rides == 1) "ride" else "rides", num.format(d.rides)),
                 Fact("hours", if (d.ridingS < 36_000) "%.1f".format(Locale.US, d.ridingS / 3600.0) else num.format(Math.round(d.ridingS / 3600.0))),
             ),
-            Modifier.testTag("insight-totals"), numberFirst = true,
+            Modifier.testTag("insight-totals"), numberFirst = true, stack = false,
         )
         Spacer(Modifier.height(18.dp))
         Column(

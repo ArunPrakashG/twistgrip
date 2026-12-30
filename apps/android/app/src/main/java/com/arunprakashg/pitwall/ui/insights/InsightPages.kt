@@ -2,105 +2,66 @@ package com.arunprakashg.pitwall.ui.insights
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Icon
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.IosShare
-import androidx.compose.material.icons.outlined.KeyboardArrowDown
-import androidx.compose.material.icons.outlined.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.WbTwilight
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.arunprakashg.pitwall.analytics.Eco
-import com.arunprakashg.pitwall.analytics.RiderMetrics
 import com.arunprakashg.pitwall.data.Clock
-import com.arunprakashg.pitwall.data.GaugePoint
-import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
-import com.arunprakashg.pitwall.data.rides.RideOrigin
-import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.component.DataLabel
 import com.arunprakashg.pitwall.designsystem.Pitwall
-import com.arunprakashg.pitwall.designsystem.Shapes
-import com.arunprakashg.pitwall.designsystem.Touch
-import com.arunprakashg.pitwall.ui.common.CostText
-import com.arunprakashg.pitwall.ui.common.DetailScaffold
-import com.arunprakashg.pitwall.ui.common.EconomyText
-import com.arunprakashg.pitwall.ui.common.GroupCard
-import com.arunprakashg.pitwall.ui.common.InfoButton
 import com.arunprakashg.pitwall.ui.common.largeText
-import com.arunprakashg.pitwall.ui.common.LoadingBlock
-import com.arunprakashg.pitwall.ui.common.NavRow
-import com.arunprakashg.pitwall.ui.common.Note
-import com.arunprakashg.pitwall.ui.common.rememberBikeScope
-import com.arunprakashg.pitwall.ui.common.rememberFuelPrice
-import com.arunprakashg.pitwall.ui.common.rememberLast
 import com.arunprakashg.pitwall.ui.logbook.rideTitle
-import java.text.NumberFormat
-import java.text.SimpleDateFormat
-import java.time.YearMonth
 import java.util.Calendar
-import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.PI
 import kotlin.math.roundToInt
 import kotlin.math.sin
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+
+/** The page behind one of Insights' tiles. */
+@Composable
+fun InsightPageScreen(page: InsightPage, onBack: () -> Unit, modifier: Modifier = Modifier) = when (page) {
+    InsightPage.ECONOMY -> EconomyScreen(onBack, modifier)
+    InsightPage.EFFICIENCY -> EfficiencyScreen(onBack, modifier)
+    InsightPage.BRAKING -> BrakingScreen(onBack, modifier)
+    InsightPage.SHIFTING -> ShiftingScreen(onBack, modifier)
+    InsightPage.ENGINE -> EngineScreen(onBack, modifier)
+    InsightPage.CLIMB -> ClimbScreen(onBack, modifier)
+    InsightPage.ROADS -> RoadsScreen(onBack, modifier)
+    InsightPage.BREAKS -> BreaksScreen(onBack, modifier)
+    InsightPage.HOURS -> HoursScreen(onBack, modifier)
+}
 
 /** What slows the bike down, and how far it takes to stop. */
 @Composable
@@ -129,32 +90,31 @@ internal fun BrakingScreen(onBack: () -> Unit, modifier: Modifier) = InsightDeta
     // The bands are cut in km/h whatever the units, so the same stops stay together.
     val bands = listOf(30..49, 50..69, 70..400).mapNotNull { range ->
         val xs = d.stopsToZero.filter { it.fromKmh in range }
-        if (xs.isEmpty()) null else Triple(range, xs.size, xs.sortedBy { it.distanceM }[xs.size / 2])
+        if (xs.isEmpty()) null else range to xs.sortedBy { it.distanceM }[xs.size / 2]
     }
     if (bands.isNotEmpty()) InsightCard(Modifier.testTag("braking-stops")) {
         DataLabel("Stopping distance")
         Spacer(Modifier.height(8.dp))
-        val most = bands.maxOf { maxOf(it.third.distanceM, it.third.idealM) }
-        bands.forEach { (range, n, mid) ->
+        val most = bands.maxOf { maxOf(it.second.distanceM, it.second.idealM) }
+        bands.forEach { (range, mid) ->
             val label = if (range.last == 400) "${Units.speed(range.first)} and over" else "${Units.speed(range.first)}–${Units.speed(range.last + 1)}"
             Column(Modifier.fillMaxWidth().padding(vertical = 6.dp).semantics(mergeDescendants = true) { contentDescription = stopSaid(label, mid.distanceM, mid.idealM) }.testTag("stop-band-${range.first}")) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
                     BasicText(label, style = Pitwall.type.callout.copy(color = c.text1))
-                    BasicText("  $n ${if (n == 1) "stop" else "stops"}", Modifier.weight(1f), style = small())
-                    BasicText(height(mid.idealM.roundToInt()), Modifier.padding(end = 12.dp), style = Pitwall.type.numM.copy(fontSize = 18.sp, lineHeight = 22.sp, color = c.text2))
+                    BasicText(" ${Units.speedUnit}", Modifier.weight(1f), style = small())
                     Figures(height(mid.distanceM.roundToInt()), heightUnit, size = 18)
                 }
                 StopBar(mid.idealM, mid.distanceM, most)
             }
         }
         FlowRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Key("A hard stop, 0.8\u00A0g on dry road", c.text2); Key("You, usually", c.accent)
+            Key("A hard stop", c.text2); Key("You, usually", c.accent)
         }
     }
     d.rider?.grip?.let { grip ->
         InsightCard(Modifier.testTag("braking-grip")) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Stat("Grip used in emergencies", "$grip", "%", Modifier.weight(1f), said = "In emergency stops you used $grip percent")
+                Stat("Grip used in emergencies", "$grip", "%", Modifier.weight(1f), said = "$grip percent")
                 HalfDial(grip, Modifier.size(width = 120.dp, height = 66.dp))
             }
         }
@@ -195,7 +155,7 @@ internal fun EngineScreen(onBack: () -> Unit, modifier: Modifier) = InsightDetai
         Pair2({ Stat("Warm in", e.minutesToWarm?.let { "${it.roundToInt()}" } ?: "--", if (e.minutesToWarm == null) null else "min", it) }) { mod, end ->
             Stat("Ended cold", "${e.endedCold}", "of ${e.starts}", mod.testTag("engine-ended-cold"), color = if (e.endedCold > 0) c.warn else c.text1, said = "${e.endedCold} of ${e.starts} starts", end = end)
         }
-        m.warmth?.let { w ->
+        e.curve?.let { w ->
             Spacer(Modifier.height(16.dp))
             WarmCurve(w.warmed, w.cold)
             BasicText("Minutes from the start", Modifier.fillMaxWidth().padding(top = 6.dp), style = small().copy(textAlign = TextAlign.Center))
@@ -219,7 +179,7 @@ internal fun ClimbScreen(onBack: () -> Unit, modifier: Modifier) = InsightDetail
     h.highest?.let { top ->
         val ride = m.rides.orEmpty().firstOrNull { it.id == top.rideId }
         InsightCard(Modifier.testTag("climb-highest")) {
-            Stat("Biggest hill", height(top.aboveLowestM), heightUnit, size = 32)
+            Stat("Lowest to highest", height(top.aboveLowestM), heightUnit, size = 32)
             BasicText(listOfNotNull(ride?.let(::rideTitle), rideDay(top.atMs)).joinToString(" · "), style = small())
             if (m.profile.size > 1) { Spacer(Modifier.height(14.dp)); Profile(m.profile, height = 120.dp) }
         }
@@ -269,18 +229,15 @@ internal fun BreaksScreen(onBack: () -> Unit, modifier: Modifier) = InsightDetai
         val first = h.hours.first().firstHour
         val drop = h.hours.firstOrNull { it.firstHour - it.smooth >= TIRED }
         InsightCard(Modifier.testTag("breaks-holding")) {
-            BasicText(
-                if (drop == null) "You stay smooth on long rides" else "Smoothness drops in the ${ord(drop.hour)} hour",
-                style = Pitwall.type.titleM.copy(fontSize = 20.sp, lineHeight = 26.sp, color = c.text1),
-            )
+            if (drop != null) Stat("Smoothness drops in the", ord(drop.hour), "hour") else Stat("Smoothness holds for", "${h.hours.last().hour}", "hours")
             Spacer(Modifier.height(14.dp))
             // Each hour is compared at the same speeds as the first, so it is drawn as the first hour less what was lost.
             val shown = listOf(first) + h.hours.map { (first - (it.firstHour - it.smooth)).coerceIn(0, 100) }
             val ink = rememberInk()
             Box(Modifier.semantics { contentDescription = shown.mapIndexed { i, v -> "Hour ${i + 1}, $v out of 100" }.joinToString() }) {
                 Bars(
-                    shown.map { it / 100f * 0.8f }, { if (it > 0 && first - shown[it] >= TIRED) c.warn else c.text2 }, height = 110.dp, fill = 0.6f,
-                    feet = shown.indices.map { Foot((it + 0.5f) / shown.size, "HOUR ${it + 1}") },
+                    shown.map { it / 100f * 0.8f }, { if (it > 0 && first - shown[it] >= TIRED) c.warn else c.text2 }, height = 110.dp, fill = 0.8f, widest = 88.dp,
+                    feet = shown.indices.map { Foot((it + 0.5f) / shown.size, "${ord(it + 1)} HOUR".uppercase()) },
                 ) { bottom -> shown.forEachIndexed { i, v -> write(ink, "$v", size.width * (i + 0.5f) / shown.size, bottom * (1 - v / 100f * 0.8f) - 3.dp.toPx(), style = ink.number, above = true) } }
             }
             BasicText("At like speeds, from ${h.hours.first().rides} rides past an hour", Modifier.fillMaxWidth().padding(top = 6.dp), style = small().copy(textAlign = TextAlign.Center))
@@ -307,12 +264,12 @@ private const val TIRED = 8
 
 /** The hours of the day ridden in, as a dial. */
 @Composable
-internal fun HoursScreen(onBack: () -> Unit, modifier: Modifier) = InsightDetail("When you ride", "hours-page", onBack, modifier) { m, d ->
+internal fun HoursScreen(onBack: () -> Unit, modifier: Modifier) = InsightDetail("Hours", "hours-page", onBack, modifier) { m, d ->
     val c = Pitwall.colors
     InsightCard {
         val before = d.before10Pct
         val night = m.figures?.night?.orNull
-        Pair2({ Stat("Before ${hourLabel(10)}", before?.toString() ?: "--", "%".takeIf { before != null }, it, said = before?.let { b -> "$b% of your riding before ${hourLabel(10)}" }) }) { mod, end ->
+        Pair2({ Stat("Before ${hourLabel(10)}", before?.toString() ?: "--", "%".takeIf { before != null }, it, said = before?.let { b -> "$b% of your riding" }) }) { mod, end ->
             Stat("After dark", night?.pct?.toString() ?: "--", "%".takeIf { night != null }, mod, end = end)
         }
         Spacer(Modifier.height(16.dp))
@@ -376,3 +333,6 @@ private fun Dial(hourS: LongArray, modifier: Modifier) {
         }
     }
 }
+
+private val ORD = listOf("", "1st", "2nd", "3rd", "4th", "5th", "6th")
+internal fun ord(n: Int) = ORD.getOrElse(n) { "${n}th" }

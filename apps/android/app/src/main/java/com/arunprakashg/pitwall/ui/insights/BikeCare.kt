@@ -1,34 +1,43 @@
 package com.arunprakashg.pitwall.ui.insights
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -40,19 +49,18 @@ import com.arunprakashg.pitwall.data.ServicePlan
 import com.arunprakashg.pitwall.data.Settings
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.designsystem.Pitwall
-import com.arunprakashg.pitwall.documents.BikeDocument
 import com.arunprakashg.pitwall.documents.DocumentReminders
 import com.arunprakashg.pitwall.documents.Documents
-import com.arunprakashg.pitwall.documents.Standing
 import com.arunprakashg.pitwall.live.LastKnown
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.ui.common.largeText
+import com.arunprakashg.pitwall.ui.common.rememberScooter
 import com.arunprakashg.pitwall.ui.documents.color
 import com.arunprakashg.pitwall.ui.health.ownOdoKm
 import com.arunprakashg.pitwall.ui.health.rememberChainCare
-import com.arunprakashg.pitwall.ui.health.shown
-import com.arunprakashg.pitwall.ui.common.largeText
+import java.util.Locale
 
 /** One part of the bike's care: a ring of what is left, the figure, and what it is of. [left] is 0 to 1. */
 private class Care(
@@ -168,3 +176,33 @@ private const val PAPER = "M-6 -9H2L7 -4V9H-6ZM2 -9V-4H7M-2.5 1H3M-2.5 4.5H3"
 /** Kilometres between the last lubes, the late ones in amber, and the distance since the last one. */
 @Composable
 internal fun LubeBars(chain: ChainCare, sinceKm: Double?) {
+    val c = Pitwall.colors
+    val gaps = chain.gaps.takeLast(if (largeText()) 3 else ChainCare.SHOWN)
+    val bars = gaps + listOfNotNull(sinceKm)
+    val most = maxOf(bars.max(), chain.everyKm.toDouble())
+    fun figure(km: Double) = String.format(Locale.US, "%.0f", Units.dist(km))
+    val said = "${Units.distSpoken.replaceFirstChar { it.uppercase() }} between the last lubes: ${gaps.joinToString { figure(it) }}." + (sinceKm?.let { " ${figure(it)} since the last one." } ?: "")
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = said }.testTag("lube-bars")) {
+        Box(Modifier.fillMaxWidth().height(104.dp)) {
+            Row(Modifier.fillMaxWidth().height(104.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Bottom) {
+                bars.forEachIndexed { i, km ->
+                    val color = when { i == gaps.size -> c.bg3; chain.late(km) -> c.warn; else -> c.accentFill }
+                    Box(Modifier.weight(1f).height((104 * km / most).coerceAtLeast(4.0).dp).clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 3.dp, bottomEnd = 3.dp)).background(color))
+                }
+            }
+            Canvas(Modifier.fillMaxWidth().height(104.dp)) {
+                val y = size.height * (1 - chain.everyKm / most).toFloat() + 1.dp.toPx()
+                drawLine(c.text2, Offset(0f, y), Offset(size.width, y), 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(5.dp.toPx(), 4.dp.toPx())))
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            bars.forEach { BasicText(figure(it), Modifier.weight(1f), style = Pitwall.type.numM.copy(fontSize = 12.sp, lineHeight = 16.sp, color = c.text2, textAlign = TextAlign.Center), maxLines = 1, softWrap = false) }
+        }
+        Spacer(Modifier.height(6.dp))
+        BasicText(
+            "${if (Units.miles) "Miles" else "Kilometres"} between lubes. The line is your ${Units.distText(chain.everyKm)}" + (if (sinceKm != null) "; the grey one is still going." else "."),
+            style = small(),
+        )
+    }
+}

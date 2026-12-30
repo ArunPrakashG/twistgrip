@@ -47,6 +47,9 @@ Since #54 the Garage is one screen, built to the "less is more" board: the bike 
 - [done] Share screen: card styles (Night, Heat, Volt, Paper), "Hide start and finish", "Show top speed", then save or share the image.
 
 ## Insights
+
+Since #311 Insights follows the board in `design/mockups/2026-12-insights`: one score dial, a row for the bike's upkeep, and tiles that each open a page. The items below describe the earlier page. What moved: economy, shift points and braking each became a page; where the revs go is on the shifting page; the 24-hour dial is on the page behind "When you ride".
+
 - [done] Header: the date and an info button.
 - [done] Economy: km/l for the month, a scatter of rides by average speed, and stepping through rides.
 - [done] Shift points: a chart of upshifts against speed with a line per gear, a gear picker with km/h per 1,000 rpm, and the shift-light setting.

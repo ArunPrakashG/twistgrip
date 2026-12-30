@@ -29,6 +29,8 @@ public struct AlertSettings: Equatable, Sendable {
     public var walkedAway = true
     /// The service and the chain lube.
     public var service = true
+    /// The speed alert, in km/h; 0 is off. `SpeedAlert` goes by it.
+    public var speedKmh = SpeedAlert.usual
 
     public static let indicatorSteps = [15, 20, 25, 30]
     public static let lowFuelSteps = [10, 15, 20, 25]
@@ -45,10 +47,12 @@ public struct FiredAlert: Equatable, Sendable {
     public let atMs: Int64
     /// For the history only, never a notification.
     public var quiet = false
+    /// The words when it's read out. Nil for one that never is.
+    public var say: String?
 }
 
 /// Twistgrip's alert rules and the cluster's warnings, run on every decoded frame. A line-by-line port of Android's
-/// `alerts/Watch.kt`, without the speed chime, which the iPhone app doesn't have yet. Service and chain lube are in
+/// `alerts/Watch.kt`. The speed alert is in `SpeedAlert`, service and chain lube are in
 /// `Upkeep`. Each alert fires once per occurrence. Whether it also posts a notification (never for the demo bike) is the app's call.
 public final class AlertWatch {
     public static let notChargingMs: Int64 = 30_000
@@ -66,6 +70,8 @@ public final class AlertWatch {
     public static let lowBarsDetail = "Fill up soon."
     public static func bars(_ n: Int) -> String { n == 1 ? "1 bar" : "\(n) bars" }
     public static func lowBarsTitle(_ n: Int) -> String { n == 0 ? "Fuel: no bars left" : "Fuel: \(bars(n)) left" }
+    public static func lowFuelSaid(_ pct: Int) -> String { "Fuel is at \(pct) percent." }
+    public static func lowBarsSaid(_ n: Int) -> String { n == 0 ? "Fuel has no bars left." : "Fuel has \(bars(n)) left." }
     /// Above cranking, below any idle: the RTR 310 idles near 1,400 rpm.
     static let engineRunningRPM = 500
     /// How long the engine runs before a lit MIL counts. The bulb check ends within a few seconds of starting.
@@ -109,8 +115,8 @@ public final class AlertWatch {
     /// Rules for one frame. `fromBike` is false for the demo bike, which never counts towards a walk-away.
     public func onFrame(_ t: Telemetry, nowMs now: Int64, fromBike: Bool, settings s: AlertSettings) -> [FiredAlert] {
         var out: [FiredAlert] = []
-        func fire(_ k: AlertKind, _ src: AlertSource, _ title: String, _ detail: String, quiet: Bool = false) {
-            out.append(FiredAlert(kind: k, source: src, title: title, detail: detail, atMs: now, quiet: quiet))
+        func fire(_ k: AlertKind, _ src: AlertSource, _ title: String, _ detail: String, quiet: Bool = false, say: String? = nil) {
+            out.append(FiredAlert(kind: k, source: src, title: title, detail: detail, atMs: now, quiet: quiet, say: say))
         }
         let v = t.values
         let unknown = Telemetry.unknown
@@ -124,7 +130,7 @@ public final class AlertWatch {
             if !indicatorFired, now - indicatorSince >= Int64(s.indicatorS) * 1000 {
                 indicatorFired = true
                 fire(.indicator, .twistgrip, "\(ind == Indicator.left ? "Left" : "Right") indicator on for \(s.indicatorS) s",
-                     "Still blinking at \(speed) km/h, so Twistgrip pinged you.")
+                     "Still blinking at \(speed) km/h, so Twistgrip pinged you.", say: "Your indicator is still on.")
             }
         } else if ind == Indicator.off {
             indicatorSince = 0; indicatorFired = false
@@ -134,7 +140,7 @@ public final class AlertWatch {
         let stand = v[Field.sideStandDown]
         if s.stand, stand == 1, speed >= Self.standKmh, !standFired {
             standFired = true
-            fire(.stand, .twistgrip, "Side stand down", "Still down at \(speed) km/h")
+            fire(.stand, .twistgrip, "Side stand down", "Still down at \(speed) km/h", say: "The side stand is down.")
         } else if stand == 0 { standFired = false }
 
         let volts = v[Field.batteryV]
@@ -143,7 +149,7 @@ public final class AlertWatch {
                 if notChargingSince == 0 { notChargingSince = now }
                 if !notChargingFired, now - notChargingSince >= Self.notChargingMs {
                     notChargingFired = true
-                    fire(.notCharging, .twistgrip, "Battery not charging", "\(volts) V with the engine running")
+                    fire(.notCharging, .twistgrip, "Battery not charging", "\(volts) V with the engine running", say: "The battery is not charging.")
                 }
             } else { notChargingSince = 0 }
             // The self-start dips the voltage with the engine not yet turning, so wait out the dip.
@@ -151,7 +157,7 @@ public final class AlertWatch {
                 if lowBatterySince == 0 { lowBatterySince = now }
                 if !lowBatteryFired, now - lowBatterySince >= Self.weakBatteryMs {
                     lowBatteryFired = true
-                    fire(.batteryLow, .twistgrip, "Battery low", "\(volts) V with the engine off")
+                    fire(.batteryLow, .twistgrip, "Battery low", "\(volts) V with the engine off", say: "The battery is low.")
                 }
             } else { lowBatterySince = 0 }
         }
@@ -163,7 +169,8 @@ public final class AlertWatch {
                 if !hotFired, now - hotSince >= Self.engineHotMs {
                     hotFired = true
                     fire(.engineHot, .twistgrip, "Engine hot: \(temp) °C",
-                         speed < 15 ? "Crawling or stopped. Find some airflow, or switch off for a few minutes." : "Ease off for a while and let it cool.")
+                         speed < 15 ? "Crawling or stopped. Find some airflow, or switch off for a few minutes." : "Ease off for a while and let it cool.",
+                         say: "The engine is hot.")
                 }
             } else {
                 hotSince = 0
@@ -179,7 +186,8 @@ public final class AlertWatch {
                 if tyreSince == 0 { tyreSince = now }
                 if !tyreFired, now - tyreSince >= Self.tyreLowMs {
                     tyreFired = true
-                    fire(.tyreLow, .twistgrip, "\(low.0) tyre low: \(low.1) psi", "Below your \(s.tyreLowPsi) psi alert level. Check it at the next stop.")
+                    fire(.tyreLow, .twistgrip, "\(low.0) tyre low: \(low.1) psi", "Below your \(s.tyreLowPsi) psi alert level. Check it at the next stop.",
+                         say: "The \(low.0.lowercased()) tyre is low.")
                 }
             } else { tyreSince = 0; tyreFired = false }
         }
@@ -189,7 +197,7 @@ public final class AlertWatch {
         let running = runningSince != 0 && now - runningSince >= Self.milGraceMs
         if s.mil, v[Field.mil] == 1, running, !milFired {
             milFired = true
-            fire(.mil, .cluster, "Engine warning light", "The cluster turned on the MIL")
+            fire(.mil, .cluster, "Engine warning light", "The cluster turned on the MIL", say: "The engine light is on.")
         }
 
         // Fuel reads high on the side stand, so only trust it upright and moving.
@@ -197,7 +205,8 @@ public final class AlertWatch {
         if s.fuel, fuel != unknown, speed > 0, v[Field.sideStandDown] == 0, fuel <= s.lowFuelPct, !fuelFired {
             fuelFired = true
             let range = v[Field.rangeKm]
-            fire(.fuelLow, .twistgrip, "Fuel at \(fuel)%", range > 0 ? "About \(range) km of range left" : "Range unknown")
+            fire(.fuelLow, .twistgrip, "Fuel at \(fuel)%", range > 0 ? "About \(range) km of range left" : "Range unknown",
+                 say: Self.lowFuelSaid(fuel))
         }
 
         // A scooter's bars. It never says whether its stand is down, so they count while it rides.
@@ -206,14 +215,14 @@ public final class AlertWatch {
             if speed > 0, barsLowSince == 0 { barsLowSince = now }
             if speed > 0, !fuelFired, now - barsLowSince >= Self.lowBarsMs {
                 fuelFired = true
-                fire(.fuelLow, .twistgrip, Self.lowBarsTitle(bars), Self.lowBarsDetail)
+                fire(.fuelLow, .twistgrip, Self.lowBarsTitle(bars), Self.lowBarsDetail, say: Self.lowBarsSaid(bars))
             }
         } else if bars != unknown { barsLowSince = 0 }
 
         let faults = v[Field.sensorFaults]
         if faults > 0, !faultsFired {
             faultsFired = true
-            fire(.sensor, .cluster, "Sensor fault", "The cluster reports a fault: \(SensorFaults.words(faults))")
+            fire(.sensor, .cluster, "Sensor fault", "The cluster reports a fault: \(SensorFaults.words(faults))", say: "The bike reports a sensor fault.")
         } else if faults == 0 { faultsFired = false }
 
         // Over speed: logged once it is over, with how long and how fast. The cluster sends its limit and whether its

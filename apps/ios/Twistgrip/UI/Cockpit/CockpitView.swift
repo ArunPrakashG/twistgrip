@@ -21,6 +21,7 @@ struct CockpitView: View {
     var body: some View {
         screen
         .background(p.bg0.ignoresSafeArea())
+        .overlay { SpeedFlash() }
         .environment(\.pal, p)
         .preferredColorScheme(theme == .sunlight ? .light : .dark)
         .animation(.easeInOut(duration: 0.3), value: theme)
@@ -368,6 +369,39 @@ struct IndicatorRow: View {
 
     private func arrow(_ name: String, lit: Bool) -> some View {
         Image(systemName: name).font(.system(size: 20)).foregroundStyle(lit ? p.accent : p.bg4).frame(width: 28)
+    }
+}
+
+/// The speed alert: the screen's edge flashes red three times when the rider's own speed is reached.
+private struct SpeedFlash: View {
+    @Environment(AlertCenter.self) private var alerts
+    @Environment(\.pal) private var p
+    @Environment(\.accessibilityReduceMotion) private var still
+    @State private var glow = 0.0
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 56, style: .continuous).strokeBorder(p.danger, lineWidth: 12)
+            .opacity(glow)
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task(id: alerts.tooFast) {
+                // Only a fresh one: opening the cockpit later doesn't replay an old one.
+                guard let now = alerts.tooFast, Date.now.timeIntervalSince(now.at) < 2 else { glow = 0; return }
+                AccessibilityNotification.Announcement("Speed alert, \(now.kmh) km/h").post()
+                if still {
+                    glow = 1
+                    try? await Task.sleep(for: .seconds(1.2))
+                    glow = 0
+                    return
+                }
+                for _ in 0..<3 where !Task.isCancelled {
+                    withAnimation(.easeOut(duration: 0.16)) { glow = 1 }
+                    try? await Task.sleep(for: .milliseconds(160))
+                    withAnimation(.easeIn(duration: 0.24)) { glow = 0 }
+                    try? await Task.sleep(for: .milliseconds(240))
+                }
+            }
     }
 }
 

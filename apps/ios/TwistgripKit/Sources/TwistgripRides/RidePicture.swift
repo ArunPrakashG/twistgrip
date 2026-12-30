@@ -58,6 +58,7 @@ public enum RidePicture {
         public init(start: Date, km: Double, seconds: Double, topKmh: Int, fuelPct: Int?) {
             self.start = start; self.km = km; self.seconds = seconds; self.topKmh = topKmh; self.fuelPct = fuelPct
         }
+        var fuel: GaugeFuel.Ride { .init(km: km, pct: fuelPct) }
     }
 
     /// What Insights offers when a month or a year is worth sharing.
@@ -79,10 +80,6 @@ public enum RidePicture {
     private static let offerDays = 7
     /// The day of December the year so far is offered from.
     private static let earlyFrom = 25
-    /// Below this many points the gauge's drop is mostly rounding, as in Android's `FuelCost`.
-    private static let minGaugePct = 3
-    /// No road bike gets near this; a figure above it is the gauge lagging behind the ride.
-    private static let maxKmpl = 70.0
 
     /// Months and days as everybody reads them here, whatever calendar the phone shows.
     public static func calendar(_ zone: TimeZone = .current) -> Calendar {
@@ -110,42 +107,20 @@ public enum RidePicture {
         let top = rides.map(\.topKmh).max() ?? 0
         let first = every.map(\.start).min().map { cal.dateComponents([.year, .month, .day], from: $0) }
         let since = first.flatMap { $0.year == year && $0.month! > 1 ? $0.month! * 100 + $0.day! : nil }
-        let usual = pumpKmpl ?? kmPerLitre(every, litresPerPoint: litresPerPoint)
-        let cost = price.flatMap { p in litres(rides, usual: usual, litresPerPoint: litresPerPoint).map { $0 * p } }
+        let usual = pumpKmpl ?? GaugeFuel.kmPerLitre(every.map(\.fuel), litresPerPoint: litresPerPoint)
+        let cost = price.flatMap { p in GaugeFuel.litres(rides.map(\.fuel), usual: usual, litresPerPoint: litresPerPoint).map { $0 * p } }
         return PictureFigures(
             year: year, month: month,
             km: rides.reduce(0) { $0 + $1.km }, rides: rides.count, days: Set(byDay.keys),
             longestKm: (month == nil ? byDay.values.max() : rides.map(\.km).max()) ?? 0,
             seconds: rides.reduce(0) { $0 + $1.seconds },
-            kmpl: kmPerLitre(rides, litresPerPoint: litresPerPoint),
+            kmpl: GaugeFuel.kmPerLitre(rides.map(\.fuel), litresPerPoint: litresPerPoint),
             // The earlier month wins a tie, so the picture is the same each time.
             best: month == nil && byMonth.count > 1 ? byMonth.max { ($0.value, $1.key) < ($1.value, $0.key) }?.key : nil,
             topKmh: top > 0 ? top : nil,
             fuelRs: cost.flatMap { $0 >= 1 ? $0 : nil },
             since: month == nil ? since : nil,
             soFar: month == nil && cal.component(.year, from: today) == year)
-    }
-
-    /// Distance over fuel for every ride with a gauge reading, or nil when the gauge hardly moved over all of them. A
-    /// short ride counts even when it shows no drop: the next one shows a step too many.
-    static func kmPerLitre(_ rides: [Ride], litresPerPoint: Double) -> Double? {
-        let read = rides.filter { $0.fuelPct != nil }
-        let used = read.reduce(0) { $0 + $1.fuelPct! }
-        guard used >= minGaugePct else { return nil }
-        let kmpl = read.reduce(0) { $0 + $1.km } / (Double(used) * litresPerPoint)
-        return kmpl <= maxKmpl ? kmpl : nil
-    }
-
-    /// Litres `rides` burned: by the gauge where it says enough over all of them, else from the distance at the bike's
-    /// `usual` mileage. Nil when neither can tell.
-    static func litres(_ rides: [Ride], usual: Double?, litresPerPoint: Double) -> Double? {
-        let read = rides.filter { $0.fuelPct != nil }
-        let used = read.reduce(0) { $0 + $1.fuelPct! }
-        let byGauge = used >= minGaugePct
-        let rest = (byGauge ? rides.filter { $0.fuelPct == nil } : rides).reduce(0) { $0 + $1.km }
-        let far = usual.flatMap { $0 > 0 && rest > 0 ? rest / $0 : nil }
-        guard byGauge || far != nil else { return nil }
-        return (byGauge ? Double(used) * litresPerPoint : 0) + (far ?? 0)
     }
 
     // MARK: When

@@ -7,6 +7,7 @@ import TwistgripRides
 struct SettingsView: View {
     @Environment(RainCheck.self) private var rain
     @Environment(BikeModel.self) private var bike
+    @Environment(Recorder.self) private var recorder
     @Environment(LocationKeeper.self) private var location
     @Environment(\.modelContext) private var context
     @AppStorage(AlertPrefs.speedKmh) private var speedAlert = SpeedAlert.usual
@@ -328,6 +329,7 @@ struct SettingsView: View {
                 try? context.delete(model: AlertEvent.self)
                 for t in (try? context.fetch(FetchDescriptor<LongTrip>())) ?? [] { context.delete(t) }   // each takes its costs along
                 try? context.save()
+                recorder.reread()
                 fuels.refresh()
                 uploads.kick()
             }

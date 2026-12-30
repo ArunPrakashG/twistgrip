@@ -7,7 +7,6 @@ import TwistgripRides
 /// order they happened. The arrows step to the days before and after that have something on them.
 struct LogDayView: View {
     @State var day: Date
-    @Query(sort: \Ride.start) private var rides: [Ride]
     @Query(sort: \FillUp.date) private var fills: [FillUp]
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
@@ -18,7 +17,7 @@ struct LogDayView: View {
 
     var body: some View {
         let cal = Calendar.current
-        let own = rides.filter { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
+        let own = recorder.finished.filter { bike.bikes.own($0.bikeKey) }
         let filled = fills.filter { bike.bikes.own($0.bikeKey) }
         let here = own.filter { cal.isDate($0.start, inSameDayAs: day) }
         let fillsHere = filled.filter { cal.isDate($0.date, inSameDayAs: day) }

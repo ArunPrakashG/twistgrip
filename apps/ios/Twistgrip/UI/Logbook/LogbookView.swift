@@ -6,7 +6,6 @@ import TwistgripRides
 struct LogbookView: View {
     /// Set by a tap on the lock screen: opens the ride that started then.
     @Binding var rideToOpen: Date?
-    @Query(sort: \Ride.start, order: .reverse) private var rides: [Ride]
     @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
@@ -23,7 +22,7 @@ struct LogbookView: View {
     @State private var openDay = LaunchArgs.has("-openDay")
 
     var body: some View {
-        let done = rides.filter { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }
+        let done = recorder.finished.reversed().filter { bike.bikes.own($0.bikeKey) }
         let inMonth = done.filter { month.contains($0.start) && bike.counts($0) }
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s20) {
@@ -66,9 +65,9 @@ struct LogbookView: View {
         .navigationDestination(isPresented: $openPlanned) { PlannedRoutesView() }
         // A route file from another app. Its page reads it.
         .onChange(of: planned.incoming, initial: true) { _, url in if url != nil { openPlanned = true } }
-        .navigationDestination(isPresented: $openDay) { LogDayView(day: rides.first?.start ?? .now) }
+        .navigationDestination(isPresented: $openDay) { LogDayView(day: (recorder.current ?? recorder.finished.last)?.start ?? .now) }
         .navigationDestination(isPresented: $openNewest) {
-            if let r = rides.first(where: { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }) { RideDetailView(ride: r) }
+            if let r = recorder.finished.last(where: { bike.bikes.own($0.bikeKey) }) { RideDetailView(ride: r) }
         }
         .navigationDestination(isPresented: Binding(get: { asked != nil }, set: { if !$0 { rideToOpen = nil } })) {
             if let asked { RideDetailView(ride: asked) }
@@ -89,7 +88,7 @@ struct LogbookView: View {
     }
 
     private var asked: Ride? {
-        rideToOpen.flatMap { d in rides.first { $0 !== recorder.current && abs($0.start.timeIntervalSince(d)) < 1 } }
+        rideToOpen.flatMap { d in recorder.finished.last { abs($0.start.timeIntervalSince(d)) < 1 } }
     }
 
     private func calendar(_ done: [Ride]) -> some View {

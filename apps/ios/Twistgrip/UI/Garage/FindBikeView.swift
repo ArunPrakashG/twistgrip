@@ -170,14 +170,6 @@ private enum When {
 struct FindBikeLink: View {
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
-    @Query private var latest: [Ride]
-
-    init(bike: String?) {
-        var d = FetchDescriptor<Ride>(predicate: #Predicate { $0.bikeKey == nil || $0.bikeKey == bike }, sortBy: [SortDescriptor(\.start, order: .reverse)])
-        // Past the ride being recorded and the demo's, which don't count once there is a bike.
-        d.fetchLimit = 10
-        _latest = Query(d)
-    }
 
     var body: some View {
         NavigationLink { FindBikeView() } label: {
@@ -191,7 +183,7 @@ struct FindBikeLink: View {
     }
 
     private var detail: String {
-        guard let r = latest.first(where: { $0 !== recorder.current && bike.counts($0) }) else { return "Where your last ride left it" }
+        guard let r = recorder.finished.last(where: { bike.counts($0) }) else { return "Where your last ride left it" }
         return "Last ride ended \(When.at(r.end))\(r.demo ? " (demo)" : "")"
     }
 }

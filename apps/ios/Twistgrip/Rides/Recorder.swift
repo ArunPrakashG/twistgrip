@@ -16,6 +16,9 @@ final class Recorder {
     static let sampleEvery: TimeInterval = 1
 
     private(set) var current: Ride?
+    /// Every ride but the one being recorded, oldest first. Lists read this and not a `@Query`, which would draw them
+    /// again with every frame, because the ride being recorded changes ten times a second.
+    private(set) var finished: [Ride] = []
     /// Called when a ride ends, with the ride, or nil when it was too short to keep.
     private var finishedListeners: [(Ride?) -> Void] = []
     func addFinishedListener(_ f: @escaping (Ride?) -> Void) { finishedListeners.append(f) }
@@ -42,6 +45,7 @@ final class Recorder {
         self.location = location
         bike.addTelemetryListener { [weak self] t, now, live in self?.onTelemetry(t, now, live) }
         bike.onSourceEnded = { [weak self] in self?.finish() }
+        reread()
         watchdog = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.current != nil, let last = self.lastFrameAt else { return }
@@ -51,6 +55,12 @@ final class Recorder {
     }
 
     var recording: Bool { current != nil }
+
+    /// Reads the finished rides again. Call it after adding or deleting one anywhere else.
+    func reread() {
+        let all = (try? context.fetch(FetchDescriptor<Ride>(sortBy: [SortDescriptor(\.start)]))) ?? []
+        finished = all.filter { $0 !== current }
+    }
 
     private func onTelemetry(_ t: Telemetry, _ now: Date, _ live: Bool) {
         lastFrameAt = now
@@ -155,6 +165,7 @@ final class Recorder {
         if r.uploadID != nil { r.rev += 1 }
         r.uploadedAt = nil
         current = r
+        reread()
         noteLegs(r)
         RidePlaces.shared.refresh()
     }
@@ -194,6 +205,7 @@ final class Recorder {
         before = ([], 0, 0)
         if !keep { context.delete(r) }
         try? context.save()
+        reread()
         for f in finishedListeners { f(keep ? r : nil) }
     }
 }

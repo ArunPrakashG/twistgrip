@@ -131,6 +131,7 @@ struct RideDetailView: View {
                 InsightStore.forget(ride.start)
                 context.delete(ride)
                 try? context.save()
+                recorder.reread()
                 RidePlaces.shared.refresh()
                 uploads.kick()
                 dismiss()
@@ -159,6 +160,7 @@ struct RideDetailView: View {
     private func split(_ stop: RideStop) {
         playing = false
         guard ride.split(atS: stop.toS, in: context) != nil else { return }
+        recorder.reread()
         RidePlaces.shared.refresh()
         cursor = 0
         load()

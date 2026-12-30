@@ -367,7 +367,6 @@ struct InsightScaffold<Content: View>: View {
 
 /// Keeps the month on show worked out, from whichever page changed it.
 private struct InsightLoading: ViewModifier {
-    @Query(sort: \Ride.start) private var rides: [Ride]
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @Environment(\.modelContext) private var context
@@ -376,7 +375,7 @@ private struct InsightLoading: ViewModifier {
     func body(content: Content) -> some View {
         let recording = recorder.current?.persistentModelID, active = bike.bikes.active?.key, demo = !bike.hasPairedBike
         let models = Dictionary(bike.bikes.all.map { ($0.key, $0.modelID) }, uniquingKeysWith: { a, _ in a })
-        let key = "\(model.back)-\(rides.count)-\(recording == nil)-\(active ?? "")-\(demo)-\(models.sorted { $0.key < $1.key }.map(\.value))"
+        let key = "\(model.back)-\(recorder.finished.count)-\(recording == nil)-\(active ?? "")-\(demo)-\(models.sorted { $0.key < $1.key }.map(\.value))"
         content.onChange(of: key, initial: true) {
             let store = context.container
             model.load(key, bike: active, every: { InsightRide.all(except: recording, store: store) },

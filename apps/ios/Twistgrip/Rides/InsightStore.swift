@@ -20,7 +20,6 @@ struct InsightRide: Sendable, Identifiable {
     let samples: @Sendable () -> [InsightSample]
 
     var id: Date { start }
-    var title: String { Ride.title(start) }
     var facts: RideFacts<Date> { RideFacts(id: start, start: start, km: km, seconds: seconds, topSpeedKmh: topSpeedKmh, shifts: shifts, rode: rode) }
     var key: String { String(Int(start.timeIntervalSince1970 * 1000)) }
     /// Changes when the ride itself does.
@@ -61,8 +60,8 @@ struct RideSummary: Codable, Sendable {
 }
 
 /// What Insights has worked out, in files that stay on this phone and out of its backup: a summary of each ride, each
-/// past month's figures for the trends, and which 50 m squares have been ridden through. All of it can be made again
-/// from the rides. Called away from the main thread.
+/// past month's figures for the trends, which 50 m squares have been ridden through, and the rides' names (`RidePlaces`).
+/// All of it can be made again from the rides. Called away from the main thread.
 enum InsightStore {
     private static let lock = NSLock()
 
@@ -77,11 +76,11 @@ enum InsightStore {
         return dir
     }
 
-    private static func read<T: Decodable>(_ name: String, as type: T.Type) -> T? {
+    static func read<T: Decodable>(_ name: String, as type: T.Type) -> T? {
         folder.flatMap { try? Data(contentsOf: $0.appendingPathComponent(name)) }.flatMap { try? JSONDecoder().decode(type, from: $0) }
     }
 
-    private static func write<T: Encodable>(_ value: T, _ name: String) {
+    static func write<T: Encodable>(_ value: T, _ name: String) {
         guard let url = folder?.appendingPathComponent(name), let data = try? JSONEncoder().encode(value) else { return }
         // Readable once the phone has been unlocked, like the rides themselves.
         try? data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])

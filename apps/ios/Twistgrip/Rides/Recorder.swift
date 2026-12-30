@@ -155,6 +155,7 @@ final class Recorder {
         r.uploadedAt = nil
         current = r
         noteLegs(r)
+        RidePlaces.shared.refresh()
     }
 
     /// Keeps the legs up to now with the ride, so they are there even if iOS closes the app on the way.

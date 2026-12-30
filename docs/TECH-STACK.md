@@ -157,7 +157,7 @@ Exports use the system file picker (`CreateDocument`). Auto Backup covers the da
 | Phone ↔ watch | `com.google.android.gms:play-services-wearable` 20.0.1 | Data Layer: DataClient for parked state, MessageClient for 1 Hz ride updates |
 | Maps (Find my bike, ride replay) | `org.maplibre.gl:android-sdk` 13.7.1, with [OpenFreeMap](https://openfreemap.org) vector tiles | Open-source renderer and free tiles: no API key, no account, no billing. Night Circuit is a style JSON in the app's assets; the route is coloured by speed with a `line-gradient` layer; walking directions are handed to the user's maps app with a `geo:` intent |
 
-| Ride names (places) | A town list in the app's assets, from [GeoNames](https://www.geonames.org) (CC BY 4.0) | Names a ride by its start and end towns with no network: every place of 1,000 people or more in India and of 15,000 or more elsewhere, about 1 MB (0.5 MB compressed). Built by `apps/android/tools/build-places.py`. Not the platform Geocoder, which sends each point to Google |
+| Ride names (places) | A town list in the Android app's assets, which the iPhone app takes into its build too, from [GeoNames](https://www.geonames.org) (CC BY 4.0) | Names a ride by its start and end towns with no network: every place of 1,000 people or more in India and of 15,000 or more elsewhere, about 1 MB (0.5 MB compressed). Built by `apps/android/tools/build-places.py`. Not the platform Geocoder, which sends each point to Google |
 
 **Maps choice: free only.**
 - **Pick: MapLibre + OpenFreeMap.**

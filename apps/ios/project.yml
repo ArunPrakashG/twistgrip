@@ -22,6 +22,9 @@ targets:
     sources:
       - path: Twistgrip
       - path: Shared
+      # The town list, one copy for both apps.
+      - path: ../android/app/src/main/assets/places/places.tsv
+        buildPhase: resources
     dependencies:
       - target: RideWidget
       - package: TwistgripKit

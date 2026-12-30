@@ -25,6 +25,9 @@ struct SettingsView: View {
     @Environment(GroupAccount.self) private var account
     @Environment(GroupUploads.self) private var uploads
     @Environment(AppStore.self) private var store
+    @Environment(DocumentStore.self) private var documents
+    /// The document whose reminder was tapped.
+    @State private var openDocument: String?
 
     var body: some View {
         @Bindable var bike = bike
@@ -79,6 +82,8 @@ struct SettingsView: View {
                     }
                     .tint(Pal.volt)
                 }
+
+                DocumentsSection()
 
                 section("Cluster") {
                     VStack(alignment: .leading, spacing: Space.s8) {
@@ -171,7 +176,7 @@ struct SettingsView: View {
 
                 section("Privacy") {
                     ListRow(title: "No tracking",
-                            detail: "Your solo rides, fill-ups and alerts stay on this phone. Only a ride you take with a group is sent, to that group.",
+                            detail: "Your solo rides, fill-ups, alerts and documents stay on this phone. Only a ride you take with a group is sent, to that group.",
                             systemImage: "hand.raised")
                     divider
                     Link(destination: URL(string: "https://twistgrip.arunprakashg.com/privacy/")!) {
@@ -231,6 +236,12 @@ struct SettingsView: View {
             Button("Save") { if let b = bike.bikes.active { bike.bikes.rename(b, newName) } }
         }
         .navigationDestination(isPresented: $groups) { GroupsView() }
+        .navigationDestination(item: $openDocument) { DocumentView(id: $0) }
+        .onChange(of: documents.toOpen, initial: true) { _, id in
+            guard let id else { return }
+            documents.toOpen = nil
+            openDocument = id
+        }
         .onChange(of: account.invite, initial: true) { _, code in if code != nil { groups = true } }
         .alert("Route when the app is closed", isPresented: $disclosure) {
             Button("Not now", role: .cancel) {}
@@ -245,9 +256,9 @@ struct SettingsView: View {
             Button("Forget bike", role: .destructive) { bike.forgetBike() }
         } message: {
             if let next = bike.bikes.nextAfterForgetting {
-                Text("Its rides stay on this phone, out of sight until you pair it again. Twistgrip moves to \(next.name).")
+                Text("Its rides and documents stay on this phone, out of sight until you pair it again. Twistgrip moves to \(next.name).")
             } else {
-                Text("Your rides stay. You can pair again any time.")
+                Text("Your rides and documents stay. You can pair again any time.")
             }
         }
         .confirmationDialog("Delete all rides, fill-ups and alerts?", isPresented: $confirmWipe, titleVisibility: .visible) {

@@ -59,18 +59,24 @@ final class AlertCenter {
     private var prefsObserver: NSObjectProtocol?
     /// A tap on a chain or service reminder asked for Bike health. The app clears it once it has gone there.
     var openHealth = false
+    /// A tap on a document's reminder, or on its "Remind me in a week".
+    var onDocument: ((_ id: String, _ again: Bool) -> Void)?
 
     init(context: ModelContext, bike: BikeModel, recorder: Recorder) {
         self.context = context
         self.bike = bike
         self.recorder = recorder
         presenter.onAnswer = { [weak self] in self?.answered($0, kind: $1) }
+        presenter.onDocument = { [weak self] in self?.onDocument?($0, $1) }
         UNUserNotificationCenter.current().delegate = presenter
+        // Every kind of notification with a button has to be in this one call: the next call replaces it.
         UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: AlertKind.chainLube.rawValue, actions: [
                 UNNotificationAction(identifier: Self.lubed, title: "Lubed it"),
                 UNNotificationAction(identifier: Self.lubeAgain, title: "Remind me in \(Upkeep.km(Upkeep.againKm))"),
             ], intentIdentifiers: []),
+            UNNotificationCategory(identifier: DocumentStore.againCategory,
+                                   actions: [UNNotificationAction(identifier: DocumentStore.again, title: "Remind me in a week")], intentIdentifiers: []),
         ])
         bike.addTelemetryListener { [weak self] t, now, _ in self?.onFrame(t, now) }
         bike.onLinkLost = { [weak self] in self?.onLinkLost() }
@@ -86,10 +92,13 @@ final class AlertCenter {
 
     /// Asked the first time the real bike streams, so the rider sees why. Also from the alert settings.
     func requestNotifications() {
-        Task {
-            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
-            await refreshNotifications()
-        }
+        Task { await askForNotifications() }
+    }
+
+    /// Comes back once the rider has answered. iOS asks only once, and answers for them after that.
+    func askForNotifications() async {
+        _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+        await refreshNotifications()
     }
 
     /// For what's worth nothing without notifications, such as a group ride.
@@ -187,13 +196,19 @@ private final class NotificationPresenter: NSObject, UNUserNotificationCenterDel
 
     /// Which button, or the notification itself, and the kind of alert it was on.
     @MainActor var onAnswer: ((_ action: String, _ kind: String) -> Void)?
+    @MainActor var onDocument: ((_ id: String, _ again: Bool) -> Void)?
 
-    /// Not the async form of this call: that one can answer iOS off the main thread, which it doesn't allow.
+    /// Not the async form of this call: that one can answer iOS off the main thread, and the app then stops when the tap opened it.
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
                                 withCompletionHandler done: @escaping () -> Void) {
-        let action = response.actionIdentifier, kind = response.notification.request.content.categoryIdentifier
+        let content = response.notification.request.content
+        let action = response.actionIdentifier, kind = content.categoryIdentifier, document = content.userInfo[DocumentStore.idKey] as? String
         Task { @MainActor in
-            onAnswer?(action, kind)
+            if let document {
+                if action == DocumentStore.again || action == UNNotificationDefaultActionIdentifier { onDocument?(document, action == DocumentStore.again) }
+            } else {
+                onAnswer?(action, kind)
+            }
             done()
         }
     }

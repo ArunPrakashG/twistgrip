@@ -11,6 +11,7 @@ A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth
 | `Twistgrip/App` | App entry and `BikeModel`, the one view of the bike the screens read |
 | `Twistgrip/Link` | `BikeLink` (CoreBluetooth central), `DemoBike`, `LocationKeeper` |
 | `Twistgrip/Rides` | SwiftData models (rides, one sample a second, fill-ups) and the `Recorder` |
+| `Twistgrip/Documents` | The rider's copies of their papers (insurance, PUC and so on) and the reminders before they run out. The rules are `BikeDocument` in the package |
 | `Twistgrip/Groups` | Group account (Keychain), the server's API, the live group ride and the upload of rides taken with a group |
 | `Shared`, `RideWidget` | The ride on the lock screen and in the Dynamic Island: what it carries, and the widget extension that draws it. `App/LockScreenRide` starts, updates and ends it |
 | `Twistgrip/UI` | Night Circuit theme and screens: first run, Garage, cockpit, Logbook with ride replay, Fuel, Bike health, Groups, Settings |
@@ -45,6 +46,8 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-previewTyres 33,21` | With `-uiPreview`, leaves the demo bike off and shows these as the last tyre pressures read, front then rear, in psi |
 | `-previewUpkeep 320` | With `-openHealth`, a chain and service record to look at, with that many km since the last lube. From 500 the lube is due |
 | `-previewBikes` | With `-uiPreview`, three bikes to switch between. Add `-previewSwitched` for the strip that says the app moved to one, `-openBikes` for the list, `-openAddBike` for the page that adds one |
+| `-previewDocuments` | With `-uiPreview -previewBikes`, made-up documents under the bike, in Settings and on Bike health. Add `-openDocument` to open one, or `-previewDocumentReminder 5` for its notification after 5 seconds |
+| `-openAddDocument` | With `-uiPreview -previewBikes -tab settings`, opens the page that adds a document |
 | `-previewScooter 4` | With `-uiPreview`, a scooter riding along with that many bars of fuel, in place of the demo bike |
 | `-previewUpdate 9.0` | Shows the Garage and Settings as if the App Store had that version |
 | `-openFindBike` | Opens Find my bike. With `-uiPreview` it shows where the newest demo ride ended |
@@ -84,6 +87,7 @@ The build number must be higher than every build already uploaded for this versi
 - **Alerts** run Android's rules with its thresholds. There is no speed chime yet. Notifications are asked for the first time the bike streams; the demo bike's alerts are logged and never notify.
 - **Service and chain** (`Upkeep`, `UpkeepStore`) are logged on Bike health and count on the last odometer read, so they show with the bike off too. Not here yet: engine hours since a service, adding what it cost, and Upkeep in Insights.
 - **Find my bike** shows the last GPS fix of the bike's latest ride, and a circle when the bike went on without GPS after it (`ParkedSpot`). Android also shows the distance, the walk time and spots tagged from the handlebar. The iPhone's privacy page says location is never read outside a ride, so there is no distance here; Apple Maps shows the way.
+- **Documents** are in Settings and on Bike health, with Android's rules and words. The copies are encrypted while the phone is locked and left out of its backups. iOS shows the reminders itself, scheduled ahead, so they come with the app closed. A copy comes from Photos or Files; taking a photo in the app would need the camera permission, so it isn't here yet.
 - **Insights and records** score riding and work out stops and economy speed with the same sums as Android and the server. Not here yet: breaks within a ride, clutchless upshifts, highest revs, best economy as a record, and the launch timer.
 - **Ride on the lock screen** (iPhone only) shows time, distance and fuel, and has a switch in Settings. iOS lets an app start it only while the app is open, so a ride that begins in the background appears the next time Twistgrip is opened during it. Without readings its clock stops after a minute, and iOS greys the values after about two, even if it has closed the app.
 - **Groups** work with Android riders in the same group and follow the same rules. Riders join with a link, a QR code or a short code read out (24 hours). iOS suspends the app when it isn't in front and location in the background is off, and then the others see "No signal". The group account's key is in the Keychain, so it comes back if the app is deleted and installed again. Delete it in Settings > Groups.

@@ -50,6 +50,7 @@ struct HealthView: View {
                             .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, Space.s4)
                     }
+                    DocumentsSection()
                 }
                 .padding(.horizontal, Space.s20)
                 .pageEnd()

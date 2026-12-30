@@ -33,6 +33,7 @@ struct RecordsView: View {
                         ForEach(RecordKind.allCases, id: \.self) { k in
                             if let r = book.records[k] { NavigationLink { RecordDetailView(record: r, rides: byID) } label: { card(r) }.buttonStyle(.plain) }
                         }
+                        NavigationLink { LaunchView() } label: { launch }.buttonStyle(.plain).accessibilityIdentifier("record-launch")
                     }
                     if let saddle = counted.max(by: { $0.duration < $1.duration }) {
                         VStack(alignment: .leading, spacing: Space.s8) {
@@ -93,6 +94,24 @@ struct RecordsView: View {
                 Text("Next best \(RecordText.value(r.kind, n.value))\u{00A0}\(RecordText.unit(r.kind, n.value))")
                     .font(TGFont.caption).foregroundStyle(Pal.tx3)
             }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .card(padding: Space.s16)
+        .contentShape(Rectangle())
+    }
+
+    /// 0 to 60, which the launch timer sets and not a ride.
+    private var launch: some View {
+        let best = bike.launch.best(.zeroTo60)
+        return VStack(alignment: .leading, spacing: Space.s8) {
+            HStack {
+                Text("\(LaunchTarget.zeroTo60.label)\u{00A0}km/h").labelStyle()
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Pal.tx4)
+            }
+            Reading(value: best.map { LaunchTimer.seconds($0.ms) }, unit: "s", font: TGFont.numM)
+            Text(best == nil ? "Not set yet. The launch timer sets it, on a closed road or a track." : "From the launch timer")
+                .font(TGFont.caption).foregroundStyle(Pal.tx2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .card(padding: Space.s16)

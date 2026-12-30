@@ -25,6 +25,8 @@ final class BikeModel {
     private var tyreMemory = TyreMemory()
     /// The active bike's chain, service and odometer.
     let upkeep = UpkeepStore()
+    /// The launch timer, and the active bike's best times.
+    let launch = LaunchStore()
     private(set) var link: LinkState = .noBike
     private(set) var lastFrameAt: Date?
     /// The key has gone off, whatever still arrives: the gauge no longer reads true.
@@ -181,6 +183,7 @@ final class BikeModel {
         if let m = bikes.active?.model { profile = m }
         tyreMemory = TyreMemory()
         upkeep.reload()
+        launch.reload()
         EngineTemp.load()
         tellLink()
     }
@@ -189,6 +192,7 @@ final class BikeModel {
 
     private func endSource() {
         if source != .none { onSourceEnded?() }
+        launch.lost()
         source = .none
         telemetry.reset()
         fuel = UprightFuel()
@@ -223,6 +227,8 @@ final class BikeModel {
         if src == .bike, plain[1] == Frame.idTPMS { tyreMemory.take(telemetry, at: now) }
         if src == .bike, let odo = telemetry.odoKm { upkeep.read(odo, at: now) }
         let live = plain[1] == Frame.idLive
+        launch.push(kmh: live ? telemetry.value(Field.speedKmh) : nil, braking: telemetry[Field.brake] == 1, at: now,
+                    clusterDeciS: telemetry.value(Field.zeroTo60DeciS), demo: src == .demo)
         frameTimes.append(now)
         frameTimes.removeAll { now.timeIntervalSince($0) > 2 }
         framesPerSecond = Double(frameTimes.count) / 2

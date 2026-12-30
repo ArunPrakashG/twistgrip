@@ -15,6 +15,10 @@ public enum GaugeFuel {
     /// No road bike gets near this; a figure above it is the gauge lagging behind the ride.
     private static let maxKmpl = 70.0
 
+    private static func points(_ rides: [Ride]) -> Int { rides.reduce(0) { $0 + ($1.pct ?? 0) } }
+    /// Whether the gauge dropped enough over all the rides for `litres` to go by it.
+    static func reads(_ rides: [Ride]) -> Bool { points(rides) >= minPct }
+
     /// Distance over fuel for every ride with a reading, or nil when the gauge hardly moved over all of them. A short
     /// ride counts even when it shows no drop: the next one shows a step too many.
     public static func kmPerLitre(_ rides: [Ride], litresPerPoint: Double) -> Double? {
@@ -28,8 +32,7 @@ public enum GaugeFuel {
     /// Litres the rides burned: by the gauge where it says enough, else from the distance at the bike's `usual`
     /// mileage. Nil when neither can tell.
     public static func litres(_ rides: [Ride], usual: Double?, litresPerPoint: Double) -> Double? {
-        let used = rides.reduce(0) { $0 + ($1.pct ?? 0) }
-        let byGauge = used >= minPct
+        let used = points(rides), byGauge = reads(rides)
         let rest = (byGauge ? rides.filter { $0.pct == nil } : rides).reduce(0) { $0 + $1.km }
         let far = usual.flatMap { $0 > 0 && rest > 0 ? rest / $0 : nil }
         guard byGauge || far != nil else { return nil }

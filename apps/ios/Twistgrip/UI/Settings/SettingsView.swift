@@ -295,6 +295,7 @@ struct SettingsView: View {
                 try? context.delete(model: FillUp.self)
                 try? context.delete(model: Expense.self)
                 try? context.delete(model: AlertEvent.self)
+                for t in (try? context.fetch(FetchDescriptor<LongTrip>())) ?? [] { context.delete(t) }   // each takes its costs along
                 try? context.save()
                 fuels.refresh()
                 uploads.kick()

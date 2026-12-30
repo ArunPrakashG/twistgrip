@@ -234,6 +234,65 @@ final class Expense {
     }
 }
 
+/// Several days' rides the rider put together. It holds days and not rides: a ride that is deleted, joined or split is
+/// simply in it or not, and deleting a trip can't touch a ride.
+@Model
+final class LongTrip {
+    /// Empty when the rider gave it none; it goes by its days then.
+    var name: String
+    /// Days since 1970, both included.
+    var firstDay: Int
+    var lastDay: Int
+    /// Days in between the rider left out, as "20804,20806".
+    private var leftOut: String
+    var bikeKey: String?
+    @Relationship(deleteRule: .cascade, inverse: \TripCost.trip) var costs: [TripCost] = []
+
+    init(name: String, days: ClosedRange<CalendarDay>, out: Set<CalendarDay>, bikeKey: String?) {
+        self.name = name
+        firstDay = days.lowerBound.number
+        lastDay = days.upperBound.number
+        leftOut = ""
+        self.bikeKey = bikeKey
+        self.out = out
+    }
+
+    var days: ClosedRange<CalendarDay> {
+        get { CalendarDay(number: firstDay)...CalendarDay(number: max(firstDay, lastDay)) }
+        set { firstDay = newValue.lowerBound.number; lastDay = newValue.upperBound.number }
+    }
+    var out: Set<CalendarDay> {
+        get { Set(leftOut.split(separator: ",").compactMap { Int($0).map { CalendarDay(number: $0) } }) }
+        set { leftOut = newValue.sorted().map { "\($0.number)" }.joined(separator: ",") }
+    }
+    var title: String { name.isEmpty ? LongTripMath.span(days.lowerBound, days.upperBound, year: false) : name }
+}
+
+enum TripCostKind: String, CaseIterable {
+    case stay, rest
+    var label: String { self == .stay ? "Stay" : "Food and the rest" }
+}
+
+/// What a trip cost besides fuel. Not an `Expense`: the bike's cost per kilometre never sees it.
+@Model
+final class TripCost {
+    /// A `TripCostKind`.
+    var kind: String
+    var rupees: Double
+    var note: String?
+    var added: Date
+    var trip: LongTrip?
+
+    init(_ kind: TripCostKind, rupees: Double, note: String?) {
+        self.kind = kind.rawValue
+        self.rupees = rupees
+        self.note = note
+        added = .now
+    }
+
+    var what: TripCostKind { TripCostKind(rawValue: kind) ?? .rest }
+}
+
 enum Tank {
     /// The RTR 310's tank, as on Android.
     static let litres = 11.0

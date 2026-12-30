@@ -10,9 +10,11 @@ public enum AlertKind: String, CaseIterable, Sendable {
     case walkedAway = "walked_away", stand, engineHot = "engine_hot", tyreLow = "tyre_low"
     /// Counted on the odometer by `Upkeep`, not by the watch.
     case service, chainLube = "chain_lube"
+    /// About the rider, not the bike, so it is never in the history. From `BreakReminder`.
+    case breakReminder = "break_reminder"
 }
 
-/// The rider's alert choices. Defaults are Android's: every rule on, indicator after 25 s, fuel at 10 %, tyres at 25 psi.
+/// The rider's alert choices. Defaults are Android's: every rule on but the break reminder, indicator after 25 s, fuel at 10 %, tyres at 25 psi.
 public struct AlertSettings: Equatable, Sendable {
     public var indicator = true
     public var indicatorS = 25
@@ -29,9 +31,13 @@ public struct AlertSettings: Equatable, Sendable {
     public var walkedAway = true
     /// The service and the chain lube.
     public var service = true
+    /// Off until the rider asks for it.
+    public var breaks = false
+    public var breakMin = 90
     /// The speed alert, in km/h; 0 is off. `SpeedAlert` goes by it.
     public var speedKmh = SpeedAlert.usual
 
+    public static let breakMinSteps = [60, 90, 120]
     public static let indicatorSteps = [15, 20, 25, 30]
     public static let lowFuelSteps = [10, 15, 20, 25]
     public static let lowFuelBarsSteps = [1, 2]

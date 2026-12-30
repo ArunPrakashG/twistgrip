@@ -13,6 +13,7 @@ struct AlertSettingsView: View {
     @State private var openLowFuel = LaunchArgs.has("-openLowFuel")
     @State private var openSpoken = LaunchArgs.has("-openSpokenAlerts")
     @AppStorage(AlertPrefs.indicatorS) private var indicatorS = 25
+    @AppStorage(AlertPrefs.breakMin) private var breakMin = AlertSettings().breakMin
     @AppStorage(AlertPrefs.lowFuelPct) private var lowFuelPct = 10
     @AppStorage(AlertPrefs.tyreLowPsi) private var tyreLowPsi = AlertSettings().tyreLowPsi
 
@@ -78,6 +79,7 @@ struct AlertSettingsView: View {
                 ForEach(Array(rules.enumerated()), id: \.element.id) { i, r in
                     if i > 0 { Rectangle().fill(Pal.hairline).frame(height: 1) }
                     if r.kind == .fuelLow, bike.profile.sendsBars { lowBars(r) } else { RuleRow(rule: r) }
+                    if r.kind == .breakReminder { steps("After", AlertSettings.breakMinSteps, "min", $breakMin) }
                     if r.kind == .indicator { steps("After", AlertSettings.indicatorSteps, "s", $indicatorS) }
                     if r.kind == .fuelLow, !bike.profile.sendsBars { steps("At or below", AlertSettings.lowFuelSteps, "%", $lowFuelPct) }
                     if r.kind == .tyreLow { steps("Below, psi", AlertSettings.tyreLowSteps, "", $tyreLowPsi) }
@@ -119,7 +121,7 @@ private struct RuleRow: View {
 
     var body: some View {
         if let key = rule.key {
-            RuleToggle(rule: rule, on: AppStorage(wrappedValue: true, key))
+            RuleToggle(rule: rule, on: AppStorage(wrappedValue: rule.onByDefault, key))
         } else {
             ListRow(title: rule.name, detail: rule.desc, systemImage: AlertRule.icon(rule.id)) {
                 Text("Always").font(TGFont.caption).foregroundStyle(Pal.tx3)

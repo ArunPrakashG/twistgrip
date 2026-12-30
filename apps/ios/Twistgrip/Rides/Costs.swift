@@ -10,16 +10,16 @@ struct WithRunningCost<Content: View>: View {
     @Environment(\.modelContext) private var context
     @Query(sort: \FillUp.date, order: .reverse) private var fills: [FillUp]
     @Query(sort: \Expense.paidDay, order: .reverse) private var expenses: [Expense]
-    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    @Environment(FuelStore.self) private var fuels
     /// What the gauge says the bike returns, for one whose fill-ups don't.
     @State private var gauge: Double?
     @ViewBuilder let content: (RunningCost?, [Expense]) -> Content
 
     var body: some View {
         let mine = fills.filter { bike.bikes.own($0.bikeKey) }, paid = expenses.filter { bike.bikes.own($0.bikeKey) }
-        let pump = PumpMileage.kmPerLitre(mine.map { .init(date: $0.date, litres: $0.litres, odoKm: $0.odoKm, full: $0.fullTank) })
+        let pump = PumpMileage.kmPerLitre(mine.map(\.pumped))
         let cost = RunningCost(fills: mine.map(\.burn), spends: paid.map(\.spend), odoKm: bike.upkeep.odo?.km, kmPerLitre: pump ?? gauge,
-                               perLitre: fuelPrice > 0 ? fuelPrice : mine.first?.pricePerLitre ?? 0, today: CalendarDay(.now))
+                               perLitre: fuels.now.perLitre, today: CalendarDay(.now))
         content(cost, paid)
             .task(id: "\(recorder.current == nil)-\(bike.bikes.active?.key ?? "")-\(pump == nil)-\(mine.isEmpty)") {
                 // Reads the samples of every ride not read before, so only when the figure hangs on it. No query for the
@@ -81,6 +81,23 @@ enum DemoCosts {
                       Spend(kind: .tyres, rupees: 9_000, paid: today.adding(-120))] { context.insert(Expense(s, bikeKey: nil)) }
         }
         try? context.save()
+    }
+
+    /// `-previewFillUp` for one just noticed in the gauge, `-previewFuels` for a few tanks of another fuel.
+    @MainActor
+    static func seedFuels(_ fuels: FuelStore, bike: String?, now: Date = .now) {
+        if LaunchArgs.has("-previewFuels") {
+            let today = CalendarDay(now)
+            for i in 0..<4 {
+                let f = FillUp(date: today.adding(i - 4).at(hour: 9), litres: 9.4, pricePerLitre: 118.5, odoKm: 12_501 + Double(i) * 312, fullTank: true)
+                f.fuel = "XP95"
+                fuels.log(f)
+            }
+            if let own = fuels.add(named: "Power 99") { fuels.setPrice(121, of: own) }
+        }
+        if LaunchArgs.has("-previewFillUp") {
+            fuels.noticed(.init(fromPct: 29, toPct: 83, atMs: Int64(now.timeIntervalSince1970 - 20 * 60) * 1000), odoKm: 12_410, bikeKey: bike)
+        }
     }
 }
 #endif

@@ -12,8 +12,9 @@ struct LogDayView: View {
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @Environment(\.modelContext) private var context
-    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    @Environment(FuelStore.self) private var fuels
     @State private var read: DayRead?
+    @State private var editing: FillUpDraft?
 
     var body: some View {
         let cal = Calendar.current
@@ -38,6 +39,7 @@ struct LogDayView: View {
                         RoundedRectangle(cornerRadius: Space.card).fill(Pal.bg1).frame(height: 210)
                     }
                     totals(counted, filled)
+                    if read?.used.isEmpty == false { CareNote(FuelText.costedAt(fuels.now)) }
                 }
                 if here.isEmpty, fillsHere.isEmpty {
                     Text("Nothing was recorded on this day.").font(TGFont.bodyS).foregroundStyle(Pal.tx2).accessibilityIdentifier("log-day-empty")
@@ -47,7 +49,11 @@ struct LogDayView: View {
                         ForEach(entries(here, fillsHere)) { e in
                             switch e {
                             case .ride(let r): NavigationLink { RideDetailView(ride: r) } label: { RideRow(ride: r) }.buttonStyle(.plain)
-                            case .fill(let f): FillRow(fill: f)
+                            case .fill(let f):
+                                Button { editing = FillUpDraft(f) } label: { FillRow(fill: f) }
+                                    .buttonStyle(.plain)
+                                    .accessibilityHint("Opens this fill-up")
+                                    .accessibilityIdentifier("log-day-fill")
                             }
                         }
                     }
@@ -60,6 +66,7 @@ struct LogDayView: View {
         .background(Pal.bg0)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editing) { FillUpSheet(draft: $0) }
         .task(id: counted.map(\.persistentModelID)) {
             let ids = counted.map(\.persistentModelID), store = context.container
             guard !ids.isEmpty else { return }
@@ -100,7 +107,7 @@ struct LogDayView: View {
     private func totals(_ rides: [Ride], _ fills: [FillUp]) -> some View {
         let km = rides.reduce(0) { $0 + $1.distanceKm }, seconds = rides.reduce(0) { $0 + $1.duration }
         let fuel = rides.map { GaugeFuel.Ride(km: $0.distanceKm, pct: read?.used[$0.persistentModelID]) }
-        let pump = PumpMileage.kmPerLitre(fills.map { .init(date: $0.date, litres: $0.litres, odoKm: $0.odoKm, full: $0.fullTank) })
+        let pump = PumpMileage.kmPerLitre(fills.map(\.pumped))
         let kmpl = GaugeFuel.kmPerLitre(fuel, litresPerPoint: Tank.litres / 100)
         // Until the gauge has been read, nothing: a guess from the distance would change under the rider's eyes.
         let litres = read == nil ? nil : GaugeFuel.litres(fuel, usual: pump, litresPerPoint: Tank.litres / 100)
@@ -110,8 +117,7 @@ struct LogDayView: View {
             MetricTile(label: "Average", value: seconds > 0 ? "\(Int((km * 3600 / seconds).rounded()))" : nil, unit: "km/h")
             MetricTile(label: "Mileage", value: kmpl.map { Fmt.km($0) }, unit: "km/l")
             MetricTile(label: "Fuel", value: litres.map { Fmt.about(Fmt.km($0)) }, unit: "L")
-            MetricTile(label: "Fuel cost", value: fuelPrice > 0 ? litres.map { Fmt.about(Fmt.money($0 * fuelPrice)) } : nil,
-                       detail: fuelPrice > 0 ? nil : "Set a price on the Fuel page")
+            MetricTile(label: "Fuel cost", value: litres.map { Fmt.about(Fmt.money($0 * fuels.now.perLitre)) })
         }
         .accessibilityIdentifier("log-day-totals")
     }
@@ -140,13 +146,19 @@ struct LogDayView: View {
 /// A trip to the pump between the day's rides, slimmer than a ride.
 private struct FillRow: View {
     let fill: FillUp
+
+    private var what: String {
+        let litres = "\(Fmt.km(fill.litres)) L"
+        return (fill.auto ? Fmt.about(litres) : litres) + (fill.fuel == Fuels.e20 ? "" : " \(fill.fuel)") + (fill.fullTank ? ", full tank" : "")
+    }
+
     var body: some View {
         HStack(spacing: Space.s12) {
             Image(systemName: "drop.fill").font(.system(size: 13)).foregroundStyle(Pal.coolant)
-            Text("\(Fmt.km(fill.litres)) L\(fill.fullTank ? ", full tank" : "")").font(TGFont.bodyS).foregroundStyle(Pal.tx1)
+            Text(what).font(TGFont.bodyS).foregroundStyle(Pal.tx1)
             Text(fill.date.formatted(date: .omitted, time: .shortened)).font(TGFont.caption).foregroundStyle(Pal.tx3)
             Spacer(minLength: 0)
-            if fill.cost > 0 { Text(Fmt.money(fill.cost)).font(TGFont.bodyS).foregroundStyle(Pal.tx2).monospacedDigit() }
+            if let cost = fill.costText { Text(cost).font(TGFont.bodyS).foregroundStyle(Pal.tx2).monospacedDigit() }
         }
         .card(padding: Space.s12)
         .accessibilityElement(children: .combine)

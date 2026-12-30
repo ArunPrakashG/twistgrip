@@ -73,7 +73,7 @@ private extension View {
 /// Economy by ride, by speed and by month, and where the fuel went.
 private struct EconomyPage: View {
     @Environment(\.dynamicTypeSize.isAccessibilitySize) private var large
-    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    @Environment(FuelStore.self) private var fuels
     let model: InsightsModel
     let d: Insights
     @State private var pick: Date?
@@ -124,7 +124,7 @@ private struct EconomyPage: View {
         return VStack(alignment: .leading, spacing: Space.s16) {
             if let sweet {
                 Pair2 { Stat(label: "Cheapest speed", value: "\(sweet.fromKmh)–\(sweet.fromKmh + 10)", unit: "km/h") } second: { end in
-                    if fuelPrice > 0 { Stat(label: "Costs", value: "₹\(String(format: "%.2f", fuelPrice / sweet.kmPerLitre))", unit: "/km", end: end) }
+                    Stat(label: "Costs", value: "₹\(String(format: "%.2f", fuels.now.perLitre / sweet.kmPerLitre))", unit: "/km", end: end)
                 }
             } else {
                 VStack(alignment: .leading, spacing: 4) {

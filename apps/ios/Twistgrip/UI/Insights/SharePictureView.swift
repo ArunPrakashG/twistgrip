@@ -11,7 +11,7 @@ struct SharePictureView: View {
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @Environment(\.modelContext) private var context
-    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    @Environment(FuelStore.self) private var fuels
     @State private var whole: Bool
     @State private var facts: PictureFacts?
     @State private var style = PictureStyle.allCases.first { $0.rawValue.lowercased() == LaunchArgs.value("-pictureStyle") } ?? .night
@@ -74,7 +74,7 @@ struct SharePictureView: View {
         .background(Pal.bg0)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: "\(bike.bikes.active?.key ?? "")-\(fuelPrice)") { await read() }
+        .task(id: "\(bike.bikes.active?.key ?? "")-\(fuels.now.perLitre)") { await read() }
         .task(id: wanted) {
             guard let wanted else { return }
             let image = await Task.detached { PictureCard.draw(wanted.figures, wanted.options, wanted.style) }.value
@@ -86,7 +86,7 @@ struct SharePictureView: View {
     /// The distance and the days are there at once; the mileage follows, since the first time it reads every ride.
     private func read() async {
         let store = context.container, recording = recorder.current?.persistentModelID, key = bike.bikes.active?.key
-        let year = year, month = month, price = fuelPrice
+        let year = year, month = month, price = fuels.now.perLitre
         for fuel in [false, true] {
             // Coming back to the page with the mileage known, it stays until it has been read again.
             if !fuel, facts?.fuelRead == true { continue }
@@ -152,7 +152,7 @@ struct SharePictureView: View {
                 if whole { row("Best month", $options.best, has: f.best != nil, "Only one month was ridden") }
                 row("Top speed", $options.top, has: f.topKmh != nil, "No speed was read")
                 row("What fuel cost", $options.fuel, has: f.fuelRs != nil,
-                    fuelPrice <= 0 ? "Set what a litre costs on the Fuel page first" : reading ? "Reading the fuel gauge…" : "Not enough to go on yet")
+                    reading ? "Reading the fuel gauge…" : "Not enough to go on yet")
             }
             .card(padding: Space.s16)
         }

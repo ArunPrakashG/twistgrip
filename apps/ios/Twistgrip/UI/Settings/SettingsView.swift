@@ -26,6 +26,7 @@ struct SettingsView: View {
     @Environment(GroupUploads.self) private var uploads
     @Environment(AppStore.self) private var store
     @Environment(DocumentStore.self) private var documents
+    @Environment(FuelStore.self) private var fuels
     /// The document whose reminder was tapped.
     @State private var openDocument: String?
 
@@ -270,6 +271,7 @@ struct SettingsView: View {
                 try? context.delete(model: Expense.self)
                 try? context.delete(model: AlertEvent.self)
                 try? context.save()
+                fuels.refresh()
                 uploads.kick()
             }
         } message: { Text((bike.bikes.all.count > 1 ? "Every bike's go from this phone for good." : "They go from this phone for good.") + (account.exists ? " Rides your groups have go from there too." : "")) }

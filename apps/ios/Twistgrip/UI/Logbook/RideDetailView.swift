@@ -10,7 +10,7 @@ struct RideDetailView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Environment(GroupUploads.self) private var uploads
-    @AppStorage(Prefs.fuelPrice) private var fuelPrice = 0.0
+    @Environment(FuelStore.self) private var fuels
     @State private var cursor: Double = 0
     @State private var playing = false
     @State private var rate: Double = 60
@@ -24,6 +24,7 @@ struct RideDetailView: View {
             VStack(alignment: .leading, spacing: Space.s16) {
                 header
                 summary
+                if litres != nil, !scooter { CareNote(FuelText.costedAt(fuels.now)) }
                 if samples.contains(where: { $0.lat != nil }) { routeCard }
                 replayControls
                 chart("Speed", unit: "km/h", value: { Double($0.speedKmh) }, color: Pal.volt)
@@ -104,7 +105,7 @@ struct RideDetailView: View {
             MetricTile(label: "Top", value: "\(ride.topSpeedKmh)", unit: "km/h")
             if !scooter {
                 MetricTile(label: "Fuel", value: litres.map { Fmt.about(String(format: "%.2f", $0)) }, unit: "L")
-                MetricTile(label: "Cost", value: (fuelPrice > 0 ? litres : nil).map { Fmt.about(Fmt.money($0 * fuelPrice)) })
+                MetricTile(label: "Cost", value: litres.map { Fmt.about(Fmt.money($0 * fuels.now.perLitre)) })
             }
         }
     }

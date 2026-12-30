@@ -27,6 +27,8 @@ final class BikeModel {
     let upkeep = UpkeepStore()
     private(set) var link: LinkState = .noBike
     private(set) var lastFrameAt: Date?
+    /// The key has gone off, whatever still arrives: the gauge no longer reads true.
+    private(set) var keyOff = false
     private(set) var framesPerSecond: Double = 0
     /// Throttle and brake over the last 10 seconds, newest last, for the cockpit trace.
     private(set) var throttleTrace: [(t: Date, pct: Int, brake: Bool)] = []
@@ -214,6 +216,7 @@ final class BikeModel {
         let now = Date()
         guard FrameDecoder.decode(plain, into: &telemetry, at: now, model: src == .demo ? Models.rtr310 : profile) else { return }
         if source != src { source = src }
+        if src == .bike { readKey(plain, at: now) }
         lastFrameAt = now
         fuel.push(telemetry)
         chargeRule.push(volts: telemetry[Field.batteryV], rpm: telemetry[Field.rpm], nowMs: Int64(now.timeIntervalSince1970 * 1000))
@@ -230,7 +233,35 @@ final class BikeModel {
         for f in telemetryListeners { f(telemetry, now, live) }
     }
 
+    /// The cluster says when the key goes off, then streams on for up to a minute. It is on again once the engine runs, or
+    /// when frames come back after a quiet spell. On a scooter that byte holds the mode.
+    private func readKey(_ plain: [UInt8], at now: Date) {
+        if telemetry[Field.rpm] > 0 || !isLive(at: now) {
+            keyOff = false
+        } else if scooter == nil, plain[0] == Frame.startBike, plain[1] == Frame.idLive, plain[11] == Frame.keyOffEvent {
+            keyOff = true
+        }
+    }
+
     #if DEBUG
+    /// The bike on its stand at the pump, to look at in the simulator: `-previewPump`. The gauge holds 29%, reads nonsense
+    /// after the key goes off, and holds 83% once it's on again. The fill-up is there after some 50 seconds.
+    func previewPump() {
+        link = .connected
+        Task { [weak self] in
+            for s in 0..<600 {
+                guard let self else { return }
+                let off = (23..<27).contains(s)
+                var live = FrameBuilder.live(speedKmh: 0, odoDeciKm: 122_010, fuelPct: s < 23 ? 29 : off ? 5 : 83, topSpeedKmh: 0, throttlePct: 0,
+                                             zeroTo60DeciS: -1, avgKmpl: 34, rpm: 0)
+                if off { live[11] = Frame.keyOffEvent }
+                feed(FrameBuilder.status(gear: 0, engineTempC: 30, batteryV: 12, sideStandDown: true), from: .bike)
+                feed(live, from: .bike)
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
     /// A scooter riding along with this many bars left, to look at in the simulator: `-previewScooter 4`.
     func previewScooter(bars: Int) {
         link = .connected
@@ -260,7 +291,6 @@ enum Prefs {
     static let riderName = "riderName"
     static let backgroundLocation = "backgroundLocation"
     static let firstRunDone = "firstRunDone"
-    static let fuelPrice = "fuelPrice"
     static let sendTime = "sendClusterTime"
     /// Night or Sunlight, named as Android's `CockpitTheme`.
     static let cockpitTheme = "cockpitTheme"

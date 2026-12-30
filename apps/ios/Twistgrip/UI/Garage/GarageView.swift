@@ -11,6 +11,7 @@ struct GarageView: View {
     @AppStorage(Prefs.riderName) private var riderName = ""
     @State private var openHealth = LaunchArgs.has("-openHealth")
     @State private var openAlerts = LaunchArgs.has("-openAlerts")
+    @State private var openFindBike = LaunchArgs.has("-openFindBike")
     @State private var openBikes = LaunchArgs.has("-openBikes") || LaunchArgs.has("-openAddBike")
 
     var body: some View {
@@ -55,6 +56,7 @@ struct GarageView: View {
                         .card()
                     }
                     .buttonStyle(.plain)
+                    FindBikeLink(bike: bike.bikes.active?.key)
                     AlertsLink(bike: bike.bikes.active?.key, now: ctx.date)
                 }
                 .padding(.horizontal, Space.s20)
@@ -72,6 +74,7 @@ struct GarageView: View {
             openHealth = true
         }
         .navigationDestination(isPresented: $openAlerts) { AlertsView() }
+        .navigationDestination(isPresented: $openFindBike) { FindBikeView() }
     }
 
     private func header(_ now: Date, live: Bool) -> some View {

@@ -14,7 +14,7 @@ extension Ride {
     }
 
     func facts(score: Int? = nil) -> RideFacts<PersistentIdentifier> {
-        RideFacts(id: persistentModelID, start: start, km: distanceKm, seconds: duration, topSpeedKmh: topSpeedKmh, shifts: shifts, score: score)
+        RideFacts(id: persistentModelID, start: start, km: distanceKm, seconds: duration, topSpeedKmh: topSpeedKmh, shifts: shifts, score: score, rode: rode)
     }
 }
 

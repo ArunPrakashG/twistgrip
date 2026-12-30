@@ -6,6 +6,8 @@ import Foundation
 struct RideActivityAttributes: ActivityAttributes {
     struct ContentState: Codable, Hashable {
         var start: Date
+        /// How long the bike stood at breaks, which the ride's time leaves out.
+        var stoppedS: Double?
         /// When the bike last sent these values.
         var readAt: Date
         var distanceKm: Double
@@ -17,6 +19,9 @@ struct RideActivityAttributes: ActivityAttributes {
         var demo: Bool
         /// Set once the ride is over.
         var saved: Saved?
+
+        /// What the ride's time is counted from.
+        var clockFrom: Date { start.addingTimeInterval(stoppedS ?? 0) }
     }
 
     struct Saved: Codable, Hashable {

@@ -298,4 +298,6 @@ enum Prefs {
     static let keepScreenOn = "keepScreenOn"
     /// The ride in progress on the lock screen. On by default: it shows no route, place or name.
     static let rideOnLockScreen = "rideOnLockScreen"
+    /// The longest break that stays one ride, in minutes. 0 is never.
+    static let joinStopMin = "joinStopMin"
 }

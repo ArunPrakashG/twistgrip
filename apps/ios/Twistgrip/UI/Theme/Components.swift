@@ -164,6 +164,8 @@ enum Fmt {
         let m = Int(s / 60)
         return m >= 60 ? "\(m / 60) h \(m % 60) min" : "\(m) min"
     }
+    /// For a time that can be shorter than a minute.
+    static func brief(_ s: TimeInterval) -> String { s < 60 ? "under 1 min" : duration(s) }
     static func clock(_ s: TimeInterval) -> String {
         let t = Int(s)
         return t >= 3600 ? String(format: "%d:%02d:%02d", t / 3600, t / 60 % 60, t % 60) : String(format: "%d:%02d", t / 60, t % 60)

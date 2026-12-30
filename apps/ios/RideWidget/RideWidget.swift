@@ -154,10 +154,10 @@ private struct RideValues: View {
             let t = RideTime.short(ride)
             Reading(value: t.value, unit: t.unit, font: Self.figure)
         } else if stale {
-            Reading(value: Fmt.clock(ride.readAt.timeIntervalSince(ride.start)), font: Self.figure)
+            Reading(value: Fmt.clock(ride.readAt.timeIntervalSince(ride.clockFrom)), font: Self.figure)
         } else {
             // iOS runs this clock between updates. It stops by itself when the values are old, before iOS greys them.
-            Text(timerInterval: ride.start...max(ride.start, ride.readAt).addingTimeInterval(RideActivityAttributes.staleAfter), countsDown: false)
+            Text(timerInterval: ride.clockFrom...max(ride.clockFrom, ride.readAt).addingTimeInterval(RideActivityAttributes.staleAfter), countsDown: false)
                 .font(Self.figure).monospacedDigit().foregroundStyle(Pal.tx1)
                 .lineLimit(1).minimumScaleFactor(0.6)
         }
@@ -190,7 +190,7 @@ private struct LinkDot: View {
 /// Hours and minutes, where the seconds would only be old: "1:12", or "26 min" within the first hour.
 private enum RideTime {
     static func short(_ r: RideActivityAttributes.ContentState) -> (value: String, unit: String) {
-        let m = max(0, Int((r.saved?.end ?? r.readAt).timeIntervalSince(r.start) / 60))
+        let m = max(0, Int((r.saved?.end ?? r.readAt).timeIntervalSince(r.clockFrom) / 60))
         return m >= 60 ? (String(format: "%d:%02d", m / 60, m % 60), "") : ("\(m)", "min")
     }
 }

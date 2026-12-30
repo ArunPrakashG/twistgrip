@@ -83,8 +83,7 @@ public struct Insights: Sendable {
     public let rider: RiderMetrics?
 }
 
-/// Android's `insights/InsightMath.kt`, without the breaks within a ride: the iPhone app doesn't join stops into one
-/// ride yet.
+/// Android's `insights/InsightMath.kt`, without its count of the breaks within a ride.
 public enum InsightMath {
     /// At or under this the throttle is shut.
     static let throttleClosedPct = 8
@@ -157,7 +156,9 @@ public enum InsightMath {
         var earliestMin = Int.max
         for (r, _) in rides {
             let c = calendar.dateComponents([.hour, .minute], from: r.start)
-            addByHour(from: r.start, to: r.start.addingTimeInterval(r.seconds), into: &hourS, calendar: calendar)
+            for part in r.rode.isEmpty ? [DateInterval(start: r.start, duration: max(0, r.seconds))] : r.rode {
+                addByHour(from: part.start, to: part.end, into: &hourS, calendar: calendar)
+            }
             let m = (c.hour ?? 0) * 60 + (c.minute ?? 0)
             if m < earliestMin { earliestMin = m; earliest = r.start }
         }

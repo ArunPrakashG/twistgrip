@@ -7,6 +7,9 @@ import TwistgripRides
 struct InsightRide: Sendable, Identifiable {
     let start: Date
     let end: Date
+    /// Without its breaks.
+    let seconds: Double
+    let rode: [DateInterval]
     let km: Double
     let topSpeedKmh: Int
     let shifts: [RideCounts.Shift]?
@@ -18,7 +21,7 @@ struct InsightRide: Sendable, Identifiable {
 
     var id: Date { start }
     var title: String { Ride.title(start) }
-    var facts: RideFacts<Date> { RideFacts(id: start, start: start, km: km, seconds: end.timeIntervalSince(start), topSpeedKmh: topSpeedKmh, shifts: shifts) }
+    var facts: RideFacts<Date> { RideFacts(id: start, start: start, km: km, seconds: seconds, topSpeedKmh: topSpeedKmh, shifts: shifts, rode: rode) }
     var key: String { String(Int(start.timeIntervalSince1970 * 1000)) }
     /// Changes when the ride itself does.
     var stamp: String { "\(Int(end.timeIntervalSince1970)):\(km)" }
@@ -28,7 +31,7 @@ struct InsightRide: Sendable, Identifiable {
         let rides = (try? ModelContext(store).fetch(FetchDescriptor<Ride>(sortBy: [SortDescriptor(\.start)]))) ?? []
         return rides.filter { $0.persistentModelID != recording }.map { r in
             let start = r.start
-            return InsightRide(start: start, end: r.end, km: r.distanceKm, topSpeedKmh: r.topSpeedKmh, shifts: r.shifts,
+            return InsightRide(start: start, end: r.end, seconds: r.duration, rode: r.rode, km: r.distanceKm, topSpeedKmh: r.topSpeedKmh, shifts: r.shifts,
                                gaugeDrop: r.startFuelPct.flatMap { a in r.endFuelPct.map { max(0, a - $0) } }, demo: r.demo, bike: r.bikeKey) {
                 autoreleasepool {
                     (try? ModelContext(store).fetch(FetchDescriptor<Ride>(predicate: #Predicate { $0.start == start })).first)?.insightSamples ?? []

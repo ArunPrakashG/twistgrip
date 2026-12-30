@@ -30,7 +30,8 @@ public struct RideCounts: Sendable {
     /// Speed and revs over the last `shiftWindowMs`, for the revs a shift was made at.
     private var run: [(ms: Int64, kmh: Int, rpm: Int)] = []
 
-    public init() {}
+    /// A ride that carries on after a break starts from what it had.
+    public init(topKmh: Int = 0, shifts: [Shift] = []) { self.topKmh = topKmh; self.shifts = shifts }
 
     /// One decoded frame. Speed and revs count only when `live` says this frame carries them.
     public mutating func push(_ t: Telemetry, live: Bool, atMs: Int64) {

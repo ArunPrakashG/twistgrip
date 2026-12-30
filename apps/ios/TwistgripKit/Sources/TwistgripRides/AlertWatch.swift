@@ -12,6 +12,8 @@ public enum AlertKind: String, CaseIterable, Sendable {
     case service, chainLube = "chain_lube"
     /// About the rider, not the bike, so it is never in the history. From `BreakReminder`.
     case breakReminder = "break_reminder"
+    /// A hard knock and a sudden stop, and what the rider said about it. From `CrashCheck`.
+    case crash
 }
 
 /// The rider's alert choices. Defaults are Android's: every rule on but the break reminder, indicator after 25 s, fuel at 10 %, tyres at 25 psi.

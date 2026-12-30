@@ -23,6 +23,7 @@ struct RootView: View {
     @Environment(AlertCenter.self) private var alerts
     @Environment(DocumentStore.self) private var documents
     @Environment(PlannedRide.self) private var planned
+    @Environment(CrashChecks.self) private var crash
     @Environment(\.scenePhase) private var phase
     /// The record a ride just set, while its screen is open.
     @State private var newRecord: RecordMoment?
@@ -104,6 +105,7 @@ struct RootView: View {
             }
         }
         .onAppear {
+            crash.present()
             if LaunchArgs.has("-openCockpit") { cockpit = true }
             // With `-uiPreview -previewAsReal`: the record the latest ride set, if it set one.
             if LaunchArgs.has("-openNewRecord"), let last = try? context.fetch(FetchDescriptor<Ride>(sortBy: [SortDescriptor(\.start, order: .reverse)])).first(where: { $0 !== recorder.current }) {

@@ -2,6 +2,7 @@ import Foundation
 import Observation
 import TwistgripProtocol
 import TwistgripRides
+import UIKit
 
 /// Where telemetry comes from right now.
 enum Source: Equatable {
@@ -273,6 +274,31 @@ final class BikeModel {
                 feed(live, from: .bike)
                 try? await Task.sleep(for: .seconds(1))
             }
+        }
+    }
+
+    /// The bike ridden for so many seconds, then a hard knock and a stop, to try the crash check in the simulator:
+    /// `-previewKnock 20`. The link drops after 25 s, or after 2 with `-previewDark`; with `-previewRideOn` it rides away instead.
+    func previewKnock(after s: Int, _ knock: @escaping () -> Void) {
+        link = .connected
+        // The simulator would stop the app soon after it is out of sight; a real ride keeps it going.
+        let time = UIApplication.shared.beginBackgroundTask()
+        Task { [weak self] in
+            var metres = 12_201_000.0
+            let on = LaunchArgs.has("-previewRideOn"), end = s * 10 + (LaunchArgs.has("-previewDark") ? 20 : on ? 750 : 250)
+            for n in 0..<end {
+                guard let self else { break }
+                let since = n - s * 10, kmh = since < 0 ? 46 : on && since > 80 ? 32 : 0
+                metres += Double(kmh) / 36
+                feed(FrameBuilder.status(gear: 3, engineTempC: 80, batteryV: 14, sideStandDown: false), from: .bike)
+                feed(FrameBuilder.live(speedKmh: kmh, odoDeciKm: Int(metres / 100), fuelPct: 60, topSpeedKmh: 60, throttlePct: 10,
+                                       zeroTo60DeciS: -1, avgKmpl: 34, rpm: kmh > 0 ? 4_000 : 0), from: .bike)
+                if since == -1 { knock() }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            self?.linkChanged(.searching)
+            try? await Task.sleep(for: .seconds(10))
+            UIApplication.shared.endBackgroundTask(time)
         }
     }
 

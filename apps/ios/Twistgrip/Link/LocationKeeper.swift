@@ -10,8 +10,9 @@ final class LocationKeeper: NSObject, CLLocationManagerDelegate {
     @ObservationIgnored private var session: CLBackgroundActivitySession?
     private(set) var last: CLLocation?
     private(set) var running = false
+    @ObservationIgnored private var fixListeners: [(CLLocation) -> Void] = []
     /// Called for every fix that's kept.
-    @ObservationIgnored var onFix: ((CLLocation) -> Void)?
+    func addFixListener(_ f: @escaping (CLLocation) -> Void) { fixListeners.append(f) }
 
     override init() {
         super.init()
@@ -59,7 +60,7 @@ final class LocationKeeper: NSObject, CLLocationManagerDelegate {
         guard let l = locations.last, l.horizontalAccuracy >= 0, l.horizontalAccuracy < 50 else { return }
         MainActor.assumeIsolated {
             self.last = l
-            self.onFix?(l)
+            for f in self.fixListeners { f(l) }
         }
     }
 

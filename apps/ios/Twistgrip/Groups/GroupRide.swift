@@ -56,7 +56,7 @@ final class GroupRide {
         self.account = account
         self.bike = bike
         self.alerts = alerts
-        location.onFix = { [weak self] l in self?.onFix(l.coordinate.latitude, l.coordinate.longitude) }
+        location.addFixListener { [weak self] l in self?.onFix(l.coordinate.latitude, l.coordinate.longitude) }
         bike.addTelemetryListener { [weak self] t, _, live in
             guard let self, live else { return }
             self.lastKmh = t.value(Field.speedKmh) ?? 0

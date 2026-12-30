@@ -21,6 +21,7 @@ struct TwistgripApp: App {
                 .environment(app.documents)
                 .environment(app.fuels)
                 .environment(app.rain)
+                .environment(app.planned)
                 .modelContainer(app.container)
                 .preferredColorScheme(.dark)
         }
@@ -45,6 +46,7 @@ final class AppServices {
     let documents: DocumentStore
     let fuels: FuelStore
     let rain: RainCheck
+    let planned: PlannedRide
 
     init() {
         let inMemory = LaunchArgs.has("-uiPreview")
@@ -68,6 +70,7 @@ final class AppServices {
         fuels = FuelStore(context: container.mainContext)
         alerts = AlertCenter(context: container.mainContext, bike: bike, recorder: recorder, fuels: fuels)
         rain = RainCheck(context: container.mainContext, bike: bike, recorder: recorder)
+        planned = PlannedRide(bike: bike, recorder: recorder, location: location)
         lockScreen = LockScreenRide(bike: bike, recorder: recorder)
         group = GroupRide(context: container.mainContext, account: account, bike: bike, location: location, alerts: alerts)
         uploads = GroupUploads(context: container.mainContext, account: account, bike: bike, recorder: recorder)

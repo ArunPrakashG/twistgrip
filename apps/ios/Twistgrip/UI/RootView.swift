@@ -11,6 +11,8 @@ struct RootView: View {
     @State private var barHeight: CGFloat = 0
     /// The ride a tap on the lock screen asked for, by its start.
     @State private var rideToOpen: Date?
+    /// Changed to start the Logbook over, because a page with another on top of it isn't told that a file has arrived.
+    @State private var logbook = 0
     @Environment(GroupAccount.self) private var account
     @Environment(GroupRide.self) private var group
     @Environment(GroupUploads.self) private var uploads
@@ -20,6 +22,7 @@ struct RootView: View {
     @Environment(AppStore.self) private var store
     @Environment(AlertCenter.self) private var alerts
     @Environment(DocumentStore.self) private var documents
+    @Environment(PlannedRide.self) private var planned
     @Environment(\.scenePhase) private var phase
     /// The record a ride just set, while its screen is open.
     @State private var newRecord: RecordMoment?
@@ -83,6 +86,14 @@ struct RootView: View {
                 tab = .settings
                 return
             }
+            if url.isFileURL {       // kept too: the Logbook reads it
+                planned.incoming = url
+                cockpit = false
+                newRecord = nil
+                tab = .logbook
+                logbook += 1
+                return
+            }
             guard firstRunDone, let link = RideLink(url) else { return }
             switch link {
             case .cockpit: cockpit = true
@@ -113,7 +124,7 @@ struct RootView: View {
     @ViewBuilder private var content: some View {
         switch tab {
         case .garage: NavigationStack { GarageView() }
-        case .logbook: NavigationStack { LogbookView(rideToOpen: $rideToOpen) }
+        case .logbook: NavigationStack { LogbookView(rideToOpen: $rideToOpen) }.id(logbook)
         case .fuel: NavigationStack { FuelView() }
         case .settings: NavigationStack { SettingsView() }
         }

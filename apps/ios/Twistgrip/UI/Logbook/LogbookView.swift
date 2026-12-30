@@ -18,6 +18,8 @@ struct LogbookView: View {
     @State private var openNewest = LaunchArgs.has("-openFirstRide")
     @State private var openInsights = LaunchArgs.has("-openInsights")
     @State private var openRecords = LaunchArgs.has("-openRecords")
+    @State private var openPlanned = LaunchArgs.has("-openPlanned")
+    @Environment(PlannedRide.self) private var planned
     @State private var openDay = LaunchArgs.has("-openDay")
 
     var body: some View {
@@ -34,6 +36,7 @@ struct LogbookView: View {
                     link("Records", "Your bests", "trophy") { RecordsView() }
                 }
                 calendar(done)
+                plannedRow
                 if done.contains(where: { !$0.demo }) {
                     RegularRoutesSection()
                     LongTripsSection()
@@ -60,6 +63,9 @@ struct LogbookView: View {
         .looksForRoutes()
         .navigationDestination(isPresented: $openInsights) { InsightsView() }
         .navigationDestination(isPresented: $openRecords) { RecordsView() }
+        .navigationDestination(isPresented: $openPlanned) { PlannedRoutesView() }
+        // A route file from another app. Its page reads it.
+        .onChange(of: planned.incoming, initial: true) { _, url in if url != nil { openPlanned = true } }
         .navigationDestination(isPresented: $openDay) { LogDayView(day: rides.first?.start ?? .now) }
         .navigationDestination(isPresented: $openNewest) {
             if let r = rides.first(where: { $0 !== recorder.current && bike.bikes.own($0.bikeKey) }) { RideDetailView(ride: r) }
@@ -67,6 +73,19 @@ struct LogbookView: View {
         .navigationDestination(isPresented: Binding(get: { asked != nil }, set: { if !$0 { rideToOpen = nil } })) {
             if let asked { RideDetailView(ride: asked) }
         }
+    }
+
+    private var plannedRow: some View {
+        Button { openPlanned = true } label: {
+            ListRow(title: "Planned route", detail: planned.following.map { "Following \($0.route.name)" } ?? "Follow a GPX file you made elsewhere",
+                    systemImage: "arrow.triangle.turn.up.right.diamond") {
+                if planned.following != nil { Chip(text: "On", color: Pal.volt) }
+                Image(systemName: "chevron.right").font(.system(size: 13, weight: .semibold)).foregroundStyle(Pal.tx4)
+            }
+            .card(padding: Space.s16)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("open-planned-route")
     }
 
     private var asked: Ride? {

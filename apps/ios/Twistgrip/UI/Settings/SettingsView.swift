@@ -5,6 +5,7 @@ import TwistgripProtocol
 import TwistgripRides
 
 struct SettingsView: View {
+    @Environment(RainCheck.self) private var rain
     @Environment(BikeModel.self) private var bike
     @Environment(LocationKeeper.self) private var location
     @Environment(\.modelContext) private var context
@@ -228,7 +229,7 @@ struct SettingsView: View {
 
                 section("Privacy") {
                     ListRow(title: "No tracking",
-                            detail: "Your solo rides, fill-ups, expenses, alerts and documents stay on this phone. Only a ride you take with a group is sent, to that group.",
+                            detail: "Your solo rides, fill-ups, expenses, alerts and documents stay on this phone. Only a ride you take with a group is sent, to that group.\(rain.on ? " The rain check sends a rough area to a weather service." : "")",
                             systemImage: "hand.raised")
                     divider
                     Link(destination: URL(string: "https://twistgrip.arunprakashg.com/privacy/")!) {

@@ -20,6 +20,8 @@ enum AlertPrefs {
     static let tyreLowPsi = "tyre_low_psi"
     static let walkedAway = "alert_walked_away"
     static let service = "alert_service"
+    static let breaks = "alert_break"
+    static let breakMin = "alert_break_min"
     /// 0 is off. `speedLastKmh` is the last speed it was set to while on.
     static let speedKmh = "speed_alert_kmh"
     static let speedLastKmh = "speed_alert_last_kmh"
@@ -42,6 +44,8 @@ enum AlertPrefs {
         s.tyreLowPsi = d.object(forKey: tyreLowPsi) as? Int ?? s.tyreLowPsi
         s.walkedAway = on(walkedAway)
         s.service = on(service)
+        s.breaks = d.object(forKey: breaks) == nil ? s.breaks : d.bool(forKey: breaks)
+        s.breakMin = d.object(forKey: breakMin) as? Int ?? s.breakMin
         s.speedKmh = d.object(forKey: speedKmh) as? Int ?? s.speedKmh
         return s
     }
@@ -60,6 +64,7 @@ final class AlertCenter {
     let voice = Voice()
     private var speedAlert = SpeedAlert()
     private var clusterLimit = 0
+    private var breaks = BreakReminder()
     private let watch = AlertWatch()
     private let context: ModelContext
     private let bike: BikeModel
@@ -150,6 +155,9 @@ final class AlertCenter {
                 try? context.save()
             }
             readGauge(t, ms)
+            if let minutes = breaks.onFrame(speed: t.value(Field.speedKmh) ?? 0, nowMs: ms, on: settings.breaks, afterMin: settings.breakMin) {
+                notify(BreakReminder.alert(minutes: minutes, atMs: ms))
+            }
             // Kept for the alert settings, which show it beside the speed alert.
             if let limit = t.value(Field.overspeedLimit), limit > 0, limit != clusterLimit {
                 clusterLimit = limit
@@ -263,10 +271,12 @@ struct AlertRule: Identifiable {
     let desc: String
     let cluster: Bool
     let key: String?
+    var onByDefault = true
     var id: String { kind.rawValue }
 
     static let all: [AlertRule] = [
         .init(kind: .walkedAway, name: "Walked away, ignition on", desc: "The link drops with the key on", cluster: false, key: AlertPrefs.walkedAway),
+        .init(kind: .breakReminder, name: "Break reminder", desc: "Riding this long without a stop of 10\u{00A0}min", cluster: false, key: AlertPrefs.breaks, onByDefault: false),
         .init(kind: .indicator, name: "Indicator left on", desc: "Blinking above 15 km/h", cluster: false, key: AlertPrefs.indicator),
         .init(kind: .fuelLow, name: "Low fuel", desc: "Tank below this level, read upright", cluster: false, key: AlertPrefs.fuel),
         .init(kind: .stand, name: "Side stand down", desc: "Still down once the bike is moving", cluster: false, key: AlertPrefs.stand),
@@ -293,6 +303,7 @@ struct AlertRule: Identifiable {
         case .sensor: return "sensor"
         case .service: return "wrench.and.screwdriver"
         case .chainLube: return "drop"
+        case .breakReminder: return "cup.and.saucer"
         default: return "bell"
         }
     }

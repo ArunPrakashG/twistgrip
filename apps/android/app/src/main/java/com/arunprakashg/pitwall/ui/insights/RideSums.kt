@@ -43,6 +43,8 @@ internal class RideSums(
     val econ: Map<Int, Econ>,
     /** The rider scores of each stretch between stops. */
     val rider: List<Scored>,
+    /** What the ride adds to [InsightFigures]. */
+    val figures: FigureSums,
 ) {
     class Upshift(val gear: Int, val speedKmh: Int, val rpm: Int)
     class Econ(val km: Double, val points: Int, val stretches: Int)
@@ -71,6 +73,7 @@ internal class RideSums(
             writeInt(m.hardBrakes); writeDouble(m.km)
             each(s.eco) { score(it) }
         }
+        figures.write(this)
     }
 
     companion object {
@@ -94,6 +97,7 @@ internal class RideSums(
                 rider = each {
                     Scored(RiderMetrics(readInt(), score(), score(), score(), score(), score(), score(), score(), score(), readInt(), readDouble()), each { score() })
                 },
+                figures = FigureSums.read(from),
             )
         }
     }
@@ -104,8 +108,8 @@ internal class RideSums(
  * seen. They stay on this phone and out of its backup: anything missing is worked out again.
  */
 internal object RideSumsStore {
-    /** Bump when [InsightMath.sums] or what it calls changes, so kept sums are worked out again. The rider's scores have [EfficiencyScore.FORMULA] and [RiderMetrics.VERSION]. */
-    private const val VERSION = 3
+    /** Bump when [InsightMath.sums] or what it calls ([FigureSums] too) changes, so kept sums are worked out again. The rider's scores have [EfficiencyScore.FORMULA] and [RiderMetrics.VERSION]. */
+    private const val VERSION = 4
     private const val PART = ".part"
 
     private fun dir(context: Context) = File(context.noBackupFilesDir, "insights")
@@ -134,7 +138,10 @@ internal object RideSumsStore {
         dir(context).listFiles()?.forEach { if (it.name.removeSuffix(PART).toLongOrNull() !in ids) it.delete() }
     }
 
-    fun clear(context: Context) { dir(context).deleteRecursively() }
+    fun clear(context: Context) { dir(context).deleteRecursively(); RoadStore.clear(context) }
+
+    /** A ride was deleted: what was worked out from it goes too, with the roads it was on. */
+    fun rideDeleted(context: Context, id: Long) { File(dir(context), "$id").delete(); RoadStore.clear(context) }
 
     private fun read(file: File, stamp: String): RideSums? = runCatching {
         if (!file.exists()) return null

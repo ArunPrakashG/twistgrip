@@ -36,10 +36,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.Date
-import java.util.Locale
 
 /** Alerts, insights, find my bike and the launch timer, as a rider reaches them from the garage. */
 @OptIn(ExperimentalTestApi::class)
@@ -137,17 +134,19 @@ class RiderToolsFlowTest {
     @Test fun insightsSummariseTheMonth() {
         rule.tab("Insights").performClick()
         rule.onNodeWithTag("insights").assertExists()
-        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Typical upshift at 6,000 rpm")).fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("From 24 upshifts.", substring = true).assertExists()
-        // Each section is one line until it's opened; the revs live inside Shift points now.
-        rule.onNodeWithTag("insight-revs").assertDoesNotExist()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Typical upshift at 6,000 rpm", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        // Each subject is one tile, with the rest on a page of its own.
         rule.onAllNodesWithTag("rev-band").assertCountEquals(0)
-        rule.onNodeWithTag("insight-shifts-open").scrollTap()
+        rule.onNodeWithTag("insight-shifts").scrollTap()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("shifting-page").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("From 24 upshifts").assertExists()
         assertTrue(rule.onAllNodesWithTag("rev-band").fetchSemanticsNodes().isNotEmpty())
-        // The month's fuel cost is on Fuel, not here, and the busiest hour is gone.
+        // The month's fuel cost is on Fuel, not here.
+        rule.onNodeWithContentDescription("Back").scrollTap()
+        rule.waitUntil(5_000) { rule.onAllNodesWithTag("insight-when").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("insight-cost").assertDoesNotExist()
-        rule.onNodeWithContentDescription("Busiest hour 7 AM").assertDoesNotExist()
-        rule.onNodeWithContentDescription("100% of your riding before 10 AM").performScrollTo().assertExists()
+        rule.onNodeWithTag("insight-when").scrollTap()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasContentDescription("Before 10 AM. 100% of your riding")).fetchSemanticsNodes().isNotEmpty() }
     }
 
     @Test fun findMyBikeShowsWhereTheRideEnded() {

@@ -25,6 +25,7 @@ object Cluster {
 
     private const val QUEUE_MAX = 16
     private const val LOG_MAX = 30
+    private val LATEST_ONLY = listOf(ClusterFrames.ID_NAV, ClusterFrames.ID_MUSIC_TITLE, ClusterFrames.ID_MUSIC_ARTIST, ClusterFrames.ID_MUSIC_ALBUM).map { it.toByte() }
 
     private val queue = ArrayDeque<ByteArray>()
     private val _sent = MutableStateFlow<List<Sent>>(emptyList())
@@ -37,6 +38,10 @@ object Cluster {
     /** 5B 4A byte 10. */
     @Volatile var missedCalls = 0
         private set
+
+    /** The phone's signal bars, 0 to 4, and battery, set by [PhoneStatus] and carried by every keep-alive. */
+    @Volatile var phoneSignal = 0
+    @Volatile var phoneBatteryPct = 100
 
     /**
      * False for a model whose outbound frames haven't been captured on that bike ([com.arunprakashg.pitwall.protocol.ModelProfile.clusterFeatures]).
@@ -64,8 +69,8 @@ object Cluster {
 
     private fun enqueue(frame: ByteArray) {
         synchronized(queue) {
-            // Only the latest step matters, and on a slow link repeats must not push a caller out.
-            if (frame[1] == ClusterFrames.ID_NAV.toByte()) queue.removeAll { it[1] == frame[1] }
+            // Only the latest step and song matter, and on a slow link repeats must not push a caller out.
+            if (frame[1] in LATEST_ONLY) queue.removeAll { it[1] == frame[1] }
             if (queue.size >= QUEUE_MAX) queue.removeFirst()   // stale nav or caller frames, newest wins
             queue.addLast(frame.copyOf())
         }
@@ -90,7 +95,7 @@ object Cluster {
     fun statusFrame(now: LocalDateTime = LocalDateTime.now()): ByteArray = ByteArray(Frame.SIZE).also {
         Frame.writePhoneStatus(
             it, now.hour, now.minute, now.second, now.dayOfMonth, now.monthValue, now.year,
-            callStatus, missedCalls, statusLayout,
+            callStatus, missedCalls, statusLayout, phoneSignal, phoneBatteryPct,
         )
     }
 

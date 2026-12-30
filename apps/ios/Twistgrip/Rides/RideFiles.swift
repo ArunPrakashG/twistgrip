@@ -15,12 +15,14 @@ enum RideRows {
         return (ride.title, Int64((start * 1000).rounded()), RideExport.baseName(start: ride.start), rows)
     }
 
-    /// Writes the text to a file named for the ride, ready for the share sheet.
-    static func file(_ name: String, _ text: String) throws -> SentTransferredFile {
+    /// Writes a file named for what it holds, ready for the share sheet.
+    static func file(_ name: String, _ text: String) throws -> SentTransferredFile { try file(name, Data(text.utf8)) }
+
+    static func file(_ name: String, _ data: Data) throws -> SentTransferredFile {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("exports", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let url = dir.appendingPathComponent(name)
-        try Data(text.utf8).write(to: url, options: .atomic)
+        try data.write(to: url, options: .atomic)
         return SentTransferredFile(url)
     }
 }

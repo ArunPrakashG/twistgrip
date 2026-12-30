@@ -2,7 +2,7 @@ package com.arunprakashg.pitwall.flows
 
 import android.content.Context
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -17,7 +17,6 @@ import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.ui.MainActivity
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -71,14 +70,11 @@ class InsightsMonthFlowTest {
         rule.tab("Insights").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("score-delta").fetchSemanticsNodes().isNotEmpty() }
         val month = SimpleDateFormat("MMMM", Locale.UK).format(lastMonth.time)
-        rule.onNode(hasTestTag("score-delta") and hasAnyDescendant(hasText("↓", substring = true) and hasText("since $month", substring = true))).performScrollTo().assertExists()
-        // Anticipation fell the furthest, so it leads what moved it, folded with every score under one line.
+        rule.onNode(hasTestTag("score-delta") and hasText("▼", substring = true) and hasContentDescription("since $month", substring = true)).performScrollTo().assertExists()
+        // Anticipation is the one thing to work on.
+        rule.onNode(hasTestTag("score-work-on") and hasContentDescription("Work on Anticipation", substring = true)).performScrollTo().assertExists()
+        // Behind the bars, every part against last month.
         rule.onNodeWithTag("score-all").performScrollTo().performClick()
-        val moved = rule.onAllNodesWithTag("score-moved").fetchSemanticsNodes()
-        assert(moved.isNotEmpty())
-        rule.onNode(hasTestTag("score-moved") and hasText("−100") and hasText("Anticipation")).performScrollTo().assertExists()
-        // It is also the one thing to work on.
-        rule.onNode(hasTestTag("score-work-on") and hasAnyDescendant(hasText("ANTICIPATION", substring = true))).performScrollTo().assertExists()
-        assertEquals(1, rule.onAllNodes(hasTestTag("score-work-on")).fetchSemanticsNodes().size)
+        rule.onNode(hasTestTag("score-anticipation") and hasText("−100") and hasContentDescription("Anticipation 0 out of 100, down 100 since $month")).performScrollTo().assertExists()
     }
 }

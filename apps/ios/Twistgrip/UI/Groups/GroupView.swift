@@ -27,6 +27,7 @@ struct GroupView: View {
     @State private var confirm: Confirm?
     @State private var share: Shared?
     @State private var qr: Shared?
+    @State private var code: Shared?
     @State private var live = false
 
     private struct Shared: Identifiable { let id: String }
@@ -49,6 +50,7 @@ struct GroupView: View {
         .onChange(of: pick) { _, item in if let item { setPicture(item) } }
         .sheet(item: $share) { ShareSheet(text: $0.id).presentationDetents([.medium, .large]) }
         .sheet(item: $qr) { InviteQR(title: group?.title ?? "", link: $0.id) }
+        .sheet(item: $code) { InviteCode(title: group?.title ?? "", code: $0.id) }
         .confirmationDialog(confirm?.title ?? "", isPresented: Binding(get: { confirm != nil }, set: { if !$0 { confirm = nil } }),
                             titleVisibility: .visible, presenting: confirm) { c in
             Button(c.button, role: .destructive) { act(c.work) }
@@ -146,10 +148,12 @@ struct GroupView: View {
                 Button("QR code") { act(reload: false) { qr = Shared(id: try await account.api.newLink(id)) } }
             }
             .buttonStyle(SecondaryButtonStyle()).disabled(busy)
+            Button("Get a code to read out") { act(reload: false) { code = Shared(id: try await account.api.newCode(id)) } }
+                .buttonStyle(SecondaryButtonStyle()).disabled(busy)
             HStack(alignment: .firstTextBaseline) {
-                Text("Each one works for 30 days.").foregroundStyle(Pal.tx3)
+                Text("Links and QR codes work for 30 days, a short code for 24 hours.").foregroundStyle(Pal.tx3)
                 Spacer()
-                Button("Turn off old links") { act("Old links no longer work", reload: false) { try await account.api.turnOffLinks(id) } }.foregroundStyle(Pal.volt)
+                Button("Turn off old invites") { act("Old links and codes no longer work", reload: false) { try await account.api.turnOffLinks(id) } }.foregroundStyle(Pal.volt)
                     .frame(minHeight: 44)
             }
             .font(TGFont.archivo(13))

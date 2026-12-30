@@ -15,6 +15,7 @@ struct RideDetailView: View {
     @State private var playing = false
     @State private var rate: Double = 60
     @State private var confirmDelete = false
+    @State private var picture = false
     @State private var samples: [RideSample] = []
     /// Burned on this ride by the gauge, once it has dropped by at least a point.
     @State private var litres: Double?
@@ -44,6 +45,7 @@ struct RideDetailView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Button { picture = true } label: { Label("Picture of the ride", systemImage: "photo") }
                     if samples.contains(where: { $0.lat != nil && $0.lon != nil }) {
                         ShareLink(item: RideGPX(ride: ride, samples: samples), preview: SharePreview("Route (GPX)")) {
                             Label("Export GPX", systemImage: "map")
@@ -55,11 +57,13 @@ struct RideDetailView: View {
                 } label: {
                     Image(systemName: "square.and.arrow.up").foregroundStyle(Pal.tx1)
                 }
-                .accessibilityLabel("Export ride")
+                .accessibilityLabel("Share or export ride")
                 .disabled(samples.isEmpty)
             }
         }
         .onAppear {
+            // Screenshot runs open the picture straight away.
+            if samples.isEmpty, LaunchArgs.has("-openRidePicture") { picture = true }
             samples = ride.sortedSamples
             litres = ride.fuelUsedPct(samples).flatMap { $0 > 0 ? Tank.litres * Double($0) / 100 : nil }
             // Debug check of the export without the share sheet: both files go to the app's Documents.
@@ -69,6 +73,7 @@ struct RideDetailView: View {
                 try? Data(csv.make().utf8).write(to: docs.appendingPathComponent(csv.name))
             }
         }
+        .navigationDestination(isPresented: $picture) { ShareRideView(ride: ride) }
         .task(id: playing) { await play() }
         .confirmationDialog("Delete this ride?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete ride", role: .destructive) {

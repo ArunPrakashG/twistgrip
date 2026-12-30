@@ -76,6 +76,7 @@ struct RecordDetailView: View {
                 .card()
                 if let ride = record.best.rideID.flatMap({ rides[$0] }) {
                     NavigationLink("See this ride") { RideDetailView(ride: ride) }.buttonStyle(PrimaryButtonStyle())
+                    NavigationLink("Share a picture of it") { ShareRideView(ride: ride) }.buttonStyle(SecondaryButtonStyle())
                 }
                 VStack(alignment: .leading, spacing: Space.s8) {
                     Text(record.climb.count == 1 ? "Set once" : "Every time you set it").labelStyle()

@@ -53,7 +53,7 @@ struct SharePictureView: View {
                 .accessibilityIdentifier("month-or-year")
                 if let f = figures {
                     preview(f)
-                    styles
+                    PictureStyles(style: $style)
                     onTheCard(f)
                     share(f)
                     Text("No route, place or time of day is on it, so it doesn't show where you live or when you're out. The \(whole ? "calendars show" : "calendar shows") which days were ridden.")
@@ -110,36 +110,8 @@ struct SharePictureView: View {
     private func preview(_ f: PictureFigures) -> some View {
         // What VoiceOver says in place of the picture.
         let spoken = ([f.covers].compactMap { $0 } + RidePicture.tiles(f, options).map { "\($0.label.lowercased()) \($0.value)" }).joined(separator: ", ")
-        return ZStack {
-            Pal.bg1
-            if let drawn, drawn.of.figures == f { Image(uiImage: drawn.image).resizable().interpolation(.high) }
-        }
-        .aspectRatio(PictureCard.size, contentMode: .fit)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Pal.hairline))
-        .frame(maxWidth: 300)
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Picture preview, \(style.rawValue): \(RidePicture.distance(f.km)) km, \(spoken)")
-        .accessibilityAddTraits(.isImage)
-        .accessibilityIdentifier("picture")
-    }
-
-    private var styles: some View {
-        SideBySide(spacing: Space.s8) {
-            ForEach(PictureStyle.allCases, id: \.self) { s in
-                Button { style = s } label: {
-                    Text(s.rawValue).font(TGFont.bodyS).lineLimit(1).minimumScaleFactor(0.8)
-                        .foregroundStyle(s == style ? Pal.inkOnFill : Pal.tx1)
-                        .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(s == style ? Pal.volt : Pal.bg2, in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(s == style ? .isSelected : [])
-                .accessibilityIdentifier("picture-\(s.rawValue.lowercased())")
-            }
-        }
+        return PicturePreview(image: drawn.flatMap { $0.of.figures == f ? $0.image : nil },
+                              spoken: "\(style.rawValue): \(RidePicture.distance(f.km)) km, \(spoken)")
     }
 
     private func onTheCard(_ f: PictureFigures) -> some View {
@@ -159,23 +131,12 @@ struct SharePictureView: View {
     }
 
     private func row(_ title: String, _ on: Binding<Bool>, has: Bool, _ missing: String) -> some View {
-        Toggle(isOn: Binding(get: { has && on.wrappedValue }, set: { on.wrappedValue = $0 })) {
-            ListRow(title: title, detail: has ? nil : missing)
-        }
-        .tint(Pal.volt)
-        .disabled(!has)
+        PictureSwitch(title: title, detail: has ? nil : missing, on: on, has: has)
     }
 
-    @ViewBuilder private func share(_ f: PictureFigures) -> some View {
+    private func share(_ f: PictureFigures) -> some View {
         // Only ever the picture on show: while a change is being drawn there is nothing to share.
-        let ready = drawn.flatMap { $0.of == Wanted(figures: f, options: options, style: style) ? $0.image : nil }
-        if let ready {
-            ShareLink(item: PictureFile(name: f.month.map { "\(f.year)-\($0 < 10 ? "0" : "")\($0)" } ?? String(f.year), image: ready),
-                      preview: SharePreview(f.name, image: Image(uiImage: ready))) { Text("Share") }
-                .buttonStyle(PrimaryButtonStyle())
-                .accessibilityIdentifier("picture-share")
-        } else {
-            Button("Share") {}.buttonStyle(PrimaryButtonStyle()).disabled(true)
-        }
+        PictureShare(name: f.month.map { "\(f.year)-\($0 < 10 ? "0" : "")\($0)" } ?? String(f.year), title: f.name,
+                     image: drawn.flatMap { $0.of == Wanted(figures: f, options: options, style: style) ? $0.image : nil })
     }
 }

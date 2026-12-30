@@ -29,6 +29,7 @@ struct SettingsView: View {
     @Environment(FuelStore.self) private var fuels
     /// The document whose reminder was tapped.
     @State private var openDocument: String?
+    @State private var openReport = LaunchArgs.has("-openReport") || LaunchArgs.has("-openReportReady")
 
     var body: some View {
         @Bindable var bike = bike
@@ -85,6 +86,18 @@ struct SettingsView: View {
                 }
 
                 DocumentsSection()
+
+                if bike.bikes.active != nil {
+                    section("History") {
+                        Button { openReport = true } label: {
+                            ListRow(title: "History report", detail: "A PDF for a buyer or a workshop", systemImage: "doc.richtext") {
+                                Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("open-report")
+                    }
+                }
 
                 section("Cluster") {
                     VStack(alignment: .leading, spacing: Space.s8) {
@@ -237,6 +250,7 @@ struct SettingsView: View {
             Button("Save") { if let b = bike.bikes.active { bike.bikes.rename(b, newName) } }
         }
         .navigationDestination(isPresented: $groups) { GroupsView() }
+        .navigationDestination(isPresented: $openReport) { HistoryReportView() }
         .navigationDestination(item: $openDocument) { DocumentView(id: $0) }
         .onChange(of: documents.toOpen, initial: true) { _, id in
             guard let id else { return }

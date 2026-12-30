@@ -107,7 +107,7 @@ class RidePeaksFlowTest {
 
         rule.tab("Insights").performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("insight-score").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNode(hasContentDescription("Typical upshift at 8,200 rpm")).performScrollTo().assertExists()
+        rule.onNode(hasContentDescription("Typical upshift at 8,200 rpm", substring = true)).performScrollTo().assertExists()
 
         rule.tab("Logbook").performClick()
         rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row"))

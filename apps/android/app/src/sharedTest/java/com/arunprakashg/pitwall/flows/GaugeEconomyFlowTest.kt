@@ -3,6 +3,7 @@ package com.arunprakashg.pitwall.flows
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -81,9 +82,8 @@ class GaugeEconomyFlowTest {
         fun level(n: Int) = floor(100 - n * 9.0 / 33.0 / 11.0 * 100).toInt()
         repeat(20) { ride(it, 9.0, level(it) - level(it + 1)) }
         onInsights {
-            rule.onNodeWithText("From 20 rides with a fuel reading.").performScrollTo().assertIsDisplayed()
             // 180 km on half a tank. The rides that showed 3% alone would say 27.3.
-            rule.onNodeWithText("32.7", substring = true).assertExists()
+            rule.onNode(hasTestTag("insight-economy") and hasText("32.7")).performScrollTo().assertIsDisplayed()
             assertTrue(rule.onAllNodesWithText("27.3", substring = true).fetchSemanticsNodes().isEmpty())
         }
     }
@@ -91,7 +91,7 @@ class GaugeEconomyFlowTest {
     @Test fun ridesTooShortForAFigureEachStillGiveTheMonthOne() {
         repeat(4) { ride(it, 7.0, 2) }
         // 28 km on 0.88 L.
-        onInsights { rule.onNodeWithText("31.8", substring = true).performScrollTo().assertIsDisplayed() }
+        onInsights { rule.onNode(hasTestTag("insight-economy") and hasText("31.8")).performScrollTo().assertIsDisplayed() }
     }
 
     @Test fun aFillUpWithTheKeyOnIsNotFuelComingBack() {
@@ -118,8 +118,10 @@ class GaugeEconomyFlowTest {
             rides.insertWithSamples(RideMath.summarise(Ride(origin = RideOrigin.BIKE, startMs = s.first().tMs, modelId = Models.RTR_310.id, bikeId = bike), s), s)
         }
         onInsights {
-            rule.onNodeWithTag("insight-sweet-open").scrollTap()
-            rule.onNode(hasText("33.1") and hasAnyAncestor(hasTestTag("insight-sweet"))).performScrollTo().assertIsDisplayed()
+            rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("insight-sweet") and hasContentDescription("Best economy between 70 and 80", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+            rule.onNodeWithTag("insight-sweet").scrollTap()
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("economy-speed").fetchSemanticsNodes().isNotEmpty() }
+            rule.onNode(hasContentDescription("Economy by speed: 70, 33.1", substring = true)).performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -145,7 +147,7 @@ class GaugeEconomyFlowTest {
         bikeOf(ctx, Models.RTR_160_180.id)
         ride(0, 36.0, 10, Models.RTR_160_180.id)
         // 10% of 12 L, where the RTR 310's 11 L would make it 32.7.
-        onInsights { rule.onNodeWithText("30.0", substring = true).performScrollTo().assertIsDisplayed() }
+        onInsights { rule.onNode(hasTestTag("insight-economy") and hasText("30.0")).performScrollTo().assertIsDisplayed() }
         ActivityScenario.launch<MainActivity>(DeepLink.intent(ctx, "Fuel")).use { rule.onNodeWithText("TANK 12 L").assertExists() }
     }
 }

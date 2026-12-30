@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
@@ -151,7 +152,7 @@ class DemoStaysOutFlowTest {
         ActivityScenario.launch(MainActivity::class.java).use {
             rule.tab("Insights").performClick()
             rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-economy").fetchSemanticsNodes().isNotEmpty() }
-            rule.onNodeWithText("From 1 ride with a fuel reading.").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithText("Worked out on your phone from 1 ride of bike data.").performScrollTo().assertIsDisplayed()
         }
     }
 
@@ -216,7 +217,7 @@ class DemoStaysOutFlowTest {
         repeat(3) { ride(RideOrigin.DEMO, 10 + it * 30) }
         fun insights(then: () -> Unit) = ActivityScenario.launch(MainActivity::class.java).use {
             rule.tab("Insights").performClick()
-            rule.waitUntil(15_000) { rule.onAllNodesWithTag("insight-sweet-open").fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(15_000) { rule.onAllNodes(hasTestTag("insight-sweet") and hasContentDescription("Best economy between", substring = true)).fetchSemanticsNodes().isNotEmpty() }
             then()
         }
         insights { assertEquals(0, settings.sweetKmh) }

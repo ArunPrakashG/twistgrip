@@ -38,7 +38,7 @@ enum DemoMonths {
         var v = 0.0, gear = 1, metres = 0.0, used = 0.0, warmth = 58.0, wait = 0.0, target = 52.0, hold = 40.0, slowing = false, rolled = 0.0
         let fuel = 78.0 - dice.roll(0...30), hills = dice.roll(25...70)
         let ride = Ride(start: start, demo: false, startOdoDeciKm: 122_000, startFuelPct: Int(fuel))
-        var shifts: [RideCounts.Shift] = [], top = 0
+        var shifts: [RideCounts.Shift] = [], samples: [RideSample] = [], top = 0
         context.insert(ride)
         for t in 0..<Int(minutes * 60) {
             var throttle = 0.0, braked = false
@@ -77,9 +77,9 @@ enum DemoMonths {
             s.odoKm = 12_200 + metres / 1_000
             s.altM = 900 + hills * (1 - cos(metres / 2_100)) + 6 * sin(metres / 400)
             s.engineTempRaw = Int(warmth)
-            s.ride = ride
-            context.insert(s)
+            samples.append(s)
         }
+        ride.samples = samples // in one go: one at a time gets slower with every sample
         ride.end = start.addingTimeInterval(minutes * 60)
         ride.distanceKm = metres / 1_000
         ride.topSpeedKmh = top

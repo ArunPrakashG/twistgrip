@@ -98,7 +98,7 @@ struct GroupsView: View {
         }
         if let groups {
             if groups.isEmpty {
-                if invite == nil { GroupNote("No groups yet. Start one, or join with a link someone sent you.") }
+                if invite == nil { GroupNote("No groups yet. Start one, or join with a link or code from someone in it.") }
             } else {
                 GroupSection(title: "Your groups") {
                     ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
@@ -127,14 +127,14 @@ struct GroupsView: View {
                 Button("New group") { form = .new }.buttonStyle(SecondaryButtonStyle())
             }
             if form == .join {
-                GroupField(hint: "Paste the link", text: $link, max: 300, id: "join-link")
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                GroupField(hint: "Paste a link or type a code", text: $link, max: 300, id: "join-link")
+                    .textInputAutocapitalization(.characters).autocorrectionDisabled()
                 formButtons("Join", ready: !inviteCode(link).isEmpty) {
                     open = try await account.api.join(inviteCode(link)).id
                     link = ""
                 }
             } else {
-                Button("Join with a link") { form = .join }.buttonStyle(SecondaryButtonStyle())
+                Button("Join with a link or code") { form = .join }.buttonStyle(SecondaryButtonStyle())
             }
         }
         if form == .rename {

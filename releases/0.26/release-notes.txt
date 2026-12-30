@@ -1,0 +1,6 @@
+<en-US>
+• Your phone's real battery level and mobile signal on the bike's display. Until now the icons always looked full.
+• Experimental: with Now playing on, the song and artist stay on the bike's display for about 5 seconds at each change, long enough to read. Calls come first.
+
+Tested on an Apache RTR 310.
+</en-US>

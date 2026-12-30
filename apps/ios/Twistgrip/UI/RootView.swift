@@ -18,6 +18,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(RecordMoments.self) private var records
     @Environment(AppStore.self) private var store
+    @Environment(AlertCenter.self) private var alerts
     @Environment(DocumentStore.self) private var documents
     @Environment(\.scenePhase) private var phase
     /// The record a ride just set, while its screen is open.
@@ -52,6 +53,13 @@ struct RootView: View {
             }
         }
         .onChange(of: records.pending?.id) { showRecord() }
+        // The Garage opens the page itself, and clears it.
+        .onChange(of: alerts.openHealth, initial: true) { _, open in
+            guard open, firstRunDone else { return }
+            cockpit = false
+            newRecord = nil
+            tab = .garage
+        }
         // Settings opens the document itself, and clears it.
         .onChange(of: documents.toOpen, initial: true) { _, id in
             guard id != nil, firstRunDone else { return }

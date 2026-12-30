@@ -1,7 +1,9 @@
-//! Groups: joined by share link only, no chat. What a group holds is only what its members rode together. Every read goes
+//! Groups: joined by share link or short code only, no chat. What a group holds is only what its members rode together. Every read goes
 //! through [`role_in`], so there's one place that decides who can see a group.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use axum::Json;
 use axum::body::Bytes;
@@ -14,7 +16,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::auth::Auth;
-use crate::crypto::{new_token, sha256};
+use crate::crypto::{self, new_token, sha256};
 use crate::error::{ApiError, ApiResult};
 use crate::{AppState, blob, score, sync};
 
@@ -22,6 +24,9 @@ const MAX_MEMBERS: i64 = 200;
 const MAX_GROUPS_PER_USER: i64 = 50;
 const REPORTS_PER_DAY: i64 = 20;
 const LINK_DAYS: i32 = 30;
+/// A code is read out on the spot, so it lives a day, not a month.
+const CODE_HOURS: i32 = 24;
+const WRONG_CODES_PER_HOUR: u32 = 20;
 pub const MAX_AVATAR_BYTES: usize = 256 * 1024;
 /// The ends of a shared route, hidden from others in case the ride starts or ends at home.
 const ROUTE_TRIM_M: f64 = 1_000.0;
@@ -332,7 +337,7 @@ async fn add_member(s: &AppState, group: Uuid, user: Uuid) -> ApiResult<()> {
     Ok(())
 }
 
-/// A share link: the only way into a group.
+/// A share link: one of the two ways into a group.
 pub async fn new_link(State(s): State<AppState>, auth: Auth, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
     manager_of(&s.db, id, auth.user).await?;
     let token = new_token();
@@ -346,31 +351,91 @@ pub async fn new_link(State(s): State<AppState>, auth: Auth, Path(id): Path<Uuid
     Ok(Json(json!({"token": token, "url": format!("https://twistgrip.arunprakashg.com/join/#{token}"), "days": LINK_DAYS})))
 }
 
+/// A short code to read out, such as K7M-42Q. It's kept with the links, so whatever turns those off turns it off too.
+pub async fn new_code(State(s): State<AppState>, auth: Auth, Path(id): Path<Uuid>) -> ApiResult<Json<Value>> {
+    manager_of(&s.db, id, auth.user).await?;
+    // Another group can already hold the same code, very rarely.
+    for _ in 0..5 {
+        let code = crypto::new_code();
+        let made = sqlx::query(
+            "INSERT INTO group_links (token_hash, group_id, created_by, expires_at) VALUES ($1, $2, $3, now() + make_interval(hours => $4))
+             ON CONFLICT DO NOTHING",
+        )
+        .bind(s.crypto.code_hash(&code))
+        .bind(id)
+        .bind(auth.user)
+        .bind(CODE_HOURS)
+        .execute(&s.db)
+        .await?;
+        if made.rows_affected() == 1 {
+            return Ok(Json(json!({"code": format!("{}-{}", &code[..3], &code[3..]), "hours": CODE_HOURS})));
+        }
+    }
+    Err(ApiError::busy())
+}
+
+/// Wrong codes each rider has tried this hour. In memory: a restart forgives them, which does no harm.
+#[derive(Default)]
+pub struct CodeTries(Mutex<(Option<Instant>, HashMap<Uuid, u32>)>);
+
+impl CodeTries {
+    /// Counts a try before it's looked up, so many sent at once can't slip past the limit.
+    fn take(&self, user: Uuid) -> ApiResult<()> {
+        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if g.0.is_none_or(|at| at.elapsed() >= Duration::from_secs(3600)) {
+            *g = (Some(Instant::now()), HashMap::new());
+        }
+        let n = g.1.entry(user).or_default();
+        if *n >= WRONG_CODES_PER_HOUR {
+            return Err(ApiError::too_many_tries());
+        }
+        *n += 1;
+        Ok(())
+    }
+
+    /// The code was right, so it doesn't count.
+    fn give_back(&self, user: Uuid) {
+        let mut g = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(n) = g.1.get_mut(&user) {
+            *n = n.saturating_sub(1);
+        }
+    }
+}
+
 pub async fn revoke_links(State(s): State<AppState>, auth: Auth, Path(id): Path<Uuid>) -> ApiResult<StatusCode> {
     manager_of(&s.db, id, auth.user).await?;
     sqlx::query("UPDATE group_links SET revoked = true WHERE group_id = $1").bind(id).execute(&s.db).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
-async fn link_group(s: &AppState, token: &str) -> ApiResult<(Uuid, String, String, i64)> {
+/// The group a link's token or a typed code leads to.
+async fn link_group(s: &AppState, user: Uuid, token: &str) -> ApiResult<(Uuid, String, String, i64)> {
+    let Some(code) = crypto::typed_code(token) else { return group_by_hash(s, sha256(token.as_bytes())).await };
+    s.code_tries.take(user)?;
+    let found = group_by_hash(s, s.crypto.code_hash(&code)).await?;
+    s.code_tries.give_back(user);
+    Ok(found)
+}
+
+async fn group_by_hash(s: &AppState, hash: Vec<u8>) -> ApiResult<(Uuid, String, String, i64)> {
     let row: Option<(Uuid, String, String, i64)> = sqlx::query_as(
         "SELECT g.id, g.title, g.description, (SELECT count(*) FROM group_members m WHERE m.group_id = g.id)
          FROM group_links l JOIN groups g ON g.id = l.group_id
          WHERE l.token_hash = $1 AND NOT l.revoked AND l.expires_at > now() AND g.removed_at IS NULL",
     )
-    .bind(sha256(token.as_bytes()))
+    .bind(hash)
     .fetch_optional(&s.db)
     .await?;
     row.ok_or_else(ApiError::not_found)
 }
 
-pub async fn preview_link(State(s): State<AppState>, _auth: Auth, Path(token): Path<String>) -> ApiResult<Json<Value>> {
-    let (id, title, description, members) = link_group(&s, &token).await?;
+pub async fn preview_link(State(s): State<AppState>, auth: Auth, Path(token): Path<String>) -> ApiResult<Json<Value>> {
+    let (id, title, description, members) = link_group(&s, auth.user, &token).await?;
     Ok(Json(json!({"group": id, "title": title, "description": description, "member_count": members})))
 }
 
 pub async fn join_link(State(s): State<AppState>, auth: Auth, Path(token): Path<String>) -> ApiResult<Json<Value>> {
-    let (id, ..) = link_group(&s, &token).await?;
+    let (id, ..) = link_group(&s, auth.user, &token).await?;
     add_member(&s, id, auth.user).await?;
     Ok(Json(detail(&s, id, auth.user).await?))
 }

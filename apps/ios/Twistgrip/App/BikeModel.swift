@@ -23,6 +23,8 @@ final class BikeModel {
     private var chargeRule = ChargeRule()
     private(set) var source: Source = .none
     private var tyreMemory = TyreMemory()
+    /// The active bike's chain, service and odometer.
+    let upkeep = UpkeepStore()
     private(set) var link: LinkState = .noBike
     private(set) var lastFrameAt: Date?
     private(set) var framesPerSecond: Double = 0
@@ -156,6 +158,7 @@ final class BikeModel {
 
     func forgetBike() {
         if source == .bike { endSource() }
+        upkeep.saveOdo()
         if link == .connected {         // let go on purpose: not a link lost, so no walk-away alert
             bikes.wentOff()
             link = bikes.nextAfterForgetting == nil ? .noBike : .waiting
@@ -175,6 +178,7 @@ final class BikeModel {
     private func follow() {
         if let m = bikes.active?.model { profile = m }
         tyreMemory = TyreMemory()
+        upkeep.reload()
         EngineTemp.load()
         tellLink()
     }
@@ -195,6 +199,7 @@ final class BikeModel {
     private func linkChanged(_ s: LinkState) {
         if link == .connected, s != .connected {
             onLinkLost?()
+            upkeep.saveOdo()
             bikes.wentOff()
         }
         link = s
@@ -213,6 +218,7 @@ final class BikeModel {
         fuel.push(telemetry)
         chargeRule.push(volts: telemetry[Field.batteryV], rpm: telemetry[Field.rpm], nowMs: Int64(now.timeIntervalSince1970 * 1000))
         if src == .bike, plain[1] == Frame.idTPMS { tyreMemory.take(telemetry, at: now) }
+        if src == .bike, let odo = telemetry.odoKm { upkeep.read(odo, at: now) }
         let live = plain[1] == Frame.idLive
         frameTimes.append(now)
         frameTimes.removeAll { now.timeIntervalSince($0) > 2 }

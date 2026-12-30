@@ -253,7 +253,7 @@ private enum Rule {
 // MARK: - Trends
 
 /// The tiles that show a trend, and what their months count.
-public enum TrendTile: CaseIterable, Sendable {
+public enum TrendTile: String, CaseIterable, Codable, Sendable {
     /// km/l over the month's rides with a gauge reading.
     case economy
     /// The middle of the 10 km/h band that returned the most.

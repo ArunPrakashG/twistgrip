@@ -47,12 +47,17 @@ public struct Insights: Sendable {
     public let upshifts: [Int: Int]
     public let upshiftRpm: Int?
     public let upshiftCount: Int
+    /// The speed and revs of each upshift the bike's frames showed.
+    public let shiftPoints: [RideCounts.Shift]
     /// Of the speed shed, the share lost on the engine: throttle shut, in gear, no brake.
     public let enginePct: Int?
     /// And the share lost with the brake on. What is left went to wind, hills and coasting.
     public let brakePct: Int?
     /// All the speed shed, in km/h: what the two shares are of.
     public let speedLostKmh: Int
+    /// Times the brake went on. A tap within the second of another isn't told apart from it.
+    public let presses: Int
+    public let pressesPer10Km: Double?
     public let revBands: [RevBand]
     public let before10Pct: Int?
     public let earliestStart: Date?
@@ -155,17 +160,23 @@ public enum InsightMath {
         let riding = rides.reduce(0) { $0 + $1.facts.seconds }
         let byHour = hourS.reduce(0, +)
         let lost = brakeLoss + engineLoss + otherLoss
+        let km = rides.reduce(0) { $0 + $1.facts.km }
+        let presses = parts.reduce(0) { n, p in n + p.list.indices.filter { p.list[$0].brake == true && ($0 == 0 || p.list[$0 - 1].brake != true) }.count }
+        let braked = parts.contains { $0.list.contains { $0.brake != nil } }
 
         return Insights(
             rides: rides.count,
-            km: rides.reduce(0) { $0 + $1.facts.km },
+            km: km,
             ridingS: riding,
             upshifts: shiftRpms.mapValues(median),
             upshiftRpm: all.isEmpty ? nil : median(all),
             upshiftCount: all.count,
+            shiftPoints: rides.flatMap { ($0.facts.shifts ?? []).filter { $0.rpm > 0 } },
             enginePct: lost > 0 ? Int((Double(engineLoss) * 100 / Double(lost)).rounded()) : nil,
             brakePct: lost > 0 ? Int((Double(brakeLoss) * 100 / Double(lost)).rounded()) : nil,
             speedLostKmh: lost,
+            presses: presses,
+            pressesPer10Km: km >= 1 && braked ? Double(presses) * 10 / km : nil,
             revBands: totalBand == 0 ? [] : bands.enumerated().map { i, b in
                 RevBand(label: b.0, seconds: bandS[i], pct: Int((Double(bandS[i]) * 100 / Double(totalBand)).rounded()))
             },

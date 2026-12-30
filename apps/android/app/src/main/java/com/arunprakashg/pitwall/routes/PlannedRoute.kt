@@ -6,6 +6,7 @@ import org.xmlpull.v1.XmlPullParser
 import java.io.InputStream
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sqrt
@@ -23,24 +24,33 @@ class PlannedRoute(val name: String, val lats: DoubleArray, val lons: DoubleArra
     val lengthM: Double get() = along.last()
     val turns: List<RouteTurn> = turnsAt(this)
 
-    /** The closest place on the line between [fromM] and [toM]. */
-    fun nearest(lat: Double, lon: Double, fromM: Double = 0.0, toM: Double = lengthM): Nearest {
+    /**
+     * The closest place on the line between [fromM] and [toM]. With a [heading], the way out and the way back along one
+     * road are told apart by which way each runs.
+     */
+    fun nearest(lat: Double, lon: Double, fromM: Double = 0.0, toM: Double = lengthM, heading: Double? = null): Nearest {
         val kx = M_PER_DEG * cos(lat * PI / 180)
-        var best = Double.MAX_VALUE; var at = fromM; var bLat = lats[0]; var bLon = lons[0]
+        var best = Double.MAX_VALUE; var bestOff = best; var at = fromM; var bLat = lats[0]; var bLon = lons[0]
         for (i in 1 until lats.size) {
             if (along[i] < fromM || along[i - 1] > toM) continue
             val ax = (lons[i - 1] - lon) * kx; val ay = (lats[i - 1] - lat) * M_PER_DEG
             val dx = (lons[i] - lons[i - 1]) * kx; val dy = (lats[i] - lats[i - 1]) * M_PER_DEG
             val len2 = dx * dx + dy * dy
             val t = if (len2 == 0.0) 0.0 else (-(ax * dx + ay * dy) / len2).coerceIn(0.0, 1.0)
-            val d = hypot(ax + t * dx, ay + t * dy)
+            val off = hypot(ax + t * dx, ay + t * dy)
+            if (off >= best) continue
+            val d = if (heading != null && runsAgainst(i, heading)) off + AGAINST_M else off
             if (d < best) {
-                best = d; at = along[i - 1] + t * (along[i] - along[i - 1])
+                best = d; bestOff = off; at = along[i - 1] + t * (along[i] - along[i - 1])
                 bLat = lats[i - 1] + t * (lats[i] - lats[i - 1]); bLon = lons[i - 1] + t * (lons[i] - lons[i - 1])
             }
         }
-        return Nearest(at, best, bLat, bLon)
+        return Nearest(at, bestOff, bLat, bLon)
     }
+
+    /** Whether the piece of line that ends at point [i] runs back towards where a bike with this [heading] came from. */
+    private fun runsAgainst(i: Int, heading: Double): Boolean =
+        along[i] > along[i - 1] && abs(turned(heading, bearing(lats[i - 1], lons[i - 1], lats[i], lons[i]))) > 120
 
     /**
      * The first place after [fromM] where the line passes within [withinM] of a point, so that a road the route uses
@@ -73,6 +83,14 @@ class PlannedRoute(val name: String, val lats: DoubleArray, val lons: DoubleArra
     companion object {
         private const val M_PER_DEG = 111_320.0
         internal const val ROUNDABOUT = "Roundabout"
+        /** A stretch that runs against the way the bike is heading counts as this much further away. */
+        private const val AGAINST_M = 40.0
+
+        internal fun bearing(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double =
+            atan2((bLon - aLon) * cos(aLat * PI / 180), bLat - aLat) * 180 / PI
+
+        /** How far bearing [b] is round from [a]: -180 to 180, negative to the left. */
+        internal fun turned(a: Double, b: Double): Double = ((b - a) % 360 + 540) % 360 - 180
 
         internal fun metres(aLat: Double, aLon: Double, bLat: Double, bLon: Double): Double {
             val x = (bLon - aLon) * M_PER_DEG * cos((aLat + bLat) / 2 * PI / 180)

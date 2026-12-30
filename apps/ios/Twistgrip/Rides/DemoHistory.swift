@@ -19,11 +19,51 @@ enum DemoHistory {
                   start < now else { continue }
             record(frames, startingAt: start, fuelDrop: i, demo: !asReal, into: context)
         }
+        #if DEBUG
+        if LaunchArgs.has("-previewStops") { previewStops(frames, now: now, demo: !asReal, into: context) }
+        #endif
         let fill = FillUp(date: cal.date(byAdding: .day, value: -6, to: now)!, litres: 6.4, pricePerLitre: 103.1,
                           odoKm: 12_201, fullTank: true)
         context.insert(fill)
         try? context.save()
     }
+
+    #if DEBUG
+    /// `-previewStops`: the newest ride becomes three legs with a fuel stop, a chai stop and a stretch nobody heard, by way of the
+    /// same numbers the recorder keeps.
+    private static func previewStops(_ frames: [TimedFrame], now: Date, demo: Bool, into context: ModelContext) {
+        let gaps: [(Double, Double?)] = [(8 * 60, nil), (31 * 60, nil), (4 * 60, 3.1)]
+        let start = now.addingTimeInterval(-100 * 60)
+        for _ in 0...gaps.count { record(frames, startingAt: start, fuelDrop: 0, demo: demo, into: context) }
+        try? context.save()
+        let mine = ((try? context.fetch(FetchDescriptor<Ride>())) ?? []).filter { abs($0.start.timeIntervalSince(start)) < 60 }
+        guard let r = mine.first, mine.count == gaps.count + 1 else { return }
+        var legs = [r.asLeg], all = r.sortedSamples, shifts = r.shifts ?? []
+        for (next, gap) in zip(mine.dropFirst(), gaps) {
+            legs[legs.count - 1].unheardKm = gap.1
+            let from = legs.last!.toS + gap.0
+            var leg = next.asLeg
+            leg.fromS += from
+            leg.toS += from
+            leg.km += gap.1 ?? 0
+            legs.append(leg)
+            let xs = next.sortedSamples
+            for s in xs { s.t += from }
+            all += xs
+            shifts += next.shifts ?? []
+            next.samples = []
+            context.delete(next)
+        }
+        r.samples = all
+        r.shifts = shifts
+        r.upshifts = shifts.count
+        r.distanceKm = legs.reduce(0) { $0 + $1.km }
+        r.end = r.start.addingTimeInterval(legs.last!.toS)
+        r.legs = legs
+        let fill = FillUp(date: r.start.addingTimeInterval(legs[0].toS + 300), litres: 7.2, pricePerLitre: 103.1, odoKm: nil, fullTank: true)
+        context.insert(fill)
+    }
+    #endif
 
     private static func record(_ frames: [TimedFrame], startingAt start: Date, fuelDrop: Int, demo: Bool, into context: ModelContext) {
         var t = Telemetry()

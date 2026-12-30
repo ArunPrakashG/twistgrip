@@ -22,15 +22,19 @@ public struct RideFacts<ID: Hashable>: Sendable where ID: Sendable {
     public let id: ID
     public let start: Date
     public let km: Double
+    /// Without its breaks.
     public let seconds: Double
     public let topSpeedKmh: Int
     /// The upshifts as the ride's frames showed them; nil for a ride recorded before the app kept them.
     public let shifts: [RideCounts.Shift]?
     /// The ride's rider score, where there was enough riding to judge.
     public let score: Int?
-    public init(id: ID, start: Date, km: Double, seconds: Double, topSpeedKmh: Int, shifts: [RideCounts.Shift]? = nil, score: Int? = nil) {
+    /// When it was actually ridden, for a ride with breaks in it. Empty for one without.
+    public let rode: [DateInterval]
+    public init(id: ID, start: Date, km: Double, seconds: Double, topSpeedKmh: Int, shifts: [RideCounts.Shift]? = nil, score: Int? = nil,
+                rode: [DateInterval] = []) {
         self.id = id; self.start = start; self.km = km; self.seconds = seconds; self.topSpeedKmh = topSpeedKmh
-        self.shifts = shifts; self.score = score
+        self.shifts = shifts; self.score = score; self.rode = rode
     }
 }
 

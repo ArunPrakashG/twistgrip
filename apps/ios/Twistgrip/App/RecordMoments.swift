@@ -16,6 +16,8 @@ final class RecordMoments {
     var pending: RecordMoment?
     private let context: ModelContext
     private let alerts: AlertCenter
+    /// What has been said about which ride: one that carries on after a stop ends more than once.
+    private var said: [Date: Set<RecordKind>] = [:]
 
     init(context: ModelContext, recorder: Recorder, alerts: AlertCenter) {
         self.context = context
@@ -33,8 +35,11 @@ final class RecordMoments {
             // The next ride can already be recording; it starts later, so it's never compared.
             guard rides.contains(where: { $0.persistentModelID == id }),
                   let new = RecordBook.setBy(id, in: rides.map { $0.facts(score: scores[$0.persistentModelID]) }) else { return }
+            let again = said[ride.start]?.contains(new.kind) == true
+            if again, pending?.id != ride.start { return }
+            said[ride.start, default: []].insert(new.kind)
             pending = RecordMoment(ride: ride, record: new)
-            if UIApplication.shared.applicationState != .active { alerts.newRecord(new) }
+            if !again, UIApplication.shared.applicationState != .active { alerts.newRecord(new) }
         }
     }
 }

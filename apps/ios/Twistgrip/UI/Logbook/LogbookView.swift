@@ -1,5 +1,6 @@
 import SwiftData
 import SwiftUI
+import TwistgripRides
 
 /// The month at a glance, a calendar of riding days, and every ride.
 struct LogbookView: View {
@@ -148,6 +149,7 @@ struct LogbookView: View {
 struct RideRow: View {
     let ride: Ride
     var body: some View {
+        let legs = RideLegs.shown(ride.legs)
         HStack(spacing: Space.s12) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: Space.s8) {
@@ -156,6 +158,10 @@ struct RideRow: View {
                 }
                 Text("\(ride.start.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).hour().minute())) · \(Fmt.duration(ride.duration))")
                     .font(TGFont.caption).foregroundStyle(Pal.tx3)
+                if !legs.isEmpty {
+                    LegStrip(legs: legs).padding(.top, 2)
+                    Text(LegStrip.words(legs)).font(TGFont.caption).foregroundStyle(Pal.tx3)
+                }
             }
             Spacer(minLength: 0)
             Reading(value: Fmt.km(ride.distanceKm), unit: "km", font: TGFont.numS)

@@ -11,8 +11,6 @@ import UIKit
 @Observable
 final class GroupUploads {
     private static let removalsKey = "groupRideRemovals"
-    /// A finished ride never changes on the iPhone.
-    private static let rev = 1
 
     @ObservationIgnored private let context: ModelContext
     @ObservationIgnored private let account: GroupAccount
@@ -66,27 +64,34 @@ final class GroupUploads {
             // The ride being recorded is in the store too.
             guard ride !== recorder.current,
                   let s = sessions.first(where: { $0.joinedAt <= ride.end && ($0.leftAt ?? .distantFuture) >= ride.start }) else { continue }
+            let rev = ride.rev
             do {
                 try await upload(ride, session: s.id)
             } catch let e as APIError where e.code == "deleted" {}
             // Deleted by the rider while it was on its way up.
             if ride.isDeleted || ride.modelContext == nil { again = true; continue }
+            // Carried on or split meanwhile: what went up is out of date.
+            if ride.rev != rev || ride === recorder.current { again = ride !== recorder.current; continue }
             ride.uploadedAt = .now
             try context.save()
         }
     }
 
     private func upload(_ ride: Ride, session: String) async throws {
-        let id = ride.uploadID ?? UUID().uuidString.lowercased()
+        let id = ride.uploadID ?? UUID().uuidString.lowercased(), rev = ride.rev
         ride.uploadID = id
         try context.save()
         let xs = ride.sortedSamples
         let moving = xs.map(\.speedKmh).filter { $0 > 0 }
         let braked = xs.map { $0.brake ?? false }
         let start = ms(ride.start)
+        let samples = xs.map {
+            RideBlob.Sample(tMs: start + Int64($0.t * 1000), speedKmh: $0.speedKmh, rpm: $0.rpm, throttlePct: $0.throttlePct, gear: $0.gear, brake: $0.brake,
+                            fuelPct: $0.fuelPct, odoKm: $0.odoKm, lat: $0.lat, lon: $0.lon, altM: $0.altM)
+        }
         // The server ties it to the group ride only if this rider really was in it.
         try await account.api.putRide(id, [
-            "rev": Self.rev, "origin": "bike", "start_ms": start, "end_ms": ms(ride.end), "duration_s": Int(ride.duration), "distance_km": ride.distanceKm,
+            "rev": rev, "origin": "bike", "start_ms": start, "end_ms": ms(ride.end), "duration_s": Int(ride.duration), "distance_km": ride.distanceKm,
             "meta": [
                 "max_speed_kmh": ride.topSpeedKmh, "avg_speed_kmh": moving.isEmpty ? 0 : Double(moving.reduce(0, +)) / Double(moving.count),
                 "max_rpm": xs.map(\.rpm).max() ?? 0, "brake_count": zip(braked, [false] + braked).filter { $0 && !$1 }.count,
@@ -95,12 +100,8 @@ final class GroupUploads {
             ] as [String: Any],
         ])
         guard !xs.isEmpty else { return }
-        let samples = xs.map {
-            RideBlob.Sample(tMs: start + Int64($0.t * 1000), speedKmh: $0.speedKmh, rpm: $0.rpm, throttlePct: $0.throttlePct, gear: $0.gear, brake: $0.brake,
-                            fuelPct: $0.fuelPct, odoKm: $0.odoKm, lat: $0.lat, lon: $0.lon, altM: $0.altM)
-        }
         let blob = try await Task.detached { try RideBlob.encode(samples) }.value
-        try await account.api.putSamples(id, rev: Self.rev, blob)
+        try await account.api.putSamples(id, rev: rev, blob)
     }
 
     private func ms(_ d: Date) -> Int64 { Int64(d.timeIntervalSince1970 * 1000) }

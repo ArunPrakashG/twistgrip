@@ -144,7 +144,7 @@ struct LogDayView: View {
 }
 
 /// A trip to the pump between the day's rides, slimmer than a ride.
-private struct FillRow: View {
+struct FillRow: View {
     let fill: FillUp
 
     private var what: String {

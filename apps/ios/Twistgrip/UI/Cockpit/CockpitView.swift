@@ -151,7 +151,7 @@ struct CockpitView: View {
                 StatusDot(color: live ? p.accent : p.tx4)
                 Text(sourceText).font(TGFont.label).tracking(1).foregroundStyle(p.tx2)
                 if let r = recorder.current {
-                    Text(Fmt.clock(now.timeIntervalSince(r.start))).font(TGFont.mono(14, weight: 600)).foregroundStyle(p.tx1)
+                    Text(Fmt.clock(now.timeIntervalSince(r.start) - r.stoppedS)).font(TGFont.mono(14, weight: 600)).foregroundStyle(p.tx1)
                 }
             }
             .padding(.horizontal, Space.s12).frame(minHeight: 40)

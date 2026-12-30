@@ -2,6 +2,7 @@ import Charts
 import MapKit
 import SwiftData
 import SwiftUI
+import TwistgripRides
 
 /// One ride: its numbers, its route, and a replay that moves along the route second by second.
 struct RideDetailView: View {
@@ -11,23 +12,68 @@ struct RideDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(GroupUploads.self) private var uploads
     @Environment(FuelStore.self) private var fuels
+    @Environment(Recorder.self) private var recorder
     @State private var cursor: Double = 0
     @State private var playing = false
     @State private var rate: Double = 60
     @State private var confirmDelete = false
     @State private var picture = false
     @State private var samples: [RideSample] = []
+    /// `samples` cut where the bike wasn't heard for a while: a line across a break would be made up.
+    @State private var parts: [[RideSample]] = []
+    /// The legs worth showing; empty for a ride without a break.
+    @State private var legs: [RideLeg] = []
+    /// The fill-up made at a stop, by the stop.
+    @State private var fuelStops: [Int: FillUp] = [:]
+    @State private var editing: FillUpDraft?
+    /// Where the replay ends, when it's one leg's.
+    @State private var playTo: Double?
     /// Burned on this ride by the gauge, once it has dropped by at least a point.
     @State private var litres: Double?
 
     var body: some View {
+        // Moved off again while its page was open.
+        if recorder.current === ride { carriedOn } else { page }
+    }
+
+    private var carriedOn: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Space.s16) {
+                header
+                CareNote("You rode on, so this ride is being recorded again. Its page is back once the ride ends.")
+            }
+            .padding(.horizontal, Space.s20)
+            .pageEnd()
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .background(Pal.bg0)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Pal.bg0, for: .navigationBar)
+    }
+
+    private var page: some View {
+        ScrollViewReader { scroll in
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s16) {
                 header
                 summary
                 if litres != nil, !scooter { CareNote(FuelText.costedAt(fuels.now)) }
-                if samples.contains(where: { $0.lat != nil }) { routeCard }
-                replayControls
+                if let unheard { CareNote(unheard) }
+                if !legs.isEmpty {
+                    LegsSection(start: ride.start, legs: legs, fuel: fuelStops,
+                                onLeg: { leg in
+                                    cursor = leg.fromS
+                                    playTo = leg.toS
+                                    playing = true
+                                    withAnimation { scroll.scrollTo("replay", anchor: .top) }
+                                },
+                                onFill: { editing = FillUpDraft($0) }, onSplit: split)
+                }
+                VStack(spacing: Space.s16) {
+                    if samples.contains(where: { $0.lat != nil }) { routeCard }
+                    replayControls
+                }
+                .id("replay")
                 chart("Speed", unit: "km/h", value: { Double($0.speedKmh) }, color: Pal.volt)
                 chart("RPM", unit: "", value: { Double($0.rpm) }, color: Pal.coolant)
                 Button("Delete ride", role: .destructive) { confirmDelete = true }
@@ -39,6 +85,8 @@ struct RideDetailView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollIndicators(.hidden)
+        .task { if LaunchArgs.value("-scrollTo") == "replay" { try? await Task.sleep(for: .seconds(1)); scroll.scrollTo("replay", anchor: .top) } }
+        }
         .background(Pal.bg0)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Pal.bg0, for: .navigationBar)
@@ -64,8 +112,7 @@ struct RideDetailView: View {
         .onAppear {
             // Screenshot runs open the picture straight away.
             if samples.isEmpty, LaunchArgs.has("-openRidePicture") { picture = true }
-            samples = ride.sortedSamples
-            litres = ride.fuelUsedPct(samples).flatMap { $0 > 0 ? Tank.litres * Double($0) / 100 : nil }
+            load()
             // Debug check of the export without the share sheet: both files go to the app's Documents.
             if LaunchArgs.has("-exportRide"), let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
                 let gpx = RideGPX(ride: ride, samples: samples), csv = RideCSV(ride: ride, samples: samples)
@@ -73,6 +120,7 @@ struct RideDetailView: View {
                 try? Data(csv.make().utf8).write(to: docs.appendingPathComponent(csv.name))
             }
         }
+        .sheet(item: $editing) { FillUpSheet(draft: $0) }
         .navigationDestination(isPresented: $picture) { ShareRideView(ride: ride) }
         .task(id: playing) { await play() }
         .confirmationDialog("Delete this ride?", isPresented: $confirmDelete, titleVisibility: .visible) {
@@ -87,6 +135,39 @@ struct RideDetailView: View {
         } message: {
             Text("It goes from this phone for good." + (ride.uploadID == nil ? "" : " Your group's copy goes too."))
         }
+    }
+
+    private func load() {
+        samples = ride.sortedSamples
+        parts = samples.reduce(into: []) { out, s in
+            if let last = out.last?.last, s.t - last.t <= Self.gapS { out[out.count - 1].append(s) } else { out.append([s]) }
+        }
+        litres = ride.fuelUsedPct(samples).flatMap { $0 > 0 ? Tank.litres * Double($0) / 100 : nil }
+        legs = RideLegs.shown(ride.legs)
+        let stops = RideLegs.stops(legs)
+        guard !stops.isEmpty else { fuelStops = [:]; return }
+        let from = ride.start, to = ride.end
+        let fills = ((try? context.fetch(FetchDescriptor<FillUp>(predicate: #Predicate { $0.date >= from && $0.date <= to }))) ?? [])
+            .filter { ride.demo || ride.bikeKey == nil || $0.bikeKey == nil || $0.bikeKey == ride.bikeKey }
+        fuelStops = RideLegs.fuelStops(stops, fillsAtS: fills.map { $0.date.timeIntervalSince(from) }).mapValues { fills[$0] }
+    }
+
+    /// The rest of the ride from this stop on becomes a ride of its own. This page stays on the first part.
+    private func split(_ stop: RideStop) {
+        playing = false
+        guard ride.split(atS: stop.toS, in: context) != nil else { return }
+        cursor = 0
+        load()
+        uploads.kick()
+    }
+
+    /// Says so when some of the ride happened out of the phone's hearing.
+    private var unheard: String? {
+        let all = ride.legs
+        let gaps = zip(all, all.dropFirst()).filter { $0.0.unheardKm != nil }
+        guard !gaps.isEmpty else { return nil }
+        let km = gaps.reduce(0) { $0 + ($1.0.unheardKm ?? 0) }, s = gaps.reduce(0) { $0 + $1.1.fromS - $1.0.toS }
+        return "\(Fmt.km(km)) km of this was ridden while the phone wasn't connected, over \(Fmt.brief(s)). The distance and riding time count it. The speeds, charts and route leave it out."
     }
 
     private var header: some View {
@@ -105,7 +186,7 @@ struct RideDetailView: View {
     private var summary: some View {
         TileGrid(columns: scooter ? 2 : 3) {
             MetricTile(label: "Distance", value: Fmt.km(ride.distanceKm), unit: "km")
-            MetricTile(label: "Time", value: Fmt.clock(ride.duration))
+            MetricTile(label: ride.stoppedS > 0 ? "Riding" : "Time", value: Fmt.clock(ride.duration))
             MetricTile(label: "Average", value: String(format: "%.0f", ride.avgKmh), unit: "km/h")
             MetricTile(label: "Top", value: "\(ride.topSpeedKmh)", unit: "km/h")
             if !scooter {
@@ -121,15 +202,23 @@ struct RideDetailView: View {
         samples.last(where: { $0.t <= cursor }) ?? samples.first
     }
 
+    /// Longer than this without a sample and the phone wasn't hearing the bike.
+    private static let gapS = 60.0
+
+    /// `current`, unless the cursor is in a break: nothing was read then.
+    private var heard: RideSample? { current.flatMap { cursor - $0.t > Self.gapS && cursor < length ? nil : $0 } }
+
     private var routeCard: some View {
-        let coords = samples.compactMap { s -> CLLocationCoordinate2D? in
-            guard let lat = s.lat, let lon = s.lon else { return nil }
-            return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+        let lines = parts.map { part in
+            part.compactMap { s -> CLLocationCoordinate2D? in
+                guard let lat = s.lat, let lon = s.lon else { return nil }
+                return CLLocationCoordinate2D(latitude: lat, longitude: lon)
+            }
         }
         return ZStack(alignment: .bottomLeading) {
             Map(initialPosition: .automatic, interactionModes: [.zoom, .pan]) {
-                MapPolyline(coordinates: coords).stroke(Pal.volt, lineWidth: 4)
-                if let first = coords.first {
+                ForEach(lines.indices, id: \.self) { MapPolyline(coordinates: lines[$0]).stroke(Pal.volt, lineWidth: 4) }
+                if let first = lines.lazy.compactMap(\.first).first {
                     Annotation("Start", coordinate: first) { Circle().stroke(Pal.tx1, lineWidth: 2).frame(width: 12, height: 12) }
                         .annotationTitles(.hidden)
                 }
@@ -144,9 +233,9 @@ struct RideDetailView: View {
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll))
             .environment(\.colorScheme, .dark)
             HStack(spacing: Space.s16) {
-                readout(current.map { "\($0.speedKmh)" }, "km/h")
-                if !scooter { readout(current.map { $0.gear == 0 ? "N" : "\($0.gear)" }, "gear") }
-                readout(current.map { $0.rpm.formatted() }, "rpm")
+                readout(heard.map { "\($0.speedKmh)" }, "km/h")
+                if !scooter { readout(heard.map { $0.gear == 0 ? "N" : "\($0.gear)" }, "gear") }
+                readout(heard.map { $0.rpm.formatted() }, "rpm")
             }
             .padding(Space.s12)
             .background(Pal.bg0.opacity(0.85), in: RoundedRectangle(cornerRadius: 12))
@@ -169,7 +258,7 @@ struct RideDetailView: View {
 
     private var replayControls: some View {
         VStack(spacing: Space.s12) {
-            Slider(value: $cursor, in: 0...length).tint(Pal.volt)
+            Slider(value: $cursor, in: 0...length) { if $0 { playTo = nil } }.tint(Pal.volt)
             HStack {
                 Text(ride.start.addingTimeInterval(cursor).formatted(date: .omitted, time: .standard))
                     .font(TGFont.mono(11)).foregroundStyle(Pal.tx3)
@@ -178,7 +267,7 @@ struct RideDetailView: View {
             }
             HStack(spacing: Space.s8) {
                 roundButton("backward.fill") { cursor = max(0, cursor - 30) }
-                Button { if cursor >= length { cursor = 0 }; playing.toggle() } label: {
+                Button { if cursor >= length { cursor = 0 }; if !playing { playTo = nil }; playing.toggle() } label: {
                     Image(systemName: playing ? "pause.fill" : "play.fill").font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Pal.inkOnFill).frame(width: 60, height: 60).background(Pal.volt, in: Circle())
                 }
@@ -211,8 +300,14 @@ struct RideDetailView: View {
         guard playing else { return }
         while playing && !Task.isCancelled {
             try? await Task.sleep(for: .milliseconds(50))
-            cursor = min(length, cursor + rate * 0.05)
-            if cursor >= length { playing = false }
+            // Paused, dragged or split while asleep.
+            guard playing, !Task.isCancelled else { return }
+            let end = min(length, playTo ?? length)
+            var next = cursor + rate * 0.05
+            // Straight over a break.
+            if let i = parts.firstIndex(where: { ($0.first?.t ?? 0) > next }), i > 0, let last = parts[i - 1].last, next > last.t { next = parts[i][0].t }
+            cursor = min(end, next)
+            if cursor >= end { playing = false; playTo = nil }
         }
     }
 
@@ -221,14 +316,16 @@ struct RideDetailView: View {
             HStack {
                 Text(title).labelStyle()
                 Spacer()
-                if let c = current { Text("\(Int(value(c)).formatted()) \(unit)".uppercased()).font(TGFont.mono(11, weight: 600)).foregroundStyle(Pal.tx1) }
+                if let c = heard { Text("\(Int(value(c)).formatted()) \(unit)".uppercased()).font(TGFont.mono(11, weight: 600)).foregroundStyle(Pal.tx1) }
             }
             Chart {
-                ForEach(samples, id: \.t) { s in
-                    LineMark(x: .value("Time", s.t), y: .value(title, value(s)))
-                        .foregroundStyle(color)
-                        .lineStyle(StrokeStyle(lineWidth: 1.5))
-                        .interpolationMethod(.stepEnd)
+                ForEach(parts.indices, id: \.self) { i in
+                    ForEach(parts[i], id: \.t) { s in
+                        LineMark(x: .value("Time", s.t), y: .value(title, value(s)), series: .value("Part", i))
+                            .foregroundStyle(color)
+                            .lineStyle(StrokeStyle(lineWidth: 1.5))
+                            .interpolationMethod(.stepEnd)
+                    }
                 }
                 RuleMark(x: .value("Now", cursor)).foregroundStyle(Pal.tx2.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1))
             }

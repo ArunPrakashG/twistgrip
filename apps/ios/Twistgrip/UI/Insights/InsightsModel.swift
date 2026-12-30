@@ -142,7 +142,7 @@ final class InsightsModel {
         // What warm is, from older rides, only when this month's can't say. The newest few long ones are enough.
         var settled: [Int] = []
         if these.filter({ $0.figures.settledRaw != nil }).count < 3 {
-            for r in earlier.reversed().filter({ $0.end.timeIntervalSince($0.start) > 1_200 }).prefix(12) where settled.count < 3 {
+            for r in earlier.reversed().filter({ $0.seconds > 1_200 }).prefix(12) where settled.count < 3 {
                 if let raw = InsightStore.summary(r).figures.settledRaw { settled.append(raw) }
             }
         }

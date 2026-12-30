@@ -45,8 +45,14 @@ final class Ride {
     /// The server's id for it, once a group ride has started going up, and when it got there. Nil on every other ride.
     var uploadID: String?
     var uploadedAt: Date?
+    /// Goes up when a ride the server has is carried on or split, so that its copy is replaced.
+    var rev: Int = 1
     /// The bike's `key`. Nil on the demo's.
     var bikeKey: String?
+    /// How long the bike stood at the breaks this ride was carried on after.
+    private(set) var stoppedS: Double = 0
+    /// `legs` as JSON.
+    private var legData: Data?
     @Relationship(deleteRule: .cascade, inverse: \RideSample.ride) var samples: [RideSample] = []
 
     init(start: Date, demo: Bool, startOdoDeciKm: Int?, startFuelPct: Int?) {
@@ -67,7 +73,23 @@ final class Ride {
         set { shiftData = newValue.flatMap { try? JSONEncoder().encode($0) } }
     }
 
-    var duration: TimeInterval { end.timeIntervalSince(start) }
+    /// The parts of a ride that was carried on after a break, in order. Empty for one ridden in one go.
+    var legs: [RideLeg] {
+        get { legData.flatMap { try? JSONDecoder().decode([RideLeg].self, from: $0) } ?? [] }
+        set {
+            legData = newValue.count > 1 ? try? JSONEncoder().encode(newValue) : nil
+            stoppedS = RideLegs.stoppedS(newValue)
+        }
+    }
+    /// The whole ride as one leg.
+    var asLeg: RideLeg { RideLeg(fromS: 0, toS: end.timeIntervalSince(start), km: distanceKm, topKmh: topSpeedKmh, upshifts: upshifts) }
+    /// When it was actually ridden. Empty for one ridden in one go.
+    var rode: [DateInterval] {
+        stoppedS > 0 ? RideLegs.stretches(legs).map { DateInterval(start: start.addingTimeInterval($0.fromS), duration: $0.seconds) } : []
+    }
+
+    /// The riding time, without the breaks.
+    var duration: TimeInterval { max(0, end.timeIntervalSince(start) - stoppedS) }
     var avgKmh: Double { duration > 0 ? distanceKm / (duration / 3600) : 0 }
     var sortedSamples: [RideSample] { samples.sorted { $0.t < $1.t } }
 

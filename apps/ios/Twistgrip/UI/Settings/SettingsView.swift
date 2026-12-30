@@ -2,6 +2,7 @@ import CoreLocation
 import SwiftData
 import SwiftUI
 import TwistgripProtocol
+import TwistgripRides
 
 struct SettingsView: View {
     @Environment(BikeModel.self) private var bike
@@ -13,6 +14,7 @@ struct SettingsView: View {
     @AppStorage(Prefs.cockpitTheme) private var cockpitTheme = CockpitTheme.night
     @AppStorage(Prefs.keepScreenOn) private var keepScreenOn = true
     @AppStorage(Prefs.rideOnLockScreen) private var rideOnLockScreen = true
+    @AppStorage(Prefs.joinStopMin) private var joinStopMin = RideLegs.usualWindow
     @Environment(LockScreenRide.self) private var lockScreen
     @Environment(\.openURL) private var openURL
     @State private var disclosure = false
@@ -153,6 +155,15 @@ struct SettingsView: View {
                 }
 
                 section("Rides") {
+                    Picker(selection: $joinStopMin) {
+                        ForEach(RideLegs.windowSteps, id: \.self) { Text($0 == 0 ? "Off" : "\($0) min").tag($0) }
+                    } label: {
+                        ListRow(title: "Join stops", detail: joinStopMin > 0 ? "A break up to \(joinStopMin) min stays one ride" : "Every start is a new ride",
+                                systemImage: "cup.and.saucer")
+                    }
+                    .pickerStyle(.navigationLink)
+                    .accessibilityIdentifier("join-stops")
+                    divider
                     Toggle(isOn: Binding(get: { backgroundLocation }, set: { on in
                         if on { disclosure = true } else { backgroundLocation = false }
                     })) {

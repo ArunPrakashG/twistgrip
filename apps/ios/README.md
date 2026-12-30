@@ -68,6 +68,7 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-previewAsReal` | With `-uiPreview`, logs the earlier demo rides as the bike's own, so Records and the pictures have something to show |
 | `-apiBase http://127.0.0.1:18080/api/v1` | Uses that group server. Without it, groups talk to the live one, so never test groups without it |
 | `-demoInGroup` | With the demo bike, shares its invented position in a group ride and uploads the ride |
+| `-openRidePicture` | With `-openFirstRide`, opens the picture of that ride. Add `-pictureStyle heat` for another look, `-pictureEnds` to show its start and finish, or `-previewShortRide` to cut it down to its first kilometre |
 | `-exportRide` | With `-openFirstRide`, writes that ride's GPX and CSV to the app's Documents folder (`xcrun simctl get_app_container booted com.arunprakashg.twistgrip data`) |
 
 To try groups, run the server from `services/api` (see its README) on the Mac or forward its port there, then launch with `-uiPreview -demoInGroup -apiBase …`. An invite opens with `xcrun simctl openurl booted twistgrip://join/<code>`.

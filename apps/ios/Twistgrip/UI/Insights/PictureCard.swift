@@ -19,6 +19,10 @@ enum PictureStyle: String, CaseIterable, Sendable {
     var ink: UIColor { Self.color(hex.ink) }
     var ink2: UIColor { Self.color(hex.ink2) }
     var accent: UIColor { Self.color(hex.accent) }
+    /// The two ends of a route's colour, across the picture.
+    var line: [UIColor] { self == .heat ? [Self.color(0xFFB02B), Self.color(0xFC4B44)] : [accent, accent] }
+    /// A dark look's line glows.
+    var glows: Bool { self == .night || self == .heat }
 
     private static func color(_ h: UInt32) -> UIColor {
         UIColor(red: CGFloat((h >> 16) & 0xFF) / 255, green: CGFloat((h >> 8) & 0xFF) / 255, blue: CGFloat(h & 0xFF) / 255, alpha: 1)
@@ -32,22 +36,28 @@ enum PictureCard {
     static let size = CGSize(width: 1080, height: 1350)
 
     static func draw(_ f: PictureFigures, _ o: PictureOptions, _ style: PictureStyle) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        format.preferredRange = .standard
-        return UIGraphicsImageRenderer(size: size, format: format).image { _ in
-            let pen = Pen(style: style)
-            style.bg.setFill()
-            UIRectFill(CGRect(origin: .zero, size: size))
-            pen.text("TWISTGRIP", x: Pen.edge, y: 104, pen.label(style.accent))
-            let corner = f.month == nil ? f.covers?.uppercased() : String(f.year)
-            if let corner { pen.text(corner, right: size.width - Pen.edge, y: 104, pen.label(style.ink2)) }
+        page(style, corner: f.month == nil ? f.covers?.uppercased() : String(f.year)) { pen, _ in
             pen.text(f.name, x: Pen.edge, y: 208, pen.type(78, style.ink, width: 112, weight: 700, tracking: -0.015))
             let km = RidePicture.distance(f.km), big = pen.type(250, style.accent, width: 66, weight: 700)
             pen.text(km, x: Pen.edge - 4, y: 430, big)
             pen.text("km", x: Pen.edge + pen.width(km, big) + 14, y: 430, pen.type(60, style.ink, width: 100, weight: 700))
             if let month = f.month { oneMonth(f, month, o, pen) } else { twelve(f, o, pen) }
+        }
+    }
+
+    /// An empty picture in one look, with the app's name at the top, its address at the bottom and `corner` at the top right.
+    static func page(_ style: PictureStyle, corner: String?, _ fill: (Pen, CGContext) -> Void) -> UIImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        format.preferredRange = .standard
+        return UIGraphicsImageRenderer(size: size, format: format).image { c in
+            let pen = Pen(style: style)
+            style.bg.setFill()
+            UIRectFill(CGRect(origin: .zero, size: size))
+            pen.text("TWISTGRIP", x: Pen.edge, y: 104, pen.label(style.accent))
+            if let corner { pen.text(corner, right: size.width - Pen.edge, y: 104, pen.label(style.ink2)) }
+            fill(pen, c.cgContext)
             pen.text("TWISTGRIP.ARUNPRAKASHG.COM", x: Pen.edge, y: 1308, pen.label(style.ink2))
         }
     }
@@ -73,7 +83,7 @@ enum PictureCard {
     }
 
     /// Draws the parts of a picture in one style, with the app's font. Text goes on its baseline, as on Android.
-    private struct Pen {
+    struct Pen {
         static let edge: CGFloat = 80
         /// Between the two edges.
         static let inner = PictureCard.size.width - edge * 2
@@ -110,12 +120,12 @@ enum PictureCard {
             return bottom
         }
 
-        /// Figures in rows of four, each over its label.
-        func tiles(_ tiles: [PictureTile], top: CGFloat, rowStep: CGFloat, size: CGFloat, labelSize: CGFloat) {
+        /// Figures in rows of `across`, each over its label.
+        func tiles(_ tiles: [PictureTile], across: Int = 4, top: CGFloat, rowStep: CGFloat, size: CGFloat, labelSize: CGFloat) {
             let gap: CGFloat = 12
-            let column = (Self.inner - gap * 3) / 4
+            let column = (Self.inner - gap * CGFloat(across - 1)) / CGFloat(across)
             for (i, tile) in tiles.enumerated() {
-                let x = Self.edge + CGFloat(i % 4) * (column + gap), y = top + CGFloat(i / 4) * rowStep
+                let x = Self.edge + CGFloat(i % across) * (column + gap), y = top + CGFloat(i / across) * rowStep
                 // The last figure of a row may run on over the empty columns beside it; the others shrink to their own.
                 let room = i == tiles.count - 1 ? PictureCard.size.width - Self.edge - x : column
                 func numerals(_ s: CGFloat) -> TextType { type(s, style.ink, width: 66, weight: 700) }

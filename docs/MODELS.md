@@ -25,7 +25,7 @@ carries only what differs between bikes. Tracking issue: #15.
 | Zest | U714 | none | bars | Not tested yet | Held back |
 | Newer Ntorq 125 | N251, U458, U377 | none | bars | Not tested yet | Held back |
 
-The fuel gauge reads in percent of the tank. The 12 L of the last two rows is what TVS's other Apaches are sold
+The fuel gauge reads in percent of the tank. The 12 L of the Newer Apache models and Apache N597 is what TVS's other Apaches are sold
 with, as those two profiles' exact models aren't known.
 
 Marketing names for the codes are inferred from the app, not confirmed. The model is chosen by the

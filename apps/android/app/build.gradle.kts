@@ -14,8 +14,8 @@ android {
         applicationId = "com.arunprakashg.twistgrip"
         minSdk = 31          // Android 12: CompanionDeviceService presence; 13+ APIs behind SDK_INT checks
         targetSdk = 36
-        versionCode = 27
-        versionName = "0.27"
+        versionCode = 28
+        versionName = "0.28"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "API_BASE", "\"https://twistgrip.arunprakashg.com/api/v1\"")
     }

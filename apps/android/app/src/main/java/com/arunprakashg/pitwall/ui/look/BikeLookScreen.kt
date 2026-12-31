@@ -97,6 +97,7 @@ import com.arunprakashg.pitwall.designsystem.component.PillStyle
 import com.arunprakashg.pitwall.designsystem.component.SegmentedControl
 import com.arunprakashg.pitwall.live.Live
 import com.arunprakashg.pitwall.protocol.Telemetry
+import com.arunprakashg.pitwall.ui.common.ChoiceChips
 import com.arunprakashg.pitwall.ui.common.Switchable
 import com.arunprakashg.pitwall.ui.common.largeText
 import com.arunprakashg.pitwall.ui.common.rowSub
@@ -181,7 +182,7 @@ fun BikeLookScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
             RoundButton(Icons.AutoMirrored.Outlined.Undo, "Undo", "look-undo", enabled = edit.canUndo) { edit.undo() }
         }
         Box(
-            Modifier.fillMaxWidth().height(maxOf(200f, LocalConfiguration.current.screenHeightDp * .325f).dp)
+            Modifier.fillMaxWidth().height(maxOf(236f, LocalConfiguration.current.screenHeightDp * .355f).dp)
                 .pointerInput(stage) {
                     turnBike(stage, free = true) { at -> stage.pick(at) { p -> if (p != null) pick(p) } }
                 }
@@ -312,7 +313,7 @@ private fun PaintTab(edit: LookEdit, part: BikePart, onPart: (BikePart) -> Unit)
 
     if (part.painted) {
         Caption("Finish, all painted parts")
-        SegmentedControl(Finish.entries, look.finish, { f -> edit.change { it.copy(name = null, finish = f) } }, Modifier.fillMaxWidth().testTag("look-finish")) { it.label }
+        Choice(Finish.entries, look.finish, "look-finish", { it.label }) { f -> edit.change { it.copy(name = null, finish = f) } }
         Spacer(Modifier.height(Space.m))
     }
     if (part == BikePart.Tank) GlassRow(edit)
@@ -361,7 +362,7 @@ private fun DecalsTab(edit: LookEdit, trouble: String?, onAdd: () -> Unit, onSpo
         fun move(key: Any?, to: (Picture) -> Picture) = edit.change(key) { l -> l.copy(name = null, picture = l.picture?.let(to)) }
         val pad = remember { BringIntoViewRequester() }
         LaunchedEffect(p.raw) { pad.bringIntoView() }
-        SegmentedControl(PictureSpot.entries, p.spot, { s -> move(null) { it.at(s) }; onSpot(s) }, Modifier.fillMaxWidth().testTag("look-spot")) { it.label }
+        Choice(PictureSpot.entries, p.spot, "look-spot", { it.label }) { s -> move(null) { it.at(s) }; onSpot(s) }
         Spacer(Modifier.height(Space.m))
         Box(Modifier.bringIntoViewRequester(pad)) { PicturePad(look, p, edit::settle) { to -> move("pad") { to } } }
         Spacer(Modifier.height(12.dp))
@@ -396,6 +397,13 @@ private fun DecalsTab(edit: LookEdit, trouble: String?, onAdd: () -> Unit, onSpo
     }
     BasicText(trouble ?: "It stays on this phone.", Modifier.padding(start = 2.dp, bottom = Space.m).testTag("look-picture-note"), style = rowSub().copy(color = if (trouble != null) c.warn else c.text3))
     if (look.decal != Decal.None || p != null) GlassRow(edit)
+}
+
+/** One of three: segments, or chips that can wrap when the text is large. */
+@Composable
+private fun <T : Enum<T>> Choice(options: List<T>, selected: T, tag: String, label: (T) -> String, onPick: (T) -> Unit) {
+    if (largeText()) ChoiceChips(options, selected, label, { "$tag-${it.name}" }, Modifier.testTag(tag), onPick)
+    else SegmentedControl(options, selected, onPick, Modifier.fillMaxWidth().testTag(tag)) { label(it) }
 }
 
 /** What to write on the bike, and the field to write it in: beside it, or under it when the text is large. */

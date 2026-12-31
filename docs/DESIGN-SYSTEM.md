@@ -129,6 +129,15 @@ Set pieces: the cluster self-test sweep when a bike connects (820 ms up, 640 ms 
 
 Live values at 10 Hz must not recompose the screen: read them inside draw lambdas or `graphicsLayer`, as `RevGauge` does.
 
+## The bike in 3D
+
+The Garage shows the RTR 310 as a 3D model in the rider's own colours (`bike3d/`, board: `design/mockups/2026-12-bike-look/`). Models without one, and phones that can't draw it, keep the drawing in `BikeArt.kt`.
+
+- `BikeStage` holds where the bike is turned to and what it wears; `BikeStageView` puts it on a page, see-through, over the page's own background. Anything placed over it asks `stage.camera` where a point of the bike is.
+- It draws one shot for each change and none in between. Never feed it a value that changes with every frame of live data.
+- The paints in `BikeLook.kt` are the rider's colours for their bike. They aren't tokens: don't use them for the app itself, and don't add a factory paint scheme, name or logo.
+- Fuel shows in the tank only while the tank is see-through. The label above it always does, amber when low.
+
 ## Components
 
 In `core/designsystem/.../component/`. Use these before writing a new one.

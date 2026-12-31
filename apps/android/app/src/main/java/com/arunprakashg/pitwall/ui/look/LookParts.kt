@@ -132,7 +132,7 @@ internal fun <T> Tiles(options: List<T>, selected: T, label: (T) -> String, tag:
                             .padding(vertical = 9.dp, horizontal = 2.dp),
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
-                        Canvas(Modifier.size(56.dp, 32.dp)) { picture(o) }
+                        Canvas(Modifier.size(56.dp, 32.dp).clip(RoundedCornerShape(4.dp))) { picture(o) }
                         BasicText(label(o), style = Pitwall.type.bodyStrong.copy(fontSize = 12.sp, lineHeight = 16.sp, color = if (on) c.text1 else c.text2, textAlign = TextAlign.Center))
                     }
                 }

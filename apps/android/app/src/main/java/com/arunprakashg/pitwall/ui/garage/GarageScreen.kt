@@ -1,10 +1,6 @@
 package com.arunprakashg.pitwall.ui.garage
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -55,6 +51,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -833,10 +830,13 @@ private fun RideStatus(paired: Boolean, link: LinkState, demoOn: Boolean, unreac
         blocked || link == LinkState.CONNECTING -> c.warn
         else -> c.text3
     }
-    // The recording dot breathes; with reduced motion it stays still.
-    val pulse = if (riding && !ReduceMotion.on()) {
-        rememberInfiniteTransition(label = "rec").animateFloat(1f, 0.35f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "rec").value
-    } else 1f
+    // The recording dot breathes in a few steps: a smooth fade would draw the whole page again 60 times a second for
+    // as long as the ride lasts. With reduced motion it stays still.
+    val breathes = riding && !ReduceMotion.on()
+    val pulse by produceState(1f, breathes) {
+        value = 1f
+        while (breathes) for (step in floatArrayOf(.78f, .57f, .35f, .57f, .78f, 1f)) { delay(300); value = step }
+    }
     Row(
         Modifier
             .fillMaxWidth()

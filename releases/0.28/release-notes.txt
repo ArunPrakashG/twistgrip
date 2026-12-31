@@ -1,0 +1,8 @@
+<en-US>
+• The Apache RTR 310 is now in 3D on the Garage. Turn it with a finger and see the fuel in its tank.
+• Make it yours: choose the paint, finish and stripes, and add a number, a name or your own picture.
+• Planned routes keep your place on a road you ride both ways.
+• Fixes for crash check, regular routes, the launch timer and hiding a ride's start and finish.
+
+Your picture stays on your phone. Other bikes keep their drawing for now.
+</en-US>

@@ -37,11 +37,13 @@ sealed interface LaunchState {
 
 /**
  * Times a launch from the bike's own speed frames, about ten a second, interpolating the
- * moment the target speed was crossed, which is good to about a tenth of a second. Braking or a run over [MAX_RUN_MS] cancels it.
+ * moment the target speed was crossed, which is good to about a tenth of a second. Braking a run over [MAX_RUN_MS] or
+ * a second without speed cancels it: the crossing could be anywhere in that second.
  * Only the rider's own bike sets a best: the demo's run is invented.
  */
 object Launch {
     private const val MAX_RUN_MS = 30_000L
+    const val QUIET_MS = 1_000L
 
     private val _state = MutableStateFlow<LaunchState>(LaunchState.Idle)
     val state: StateFlow<LaunchState> = _state.asStateFlow()
@@ -69,9 +71,20 @@ object Launch {
         _live.value = emptyList()
     }
 
+    /** The bike has gone quiet. A run ends; one still waiting to start waits for the bike to come back. */
+    @Synchronized
+    fun lost() {
+        prevKmh = -1
+        when (val st = _state.value) {
+            is LaunchState.Running -> _state.value = LaunchState.Cancelled(st.target, "The bike went quiet, so the run was cancelled")
+            is LaunchState.Ready -> _state.value = LaunchState.Armed(st.target)
+            else -> Unit
+        }
+    }
+
     @Synchronized
     fun onFrame(from: Source, frame: ByteArray, t: Telemetry, now: Long) {
-        val st = _state.value
+        var st = _state.value
         if (st is LaunchState.Idle || st is LaunchState.Done || st is LaunchState.Cancelled) return
         if (st is LaunchState.Running && t[Field.BRAKE] == 1) { _state.value = LaunchState.Cancelled(st.target, "Braking cancelled the run"); return }
         // The other frames say nothing new about the speed, and would put an old one at a later time.
@@ -80,6 +93,10 @@ object Launch {
         // last frame at rest is when a standing start begins.
         val kmh = t[Field.SPEED_KMH]
         if (kmh == Telemetry.UNKNOWN) return
+        if (prevKmh >= 0 && now - prevMs > QUIET_MS) {
+            lost()
+            st = _state.value
+        }
         val lastMs = prevMs
         val lastKmh = prevKmh
         prevMs = now

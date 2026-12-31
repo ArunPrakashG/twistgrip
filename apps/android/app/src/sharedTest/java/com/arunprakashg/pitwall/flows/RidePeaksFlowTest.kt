@@ -145,4 +145,25 @@ class RidePeaksFlowTest {
         rule.onNodeWithText("Best 3.0 s", ignoreCase = true).assertExists()
         listOf("1.0 s", "2.0 s", "3.0 s").forEachIndexed { i, s -> rule.onAllNodesWithTag("launch-split")[i].performScrollTo().assert(hasText(s)) }
     }
+
+    /** A second without speed ends a run, and one that hasn't started waits for the bike to be seen at rest again (#343). */
+    @Test fun aLaunchEndsWhenTheBikeGoesQuiet() {
+        rule.onNodeWithTag("tool-launch").scrollTap()
+        rule.onNodeWithText("Arm the timer").scrollTap()
+        fun speed(atMs: Long, kmh: Int) = rule.runOnUiThread {
+            now = start + atMs
+            live(kmh, 6_000)
+            Launch.onFrame(Source.Bike, frame, telemetry, now)
+        }
+        speed(0, 0)
+        assertTrue(Launch.state.value is LaunchState.Ready)
+        speed(5_000, 20)
+        assertTrue("the start fell in the silence", Launch.state.value is LaunchState.Armed)
+        speed(5_100, 0)
+        speed(5_200, 2)
+        assertTrue(Launch.state.value is LaunchState.Running)
+        // Nothing more comes, so no frame can end the run.
+        rule.waitUntil(5_000) { Launch.state.value is LaunchState.Cancelled }
+        rule.onNodeWithText("The bike went quiet, so the run was cancelled", ignoreCase = true).assertExists()
+    }
 }

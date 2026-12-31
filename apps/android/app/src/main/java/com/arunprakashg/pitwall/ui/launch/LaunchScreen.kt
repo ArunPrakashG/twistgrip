@@ -66,6 +66,7 @@ import com.arunprakashg.pitwall.live.Source
 import com.arunprakashg.pitwall.ui.common.Note
 import com.arunprakashg.pitwall.ui.common.gearText
 import com.arunprakashg.pitwall.ui.common.rememberScooter
+import kotlinx.coroutines.delay
 
 @Composable
 fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
@@ -110,6 +111,13 @@ fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         Row {
             DataLabel("${shown.label} km/h", Modifier.weight(1f))
             if (best > 0) DataLabel("Best ${secs(best)} s")
+        }
+
+        // Each speed reading starts the wait again. Without one for a second, the bike has gone quiet.
+        LaunchedEffect(state is LaunchState.Running, live) {
+            if (state !is LaunchState.Running) return@LaunchedEffect
+            delay(Launch.QUIET_MS)
+            Launch.lost()
         }
 
         // The clock ticks every frame while running, from the frame-timed start.

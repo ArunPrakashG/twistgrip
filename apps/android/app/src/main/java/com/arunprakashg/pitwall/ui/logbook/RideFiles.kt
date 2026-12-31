@@ -119,7 +119,8 @@ internal object RideFiles {
 
         val box = RectF(120f, 360f, w - 120f, 1010f)
         val shader = LinearGradient(box.left, box.top, box.right, box.bottom, st.line[0], st.line[1], Shader.TileMode.CLAMP)
-        val route = if (hasGpx(samples)) routePath(if (options.hideEnds) trimEnds(samples, 0.5) else samples, box) else speedPath(samples, box)
+        // The speed stands in when there is no route, or too little of one is left without its ends.
+        val route = samples.takeIf(::hasGpx)?.let { if (options.hideEnds) withoutEnds(it) else it }?.let { routePath(it, box) } ?: speedPath(samples, box)
         if (st == CardStyle.Night || st == CardStyle.Heat) {
             cv.drawPath(route, Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.STROKE; strokeWidth = 34f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND
@@ -154,19 +155,27 @@ internal object RideFiles {
         return bmp
     }
 
-    /** The samples without the first and last [km] of the route. */
-    fun trimEnds(samples: List<Sample>, km: Double): List<Sample> {
+    /** How far from the start and the finish a picture hides the route, in metres. */
+    private const val HIDDEN_M = 500f
+
+    /**
+     * The part of a route that is [HIDDEN_M] or more from its start and its finish, from the first such fix to the last.
+     * Measured straight and not along the road, so fixes that wander while the bike is parked at home don't use the
+     * distance up. Null when too little is left to draw: the ends then stay hidden by drawing no route at all.
+     */
+    fun withoutEnds(samples: List<Sample>): List<Sample>? {
         val geo = samples.filter { it.lat != null && it.lon != null }
-        if (geo.size < 3) return geo
+        if (geo.isEmpty()) return null
         val out = FloatArray(1)
-        val along = DoubleArray(geo.size)
-        for (i in 1 until geo.size) {
-            android.location.Location.distanceBetween(geo[i - 1].lat!!, geo[i - 1].lon!!, geo[i].lat!!, geo[i].lon!!, out)
-            along[i] = along[i - 1] + out[0] / 1000.0
+        fun metres(a: Sample, b: Sample): Float {
+            android.location.Location.distanceBetween(a.lat!!, a.lon!!, b.lat!!, b.lon!!, out)
+            return out[0]
         }
-        val total = along.last()
-        if (total <= km * 2.5) return geo   // too short to trim without losing the ride
-        return geo.filterIndexed { i, _ -> along[i] >= km && along[i] <= total - km }
+        val from = geo.indexOfFirst { metres(it, geo.first()) >= HIDDEN_M }
+        val to = geo.indexOfLast { metres(it, geo.last()) >= HIDDEN_M }
+        if (from < 0 || from >= to) return null
+        val kept = geo.subList(from, to + 1)
+        return kept.takeIf { it.zipWithNext { a, b -> metres(a, b).toDouble() }.sum() >= HIDDEN_M / 2 }
     }
 
     /** The GPS track scaled into [box], keeping its shape. */

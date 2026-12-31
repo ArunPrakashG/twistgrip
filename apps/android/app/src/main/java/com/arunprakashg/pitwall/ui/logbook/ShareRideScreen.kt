@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -85,6 +86,9 @@ fun ShareRideScreen(ride: Ride, samples: List<Sample>, onBack: () -> Unit, modif
     val card by produceState<Bitmap?>(null, options, samples) {
         value = withContext(Dispatchers.Default) { RideFiles.renderCard(context, ride, samples, options) }
     }
+    val tooShort = remember(samples) { RideFiles.hasGpx(samples) && RideFiles.withoutEnds(samples) == null }
+    val endsText = if (hideEnds && tooShort) "This ride stayed too close to where it started or finished, so its speed is drawn instead of its route"
+        else "Leaves the route off within 500 m of each end, and the places out of the title, so home stays private"
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) {
             val bmp = RideFiles.renderCard(context, ride, samples, options)
@@ -121,7 +125,7 @@ fun ShareRideScreen(ride: Ride, samples: List<Sample>, onBack: () -> Unit, modif
         }
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).padding(horizontal = 14.dp)) {
-            Toggle("Hide start and finish", "Trims 500 m off each end and leaves the places out of the title, so home stays private", hideEnds) { hideEnds = it }
+            Toggle("Hide start and finish", endsText, hideEnds) { hideEnds = it }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
             Toggle("Show top speed", "${Units.speed(ride.maxSpeedKmh)} ${Units.speedUnit} goes on the card", showTop) { showTop = it }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
@@ -169,10 +173,10 @@ private fun StyleChip(st: CardStyle, selected: Boolean, modifier: Modifier, onCl
 private fun Toggle(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
     val c = Pitwall.colors
     Row(
-        Modifier.fillMaxWidth().height(64.dp).toggleable(on, role = Role.Switch, onValueChange = onChange),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
             BasicText(title, style = Pitwall.type.bodyStrong.copy(fontSize = 14.sp, color = c.text1))
             BasicText(sub, style = Pitwall.type.callout.copy(fontSize = 12.sp, color = c.text3))
         }

@@ -2,6 +2,7 @@ package com.arunprakashg.pitwall.flows
 
 import android.content.Context
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -19,7 +20,9 @@ import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.surfaces.DeepLink
 import com.arunprakashg.pitwall.ui.MainActivity
+import com.arunprakashg.pitwall.ui.logbook.RideFiles
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -35,6 +38,8 @@ class NoRouteFlowTest {
     private var noFixes = 0L
     private var parked = 0L
     private var routed = 0L
+    private var short = 0L
+    private var wandered = 0L
 
     @get:Rule(order = 0) val permissions = grantAppPermissions()
     @get:Rule(order = 1) val freshApp = FreshApp { ctx: Context -> runBlocking { seed(ctx) } }
@@ -55,6 +60,10 @@ class NoRouteFlowTest {
         // The phone sat still in a pocket: every fix within a few metres.
         parked = add(t + 3_600_000, samples(t + 3_600_000) { i -> 0.5 + (i % 3) * 1e-6 to 0.5 })
         routed = add(t + 7_200_000, samples(t + 7_200_000) { i -> 0.5 + i * 1e-4 to 0.5 + i * 5e-5 })
+        // Just over a kilometre: nothing much is left 500 m from both ends.
+        short = add(t + 10_800_000, samples(t + 10_800_000) { i -> 0.5 + i * 1.7e-5 to 0.5 })
+        // Four minutes of a parked phone wandering a few metres, more than 500 m in all, then away.
+        wandered = add(t + 14_400_000, samples(t + 14_400_000) { i -> if (i < 240) 0.5 + (i % 2) * 5e-5 to 0.5 else 0.5 + (i - 240) * 1e-4 to 0.5 })
     }
 
     private fun open(id: Long, check: () -> Unit) =
@@ -106,5 +115,27 @@ class NoRouteFlowTest {
     @Test fun shareIsInTheHeader() = open(routed) {
         rule.onNodeWithContentDescription("Share this ride").performClick()
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("share-ride").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    /** The picture never shows the ends it says it hides, however short the ride or restless the phone (#333). */
+    @Test fun aSharedPictureHidesWhereTheRideStartedAndEnded() {
+        fun share(id: Long) = open(id) {
+            rule.onNodeWithContentDescription("Share this ride").performClick()
+            val hides = if (id == short) "so its speed is drawn instead of its route" else "Leaves the route off within 500 m of each end"
+            rule.waitUntil(5_000) { rule.onAllNodes(hasText(hides, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        }
+        share(short)
+        share(wandered)
+        val dao = PitwallDb.get(freshApp.context).rides()
+        val all = runBlocking { dao.samples(wandered) }
+        val kept = RideFiles.withoutEnds(all)!!
+        val out = FloatArray(1)
+        listOf(all.first(), all.last()).forEach { end ->
+            kept.forEach { s ->
+                android.location.Location.distanceBetween(end.lat!!, end.lon!!, s.lat!!, s.lon!!, out)
+                assertTrue("a fix ${out[0]} m from an end is on the picture", out[0] >= 499f)
+            }
+        }
+        assertNull(RideFiles.withoutEnds(runBlocking { dao.samples(short) }))
     }
 }

@@ -5,6 +5,7 @@ import TwistgripRides
 
 /// Home: the bike at a glance, what it's connected to, and the way into bike health.
 struct GarageView: View {
+    let openFuel: () -> Void
     @Environment(BikeModel.self) private var bike
     @Environment(Recorder.self) private var recorder
     @Environment(AlertCenter.self) private var alerts
@@ -13,6 +14,8 @@ struct GarageView: View {
     @State private var openAlerts = LaunchArgs.has("-openAlerts")
     @State private var openFindBike = LaunchArgs.has("-openFindBike")
     @State private var openLaunch = LaunchArgs.has("-openLaunch")
+    @State private var openLook = LaunchArgs.has("-openLook")
+    @State private var stage = Garage3D.stage()
     @State private var openBikes = LaunchArgs.has("-openBikes") || LaunchArgs.has("-openAddBike")
 
     var body: some View {
@@ -26,10 +29,14 @@ struct GarageView: View {
                     UpdateStrip()
                     RainHeadsUp(now: ctx.date)
                     VStack(spacing: Space.s4) {
-                        BikeArtView(fuelPct: live ? bike.fuel.pct : nil, scooter: bike.scooter != nil)
-                            .frame(height: BikeArtView.height)
-                            .opacity(live ? 1 : 0.75)
-                        WheelPressures(now: ctx.date)
+                        if in3D {
+                            Garage3D(fuel: live ? LaunchArgs.value("-previewFuel").flatMap(Int.init) ?? bike.fuel.pct : nil, stage: stage, openFuel: openFuel) { openLook = true }
+                        } else {
+                            BikeArtView(fuelPct: live ? bike.fuel.pct : nil, scooter: bike.scooter != nil)
+                                .frame(height: BikeArtView.height)
+                                .opacity(live ? 1 : 0.75)
+                        }
+                        WheelPressures(now: ctx.date, stage: in3D ? stage : nil)
                         if let s = bike.scooter { bars(live ? t.value(Field.fuelBars) : nil, of: s.fuelBars) }
                     }
                     .padding(.vertical, Space.s8)
@@ -70,6 +77,7 @@ struct GarageView: View {
         .background(Pal.bg0)
         .toolbar(.hidden, for: .navigationBar)
         .sheet(isPresented: $openBikes) { BikesSheet() }
+        .fullScreenCover(isPresented: $openLook) { BikeLookView() }
         .navigationDestination(isPresented: $openHealth) { HealthView() }
         .onChange(of: alerts.openHealth, initial: true) { _, open in
             guard open else { return }
@@ -80,6 +88,9 @@ struct GarageView: View {
         .navigationDestination(isPresented: $openFindBike) { FindBikeView() }
         .navigationDestination(isPresented: $openLaunch) { LaunchView() }
     }
+
+    /// The model is of the RTR 310; the others keep their drawings. So does an iPhone that can't draw it.
+    private var in3D: Bool { bike.profile.id == Models.rtr310.id && bike.scooter == nil && BikeGraphics.shared.works }
 
     private func header(_ now: Date, live: Bool) -> some View {
         VStack(alignment: .leading, spacing: Space.s8) {

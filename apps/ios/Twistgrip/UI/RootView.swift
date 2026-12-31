@@ -125,7 +125,7 @@ struct RootView: View {
 
     @ViewBuilder private var content: some View {
         switch tab {
-        case .garage: NavigationStack { GarageView() }
+        case .garage: NavigationStack { GarageView { tab = .fuel } }
         case .logbook: NavigationStack { LogbookView(rideToOpen: $rideToOpen) }.id(logbook)
         case .fuel: NavigationStack { FuelView() }
         case .settings: NavigationStack { SettingsView() }

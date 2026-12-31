@@ -25,6 +25,9 @@ targets:
       # The town list, one copy for both apps.
       - path: ../android/app/src/main/assets/places/places.tsv
         buildPhase: resources
+      # The bike in 3D, one copy for both apps.
+      - path: ../android/app/src/main/assets/bike3d
+        buildPhase: resources
     dependencies:
       - target: RideWidget
       - package: TwistgripKit

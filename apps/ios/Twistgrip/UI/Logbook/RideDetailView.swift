@@ -350,13 +350,43 @@ struct RideDetailView: View {
             .frame(height: 110)
             .chartOverlay { proxy in
                 GeometryReader { _ in
-                    Rectangle().fill(.clear).contentShape(Rectangle())
-                        .gesture(DragGesture(minimumDistance: 0).onChanged { g in
-                            if let t: Double = proxy.value(atX: g.location.x) { cursor = min(length, max(0, t)) }
-                        })
+                    SidewaysTouch { x in
+                        if let t: Double = proxy.value(atX: x) { cursor = min(length, max(0, t)) }
+                    }
                 }
             }
         }
         .card()
+    }
+}
+
+/// A tap or a sideways drag, by where it is across the view. An upward swipe is left to the page's own scroll.
+private struct SidewaysTouch: UIViewRepresentable {
+    let at: (CGFloat) -> Void
+
+    func makeUIView(context: Context) -> Pad { Pad() }
+    func updateUIView(_ view: Pad, context: Context) { view.at = at }
+
+    final class Pad: UIView, UIGestureRecognizerDelegate {
+        var at: (CGFloat) -> Void = { _ in }
+
+        init() {
+            super.init(frame: .zero)
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(touched))
+            pan.maximumNumberOfTouches = 1
+            pan.delegate = self
+            addGestureRecognizer(pan)
+            addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(touched)))
+        }
+
+        required init?(coder: NSCoder) { fatalError("made in code") }
+
+        @objc private func touched(_ g: UIGestureRecognizer) { at(g.location(in: self).x) }
+
+        override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+            guard g.view === self, let pan = g as? UIPanGestureRecognizer else { return true }   // the page's scroll asks here too
+            let v = pan.velocity(in: self)
+            return abs(v.x) > abs(v.y)
+        }
     }
 }

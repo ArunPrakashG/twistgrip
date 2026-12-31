@@ -332,6 +332,8 @@ private fun DecalsTab(edit: LookEdit, trouble: String?, onAdd: () -> Unit, onSpo
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val look = edit.look
+    // A picture just picked comes into view; one that was there already leaves the page at its top.
+    val opened = remember { look.picture?.raw }
     // On a see-through tank there would be nothing to see of it.
     DecalTiles(look) { d -> edit.change { it.copy(name = null, decal = d, glass = it.glass && d == Decal.None) } }
     if (look.decal == Decal.Number) WordsRow("Your number", "On the tank and the tail", look.number, "look-number", digits = true) { t ->
@@ -361,7 +363,7 @@ private fun DecalsTab(edit: LookEdit, trouble: String?, onAdd: () -> Unit, onSpo
     } else {
         fun move(key: Any?, to: (Picture) -> Picture) = edit.change(key) { l -> l.copy(name = null, picture = l.picture?.let(to)) }
         val pad = remember { BringIntoViewRequester() }
-        LaunchedEffect(p.raw) { pad.bringIntoView() }
+        LaunchedEffect(p.raw) { if (p.raw != opened) pad.bringIntoView() }
         Choice(PictureSpot.entries, p.spot, "look-spot", { it.label }) { s -> move(null) { it.at(s) }; onSpot(s) }
         Spacer(Modifier.height(Space.m))
         Box(Modifier.bringIntoViewRequester(pad)) { PicturePad(look, p, edit::settle) { to -> move("pad") { to } } }

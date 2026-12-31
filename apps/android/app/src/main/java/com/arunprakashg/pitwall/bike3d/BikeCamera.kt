@@ -17,7 +17,7 @@ data class BikeCamera(val yaw: Float, val pitch: Float, val targetZ: Float) {
         val dir = floatArrayOf(sy * cp, -cy * cp, sp)
         val target = floatArrayOf(-.01f, 0f, targetZ)
         val aspect = width / height
-        val dist = max(2.2f * F / (2 * aspect), 1.26f * F / 2) + .15f
+        val dist = max(2.2f * F / (2 * aspect), 1.26f * F / 2) + .15f + .5f * max(0f, pitch - .2f)   // from above, the near wheel reaches further down
         val eye = FloatArray(3) { target[it] + dir[it] * dist }
         val right = floatArrayOf(cy, sy, 0f)
         val up = floatArrayOf(-sp * sy, sp * cy, cp)

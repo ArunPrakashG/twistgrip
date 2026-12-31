@@ -137,6 +137,14 @@ class Settings(context: Context) {
         get() = p.getInt(KEY_TYRE_LOW_PSI, TYRE_LOW_PSI)
         set(v) = p.edit().putInt(KEY_TYRE_LOW_PSI, v).apply()
 
+    /** How the active bike is painted on the Garage, as `BikeLook` writes it; null until the rider changes it. */
+    var bikeLook: String?
+        get() = p.getString(own(KEY_BIKE_LOOK), null)
+        set(v) = p.edit().putString(own(KEY_BIKE_LOOK), v).apply()
+
+    /** Every bike's look, the forgotten ones' too: theirs comes back with them. */
+    internal fun everyBikeLook(): List<String> = p.all.filterKeys { it == KEY_BIKE_LOOK || it.startsWith("$KEY_BIKE_LOOK:") }.values.filterIsInstance<String>()
+
     /** Odometer km when the chain was last lubed; null = never logged. Kept beside [chainLubes], as it is read on every frame. */
     val chainLubeKm: Float?
         get() = p.getFloat(own("chain_lube_km"), -1f).takeIf { it >= 0 }
@@ -615,13 +623,14 @@ class Settings(context: Context) {
 
     companion object {
         private const val SPLIT_BY_BIKE = "split_by_bike"
+        private const val KEY_BIKE_LOOK = "bike_look"
         /** Kept once for each bike, along with the launch timer's bests. */
         private val PER_BIKE = setOf(
             "chain_lube_km", "chain_lubes", "chain_lube_interval", "chain_alerted_for", "chain_remind_at", "service_engine_ms",
             "service_interval_hours", "service_hours_alerted_for", "service_alerted_for", "service_last_km",
             "service_last_ms", "service_interval_km", "cluster_speed_limit", "engine_temp_offset",
             "engine_temp_check", "fuel_scale", "fuel_scale_rides", "fuel_base_upright",
-            "fuel_base_stand", "sweet_kmh", "sent_rider_name", "sent_message",
+            "fuel_base_stand", "sweet_kmh", "sent_rider_name", "sent_message", KEY_BIKE_LOOK,
             "link_start_ms", "link_end_ms",
         )
         val JOIN_STOP_STEPS = listOf(0, 10, 20, 30, 45, 60, 90)

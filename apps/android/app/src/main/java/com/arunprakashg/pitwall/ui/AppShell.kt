@@ -141,6 +141,7 @@ sealed interface Route {
     data object PairBike : Route
     data object AddBike : Route
     data object YourBike : Route
+    data object BikeLook : Route
     /** A PDF of the bike's history, for a buyer or a workshop. */
     data object HistoryReport : Route
     data object CallsMusic : Route
@@ -238,7 +239,7 @@ sealed interface Route {
             // A route this build doesn't know (an older or newer back stack) lands on Settings rather than crashing.
             else -> listOf(
                 Garage, Logbook, Insights, Settings, Cockpit, LiveData, Trips, PlannedRoutes, TripMeters, Records, Fuel, FuelPrices, RunningCosts, Gauge, Health, PastLubes, Alerts, LaunchTimer, FindBike,
-                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, SpokenAlerts, LowFuel, RainCheck, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
+                Diagnostics, Cluster, Learn, Personalize, PairBike, AddBike, YourBike, BikeLook, HistoryReport, CallsMusic, Experimental, SpeedAlert, AlertSettings, SpokenAlerts, LowFuel, RainCheck, YourData, Automations, Integrations, ActionCamera, LeftOutRoutes,
             ).firstOrNull { it.toString() == s } ?: Settings
         }
     }
@@ -367,6 +368,7 @@ fun AppShell(
                             onOpenCluster = { go(Route.Cluster) },
                             onOpenLearn = { go(Route.Learn) },
                             onOpenCamera = { go(Route.ActionCamera) },
+                            onOpenLook = { go(Route.BikeLook) },
                         )
                         Route.Insights -> InsightsScreen(
                             Modifier.statusBarsPadding(), onShareMonth = { month, year -> go(Route.ShareMonth(month.toString(), year)) },
@@ -463,6 +465,7 @@ fun AppShell(
                             onAddDocument = { go(Route.AddDocument(it)) }, onOpenDocument = { go(Route.Document(it)) },
                             onOpenReport = { go(Route.HistoryReport) }, onBikeChanged = actions.onBikeChanged, modifier = pushed,
                         )
+                        Route.BikeLook -> com.arunprakashg.pitwall.ui.look.BikeLookScreen(onBack = { back() }, modifier = pushed)
                         Route.HistoryReport -> com.arunprakashg.pitwall.ui.report.HistoryReportScreen(onBack = { back() }, modifier = pushed)
                         is Route.AddDocument -> com.arunprakashg.pitwall.ui.documents.AddDocumentScreen(route.bikeId, onBack = { back() }, modifier = pushed)
                         is Route.Document -> com.arunprakashg.pitwall.ui.documents.DocumentScreen(route.id, onBack = { back() }, modifier = pushed)

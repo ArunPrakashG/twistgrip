@@ -12,6 +12,7 @@ A native SwiftUI app, iOS 17 and later. It reads the same cluster over Bluetooth
 | `Twistgrip/Link` | `BikeLink` (CoreBluetooth central), `DemoBike`, `LocationKeeper` |
 | `Twistgrip/Rides` | SwiftData models (rides, one sample a second, fill-ups) and the `Recorder` |
 | `Twistgrip/Documents` | The rider's copies of their papers (insurance, PUC and so on) and the reminders before they run out. The rules are `BikeDocument` in the package |
+| `Twistgrip/Bike3D` | The bike in 3D, drawn with Metal: the model (`BikeShape`, the same file as Android's), its look (`BikeLook`), decals and the rider's picture, and the stage it turns on. Nothing is drawn while nothing moves. The shaders are text compiled on the phone, so a build needs no Metal toolchain |
 | `Twistgrip/Groups` | Group account (Keychain), the server's API, the live group ride and the upload of rides taken with a group |
 | `Shared`, `RideWidget` | The ride on the lock screen and in the Dynamic Island: what it carries, and the widget extension that draws it. `App/LockScreenRide` starts, updates and ends it |
 | `Twistgrip/UI` | Night Circuit theme and screens: first run, Garage, cockpit, Logbook with ride replay, Fuel, Bike health, Groups, Settings |
@@ -52,6 +53,9 @@ Launch arguments for looking at screens in the simulator. They work in Debug bui
 | `-previewBikes` | With `-uiPreview`, three bikes to switch between. Add `-previewSwitched` for the strip that says the app moved to one, `-openBikes` for the list, `-openAddBike` for the page that adds one |
 | `-previewDocuments` | With `-uiPreview -previewBikes`, made-up documents under the bike, in Settings and on Bike health. Add `-openDocument` to open one, or `-previewDocumentReminder 5` for its notification after 5 seconds |
 | `-openAddDocument` | With `-uiPreview -previewBikes -tab settings`, opens the page that adds a document |
+| `-previewFuel 9` | The bike in 3D on the Garage with that much fuel in its tank |
+| `-openLook paint` | Opens Your bike's look on that page: `looks`, `paint`, `stripes` or `decals`. With `decals`, add `-previewPicture sticker` (or `whole`, `tail`) for a drawing in place of one picked from Photos, and `-previewCut` to cut out its background |
+| `-no3d` | The Garage's drawing, as on an iPhone that can't show the bike in 3D |
 | `-previewScooter 4` | With `-uiPreview`, a scooter riding along with that many bars of fuel, in place of the demo bike |
 | `-previewUpdate 9.0` | Shows the Garage and Settings as if the App Store had that version |
 | `-openLaunch` | Opens the launch timer |

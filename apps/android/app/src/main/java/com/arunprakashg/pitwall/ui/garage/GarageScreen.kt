@@ -1,10 +1,6 @@
 package com.arunprakashg.pitwall.ui.garage
 
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
@@ -40,6 +36,7 @@ import androidx.compose.material.icons.outlined.EmojiEvents
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PinDrop
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Speed
@@ -54,6 +51,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -95,6 +93,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.arunprakashg.pitwall.ble.Pairing
+import com.arunprakashg.pitwall.bike3d.BikeGl
 import com.arunprakashg.pitwall.data.BikeRepository
 import com.arunprakashg.pitwall.data.Bikes
 import com.arunprakashg.pitwall.data.Clock
@@ -170,6 +169,7 @@ fun GarageScreen(
     onOpenCluster: () -> Unit,
     onOpenLearn: () -> Unit,
     onOpenCamera: () -> Unit = {},
+    onOpenLook: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val c = Pitwall.colors
@@ -265,8 +265,10 @@ fun GarageScreen(
             Scooter(onOpenFuel, scooter)
             Bars(scooter)
         } else {
-            Tank(model, onOpenFuel, onOpenHealth)
-            Range()
+            // The 3D model is of the RTR 310; the others keep their drawings.
+            val in3d = model.id == Models.RTR_310.id && BikeGl.supported(context)
+            if (in3d) Tank3d(tankReading(), onOpenFuel, onOpenHealth) else Tank(model, onOpenFuel, onOpenHealth)
+            Range(onOpenLook.takeIf { in3d })
         }
         Spacer(Modifier.height(14.dp))
         Chips(onOpenHealth, onOpenYourBike)
@@ -349,6 +351,20 @@ private fun rememberShowingLast() = remember { derivedStateOf { Live.showingLast
 @Composable
 private fun rememberBeforeStand() = remember { derivedStateOf { Live.fuelFromBeforeStand() } }
 
+/** The fuel now, or the last one read, and what TalkBack says of it. */
+@Composable
+private fun tankReading(): TankReading {
+    val fuel = Live.fuelOrLast()
+    val range = Live.rangeOrLast()
+    val keyOff by rememberShowingLast()
+    val beforeStand by rememberBeforeStand()
+    val words = when {
+        fuel == Telemetry.UNKNOWN -> "Fuel tank, no reading yet"
+        else -> "Fuel $fuel percent${if (fuel in 0..15) ", low" else ""}, ${if (range == Telemetry.UNKNOWN) "range unknown" else "${Units.distText(range, " ")} range"}${if (keyOff) ", last read at key-off" else if (beforeStand) ", last read upright" else ""}"
+    }
+    return TankReading(fuel, keyOff || beforeStand, words)
+}
+
 /**
  * The bike in line art with a glass tank: the fuel shows as a level inside it. With no reading the tank is
  * dashed and empty; parked, the drawing dims and the level is the one read at key-off. Opens Fuel. Beside each wheel
@@ -357,13 +373,12 @@ private fun rememberBeforeStand() = remember { derivedStateOf { Live.fuelFromBef
 @Composable
 private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit, onOpenHealth: () -> Unit) {
     val c = Pitwall.colors
-    val fuel = Live.fuelOrLast()
-    val range = Live.rangeOrLast()
-    val keyOff by rememberShowingLast()
-    val beforeStand by rememberBeforeStand()
-    val stale = keyOff || beforeStand
-    val known = fuel != Telemetry.UNKNOWN
-    val low = fuel in 0..15
+    val reading = tankReading()
+    val fuel = reading.fuel
+    val stale = reading.stale
+    val known = reading.known
+    val low = reading.low
+    val words = reading.words
     val tone = if (low) c.warn else c.accent
     val level by animateFloatAsState(
         if (known) fuel.coerceIn(0, 100) / 100f else 0f,
@@ -371,10 +386,6 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit, onOpenHealth: () -
         label = "fuel",
     )
     val fairing = model.id == Models.RR_310.id
-    val words = when {
-        !known -> "Fuel tank, no reading yet"
-        else -> "Fuel $fuel percent${if (low) ", low" else ""}, ${if (range == Telemetry.UNKNOWN) "range unknown" else "${Units.distText(range, " ")} range"}${if (keyOff) ", last read at key-off" else if (beforeStand) ", last read upright" else ""}"
-    }
     WithTyres(onOpenHealth) {
         BoxWithConstraints(
             Modifier
@@ -445,7 +456,7 @@ private fun Tank(model: ModelProfile, onOpenFuel: () -> Unit, onOpenHealth: () -
                 Layout(
                     content = {
                         BasicText(
-                            "$fuel%" + if (low) " · low" else "",
+                            reading.label,
                             Modifier.testTag("garage-tank-level"),
                             style = Pitwall.type.numM.copy(fontSize = 20.sp, lineHeight = 22.sp, color = tone),
                             maxLines = 1,
@@ -562,7 +573,7 @@ private fun WithTyres(onOpenHealth: () -> Unit, bike: @Composable () -> Unit) {
 
 /** "REAR", "33 psi", and a word when it's low or older than what is live around it. */
 @Composable
-private fun TyreLabel(name: String, t: Tyre, alertPsi: Int, onOpen: () -> Unit, modifier: Modifier) {
+internal fun TyreLabel(name: String, t: Tyre, alertPsi: Int, onOpen: () -> Unit, modifier: Modifier) {
     val c = Pitwall.colors
     val low = t.low(alertPsi)
     val said = "$name tyre ${t.psi} psi${if (low) ", low" else ""}${if (t.live) "" else ", last read ${Clock.at(t.atMs)}"}"
@@ -585,9 +596,12 @@ private fun TyreLabel(name: String, t: Tyre, alertPsi: Int, onOpen: () -> Unit, 
     }
 }
 
-/** "210 km to empty" under the bike, "—" with no reading, and the key-off cue when the bike is off. */
+/**
+ * "210 km to empty" under the bike, "—" with no reading, and the key-off cue when the bike is off. [onOpenLook] puts the
+ * button that paints the bike at its end.
+ */
 @Composable
-private fun Range() {
+private fun Range(onOpenLook: (() -> Unit)?) {
     val c = Pitwall.colors
     val fuel = Live.fuelOrLast()
     val range = Live.rangeOrLast()
@@ -609,6 +623,16 @@ private fun Range() {
             Modifier.weight(1f, fill = false),
             style = Pitwall.type.body.copy(fontSize = 17.sp, lineHeight = 22.sp, color = c.text2),
         )
+        if (onOpenLook != null) {
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.padding(start = Space.xs).size(Touch.standard).clip(CircleShape).background(c.bg2)
+                    .clickable(role = Role.Button, onClick = onOpenLook)
+                    .semantics { contentDescription = "Your bike's look" }
+                    .testTag("garage-look"),
+                contentAlignment = Alignment.Center,
+            ) { Icon(Icons.Outlined.Palette, contentDescription = null, tint = c.text1, modifier = Modifier.size(22.dp)) }
+        }
     }
     if (keyOff) {
         KeyOffNote()
@@ -806,10 +830,13 @@ private fun RideStatus(paired: Boolean, link: LinkState, demoOn: Boolean, unreac
         blocked || link == LinkState.CONNECTING -> c.warn
         else -> c.text3
     }
-    // The recording dot breathes; with reduced motion it stays still.
-    val pulse = if (riding && !ReduceMotion.on()) {
-        rememberInfiniteTransition(label = "rec").animateFloat(1f, 0.35f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "rec").value
-    } else 1f
+    // The recording dot breathes in a few steps: a smooth fade would draw the whole page again 60 times a second for
+    // as long as the ride lasts. With reduced motion it stays still.
+    val breathes = riding && !ReduceMotion.on()
+    val pulse by produceState(1f, breathes) {
+        value = 1f
+        while (breathes) for (step in floatArrayOf(.78f, .57f, .35f, .57f, .78f, 1f)) { delay(300); value = step }
+    }
     Row(
         Modifier
             .fillMaxWidth()

@@ -125,9 +125,10 @@ internal fun rememberRegularRoutes(every: List<Ride>?, bike: Long?): List<Regula
 
 private fun minutes(s: Double) = (s / 60).roundToLong()
 
-/** "28" and "41 min", or both in full once an hour is in it. */
-private fun ends(u: Usual): Pair<String, String> =
-    if (minutes(u.high) < 60) "${minutes(u.low)}" to "${minutes(u.high)} min" else duration(minutes(u.low) * 60) to duration(minutes(u.high) * 60)
+/** "28" and "41 min", or both in full once an hour is in it. No low end when both round alike. */
+private fun ends(u: Usual): Pair<String?, String> =
+    if (minutes(u.low) == minutes(u.high)) null to duration(minutes(u.high) * 60)
+    else if (minutes(u.high) < 60) "${minutes(u.low)}" to "${minutes(u.high)} min" else duration(minutes(u.low) * 60) to duration(minutes(u.high) * 60)
 
 private fun ordinal(n: Int) = when {
     n == 1 -> "first"
@@ -196,7 +197,7 @@ private fun TimeBand(usual: Usual, at: Double) {
     val c = Pitwall.colors
     val top = maxOf(usual.high, at) * BAR_ROOM
     val (low, high) = ends(usual)
-    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Usually $low to $high" }) {
+    Column(Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "Usually ${low?.let { "$it to " }.orEmpty()}$high" }) {
         Box(
             Modifier.fillMaxWidth().height(20.dp).drawBehind {
                 val bar = 10.dp.toPx(); val y = (size.height - bar) / 2; val round = CornerRadius(bar / 2)
@@ -209,9 +210,14 @@ private fun TimeBand(usual: Usual, at: Double) {
         )
         Spacer(Modifier.height(2.dp))
         val style = Pitwall.type.label.copy(fontSize = 11.sp, color = c.text3)
-        // Each end's label sits under it, pushed apart when a narrow band would put one over the other.
-        Layout({ BasicText(low.uppercase(), style = style, maxLines = 1); BasicText(high.uppercase(), style = style, maxLines = 1) }, Modifier.fillMaxWidth()) { parts, box ->
-            val (a, b) = parts.map { it.measure(Constraints()) }
+        // Each end's label sits under it, pushed apart when a narrow band would put one over the other. One time goes under the middle.
+        Layout({ low?.let { BasicText(it.uppercase(), style = style, maxLines = 1) }; BasicText(high.uppercase(), style = style, maxLines = 1) }, Modifier.fillMaxWidth()) { parts, box ->
+            val a = parts.first().measure(Constraints())
+            if (parts.size == 1) {
+                val x = ((usual.low + usual.high) / 2 / top * box.maxWidth - a.width / 2.0).roundToInt().coerceAtMost(box.maxWidth - a.width).coerceAtLeast(0)
+                return@Layout layout(box.maxWidth, a.height) { a.placeRelative(x, 0) }
+            }
+            val b = parts[1].measure(Constraints())
             val gap = 10.dp.roundToPx()
             val w = box.maxWidth
             var xa = (usual.low / top * w - a.width / 2.0).roundToInt()
@@ -283,7 +289,7 @@ fun RegularRouteScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Mo
         GroupCard(Modifier.testTag("route-times")) {
             Spacer(Modifier.height(16.dp))
             val t = route.time
-            val usually = if (minutes(t.high) < 60) "usually ${minutes(t.low)} to ${minutes(t.high)}" else ends(t).let { (low, high) -> "usually $low to $high" }
+            val usually = ends(t).let { (low, high) -> if (low == null) "about the same each time" else "usually $low to ${if (minutes(t.high) < 60) "${minutes(t.high)}" else high}" }
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.Bottom) {
                 BasicText(duration(minutes(t.middle) * 60), style = Pitwall.type.numM.copy(fontSize = 36.sp, lineHeight = 40.sp, color = c.text1))
                 BasicText(usually, Modifier.padding(bottom = 4.dp), style = rowSub().copy(fontSize = 13.sp))

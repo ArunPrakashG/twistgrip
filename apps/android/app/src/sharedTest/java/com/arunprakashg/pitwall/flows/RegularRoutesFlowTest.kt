@@ -80,6 +80,7 @@ class RegularRoutesFlowTest {
             ride(ctx, at(15, 9, 15), 36, thrissur, palakkad)
             for (d in 20 downTo 18) ride(ctx, at(d, 18, 0), 40, palakkad, thrissur)
             for (d in 14 downTo 13) ride(ctx, at(d, 10, 0), 45, thrissur, chalakudy)
+            for (d in 12 downTo 10) ride(ctx, at(d, 10, 0), 3, chalakudy, thrissur)
         }
     }
     @get:Rule(order = 2) val rule = createEmptyComposeRule()
@@ -97,7 +98,8 @@ class RegularRoutesFlowTest {
             waitFor("Thrissur → Palakkad")
             waitFor("Palakkad → Thrissur")
             // Each direction is its own route, the most ridden first; two rides to Chalakudy are not one yet.
-            assertEquals(2, rule.onAllNodesWithTag("regular-route").fetchSemanticsNodes().size)
+            waitFor("Chalakudi → Thrissur")
+            assertEquals(3, rule.onAllNodesWithTag("regular-route").fetchSemanticsNodes().size)
             route("Thrissur → Palakkad").assertTextContains("6 rides · usually 35 min")
             route("Palakkad → Thrissur").assertTextContains("3 rides · usually 40 min")
 
@@ -118,6 +120,13 @@ class RegularRoutesFlowTest {
             rule.onNodeWithTag("route-name").performScrollTo().performTextReplacement("To work")
             rule.onNodeWithTag("route-name-save").scrollTap()
             waitFor("6 rides since")
+            back()
+
+            // Short rides whose usual times round to the same minute get words, not a range from 3 to 3 (#341).
+            toRoutes()
+            route("Chalakudi → Thrissur").performClick()
+            waitForTag("route-times")
+            rule.onNode(hasText("about the same each time")).assertExists()
             back()
 
             // The route and its rides take the name; the way back keeps its places.
@@ -150,7 +159,7 @@ class RegularRoutesFlowTest {
             waitForTag("route-leave-out")
             rule.onNodeWithTag("route-leave-out").scrollTap()
             toRoutes()
-            rule.waitUntil(5_000) { rule.onAllNodesWithTag("regular-route").fetchSemanticsNodes().size == 1 }
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("regular-route").fetchSemanticsNodes().size == 2 }
             rule.onNodeWithTag("logbook").performScrollToNode(hasTestTag("ride-row") and hasText("Palakkad → Thrissur", substring = true))
 
             rule.tab("Settings").performClick()
@@ -163,7 +172,7 @@ class RegularRoutesFlowTest {
             rule.waitUntil(5_000) { rule.onAllNodesWithTag("open-routes-left-out").fetchSemanticsNodes().isEmpty() }
             rule.tab("Logbook").performClick()
             toRoutes()
-            rule.waitUntil(5_000) { rule.onAllNodesWithTag("regular-route").fetchSemanticsNodes().size == 2 }
+            rule.waitUntil(5_000) { rule.onAllNodesWithTag("regular-route").fetchSemanticsNodes().size == 3 }
         }
     }
 }

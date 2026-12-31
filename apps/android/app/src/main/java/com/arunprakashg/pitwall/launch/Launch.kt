@@ -72,14 +72,21 @@ object Launch {
     }
 
     /** The bike has gone quiet. A run ends; one still waiting to start waits for the bike to come back. */
-    @Synchronized
-    fun lost() {
+    private fun lost() {
         prevKmh = -1
         when (val st = _state.value) {
             is LaunchState.Running -> _state.value = LaunchState.Cancelled(st.target, "The bike went quiet, so the run was cancelled")
             is LaunchState.Ready -> _state.value = LaunchState.Armed(st.target)
             else -> Unit
         }
+    }
+
+    /** Ends the run if the bike's last speed is over [QUIET_MS] old. False while speeds still come: only the phone was slow. */
+    @Synchronized
+    fun lostIfQuiet(now: Long): Boolean {
+        if (_state.value is LaunchState.Running && now - prevMs <= QUIET_MS) return false
+        lost()
+        return true
     }
 
     @Synchronized

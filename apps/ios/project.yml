@@ -8,7 +8,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.10"
-    MARKETING_VERSION: "1.2.0"
+    MARKETING_VERSION: "1.3.0"
     CURRENT_PROJECT_VERSION: "1"
     CODE_SIGN_STYLE: Automatic
     DEVELOPMENT_TEAM: 6HL7G42V8V
@@ -24,6 +24,9 @@ targets:
       - path: Shared
       # The town list, one copy for both apps.
       - path: ../android/app/src/main/assets/places/places.tsv
+        buildPhase: resources
+      # The bike in 3D, one copy for both apps.
+      - path: ../android/app/src/main/assets/bike3d
         buildPhase: resources
     dependencies:
       - target: RideWidget
@@ -93,6 +96,7 @@ targets:
               public.filename-extension: [gpx]
               public.mime-type: [application/gpx+xml]
         NSBluetoothAlwaysUsageDescription: Twistgrip reads your bike's cluster over Bluetooth to show speed, revs, gear and fuel, and sends it the time.
+        NSPhotoLibraryAddUsageDescription: Twistgrip adds a picture you share to your photo library when you choose Save Image. It can't see your photos.
         NSMotionUsageDescription: With crash check on, Twistgrip feels for a hard knock while a ride records, so it can ask if you came off. The readings are never stored.
         NSLocationWhenInUseUsageDescription: Twistgrip saves the route of a ride while it records, and where you parked. It stays on your phone, unless you ride with a group.
         NSLocationAlwaysAndWhenInUseUsageDescription: With background location on, a ride that starts while Twistgrip is closed still gets its route. Location is read only while a ride records, and stays on your phone unless you ride with a group.

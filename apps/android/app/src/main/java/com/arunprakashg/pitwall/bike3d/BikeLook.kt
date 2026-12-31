@@ -79,7 +79,7 @@ data class Picture(
     /** Moved to another part of the bike, in the middle of it. */
     fun at(spot: PictureSpot) = when (spot) {
         PictureSpot.Whole -> copy(spot = spot, x = .5f, y = .5f, size = 1f)
-        PictureSpot.Tail -> copy(spot = spot, x = .42f, y = .48f, size = .7f)
+        PictureSpot.Tail -> copy(spot = spot, x = .24f, y = .22f, size = .42f)
         PictureSpot.Sticker -> copy(spot = spot, x = .40f, y = .48f, size = .62f)
     }
 }

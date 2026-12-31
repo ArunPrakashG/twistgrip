@@ -51,8 +51,8 @@ internal object BikeDecals {
             }
             c.within(if (left) TAIL_W.toFloat() else 0f, 2f * TANK_H, TAIL_W, TAIL_H) {
                 if (p?.spot == PictureSpot.Tail) place(c, p, picture!!, TAIL_W.toFloat(), TAIL_H.toFloat(), left)
-                // The tail is nearly black whatever the paint, so its number is always light.
-                if (look.decal == Decal.Number) text(context, c, look.number, 78f, if (left) TAIL_W - 205f else 205f, 150f, 0xECEAE3)
+                // The tail is nearly black whatever the paint, so its number is always light. It sits between the lamp and the seat bracket.
+                if (look.decal == Decal.Number) text(context, c, look.number, if (look.number.length > 2) 52f else 64f, if (left) TAIL_W - 122f else 122f, 68f, 0xECEAE3)
             }
         }
         return out

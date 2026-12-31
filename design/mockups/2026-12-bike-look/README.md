@@ -1,6 +1,6 @@
 # Bike look mockups, December 2026
 
-Waiting for approval.
+Approved on 31 December 2026.
 
 For #356: the Garage's bike in 3D, and a page to give it your own colours, stripes and decals. `BikeLook.html` is a working prototype (open it in a browser and turn the bike), `BikeLook.png` shows its screens:
 

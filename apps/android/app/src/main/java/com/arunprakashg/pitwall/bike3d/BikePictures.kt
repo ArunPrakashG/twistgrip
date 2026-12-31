@@ -10,6 +10,8 @@ import com.arunprakashg.pitwall.data.BikeLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
+import java.nio.channels.FileChannel
 import java.util.UUID
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -22,14 +24,18 @@ object BikePictures {
 
     /** Keeps a small copy of the picture at [from] and returns its name, or null when it isn't one. Leaves out where it was taken. */
     suspend fun take(context: Context, from: Uri): String? = withContext(Dispatchers.IO) {
+        // By way of a file: a provider may only hand out a stream, and a big photo shouldn't sit in memory whole.
+        val whole = File.createTempFile("bike-picture", null, context.cacheDir)
         runCatching {
-            val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, from)) { d, info, _ ->
+            context.contentResolver.openInputStream(from)!!.use { input -> whole.outputStream().use { input.copyTo(it) } }
+            val bytes = FileInputStream(whole).channel.use { it.map(FileChannel.MapMode.READ_ONLY, 0, it.size()) }
+            val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(bytes)) { d, info, _ ->
                 val k = minOf(1f, MAX_PX.toFloat() / max(info.size.width, info.size.height))
                 d.setTargetSize(max(1, (info.size.width * k).roundToInt()), max(1, (info.size.height * k).roundToInt()))
                 d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
             }
             keep(context, picture)
-        }.onFailure { BikeLog.w("BikePictures", "take: $it") }.getOrNull()
+        }.onFailure { BikeLog.w("BikePictures", "take: $it") }.getOrNull().also { whole.delete() }
     }
 
     private fun keep(context: Context, picture: Bitmap): String {

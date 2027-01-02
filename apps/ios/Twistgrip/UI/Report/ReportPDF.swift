@@ -5,6 +5,7 @@ import UIKit
 import UniformTypeIdentifiers
 
 /// The history report as A4 pages, black on white so it prints well. The same pages go into the PDF and onto the screen.
+/// Each has the app's name and address at its foot.
 /// Android's `report/ReportPdf.kt`; the board is `design/mockups/2026-12-history-report`.
 @MainActor
 final class ReportPDF {
@@ -48,12 +49,16 @@ final class ReportPDF {
     var count: Int { pages.count }
     var name: String { "twistgrip-history-\(made.iso).pdf" }
 
-    init(_ h: BikeHistory, _ pick: ReportChoice, made: CalendarDay = CalendarDay(.now)) {
+    /// `bike` is the bike as it is painted in the app, `painted` when the owner did that.
+    init(_ h: BikeHistory, _ pick: ReportChoice, bike: SharedBike.Still? = nil, painted: Bool = false, made: CalendarDay = CalendarDay(.now)) {
         self.made = made
-        text(h.bike, Self.margin, y + 22, Style(font: TGFont.variable(family: "Archivo", size: 25, width: 112, weight: 700), color: Self.ink))
+        draw { Lockup.draw($0, x: Self.margin, top: Self.margin - 10, height: 19, ink: Self.ink) }
+        y += 26
+        text("TVS \(h.bike)", Self.margin, y + 22, Style(font: TGFont.variable(family: "Archivo", size: 25, width: 112, weight: 700), color: Self.ink))
         text("History report · made \(made.text)", Self.margin, y + 42, Self.body(11.5))
         y += 46
         if pick.name, !h.owner.isEmpty { text("Owner: \(h.owner)", Self.margin, y + 13, Self.body(11.5)); y += 18 }
+        if let bike { portrait(bike, painted) }
 
         if pick.odometer, let first = h.readings.first, let last = h.readings.last { odometer(h, first, last) }
         if pick.services, !h.services.isEmpty {
@@ -69,10 +74,25 @@ final class ReportPDF {
             for e in h.spending { row("\(e.paid.text), \(e.note ?? e.kind.label)", Fmt.money(e.rupees), .owner) }
         }
         closing()
-        guard pages.count > 1 else { return }
+        let foot = Self.size.height - 26.5, name = Self.strong(9), small = Self.body(9, Self.soft)
         for i in pages.indices {
-            write("\(h.bike) · page \(i + 1) of \(pages.count)", Self.right, Self.size.height - 26, Self.body(9, Self.soft), toLeft: true, on: i)
+            pages[i].draw.append { Lockup.icon($0, x: Self.margin, top: foot - 10.5, size: 14) }
+            write("Twistgrip", Self.margin + 20, foot, name, toLeft: false, on: i)
+            write(Lockup.address, Self.margin + 26 + name.width("Twistgrip"), foot, small, toLeft: false, on: i)
+            write("Page \(i + 1) of \(pages.count)", Self.right, foot, small, toLeft: true, on: i)
         }
+    }
+
+    /// The bike, marked as the owner's word: a buyer mustn't take it for proof of the real paint.
+    private func portrait(_ bike: SharedBike.Still, _ painted: Bool) {
+        let width: CGFloat = 250, floor = y + 14 + bike.height(width)
+        draw { _ in bike.draw(right: (Self.size.width + width) / 2, floor: floor, width: width) }
+        y = floor + 16
+        let says = painted ? "As the owner painted it in Twistgrip" : "A drawing of this model, not a photo of this bike"
+        let style = Self.body(10, Self.soft), wide = style.width(says) + (painted ? 7 + Self.markWidth(.owner) : 0), x = (Self.size.width - wide) / 2
+        text(says, x, y + 11, style)
+        if painted { _ = mark(.owner, x + style.width(says) + 7, y) }
+        y += 15
     }
 
     private func odometer(_ h: BikeHistory, _ first: BikeHistory.Reading, _ last: BikeHistory.Reading) {

@@ -38,6 +38,7 @@ public struct PictureOptions: Equatable, Sendable {
     public var best = true
     public var top = false
     public var fuel = false
+    public var bike = true
     public init() {}
 }
 

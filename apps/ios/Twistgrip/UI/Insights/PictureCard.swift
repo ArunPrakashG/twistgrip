@@ -35,18 +35,27 @@ enum PictureStyle: String, CaseIterable, Sendable {
 enum PictureCard {
     static let size = CGSize(width: 1080, height: 1350)
 
-    static func draw(_ f: PictureFigures, _ o: PictureOptions, _ style: PictureStyle) -> UIImage {
-        page(style, corner: f.month == nil ? f.covers?.uppercased() : String(f.year)) { pen, _ in
+    /// Any smaller and it can't be told whose it is.
+    private static let smallestBike: CGFloat = 180
+
+    static func draw(_ f: PictureFigures, _ o: PictureOptions, _ style: PictureStyle, _ bike: SharedBike) async -> UIImage {
+        let still = o.bike ? await bike.still() : nil
+        return page(style, corner: f.month == nil ? f.covers?.uppercased() : String(f.year), foot: bike.name) { pen, _ in
             pen.text(f.name, x: Pen.edge, y: 208, pen.type(78, style.ink, width: 112, weight: 700, tracking: -0.015))
             let km = RidePicture.distance(f.km), big = pen.type(250, style.accent, width: 66, weight: 700)
             pen.text(km, x: Pen.edge - 4, y: 430, big)
-            pen.text("km", x: Pen.edge + pen.width(km, big) + 14, y: 430, pen.type(60, style.ink, width: 100, weight: 700))
+            let unit = pen.type(60, style.ink, width: 100, weight: 700), unitAt = Pen.edge + pen.width(km, big) + 14
+            pen.text("km", x: unitAt, y: 430, unit)
+            // Parked on the calendar, in what the distance leaves free. A long one leaves less, never the other way round.
+            let right = size.width - Pen.edge, room = right - (unitAt + pen.width("km", unit) + 34)
+            if room >= smallestBike { still?.draw(right: right, floor: 474, width: min(room, 420)) }
             if let month = f.month { oneMonth(f, month, o, pen) } else { twelve(f, o, pen) }
         }
     }
 
-    /// An empty picture in one look, with the app's name at the top, its address at the bottom and `corner` at the top right.
-    static func page(_ style: PictureStyle, corner: String?, _ fill: (Pen, CGContext) -> Void) -> UIImage {
+    /// An empty picture in one look, with the app's name at the top, its address at the bottom, `corner` at the
+    /// top right and `foot`, the bike's name, at the bottom right.
+    static func page(_ style: PictureStyle, corner: String?, foot: String, _ fill: (Pen, CGContext) -> Void) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         format.opaque = true
@@ -55,10 +64,15 @@ enum PictureCard {
             let pen = Pen(style: style)
             style.bg.setFill()
             UIRectFill(CGRect(origin: .zero, size: size))
-            pen.text("TWISTGRIP", x: Pen.edge, y: 104, pen.label(style.accent))
+            Lockup.draw(c.cgContext, x: Pen.edge, top: 58, height: 52, ink: style.ink)
             if let corner { pen.text(corner, right: size.width - Pen.edge, y: 104, pen.label(style.ink2)) }
             fill(pen, c.cgContext)
-            pen.text("TWISTGRIP.ARUNPRAKASHG.COM", x: Pen.edge, y: 1308, pen.label(style.ink2))
+            let address = Lockup.address.uppercased()
+            pen.text(address, x: Pen.edge, y: 1308, pen.label(style.ink2))
+            // The longest of the names is a little too long beside the address at its usual size.
+            let name = foot.uppercased(), room = Pen.inner - pen.width(address, pen.label(style.ink2)) - 30
+            let wide = pen.width(name, pen.label(style.ink2))
+            pen.text(name, right: size.width - Pen.edge, y: 1308, pen.label(style.ink2, wide > room ? 26 * room / wide : 26))
         }
     }
 
@@ -145,7 +159,7 @@ struct PictureFile: Transferable {
     static var transferRepresentation: some TransferRepresentation {
         FileRepresentation(exportedContentType: .png) { p in
             guard let png = p.image.pngData() else { throw CocoaError(.fileWriteUnknown) }
-            return try RideRows.file("twistgrip-\(p.name).png", png)
+            return try RideRows.file(p.name + ".png", png)
         }
     }
 }

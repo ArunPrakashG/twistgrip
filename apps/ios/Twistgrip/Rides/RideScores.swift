@@ -2,14 +2,21 @@ import Foundation
 import SwiftData
 import TwistgripRides
 
+/// The recorder keeps 0 for a reading the bike didn't send. Both of these are judged over a whole ride.
+extension [RideSample] {
+    /// A shut throttle still reads a few percent, so a ride at 0 throughout is on a bike that doesn't send it, such as a scooter.
+    var haveThrottle: Bool { contains { $0.throttlePct > 0 } }
+    /// 0 is neutral, and nobody rides a whole ride in it: that bike has no gears.
+    var haveGear: Bool { contains { $0.gear > 0 } }
+}
+
 extension Ride {
     /// The samples as the insights read them.
     var insightSamples: [InsightSample] {
         let sorted = sortedSamples
-        // A shut throttle still reads a few percent, so a ride at 0 throughout is on a bike that doesn't send it.
-        let throttled = sorted.contains { $0.throttlePct > 0 }
+        let throttled = sorted.haveThrottle
         return sorted.map { s in
-            // The recorder keeps 0 for a reading the bike didn't send; a running engine never reads 0 rpm.
+            // A running engine never reads 0 rpm.
             InsightSample(t: s.t, speedKmh: s.speedKmh, rpm: s.rpm > 0 ? s.rpm : nil, gear: s.gear > 0 ? s.gear : nil,
                           throttlePct: throttled ? s.throttlePct : nil, brake: s.brake, fuelPct: s.fuelPct, odoKm: s.odoKm,
                           lat: s.lat, lon: s.lon, altM: s.altM, engineTempRaw: s.engineTempRaw)

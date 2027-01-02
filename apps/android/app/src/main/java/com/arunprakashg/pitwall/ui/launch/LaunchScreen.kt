@@ -116,8 +116,7 @@ fun LaunchScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
         // Each speed reading starts the wait again. Without one for a second, the bike has gone quiet.
         LaunchedEffect(state is LaunchState.Running, live) {
             if (state !is LaunchState.Running) return@LaunchedEffect
-            delay(Launch.QUIET_MS)
-            Launch.lost()
+            do delay(Launch.QUIET_MS) while (!Launch.lostIfQuiet(System.currentTimeMillis()))
         }
 
         // The clock ticks every frame while running, from the frame-timed start.

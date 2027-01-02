@@ -4,7 +4,7 @@
 
 <iphone dir> holds full-screen captures from an iPhone 18 Pro simulator (1206x2622) and <duo dir>
 the same screens from the iPhone Duo's outer display (1398x2034), named garage, cockpit, ride,
-logbook, insights, records, fuel, health, alerts and settings. Capture them from a Debug build:
+look, logbook, insights, records, fuel, health and alerts. Capture them from a Debug build:
 
     xcrun simctl launch <udid> com.arunprakashg.twistgrip -uiPreview -previewAsReal \\
         -fuelPrice 103.10 -riderName RAJ [-openCockpit | -tab logbook -openFirstRide | ...]
@@ -28,22 +28,22 @@ SHOTS = [
      ["Speed, revs, gear, fuel and battery,", "straight from the bike over Bluetooth."]),
     ("02-cockpit", ["cockpit"], "Live cockpit", ["Readable", "at a glance."],
      ["Big speed and gear, shift lights", "that build to the redline."]),
-    ("03-ride", ["ride"], "Ride log", ["Every ride,", "drawn."],
+    ("03-look", ["look"], "In 3D", ["Paint it", "your way."],
+     ["The RTR 310 in your colours,", "with your number, name or picture."]),
+    ("04-ride", ["ride"], "Ride log", ["Every ride,", "drawn."],
      ["Each ride records its route,", "then replays second by second."]),
-    ("04-logbook", ["logbook"], "Logbook", ["Your month", "in one look."],
+    ("05-logbook", ["logbook"], "Logbook", ["Your month", "in one look."],
      ["Distance, saddle time", "and top speed, day by day."]),
-    ("05-fuel", ["fuel"], "Fuel", ["What every ride", "really costs."],
+    ("06-fuel", ["fuel"], "Fuel", ["What every ride", "really costs."],
      ["Litres burned and money spent,", "from your own fill-ups."]),
-    ("06-health", ["health"], "Bike health", ["Check it", "before you ride."],
+    ("07-health", ["health"], "Bike health", ["Check it", "before you ride."],
      ["Battery, engine light and sensors,", "as the cluster reports them."]),
-    ("07-insights", ["insights"], "Insights", ["See how", "you ride."],
-     ["Where the revs sit and how you shift,", "from the bike's own numbers."]),
-    ("08-records", ["records"], "Records", ["Your bests,", "on record."],
+    ("08-insights", ["insights"], "Insights", ["See how", "you ride."],
+     ["A rider score with one thing", "to work on. Never top speed."]),
+    ("09-records", ["records"], "Records", ["Your bests,", "on record."],
      ["Top speed, longest ride and streaks,", "and when you set them."]),
-    ("09-alerts", ["alerts"], "Alerts", ["Told when", "it matters."],
+    ("10-alerts", ["alerts"], "Alerts", ["Told when", "it matters."],
      ["Indicator left on, low fuel, fault lights,", "with a notification on the real bike."]),
-    ("10-settings", ["settings"], "Settings", ["Make it", "yours."],
-     ["Your name under WELCOME on the cluster,", "Night or Sunlight colours."]),
 ]
 
 def use(raw):

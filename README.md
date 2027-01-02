@@ -29,7 +29,7 @@ No bike nearby? The demo bike invents a ride, so you can try every screen.
 
 ## What it does
 
-What is in the store versions today: 0.27 on Android and 1.2.0 on iPhone. The iPhone app is newer and catching up; [#309](https://github.com/ArunPrakashG/twistgrip/issues/309) tracks what's left.
+What is in the store versions today: 0.28 on Android and 1.3.0 on iPhone. The iPhone app is newer and catching up; [#309](https://github.com/ArunPrakashG/twistgrip/issues/309) tracks what's left.
 
 | | Android | iPhone |
 |---|:-:|:-:|
@@ -41,13 +41,15 @@ What is in the store versions today: 0.27 on Android and 1.2.0 on iPhone. The iP
 | **Alerts**: indicator left on, low fuel, key left on | ✓ | ✓ |
 | **Group rides**: how far away everyone is, who has stopped, who needs fuel or a break | ✓ | ✓ |
 | **Several bikes**, each with its own rides and figures | ✓ | ✓ |
+| **Your bike in 3D**: turn it with a finger, choose its paint, and add a number, a name or your own picture. RTR 310 only | ✓ | ✓ |
 | **Lock screen**: the ride in progress, and in the Dynamic Island on iPhone | ✓ | ✓ |
 | **Mounted mode**: turn the phone for a full-width cockpit | ✓ | |
-| **Your year or month** as a picture to share | ✓ | Next version |
-| **Upkeep**: chain lube, service, and papers with a reminder before they run out | ✓ | Next version |
-| **Long trips, regular routes and running costs** | ✓ | Next version |
+| **Your year or month** as a picture to share | ✓ | ✓ |
+| **Upkeep**: chain lube, service, and papers with a reminder before they run out | ✓ | ✓ |
+| **Long trips, regular routes and running costs** | ✓ | ✓ |
 | **On the bike's display**: caller, phone battery and signal; song and directions are experimental | ✓ | Your name and the time |
-| **Spoken alerts, rain check, planned GPX routes, action camera** | ✓ | Planned |
+| **Spoken alerts, rain check and planned GPX routes** | ✓ | ✓ |
+| **Action camera**: record with the ride | ✓ | Planned |
 | **Widgets, and ride events** for Tasker, MacroDroid and Samsung Routines | ✓ | |
 | **On the wrist**: a Wear OS ride screen, tile, complications and watch face | ✓ | |
 

@@ -47,6 +47,7 @@ import com.arunprakashg.pitwall.documents.DocumentReminders
 import com.arunprakashg.pitwall.report.BikeHistory
 import com.arunprakashg.pitwall.report.ReportChoice
 import com.arunprakashg.pitwall.report.ReportPdf
+import com.arunprakashg.pitwall.share.SharedBike
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
 import com.arunprakashg.pitwall.ui.common.LoadingBlock
@@ -66,7 +67,14 @@ import kotlinx.coroutines.withContext
 fun HistoryReportScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val bikes = rememberBikeScope()
-    val history by produceState<BikeHistory?>(null, bikes) { value = bikes?.let { withContext(Dispatchers.IO) { BikeHistory.read(context, it) } } }
+    var bike by remember { mutableStateOf<SharedBike?>(null) }
+    var still by remember { mutableStateOf<SharedBike.Still?>(null) }
+    val history by produceState<BikeHistory?>(null, bikes) {
+        val scope = bikes ?: return@produceState
+        // The bike is drawn first, so that it is in the report however soon it is made.
+        bike = withContext(Dispatchers.IO) { SharedBike.of(context, scope.active) }.also { still = it.still(context, SharedBike.Pose.Show) }
+        value = withContext(Dispatchers.IO) { BikeHistory.read(context, scope) }
+    }
     var odometer by rememberSaveable { mutableStateOf(true) }
     var services by rememberSaveable { mutableStateOf(true) }
     var economy by rememberSaveable { mutableStateOf(true) }
@@ -76,7 +84,7 @@ fun HistoryReportScreen(onBack: () -> Unit, modifier: Modifier = Modifier) {
     val h = history
     if (made && h != null) {
         BackHandler { made = false }
-        val pdf = remember(h) { ReportPdf(context, h, ReportChoice(odometer, services, economy, spending, name), DocumentReminders.today()) }
+        val pdf = remember(h) { ReportPdf(context, h, ReportChoice(odometer, services, economy, spending, name), DocumentReminders.today(), still, bike?.painted == true) }
         Ready(pdf, onBack = { made = false }, modifier)
         return
     }

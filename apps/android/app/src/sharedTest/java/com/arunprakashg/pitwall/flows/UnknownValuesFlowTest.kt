@@ -225,8 +225,10 @@ class UnknownValuesFlowTest {
     }
 
     @Test fun aSpotFromAnotherDaySaysWhich() {
-        val at = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -2); set(Calendar.HOUR_OF_DAY, 7); set(Calendar.MINUTE, 49) }.timeInMillis
-        val day = Clock.format("d MMM", at)
+        val then = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, -2); set(Calendar.HOUR_OF_DAY, 7); set(Calendar.MINUTE, 49) }
+        val at = then.timeInMillis
+        // On the first two days of a year this is last year, which the app says too.
+        val day = Clock.format(if (then.get(Calendar.YEAR) == Calendar.getInstance().get(Calendar.YEAR)) "d MMM" else "d MMM yyyy", at)
         runBlocking { PitwallDb.get(freshApp.context).garage().insert(ParkingSpot(atMs = at, lat = 12.9716, lon = 77.5946, origin = RideOrigin.BIKE)) }
         rule.awaitNode(hasContentDescription("Find bike, parked $day at 7:49 AM"))
         rule.onNode(hasText(day).and(hasAnyAncestor(hasTestTag("tool-find-bike"))), useUnmergedTree = true).assertExists()

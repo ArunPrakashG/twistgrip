@@ -121,11 +121,11 @@ internal object YearCard {
     }
 
     /** The card as a PNG in the cache, ready for a share intent. */
-    fun file(context: Context, f: YearFigures, o: MonthCardOptions): File = MonthCard.save(context, "${f.year}", render(context, f, o))
+    suspend fun file(context: Context, f: YearFigures, o: MonthCardOptions): File = MonthCard.save(context, "${f.year}", render(context, f, o))
 
     /** Drawn as the month's card is, at the same size and in the same styles. */
-    fun render(context: Context, f: YearFigures, o: MonthCardOptions): Bitmap =
-        MonthCard.draw(context, o.style, "${f.year}", f.covers?.uppercase(Locale.UK), MonthCard.distance(f.km)) {
+    suspend fun render(context: Context, f: YearFigures, o: MonthCardOptions): Bitmap =
+        MonthCard.draw(context, o, "${f.year}", f.covers?.uppercase(Locale.UK), MonthCard.distance(f.km)) {
             val between = 36f; val gap = 5f; val cellH = 17f
             val monthW = (width - between * 3) / 4
             val cellW = (monthW - gap * 6) / 7

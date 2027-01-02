@@ -15,9 +15,13 @@ import androidx.core.content.res.ResourcesCompat
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideMath
 import com.arunprakashg.pitwall.data.rides.Sample
+import com.arunprakashg.pitwall.share.Lockup
+import com.arunprakashg.pitwall.share.SharedBike
 import java.io.File
 import java.io.OutputStream
+import java.text.SimpleDateFormat
 import java.time.Instant
+import java.util.Date
 import java.util.Locale
 
 /** GPX, CSV and the share card for one ride, all built from its samples. */
@@ -25,12 +29,19 @@ internal object RideFiles {
 
     fun hasGpx(samples: List<Sample>) = samples.any { it.lat != null && it.lon != null }
 
-    fun writeGpx(ride: Ride, samples: List<Sample>, out: OutputStream) {
+    /** What a ride's files are called, without the ending. */
+    fun baseName(ride: Ride) = "twistgrip-ride-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(ride.startMs))
+
+    private fun xml(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+    /** [bike] is the model the ride was on, such as "Apache RTR 310". */
+    fun writeGpx(ride: Ride, samples: List<Sample>, bike: String, out: OutputStream) {
+        val title = xml(rideTitle(ride))
         val w = out.bufferedWriter(Charsets.UTF_8)
         w.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         w.write("<gpx version=\"1.1\" creator=\"Twistgrip\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n")
-        w.write("  <metadata><name>${rideTitle(ride)}</name><time>${Instant.ofEpochMilli(ride.startMs)}</time></metadata>\n")
-        w.write("  <trk>\n    <name>${rideTitle(ride)}</name>\n    <trkseg>\n")
+        w.write("  <metadata><name>$title</name><link href=\"https://${Lockup.ADDRESS}\"><text>Twistgrip</text></link><time>${Instant.ofEpochMilli(ride.startMs)}</time></metadata>\n")
+        w.write("  <trk>\n    <name>$title</name>\n    <desc>${xml(bike)}, logged with Twistgrip</desc>\n    <trkseg>\n")
         for (s in samples) {
             val lat = s.lat ?: continue
             val lon = s.lon ?: continue
@@ -66,13 +77,13 @@ internal object RideFiles {
     }
 
     /** What goes on the card. [hideEnds] trims 500 m off each end of the route, and keeps the start and end places out of the title, so home stays private. */
-    data class CardOptions(val style: CardStyle = CardStyle.Night, val hideEnds: Boolean = true, val showTop: Boolean = true, val showFuel: Boolean = true)
+    data class CardOptions(val style: CardStyle = CardStyle.Night, val hideEnds: Boolean = true, val showTop: Boolean = true, val showFuel: Boolean = true, val showBike: Boolean = true)
 
     /** The card written to a PNG in the cache, ready for a share intent. */
     suspend fun shareCard(context: Context, ride: Ride, samples: List<Sample>, options: CardOptions = CardOptions()): File {
         val bmp = renderCard(context, ride, samples, options)
         val dir = File(context.cacheDir, "exports").apply { mkdirs() }
-        val file = File(dir, "ride-${ride.id}.png")
+        val file = File(dir, "${baseName(ride)}.png")
         file.outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
         bmp.recycle()
         return file
@@ -90,7 +101,6 @@ internal object RideFiles {
         cv.drawColor(st.bg)
         val fuel = if (options.showFuel) runCatching { com.arunprakashg.pitwall.data.FuelCost.of(context, ride) }.getOrNull() else null
         val display = font(context, "archivo") ?: Typeface.DEFAULT_BOLD
-        val accent = if (st == CardStyle.Night || st == CardStyle.Heat) st.line[0] else st.ink
 
         fun text(s: String, x: Float, y: Float, size: Float, color: Int, face: Typeface, bold: Boolean = false, align: Paint.Align = Paint.Align.LEFT, label: Boolean = false) {
             cv.drawText(s, x, y, Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -100,7 +110,8 @@ internal object RideFiles {
             })
         }
 
-        text("TWISTGRIP", 80f, 130f, 30f, accent, display, label = true)
+        val bike = SharedBike.of(context, ride.bikeId)
+        Lockup.draw(cv, context, display, 80f, 84f, 52f, st.ink)
         text(java.text.SimpleDateFormat("dd.MM.yy", Locale.UK).format(java.util.Date(ride.startMs)), w - 80f, 130f, 30f, st.ink2, display, label = true, align = Paint.Align.RIGHT)
         // A place name can run long: the title shrinks to the card's width rather than off its edge.
         // With the ends hidden the card mustn't name them either: it keeps the time-of-day name.
@@ -112,12 +123,16 @@ internal object RideFiles {
         val hm = Clock.formatter(Clock.hm)
         text("${java.text.SimpleDateFormat("EEEE", Locale.UK).format(java.util.Date(ride.startMs))} · ${hm.format(java.util.Date(ride.startMs))} – ${hm.format(java.util.Date(end))}", 80f, 284f, 34f, st.ink2, display)
 
+        // The bike stands side on, with its wheels on the line over the figures, and the route keeps clear of it.
+        val parked = if (options.showBike) bike.still(context) else null
+
         // Faint contour rings behind the route, as on a topo map.
         val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2f; color = st.ink; alpha = 18 }
-        listOf(140f, 230f, 320f).forEach { cv.drawCircle(w * 0.36f, 690f, it, ring) }
-        listOf(90f, 160f).forEach { cv.drawCircle(w * 0.7f, 760f, it, ring) }
+        val up = if (parked == null) 0f else 130f
+        listOf(140f, 230f, 320f).forEach { cv.drawCircle(w * 0.36f, 690f - up, it, ring) }
+        listOf(90f, 160f).forEach { cv.drawCircle(w * 0.7f, 760f - up, it, ring) }
 
-        val box = RectF(120f, 360f, w - 120f, 1010f)
+        val box = RectF(120f, 360f, w - 120f, if (parked == null) 1010f else PARKED_TOP)
         val shader = LinearGradient(box.left, box.top, box.right, box.bottom, st.line[0], st.line[1], Shader.TileMode.CLAMP)
         // The speed stands in when there is no route, or too little of one is left without its ends.
         val route = samples.takeIf(::hasGpx)?.let { if (options.hideEnds) withoutEnds(it) else it }?.let { routePath(it, box) } ?: speedPath(samples, box)
@@ -131,6 +146,7 @@ internal object RideFiles {
             style = Paint.Style.STROKE; strokeWidth = 12f; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; this.shader = shader
         })
 
+        parked?.draw(cv, right = w - 92f, floor = 1087f, width = 552f)
         cv.drawRect(80f, 1086f, w - 80f, 1088f, Paint().apply { color = st.ink; alpha = 40 })
         val cols = buildList {
             add(km(ride.distanceKm) to Units.distUnit.uppercase())
@@ -150,10 +166,13 @@ internal object RideFiles {
             fuel?.costRs?.let { c -> "≈ ₹ %,.0f".format(Locale.US, c) + (ride.distanceKm.takeIf { it >= 1 }?.let { d -> " · ₹ %.1f/%s".format(Locale.US, Units.perDist(c / d), Units.distUnit) } ?: "") },
         ).takeIf { options.showFuel }?.joinToString("   ·   ")
         if (!line.isNullOrEmpty()) text(line, 80f, 1274f, 30f, st.ink, display)
-        text("twistgrip.arunprakashg.com", 80f, 1316f, 22f, st.ink2, display, label = true)
-        originTag(ride)?.let { text(it, w - 80f, 1316f, 22f, st.ink2, display, label = true, align = Paint.Align.RIGHT) }
+        text(Lockup.ADDRESS.uppercase(Locale.UK), 80f, 1316f, 22f, st.ink2, display, label = true)
+        text(listOfNotNull(originTag(ride), bike.name.uppercase(Locale.UK)).joinToString(" · "), w - 80f, 1316f, 22f, st.ink2, display, label = true, align = Paint.Align.RIGHT)
         return bmp
     }
+
+    /** Where the route ends when the bike is under it. */
+    private const val PARKED_TOP = 735f
 
     /** How far from the start and the finish a picture hides the route, in metres. */
     private const val HIDDEN_M = 500f

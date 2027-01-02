@@ -41,7 +41,9 @@ import java.time.ZoneId
 class ShareMonthFlowTest {
 
     private val month = YearMonth.now()
-    private val last = month.minusMonths(1)
+    /** The month whose start has last month's picture on offer. In January the whole year is offered instead, which ShareYearFlowTest covers. */
+    private val offering = if (month.monthValue == 1) month.minusMonths(1) else month
+    private val last = offering.minusMonths(1)
 
     @get:Rule(order = 0) val permissions = grantAppPermissions()
     @get:Rule(order = 1) val freshApp = FreshApp { ctx ->
@@ -105,6 +107,7 @@ class ShareMonthFlowTest {
     }
 
     @Test fun lastMonthIsOfferedUntilItIsOpened() {
+        MonthCard.clock = { at(offering, 3, 9) }
         rule.tab("Insights").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("month-ready"), 10_000)
         rule.onNodeWithText("${MonthCard.name(last)} is ready to share").assertExists()
@@ -121,7 +124,7 @@ class ShareMonthFlowTest {
     }
 
     @Test fun afterTheFirstWeekItIsNotOffered() {
-        MonthCard.clock = { at(month, 8, 9) }
+        MonthCard.clock = { at(offering, 8, 9) }
         rule.tab("Insights").performClick()
         rule.waitUntilExactlyOneExists(hasTestTag("share-month-button"), 10_000)
         rule.waitForIdle()

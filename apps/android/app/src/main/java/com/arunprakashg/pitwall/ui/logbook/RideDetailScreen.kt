@@ -17,6 +17,7 @@ import com.arunprakashg.pitwall.designsystem.Motion
 import androidx.compose.ui.geometry.lerp
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.Animatable
+import com.arunprakashg.pitwall.share.SharedBike
 import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.ui.common.EconomyText
 import androidx.activity.compose.BackHandler
@@ -188,7 +189,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
     }
 
     val gpx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gpx+xml")) { uri ->
-        if (uri != null) scope.launch(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { RideFiles.writeGpx(r, samples, it) } }
+        if (uri != null) scope.launch(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { RideFiles.writeGpx(r, samples, SharedBike.of(context, r.bikeId).name, it) } }
     }
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch(Dispatchers.IO) { context.contentResolver.openOutputStream(uri)?.use { RideFiles.writeCsv(samples, it) } }
@@ -199,7 +200,7 @@ fun RideDetailScreen(rideId: Long, onBack: () -> Unit, modifier: Modifier = Modi
             context.contentResolver.openOutputStream(uri)?.use { VideoExport.write(input, it) }
         }
     }
-    val baseName = "ride-" + SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(r.startMs))
+    val baseName = RideFiles.baseName(r)
     val route = rememberRegularRoutes(every, r.bikeId ?: bikes?.active)?.firstOrNull { it.rides.any { o -> o.id == rideId } }
     val moments = remember(replay, alerts, spots) { replay?.let { moments(r, it, alerts, spots, c) } ?: emptyList() }
 

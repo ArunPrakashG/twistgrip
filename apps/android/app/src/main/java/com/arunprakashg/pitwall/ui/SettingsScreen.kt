@@ -606,9 +606,9 @@ internal object RideExport {
             ZipOutputStream(out.outputStream().buffered()).use { zip ->
                 for (r in rides) {
                     val samples = dao.samples(r.id)
-                    val base = "ride-${names.format(Date(r.startMs))}-${r.id}"
+                    val base = "twistgrip-ride-${names.format(Date(r.startMs))}-${r.id}"
                     zip.putNextEntry(ZipEntry("$base.csv")); RideFiles.writeCsv(samples, NoClose(zip)); zip.closeEntry()
-                    if (r.hasRoute) { zip.putNextEntry(ZipEntry("$base.gpx")); RideFiles.writeGpx(r, samples, NoClose(zip)); zip.closeEntry() }
+                    if (r.hasRoute) { zip.putNextEntry(ZipEntry("$base.gpx")); RideFiles.writeGpx(r, samples, com.arunprakashg.pitwall.share.SharedBike.of(context, r.bikeId).name, NoClose(zip)); zip.closeEntry() }
                 }
                 spendingCsv(context)?.let { zip.putNextEntry(ZipEntry("fill-ups-and-expenses.csv")); zip.write(it.toByteArray()); zip.closeEntry() }
             }

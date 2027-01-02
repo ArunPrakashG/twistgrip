@@ -78,7 +78,7 @@ The App Store images come from the iPhone app instead: Debug-build captures from
 
 ## App Store
 
-The iOS listing in App Store Connect. The app is also in a public TestFlight beta. The text below is for version 1.3.0. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
+The iOS listing in App Store Connect. The app is also in a public TestFlight beta. The text below is for version 1.4.0. It leaves out what iOS can't do: answering calls, maps directions on the cluster, now playing from apps other than Apple Music, automation events, Wear OS, widgets and shortcuts.
 
 | Field | Limit | Text |
 |---|---|---|
@@ -105,7 +105,7 @@ EVERY RIDE, REPLAYABLE
 • Scrub through the route with speed, gear and revs, second by second
 • A logbook with a calendar, long trips, records and GPX and CSV export
 • Follow a route from a GPX file
-• Share a picture of a ride, a month or your year
+• Share a picture of a ride, a month or your year, with your own bike on it
 
 FUEL THAT MAKES SENSE
 • Fuel left and range, with the tank drawn on your bike
@@ -145,16 +145,12 @@ Built and tested first on the Apache RTR 310. Other TVS Apaches with the same Bl
 
 Twistgrip is an independent app. It is not made, affiliated with or endorsed by TVS Motor Company. "TVS", "Apache", "RTR", "Ronin", "Jupiter", "Zest" and "Ntorq" are trademarks of their owners.
 
-### What's new in 1.3.0
+### What's new in 1.4.0
 
-• The Apache RTR 310 is now in 3D on the Garage. Turn it with a finger, choose its paint and stripes, and add a number, a name or your own picture.
-• Spoken alerts, a speed alert, a break reminder and a rain check. All off until you turn them on.
-• Share a picture of a ride, a month or your year.
-• Follow a route from a GPX file.
-• Tap a day in the logbook to see its rides. Long trips, regular routes, a launch timer and more records.
-• Running costs, services, chain care and bike papers, with reminders.
-• A history report as a PDF, and Find my bike.
-• Crash check can ask if you came off and note it in the ride. It doesn't call or message anyone.
+• Your own bike on what you share: the paint, stripes, number or picture you gave your RTR 310 now show on pictures of a ride, a month or your year, and on the history report. Turn it off when you share a picture if you prefer the plain look.
+• Following a GPX route on an RTR 310? The next turn can show on the bike's display too. It's experimental and off until you turn it on, because nobody has seen it work on a bike yet.
+• Your name on the display is now sent only to the RTR 310, the one bike we know it's right for.
+• Exported scooter rides leave throttle and gear empty, because scooters don't send them.
 
 ### Review notes (4000 max)
 
@@ -164,7 +160,7 @@ Purpose: Twistgrip is for people who own a TVS motorcycle with a Bluetooth instr
 
 How to review it: no sign-in or sample files are needed. Without a motorcycle, tap "Explore with a demo bike" on the first screen. The demo bike plays an invented ride, so every screen has data. Tap Stop in the banner to end it. With a real bike, tap "Pair my bike" and follow the steps.
 
-New in 1.3.0: a 3D drawing of the Apache RTR 310 that the rider can paint, spoken alerts and a speed alert, a break reminder, a rain check, routes from a GPX file, pictures of rides to share, running costs, service reminders, bike papers and a PDF history report.
+New in 1.4.0: shared pictures and the history report show the rider's own painted bike. A rider following a GPX route can also have the next turn sent to the motorcycle's own display over Bluetooth. That switch is on the route's page, is off by default and is marked experimental. It needs a real motorcycle; with the demo bike the page only shows what would be sent.
 
 Sound in the background: spoken alerts and the speed alert's chime play while a ride records, usually with the phone locked in a pocket. Both are off until the rider turns them on in Alerts, Alert settings. "Hear a sample" there plays one. The app checks whether a call is going on only so it doesn't talk over it. It makes and receives no calls.
 

@@ -142,6 +142,9 @@ class Settings(context: Context) {
         get() = p.getString(own(KEY_BIKE_LOOK), null)
         set(v) = p.edit().putString(own(KEY_BIKE_LOOK), v).apply()
 
+    /** How bike [id] is painted, active or not. */
+    fun bikeLookOf(id: Long): String? = p.getString(PerBike.key(KEY_BIKE_LOOK, id), null)
+
     /** Every bike's look, the forgotten ones' too: theirs comes back with them. */
     internal fun everyBikeLook(): List<String> = p.all.filterKeys { it == KEY_BIKE_LOOK || it.startsWith("$KEY_BIKE_LOOK:") }.values.filterIsInstance<String>()
 

@@ -15,6 +15,8 @@ import com.arunprakashg.pitwall.data.rides.PitwallDb
 import com.arunprakashg.pitwall.data.rides.Ride
 import com.arunprakashg.pitwall.data.rides.RideOrigin
 import com.arunprakashg.pitwall.designsystem.R
+import com.arunprakashg.pitwall.share.Lockup
+import com.arunprakashg.pitwall.share.SharedBike
 import com.arunprakashg.pitwall.ui.common.EconomyText
 import com.arunprakashg.pitwall.ui.logbook.RideFiles.CardStyle
 import kotlinx.coroutines.flow.first
@@ -46,6 +48,7 @@ internal data class MonthCardOptions(
     val style: CardStyle = CardStyle.Night, val mileage: Boolean = true, val top: Boolean = false, val fuel: Boolean = false,
     /** Only a year has one. */
     val best: Boolean = true,
+    val bike: Boolean = true,
 )
 
 /**
@@ -55,6 +58,9 @@ internal data class MonthCardOptions(
 internal object MonthCard {
     /** How long last month's card is offered at the start of a new one. */
     private const val OFFER_DAYS = 7
+
+    /** Any smaller and it can't be told whose it is. */
+    private const val SMALLEST_BIKE = 180f
 
     /** The time now; a flow test sets it, to stand at the start of a month. */
     @Volatile var clock: () -> Long = System::currentTimeMillis
@@ -140,7 +146,7 @@ internal object MonthCard {
     }
 
     /** The card as a PNG in the cache, ready for a share intent. */
-    fun file(context: Context, f: MonthFigures, o: MonthCardOptions): File = save(context, "${f.month}", render(context, f, o))
+    suspend fun file(context: Context, f: MonthFigures, o: MonthCardOptions): File = save(context, "${f.month}", render(context, f, o))
 
     fun save(context: Context, name: String, card: Bitmap): File {
         val file = File(File(context.cacheDir, "exports").apply { mkdirs() }, "twistgrip-$name.png")
@@ -150,27 +156,36 @@ internal object MonthCard {
     }
 
     /** A 1080×1350 card in the styles a shared ride has, drawn onto a bitmap so the preview is the picture that is shared. */
-    fun render(context: Context, f: MonthFigures, o: MonthCardOptions): Bitmap =
-        draw(context, o.style, name(f.month), "${f.month.year}", distance(f.km)) {
+    suspend fun render(context: Context, f: MonthFigures, o: MonthCardOptions): Bitmap =
+        draw(context, o, name(f.month), "${f.month.year}", distance(f.km)) {
             val gap = 12f
             val bottom = calendar(f.month, edge, 496f, (width - gap * 6) / 7, 66f, gap, 16f) { it in f.days }
             tiles(tiles(f, o), top = bottom + 38f, rowStep = 140f, size = 66f, labelSize = 26f)
         }
 
     /** What a month's card and a year's share: the head, the distance and the foot. [body] draws the calendar and the figures between them. */
-    fun draw(context: Context, style: CardStyle, title: String, corner: String?, distance: String, body: CardPen.() -> Unit): Bitmap {
+    suspend fun draw(context: Context, o: MonthCardOptions, title: String, corner: String?, distance: String, body: CardPen.() -> Unit): Bitmap {
+        val style = o.style
+        val bike = SharedBike.of(context, null)
+        val still = if (o.bike) bike.still(context) else null
         val bmp = Bitmap.createBitmap(CardPen.W, CardPen.H, Bitmap.Config.ARGB_8888)
         val face = runCatching { ResourcesCompat.getFont(context, R.font.archivo) }.getOrNull() ?: Typeface.DEFAULT_BOLD
         CardPen(Canvas(bmp), style, face).apply {
             canvas.drawColor(style.bg)
-            canvas.drawText("TWISTGRIP", edge, 104f, label(accent))
+            Lockup.draw(canvas, context, face, edge, 58f, 52f, style.ink)
             corner?.let { canvas.drawText(it, CardPen.W - edge, 104f, label(style.ink2).apply { textAlign = Paint.Align.RIGHT }) }
             canvas.drawText(title, edge, 208f, paint(78f, style.ink, CardPen.HEADING, -0.015f))
             val big = paint(250f, accent, CardPen.NUMERALS)
             canvas.drawText(distance, edge - 4f, 430f, big)
-            canvas.drawText(Units.distUnit, edge + big.measureText(distance) + 14f, 430f, paint(60f, style.ink, CardPen.STRONG))
+            val unit = paint(60f, style.ink, CardPen.STRONG)
+            val unitAt = edge + big.measureText(distance) + 14f
+            canvas.drawText(Units.distUnit, unitAt, 430f, unit)
+            // Parked on the calendar, in what the distance leaves free. A long one leaves less, never the other way round.
+            val room = CardPen.W - edge - (unitAt + unit.measureText(Units.distUnit) + 34f)
+            if (room >= SMALLEST_BIKE) still?.draw(canvas, right = CardPen.W - edge, floor = 474f, width = minOf(room, 420f))
             body()
-            canvas.drawText("TWISTGRIP.ARUNPRAKASHG.COM", edge, 1308f, label(style.ink2))
+            canvas.drawText(Lockup.ADDRESS.uppercase(Locale.UK), edge, 1308f, label(style.ink2))
+            canvas.drawText(bike.name.uppercase(Locale.UK), CardPen.W - edge, 1308f, label(style.ink2).apply { textAlign = Paint.Align.RIGHT })
         }
         return bmp
     }

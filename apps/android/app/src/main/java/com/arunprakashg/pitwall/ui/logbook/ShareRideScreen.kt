@@ -63,14 +63,12 @@ import com.arunprakashg.pitwall.data.rides.Sample
 import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Shapes
 import com.arunprakashg.pitwall.designsystem.component.PillButton
+import com.arunprakashg.pitwall.share.SharedBike
 import com.arunprakashg.pitwall.ui.logbook.RideFiles.CardOptions
 import com.arunprakashg.pitwall.ui.logbook.RideFiles.CardStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /** Pick a card look and what goes on it, then save or share the image. The preview is the image itself. */
 @Composable
@@ -82,7 +80,9 @@ fun ShareRideScreen(ride: Ride, samples: List<Sample>, onBack: () -> Unit, modif
     var hideEnds by rememberSaveable { mutableStateOf(true) }
     var showTop by rememberSaveable { mutableStateOf(true) }
     var showFuel by rememberSaveable { mutableStateOf(true) }
-    val options = CardOptions(CardStyle.valueOf(styleName), hideEnds, showTop, showFuel)
+    var showBike by rememberSaveable { mutableStateOf(true) }
+    val bike by produceState<SharedBike?>(null, ride.bikeId) { value = withContext(Dispatchers.IO) { SharedBike.of(context, ride.bikeId) } }
+    val options = CardOptions(CardStyle.valueOf(styleName), hideEnds, showTop, showFuel, showBike)
     val card by produceState<Bitmap?>(null, options, samples) {
         value = withContext(Dispatchers.Default) { RideFiles.renderCard(context, ride, samples, options) }
     }
@@ -125,6 +125,10 @@ fun ShareRideScreen(ride: Ride, samples: List<Sample>, onBack: () -> Unit, modif
         }
         Spacer(Modifier.height(16.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(c.bg1).padding(horizontal = 14.dp)) {
+            bike?.takeIf { it.look != null }?.let {
+                Toggle("Your bike", bikeSays(it), showBike, "ride-card-bike") { on -> showBike = on }
+                Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
+            }
             Toggle("Hide start and finish", endsText, hideEnds) { hideEnds = it }
             Box(Modifier.fillMaxWidth().height(1.dp).background(c.text1.copy(alpha = 0.06f)))
             Toggle("Show top speed", "${Units.speed(ride.maxSpeedKmh)} ${Units.speedUnit} goes on the card", showTop) { showTop = it }
@@ -135,7 +139,7 @@ fun ShareRideScreen(ride: Ride, samples: List<Sample>, onBack: () -> Unit, modif
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 Modifier.size(52.dp).clip(CircleShape).background(c.bg2)
-                    .clickable(onClickLabel = "Save image") { save.launch("ride-${SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date(ride.startMs))}.png") },
+                    .clickable(onClickLabel = "Save image") { save.launch("${RideFiles.baseName(ride)}.png") },
                 contentAlignment = Alignment.Center,
             ) { Icon(Icons.Outlined.FileDownload, contentDescription = "Save image", tint = c.text1, modifier = Modifier.size(20.dp)) }
             Spacer(Modifier.width(10.dp))
@@ -169,11 +173,14 @@ private fun StyleChip(st: CardStyle, selected: Boolean, modifier: Modifier, onCl
     }
 }
 
+/** What the switch for the bike says under its name, here and for a month or a year. */
+internal fun bikeSays(bike: SharedBike) = if (bike.painted) "In the paint and decals you gave it" else "As it stands on the Garage"
+
 @Composable
-private fun Toggle(title: String, sub: String, on: Boolean, onChange: (Boolean) -> Unit) {
+private fun Toggle(title: String, sub: String, on: Boolean, tag: String = "", onChange: (Boolean) -> Unit) {
     val c = Pitwall.colors
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 64.dp).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 10.dp),
+        Modifier.fillMaxWidth().heightIn(min = 64.dp).testTag(tag).toggleable(on, role = Role.Switch, onValueChange = onChange).padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f).padding(end = 12.dp)) {

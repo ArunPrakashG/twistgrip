@@ -220,8 +220,11 @@ object BikeLooks {
     val changes = mutableIntStateOf(0)
 
     /** The active bike's look. A picture that is no longer there (a phone restored from a backup) is left out. */
-    fun active(context: Context): BikeLook {
-        val look = BikeLook.parse(Settings(context).bikeLook) ?: return BikeLook.DEFAULT
+    fun active(context: Context): BikeLook = of(context, Settings(context).bikeId)
+
+    /** The look of bike [id], for what is shared about one that isn't active. */
+    fun of(context: Context, id: Long): BikeLook {
+        val look = BikeLook.parse(Settings(context).bikeLookOf(id)) ?: return BikeLook.DEFAULT
         val p = look.picture ?: return look
         return when {
             file(context, p.file).exists() -> if (file(context, p.raw).exists()) look else look.copy(picture = p.copy(raw = p.file))

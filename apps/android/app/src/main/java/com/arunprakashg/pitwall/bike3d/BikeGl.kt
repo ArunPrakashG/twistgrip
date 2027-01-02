@@ -129,7 +129,7 @@ object BikeGl {
         }
     }
 
-    /** A still of [shot], for a ready-made look's tile. Null when it can't be drawn. */
+    /** A still of [shot], for a ready-made look's tile or something shared. Null when it can't be drawn. */
     fun still(context: Context, shot: BikeShot, width: Int, height: Int, then: (Bitmap?) -> Unit) {
         handler.removeCallbacks(letGo)
         handler.post {
@@ -348,8 +348,10 @@ object BikeGl {
             return if (px.get(3).toInt() == 0) 0 else ((px.get(0).toInt() and 255) + 5) / 10
         }
 
-        fun still(shot: BikeShot, w: Int, h: Int): Bitmap {
+        fun still(shot: BikeShot, w: Int, h: Int): Bitmap? {
             val s = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, w, EGL14.EGL_HEIGHT, h, EGL14.EGL_NONE), 0)
+            // Too big for this phone is no reason to stop showing the bike on the Garage.
+            if (s == null || s == EGL14.EGL_NO_SURFACE) { EGL14.eglGetError(); return null }
             try {
                 draw(s, w, h, shot)
                 val px = ByteBuffer.allocateDirect(w * h * 4)

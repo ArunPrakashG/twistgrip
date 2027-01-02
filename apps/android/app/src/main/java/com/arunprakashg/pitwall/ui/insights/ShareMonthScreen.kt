@@ -41,6 +41,7 @@ import com.arunprakashg.pitwall.designsystem.Pitwall
 import com.arunprakashg.pitwall.designsystem.Touch
 import com.arunprakashg.pitwall.designsystem.component.PillButton
 import com.arunprakashg.pitwall.designsystem.component.SegmentedControl
+import com.arunprakashg.pitwall.share.SharedBike
 import com.arunprakashg.pitwall.ui.common.ChoiceChips
 import com.arunprakashg.pitwall.ui.common.DetailScaffold
 import com.arunprakashg.pitwall.ui.common.GroupCard
@@ -49,6 +50,7 @@ import com.arunprakashg.pitwall.ui.common.SectionHeader
 import com.arunprakashg.pitwall.ui.common.SwitchRow
 import com.arunprakashg.pitwall.ui.common.rememberBikeScope
 import com.arunprakashg.pitwall.ui.logbook.RideFiles.CardStyle
+import com.arunprakashg.pitwall.ui.logbook.bikeSays
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -87,7 +89,9 @@ fun ShareMonthScreen(month: YearMonth, onBack: () -> Unit, modifier: Modifier = 
     var best by rememberSaveable { mutableStateOf(true) }
     var top by rememberSaveable { mutableStateOf(false) }
     var fuel by rememberSaveable { mutableStateOf(false) }
-    val options = MonthCardOptions(CardStyle.valueOf(styleName), mileage, top, fuel, best)
+    var withBike by rememberSaveable { mutableStateOf(true) }
+    val bike by produceState<SharedBike?>(null, scope) { value = withContext(Dispatchers.IO) { SharedBike.of(context, null) } }
+    val options = MonthCardOptions(CardStyle.valueOf(styleName), mileage, top, fuel, best, withBike)
     val shown = if (year) yearFigures?.let(::shareable) else monthFigures?.let(::shareable)
     // The picture goes with what it is of, so switching to the year never leaves the month's under the year's words.
     val card by produceState<Pair<Shareable, Bitmap>?>(null, shown, options) {
@@ -124,8 +128,10 @@ fun ShareMonthScreen(month: YearMonth, onBack: () -> Unit, modifier: Modifier = 
         ChoiceChips(CardStyle.entries, options.style, { it.label }, { "month-style-${it.label}" }) { styleName = it.name }
         SectionHeader("ON THE CARD")
         GroupCard {
+            val drawn = bike?.takeIf { it.look != null }
+            if (drawn != null) SwitchRow("Your bike", bikeSays(drawn), withBike, "month-bike", first = true) { withBike = it }
             // A figure the card doesn't have can't go on: the switch says so rather than doing nothing.
-            SwitchRow("Mileage", if (f.kmpl == null) "The fuel gauge didn't move enough to tell" else null, mileage && f.kmpl != null, "month-mileage", first = true, enabled = f.kmpl != null) { mileage = it }
+            SwitchRow("Mileage", if (f.kmpl == null) "The fuel gauge didn't move enough to tell" else null, mileage && f.kmpl != null, "month-mileage", first = drawn == null, enabled = f.kmpl != null) { mileage = it }
             if (year) SwitchRow("Best month", if (f.hasBest) null else "Only one month was ridden", best && f.hasBest, "month-best", enabled = f.hasBest) { best = it }
             SwitchRow("Top speed", if (f.topKmh == null) "No speed was read" else null, top && f.topKmh != null, "month-top", enabled = f.topKmh != null) { top = it }
             SwitchRow("What fuel cost", if (f.fuelRs == null) "Not enough to go on yet" else null, fuel && f.fuelRs != null, "month-fuel", enabled = f.fuelRs != null) { fuel = it }
@@ -145,8 +151,8 @@ private data class Shareable(
     private val of: Any, val km: Double, val kmpl: Double?, val topKmh: Int?, val fuelRs: Double?, val hasBest: Boolean, val covers: String?,
 ) {
     fun tiles(o: MonthCardOptions) = if (of is YearFigures) YearCard.tiles(of, o) else MonthCard.tiles(of as MonthFigures, o)
-    fun render(context: Context, o: MonthCardOptions): Bitmap = if (of is YearFigures) YearCard.render(context, of, o) else MonthCard.render(context, of as MonthFigures, o)
-    fun file(context: Context, o: MonthCardOptions): File = if (of is YearFigures) YearCard.file(context, of, o) else MonthCard.file(context, of as MonthFigures, o)
+    suspend fun render(context: Context, o: MonthCardOptions): Bitmap = if (of is YearFigures) YearCard.render(context, of, o) else MonthCard.render(context, of as MonthFigures, o)
+    suspend fun file(context: Context, o: MonthCardOptions): File = if (of is YearFigures) YearCard.file(context, of, o) else MonthCard.file(context, of as MonthFigures, o)
 }
 
 private fun shareable(f: MonthFigures) = Shareable(f, f.km, f.kmpl, f.topKmh, f.fuelRs, hasBest = false, covers = null)

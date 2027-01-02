@@ -1,6 +1,6 @@
 # Your bike on what you share, December 2026
 
-Waiting for approval. For #366: everything a rider shares shows the bike as they built it, and carries the Twistgrip name. One board (`SharedBike.html`, with `SharedBike.png` beside it):
+Approved on 2 January 2027. For #366: everything a rider shares shows the bike as they built it, and carries the Twistgrip name. One board (`SharedBike.html`, with `SharedBike.png` beside it):
 
 1. Sharing a ride: one new switch, "Your bike", on from the start.
 2. The ride picture, Night and Paper. The bike stands side on, on the line above the figures.

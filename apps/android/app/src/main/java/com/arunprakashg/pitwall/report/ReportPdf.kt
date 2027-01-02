@@ -12,6 +12,8 @@ import androidx.core.content.res.ResourcesCompat
 import com.arunprakashg.pitwall.designsystem.R
 import com.arunprakashg.pitwall.data.Units
 import com.arunprakashg.pitwall.documents.DocumentReminders
+import com.arunprakashg.pitwall.share.Lockup
+import com.arunprakashg.pitwall.share.SharedBike
 import com.arunprakashg.pitwall.ui.common.CostText
 import com.arunprakashg.pitwall.ui.common.EconomyText
 import java.io.OutputStream
@@ -23,8 +25,15 @@ private enum class From(val label: String, val fill: Int, val ink: Int) {
     Bike("Bike", 0xFFE4F2B8.toInt(), 0xFF34470A.toInt()), Owner("Owner", 0xFFE8E8EC.toInt(), 0xFF3A3D45.toInt()),
 }
 
-/** The history report as A4 pages, black on white so it prints well. The same pages go into the PDF and onto the screen. */
-class ReportPdf(context: Context, h: BikeHistory, pick: ReportChoice, val made: LocalDate) {
+/**
+ * The history report as A4 pages, black on white so it prints well. The same pages go into the PDF and onto the screen.
+ * Each has the app's name and address at its foot.
+ */
+internal class ReportPdf(
+    context: Context, h: BikeHistory, pick: ReportChoice, val made: LocalDate,
+    /** The bike as it is painted in the app, [painted] when the owner did that. */
+    bike: SharedBike.Still? = null, painted: Boolean = false,
+) {
     private val face: Typeface = runCatching { ResourcesCompat.getFont(context, R.font.archivo) }.getOrNull() ?: Typeface.DEFAULT
     private val pages = ArrayList<MutableList<(Canvas) -> Unit>>().apply { add(ArrayList()) }
     private var y = MARGIN
@@ -33,10 +42,14 @@ class ReportPdf(context: Context, h: BikeHistory, pick: ReportChoice, val made: 
 
     init {
         val title = paint(25f, INK, "'wdth' 112, 'wght' 700")
-        text(h.bike, MARGIN, y + 22f, title)
+        draw { Lockup.draw(it, context, face, MARGIN, MARGIN - 10f, 19f, INK) }
+        y += 26f
+        text("TVS ${h.bike}", MARGIN, y + 22f, title)
         text("History report · made ${DocumentReminders.date(made)}", MARGIN, y + 42f, paint(11.5f, INK, BODY))
         y += 46f
         if (pick.name && h.owner.isNotEmpty()) { text("Owner: ${h.owner}", MARGIN, y + 13f, paint(11.5f, INK, BODY)); y += 18f }
+
+        bike?.let { portrait(it, painted) }
 
         if (pick.odometer && h.readings.isNotEmpty()) odometer(h)
         if (pick.services && h.services.isNotEmpty()) {
@@ -52,10 +65,32 @@ class ReportPdf(context: Context, h: BikeHistory, pick: ReportChoice, val made: 
             h.spending.forEach { e -> row("${DocumentReminders.date(e.paidOn)}, ${e.note ?: e.what.label}", CostText.rs(e.amountRs), From.Owner) }
         }
         closing()
-        if (pages.size > 1) pages.forEachIndexed { i, p ->
+        pages.forEachIndexed { i, p ->
+            val name = paint(9f, INK, STRONG)
+            val soft = paint(9f, SOFT, BODY)
             val at = paint(9f, SOFT, BODY).apply { textAlign = Paint.Align.RIGHT }
-            p += { cv -> cv.drawText("${h.bike} · page ${i + 1} of ${pages.size}", WIDTH - MARGIN, HEIGHT - 26f, at) }
+            p += { cv ->
+                Lockup.icon(cv, context, MARGIN, HEIGHT - 37f, 14f)
+                cv.drawText("Twistgrip", MARGIN + 20f, HEIGHT - 26.5f, name)
+                cv.drawText(Lockup.ADDRESS, MARGIN + 26f + name.measureText("Twistgrip"), HEIGHT - 26.5f, soft)
+                cv.drawText("Page ${i + 1} of ${pages.size}", WIDTH - MARGIN, HEIGHT - 26.5f, at)
+            }
         }
+    }
+
+    /** The bike, marked as the owner's word: a buyer mustn't take it for proof of the real paint. */
+    private fun portrait(bike: SharedBike.Still, painted: Boolean) {
+        val width = 250f
+        val floor = y + 14f + bike.height(width)
+        draw { bike.draw(it, right = (WIDTH + width) / 2, floor = floor, width = width) }
+        y = floor + 16f
+        val says = if (painted) "As the owner painted it in Twistgrip" else "A drawing of this model, not a photo of this bike"
+        val p = paint(10f, SOFT, BODY)
+        val wide = p.measureText(says) + if (painted) 7f + markWidth(From.Owner) else 0f
+        val x = (WIDTH - wide) / 2
+        text(says, x, y + 11f, p)
+        if (painted) mark(From.Owner, x + p.measureText(says) + 7f, y)
+        y += 15f
     }
 
     private fun odometer(h: BikeHistory) {

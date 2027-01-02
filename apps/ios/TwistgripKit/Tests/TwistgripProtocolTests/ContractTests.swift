@@ -144,8 +144,15 @@ final class FrameTests: XCTestCase {
         XCTAssertEqual(t, Telemetry())
     }
 
-    /// Twistgrip writes only the keep-alive and display frames. Both are 5B frames from the phone.
+    /// Twistgrip writes only the keep-alive and display frames.
     func testOnlyAllowedWrites() {
+        for f in [Frame.phoneStatus(at: Date()), ClusterFrames.riderName("Raj"), ClusterFrames.navOff] { XCTAssertTrue(ClusterFrames.mayWrite(f)) }
+        for start in [0x5A, 0x5B, 0x9A] as [UInt8] {
+            for id in UInt8.min...UInt8.max where ![[0x5B, 0x4A], [0x5B, 0x52], [0x5A, 0x4E]].contains([start, id]) {
+                XCTAssertFalse(ClusterFrames.mayWrite([start, id] + [UInt8](repeating: 0, count: 18)))
+            }
+        }
+        XCTAssertEqual(Models.all.filter(\.clusterFeatures), [Models.rtr310])
         XCTAssertEqual(Array(Frame.phoneStatus(at: Date()).prefix(2)), [0x5B, 0x4A])
         XCTAssertEqual(Array(ClusterFrames.riderName("Raj").prefix(2)), [0x5B, 0x52])
     }

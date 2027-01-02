@@ -35,6 +35,9 @@ public struct ModelProfile: Hashable, Sendable, Identifiable {
     /// XOR key for bytes 2..18 on the wire.
     public let key: UInt8
     public let support: Support
+    /// Whether the phone may send anything beyond the keep-alive: the rider's name and turns. Those frames are only
+    /// known to be right for the bike they were captured on.
+    public var clusterFeatures = false
     /// The RTR 310's tyre-pressure word is 0.1 psi; the other Apaches send kPa.
     public var tpmsKPa = false
     public var premiumRideModes = true
@@ -64,7 +67,7 @@ public struct ModelProfile: Hashable, Sendable, Identifiable {
 }
 
 public enum Models {
-    public static let rtr310 = ModelProfile(id: "rtr310", name: "Apache RTR 310", shortName: "RTR 310", key: 0xEA, support: .verified, voiceMask: 0x05)
+    public static let rtr310 = ModelProfile(id: "rtr310", name: "Apache RTR 310", shortName: "RTR 310", key: 0xEA, support: .verified, clusterFeatures: true, voiceMask: 0x05)
     public static let rr310 = ModelProfile(id: "rr310", name: "Apache RR 310", shortName: "RR 310", key: 0xEA, support: .untested, voiceMask: 0x05)
     public static let rtr160180 = ModelProfile(id: "rtr160-180", name: "Apache RTR 160 and RTR 180", shortName: "RTR 160/180",
                                                key: 0xEB, support: .untested, tpmsKPa: true, premiumRideModes: false,

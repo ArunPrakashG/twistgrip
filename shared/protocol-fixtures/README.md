@@ -12,6 +12,7 @@ Written by the Android app's Kotlin core (`apps/android/core/protocol`) and repl
 | `ronin.txt` | Invented Ronin frames and every field after each one |
 | `scooter.txt` | Invented scooter frames on each scooter model, whether each one counts, and every field after it |
 | `keep-alive.txt` | 5B 4A keep-alive frames for a few clock times and each call-state layout |
+| `turns.txt` | 5A 4E frames for every turn a route file can hold, far off, near and at the end |
 
 Every identifier in them is invented, like the demo bike's VIN and cluster address.
 

@@ -8,7 +8,8 @@ import UIKit
 /// others are let go of until that one is off again.
 ///
 /// The cluster is silent until it gets a 5B 4A and stops streaming about 9 s after the last one, so the link sends
-/// one every 2 s. Writes are only the 5B 4A keep-alive and the rider-name display frame (hard rule 1).
+/// one every 2 s. Writes are only the 5B 4A keep-alive and two display frames, the rider's name and the next turn of a
+/// planned route (hard rule 1). The display frames go only to a model they are known to be right for.
 ///
 /// In the background the next keep-alive is chained off the ack of the last one, and background location (opt-in,
 /// only while a ride records) keeps the app awake. Neither has been checked on a real bike with an iPhone yet.
@@ -55,6 +56,7 @@ final class BikeLink: NSObject {
     private var tx: CBCharacteristic?
     private var key: UInt8 = Frame.defaultKey
     private var layout: ModelProfile.StatusLayout = .callStateAt15
+    private var takesDisplay = false
     private var lastSentAt: Date?
     private var writeInFlight = false
     private var chainScheduled = false
@@ -71,6 +73,12 @@ final class BikeLink: NSObject {
     /// The one thing waiting on the clock: the current step's limit, or the next try.
     private var pending: DispatchWorkItem?
     private var pendingDisplay: [[UInt8]] = []
+    /// The next turn, for as long as there is one to show.
+    private var turn: [UInt8]?
+    private var turnSentAt: Date?
+    private var turnInFlight = false
+    /// The cluster was shown a turn and hasn't been told it is over.
+    private var turnShown = false
     private var timer: DispatchSourceTimer?
     private var state: LinkState = .noBike { didSet { if state != oldValue { let s = state; onState?(s) } } }
 
@@ -128,6 +136,7 @@ final class BikeLink: NSObject {
         let m = (pairing && another ? nil : profiles[p.identifier]) ?? wanted
         key = m.key
         layout = m.statusLayout
+        takesDisplay = m.clusterFeatures
     }
 
     /// Scan for a bike and remember the first one that connects. Asking again while that is under way changes
@@ -169,12 +178,20 @@ final class BikeLink: NSObject {
         }
     }
 
+    /// The next turn on the cluster, or nil when there is none to show. It is repeated until this changes.
+    func showTurn(_ plain: [UInt8]?) {
+        queue.async {
+            guard plain != self.turn else { return }
+            self.turn = plain
+            self.sendTurn()
+        }
+    }
+
     // MARK: Writes
 
     private func write(_ plain: [UInt8]) {
         guard let p = peripheral, p.state == .connected, let tx else { return }
-        // Only these two frame types ever reach the bike.
-        precondition(plain[0] == Frame.startCluster && (plain[1] == Frame.idPhoneStatus || plain[1] == ClusterFrames.idRiderName))
+        precondition(ClusterFrames.mayWrite(plain))
         var f = plain
         Frame.xor(&f, key: key)
         p.writeValue(Data(f), for: tx, type: .withResponse)
@@ -191,11 +208,23 @@ final class BikeLink: NSObject {
     }
 
     private func drainDisplay() {
-        guard !pendingDisplay.isEmpty, phase == .ready else { return }
+        guard !pendingDisplay.isEmpty, phase == .ready, takesDisplay else { return }
         write(pendingDisplay.removeFirst())
         if !pendingDisplay.isEmpty {
             queue.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.drainDisplay() }
         }
+    }
+
+    /// Driven by the bike's own frames, about ten a second, so it goes on in the background and ends with the stream.
+    /// One at a time: on a slow link the keep-alive must not wait behind a row of turns.
+    private func sendTurn() {
+        guard phase == .ready, takesDisplay, turn != nil || turnShown else { return }
+        let since = turnSentAt.map { Date().timeIntervalSince($0) } ?? .infinity
+        guard since >= (turnInFlight ? Self.ackTimeout : Nav.repeatInterval) else { return }
+        write(turn ?? ClusterFrames.navOff)
+        turnShown = turn != nil
+        turnInFlight = true
+        turnSentAt = Date()
     }
 
     /// In the background a timer doesn't fire, so each ack wakes the app to send the next keep-alive.
@@ -291,6 +320,7 @@ final class BikeLink: NSObject {
         onReady?(p.identifier, fresh)
         writeInFlight = false
         lastSentAt = nil
+        (turnSentAt, turnInFlight, turnShown) = (nil, false, false)
         gotData = false
         settled = false
         state = .connected
@@ -495,12 +525,14 @@ extension BikeLink: CBPeripheralDelegate {
         onFrame?(f)
         // The stream is itself a wake-up: keep the cadence from here too.
         if lastSentAt.map({ Date().timeIntervalSince($0) >= Frame.keepAliveInterval }) ?? true { sendKeepAlive() }
+        sendTurn()
     }
 
     func peripheral(_ p: CBPeripheral, didWriteValueFor c: CBCharacteristic, error: Error?) {
         guard isOurs(p) else { return }
         if let error, !settled { LinkLog.add("write refused, \(describe(error))") }
         writeInFlight = false
+        turnInFlight = false
         scheduleChain()
     }
 }

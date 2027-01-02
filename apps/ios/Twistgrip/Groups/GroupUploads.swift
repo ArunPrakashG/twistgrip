@@ -84,10 +84,10 @@ final class GroupUploads {
         let xs = ride.sortedSamples
         let moving = xs.map(\.speedKmh).filter { $0 > 0 }
         let braked = xs.map { $0.brake ?? false }
-        let start = ms(ride.start)
+        let start = ms(ride.start), throttled = xs.haveThrottle, geared = xs.haveGear
         let samples = xs.map {
-            RideBlob.Sample(tMs: start + Int64($0.t * 1000), speedKmh: $0.speedKmh, rpm: $0.rpm, throttlePct: $0.throttlePct, gear: $0.gear, brake: $0.brake,
-                            fuelPct: $0.fuelPct, odoKm: $0.odoKm, lat: $0.lat, lon: $0.lon, altM: $0.altM)
+            RideBlob.Sample(tMs: start + Int64($0.t * 1000), speedKmh: $0.speedKmh, rpm: $0.rpm, throttlePct: throttled ? $0.throttlePct : nil,
+                            gear: geared ? $0.gear : nil, brake: $0.brake, fuelPct: $0.fuelPct, odoKm: $0.odoKm, lat: $0.lat, lon: $0.lon, altM: $0.altM)
         }
         // The server ties it to the group ride only if this rider really was in it.
         try await account.api.putRide(id, [

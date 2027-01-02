@@ -8,9 +8,10 @@ enum RideRows {
     @MainActor
     static func of(_ ride: Ride, _ samples: [RideSample]) -> [ExportSample] {
         let start = ride.start.timeIntervalSince1970
+        let throttled = samples.haveThrottle, geared = samples.haveGear
         return samples.map { s in
-            ExportSample(tMs: Int64(((start + s.t) * 1000).rounded()), speedKmh: s.speedKmh, rpm: s.rpm, throttlePct: s.throttlePct,
-                         gear: s.gear, brake: s.brake, fuelPct: s.fuelPct, odoKm: s.odoKm, lat: s.lat, lon: s.lon, altM: s.altM)
+            ExportSample(tMs: Int64(((start + s.t) * 1000).rounded()), speedKmh: s.speedKmh, rpm: s.rpm, throttlePct: throttled ? s.throttlePct : nil,
+                         gear: geared ? s.gear : nil, brake: s.brake, fuelPct: s.fuelPct, odoKm: s.odoKm, lat: s.lat, lon: s.lon, altM: s.altM)
         }
     }
 

@@ -29,7 +29,7 @@ No bike nearby? The demo bike invents a ride, so you can try every screen.
 
 ## What it does
 
-What is in the store versions today: 0.28 on Android and 1.3.0 on iPhone. The iPhone app is newer and catching up; [#309](https://github.com/ArunPrakashG/twistgrip/issues/309) tracks what's left.
+What is in the store versions today: 0.29 on Android and 1.3.0 on iPhone. The iPhone app is newer and catching up; [#309](https://github.com/ArunPrakashG/twistgrip/issues/309) tracks what's left.
 
 | | Android | iPhone |
 |---|:-:|:-:|
@@ -44,7 +44,7 @@ What is in the store versions today: 0.28 on Android and 1.3.0 on iPhone. The iP
 | **Your bike in 3D**: turn it with a finger, choose its paint, and add a number, a name or your own picture. RTR 310 only | ✓ | ✓ |
 | **Lock screen**: the ride in progress, and in the Dynamic Island on iPhone | ✓ | ✓ |
 | **Mounted mode**: turn the phone for a full-width cockpit | ✓ | |
-| **Your year or month** as a picture to share | ✓ | ✓ |
+| **Your year or month** as a picture to share | ✓, with your own bike on it | ✓ |
 | **Upkeep**: chain lube, service, and papers with a reminder before they run out | ✓ | ✓ |
 | **Long trips, regular routes and running costs** | ✓ | ✓ |
 | **On the bike's display**: caller, phone battery and signal; song and directions are experimental | ✓ | Your name and the time |

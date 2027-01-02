@@ -29,11 +29,17 @@ public enum RideExport {
 
     public static func hasRoute(_ samples: [ExportSample]) -> Bool { samples.contains { $0.lat != nil && $0.lon != nil } }
 
-    public static func gpx(title: String, startMs: Int64, samples: [ExportSample]) -> String {
+    private static func xml(_ s: String) -> String {
+        s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+    }
+
+    /// `bike` is the model the ride was on, such as "Apache RTR 310".
+    public static func gpx(title: String, bike: String, startMs: Int64, samples: [ExportSample]) -> String {
+        let title = xml(title)
         var w = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
         w += "<gpx version=\"1.1\" creator=\"Twistgrip\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n"
-        w += "  <metadata><name>\(title)</name><time>\(instant(startMs))</time></metadata>\n"
-        w += "  <trk>\n    <name>\(title)</name>\n    <trkseg>\n"
+        w += "  <metadata><name>\(title)</name><link href=\"https://twistgrip.arunprakashg.com\"><text>Twistgrip</text></link><time>\(instant(startMs))</time></metadata>\n"
+        w += "  <trk>\n    <name>\(title)</name>\n    <desc>\(xml(bike)), logged with Twistgrip</desc>\n    <trkseg>\n"
         for s in samples {
             guard let lat = s.lat, let lon = s.lon else { continue }
             w += "      <trkpt lat=\"\(f("%.6f", lat))\" lon=\"\(f("%.6f", lon))\">"
@@ -59,12 +65,12 @@ public enum RideExport {
         return w
     }
 
-    /// `ride-20261215-0810`, in the phone's time zone, as Android names the files.
+    /// `twistgrip-ride-20261215-0810`, in the phone's time zone, as Android names the files.
     public static func baseName(start: Date, timeZone: TimeZone = .current) -> String {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
         let c = cal.dateComponents([.year, .month, .day, .hour, .minute], from: start)
-        return String(format: "ride-%04d%02d%02d-%02d%02d", c.year!, c.month!, c.day!, c.hour!, c.minute!)
+        return String(format: "twistgrip-ride-%04d%02d%02d-%02d%02d", c.year!, c.month!, c.day!, c.hour!, c.minute!)
     }
 
     /// UTC, as Java's `Instant.toString()`: seconds always, milliseconds only when there are some.

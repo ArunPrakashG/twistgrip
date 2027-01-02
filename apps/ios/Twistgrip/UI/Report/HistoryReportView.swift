@@ -10,6 +10,9 @@ struct HistoryReportView: View {
     @Environment(\.modelContext) private var context
     @AppStorage(Prefs.riderName) private var riderName = ""
     @State private var history: BikeHistory?
+    /// The bike for the top of the first page, where it can be drawn.
+    @State private var portrait: SharedBike.Still?
+    @State private var painted = false
     @State private var pick = ReportChoice()
     @State private var pdf: ReportPDF?
     @State private var ready = false
@@ -53,12 +56,13 @@ struct HistoryReportView: View {
     }
 
     private func make(_ h: BikeHistory) {
-        pdf = ReportPDF(h, pick)
+        pdf = ReportPDF(h, pick, bike: portrait, painted: painted)
         ready = true
     }
 
     private func read() async {
         history = nil
+        let shared = SharedBike(nil, of: bike)
         let key = bike.bikes.active?.key, name = bike.profile.name, owner = riderName, care = bike.upkeep.care, store = context.container
         let odo = bike.upkeep.odo.map { BikeHistory.Reading(at: $0.at, km: $0.km) }
         let service = care.serviceAt.flatMap { at in care.serviceKm.map { BikeHistory.Reading(at: at, km: $0) } }
@@ -66,7 +70,9 @@ struct HistoryReportView: View {
         let h = await Task.detached {
             BikeHistory.read(bike: key, name: name, owner: owner, odo: odo, lastService: service, except: recording, store: store)
         }.value
+        let still = await shared.still(.show)
         guard !Task.isCancelled else { return }
+        (portrait, painted) = (still, shared.painted)
         history = h
         #if DEBUG
         if LaunchArgs.has("-reportAll") { pick.spending = true; pick.name = true }

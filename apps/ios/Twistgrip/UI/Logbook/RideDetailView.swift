@@ -21,6 +21,10 @@ struct RideDetailView: View {
     @State private var confirmDelete = false
     @State private var picture = false
     @State private var samples: [RideSample] = []
+    /// `samples` as the exported files carry them.
+    @State private var rows: [ExportSample] = []
+    /// The model the ride was on.
+    @State private var model = ""
     /// `samples` cut where the bike wasn't heard for a while: a line across a break would be made up.
     @State private var parts: [[RideSample]] = []
     /// The legs worth showing; empty for a ride without a break.
@@ -103,11 +107,11 @@ struct RideDetailView: View {
                 Menu {
                     Button { picture = true } label: { Label("Picture of the ride", systemImage: "photo") }
                     if samples.contains(where: { $0.lat != nil && $0.lon != nil }) {
-                        ShareLink(item: RideGPX(ride: ride, samples: samples), preview: SharePreview("Route (GPX)")) {
+                        ShareLink(item: RideGPX(ride: ride, bike: model, rows: rows), preview: SharePreview("Route (GPX)")) {
                             Label("Export GPX", systemImage: "map")
                         }
                     }
-                    ShareLink(item: RideCSV(ride: ride, samples: samples), preview: SharePreview("Every second (CSV)")) {
+                    ShareLink(item: RideCSV(ride: ride, rows: rows), preview: SharePreview("Every second (CSV)")) {
                         Label("Export CSV", systemImage: "tablecells")
                     }
                 } label: {
@@ -123,7 +127,7 @@ struct RideDetailView: View {
             load()
             // Debug check of the export without the share sheet: both files go to the app's Documents.
             if LaunchArgs.has("-exportRide"), let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
-                let gpx = RideGPX(ride: ride, samples: samples), csv = RideCSV(ride: ride, samples: samples)
+                let gpx = RideGPX(ride: ride, bike: model, rows: rows), csv = RideCSV(ride: ride, rows: rows)
                 try? Data(gpx.make().utf8).write(to: docs.appendingPathComponent(gpx.name))
                 try? Data(csv.make().utf8).write(to: docs.appendingPathComponent(csv.name))
             }
@@ -150,6 +154,8 @@ struct RideDetailView: View {
 
     private func load() {
         samples = ride.sortedSamples
+        rows = RideRows.of(ride, samples)
+        model = SharedBike(ride.bikeKey, of: bike).name
         parts = samples.reduce(into: []) { out, s in
             if let last = out.last?.last, s.t - last.t <= Self.gapS { out[out.count - 1].append(s) } else { out.append([s]) }
         }

@@ -6,13 +6,12 @@ import UniformTypeIdentifiers
 /// The samples of one ride as the export files carry them.
 enum RideRows {
     @MainActor
-    static func of(_ ride: Ride, _ samples: [RideSample]) -> (title: String, startMs: Int64, name: String, rows: [ExportSample]) {
+    static func of(_ ride: Ride, _ samples: [RideSample]) -> [ExportSample] {
         let start = ride.start.timeIntervalSince1970
-        let rows = samples.map { s in
+        return samples.map { s in
             ExportSample(tMs: Int64(((start + s.t) * 1000).rounded()), speedKmh: s.speedKmh, rpm: s.rpm, throttlePct: s.throttlePct,
                          gear: s.gear, brake: s.brake, fuelPct: s.fuelPct, odoKm: s.odoKm, lat: s.lat, lon: s.lon, altM: s.altM)
         }
-        return (ride.title, Int64((start * 1000).rounded()), RideExport.baseName(start: ride.start), rows)
     }
 
     /// Writes a file named for what it holds, ready for the share sheet.
@@ -32,11 +31,12 @@ struct RideGPX: Transferable {
     let name: String
     let make: @Sendable () -> String
 
+    /// `bike` is the model the ride was on.
     @MainActor
-    init(ride: Ride, samples: [RideSample]) {
-        let r = RideRows.of(ride, samples)
-        name = r.name + ".gpx"
-        make = { RideExport.gpx(title: r.title, startMs: r.startMs, samples: r.rows) }
+    init(ride: Ride, bike: String, rows: [ExportSample]) {
+        let title = ride.title, startMs = Int64((ride.start.timeIntervalSince1970 * 1000).rounded())
+        name = RideExport.baseName(start: ride.start) + ".gpx"
+        make = { RideExport.gpx(title: title, bike: bike, startMs: startMs, samples: rows) }
     }
 
     static var transferRepresentation: some TransferRepresentation {
@@ -52,10 +52,9 @@ struct RideCSV: Transferable {
     let make: @Sendable () -> String
 
     @MainActor
-    init(ride: Ride, samples: [RideSample]) {
-        let r = RideRows.of(ride, samples)
-        name = r.name + ".csv"
-        make = { RideExport.csv(samples: r.rows) }
+    init(ride: Ride, rows: [ExportSample]) {
+        name = RideExport.baseName(start: ride.start) + ".csv"
+        make = { RideExport.csv(samples: rows) }
     }
 
     static var transferRepresentation: some TransferRepresentation {

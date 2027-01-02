@@ -65,6 +65,16 @@ struct PictureSwitch: View {
     }
 }
 
+/// Puts the rider's bike on the picture, where there is a model of it to draw.
+struct PictureBikeSwitch: View {
+    let bike: SharedBike
+    @Binding var on: Bool
+
+    var body: some View {
+        if bike.look != nil { PictureSwitch(title: "Your bike", detail: bike.says, on: $on).accessibilityIdentifier("picture-bike") }
+    }
+}
+
 /// Shares the picture once it is drawn.
 struct PictureShare: View {
     let name: String

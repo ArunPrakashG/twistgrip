@@ -35,13 +35,15 @@ struct SharePictureView: View {
         let figures: PictureFigures
         let options: PictureOptions
         let style: PictureStyle
+        let bike: SharedBike
     }
 
     private var name: String { whole ? facts.map { String($0.year) } ?? "the year" : RidePicture.monthName(month) }
 
     var body: some View {
         let figures = whole ? facts?.whole : facts?.month
-        let wanted = figures.map { Wanted(figures: $0, options: options, style: style) }
+        let shared = SharedBike(nil, of: bike)
+        let wanted = figures.map { Wanted(figures: $0, options: options, style: style, bike: shared) }
         ScrollView {
             VStack(alignment: .leading, spacing: Space.s20) {
                 ScreenHeader(title: "Share \(name)")
@@ -54,8 +56,8 @@ struct SharePictureView: View {
                 if let f = figures {
                     preview(f)
                     PictureStyles(style: $style)
-                    onTheCard(f)
-                    share(f)
+                    onTheCard(f, shared)
+                    share(f, wanted)
                     Text("No route, place or time of day is on it, so it doesn't show where you live or when you're out. The \(whole ? "calendars show" : "calendar shows") which days were ridden.")
                         .font(TGFont.caption).foregroundStyle(Pal.tx3).fixedSize(horizontal: false, vertical: true)
                 } else if facts == nil {
@@ -77,7 +79,7 @@ struct SharePictureView: View {
         .task(id: "\(bike.bikes.active?.key ?? "")-\(fuels.now.perLitre)") { await read() }
         .task(id: wanted) {
             guard let wanted else { return }
-            let image = await Task.detached { PictureCard.draw(wanted.figures, wanted.options, wanted.style) }.value
+            let image = await Task.detached { await PictureCard.draw(wanted.figures, wanted.options, wanted.style, wanted.bike) }.value
             if !Task.isCancelled { drawn = (wanted, image) }
         }
         .onChange(of: "\(whole)-\(facts?.year ?? 0)", initial: true) { seen() }
@@ -114,11 +116,12 @@ struct SharePictureView: View {
                               spoken: "\(style.rawValue): \(RidePicture.distance(f.km)) km, \(spoken)")
     }
 
-    private func onTheCard(_ f: PictureFigures) -> some View {
+    private func onTheCard(_ f: PictureFigures, _ shared: SharedBike) -> some View {
         let reading = facts?.fuelRead != true
         return VStack(alignment: .leading, spacing: Space.s8) {
             Text("On the card").labelStyle()
             VStack(spacing: Space.s12) {
+                PictureBikeSwitch(bike: shared, on: $options.bike)
                 // A figure the picture doesn't have can't go on: the switch says so rather than doing nothing.
                 row("Mileage", $options.mileage, has: f.kmpl != nil, reading ? "Reading the fuel gauge…" : "The fuel gauge didn't move enough to tell")
                 if whole { row("Best month", $options.best, has: f.best != nil, "Only one month was ridden") }
@@ -134,9 +137,9 @@ struct SharePictureView: View {
         PictureSwitch(title: title, detail: has ? nil : missing, on: on, has: has)
     }
 
-    private func share(_ f: PictureFigures) -> some View {
+    private func share(_ f: PictureFigures, _ wanted: Wanted?) -> some View {
         // Only ever the picture on show: while a change is being drawn there is nothing to share.
-        PictureShare(name: f.month.map { "\(f.year)-\($0 < 10 ? "0" : "")\($0)" } ?? String(f.year), title: f.name,
-                     image: drawn.flatMap { $0.of == Wanted(figures: f, options: options, style: style) ? $0.image : nil })
+        PictureShare(name: "twistgrip-" + (f.month.map { "\(f.year)-\($0 < 10 ? "0" : "")\($0)" } ?? String(f.year)), title: f.name,
+                     image: drawn.flatMap { $0.of == wanted ? $0.image : nil })
     }
 }

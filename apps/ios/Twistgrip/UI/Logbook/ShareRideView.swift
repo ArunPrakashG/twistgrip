@@ -13,6 +13,7 @@ struct ShareRideView: View {
     @State private var hideEnds = !LaunchArgs.has("-pictureEnds")
     @State private var top = true
     @State private var fuel = true
+    @State private var withBike = true
     @State private var drawn: (of: RidePictureCard, image: UIImage)?
 
     /// Read once from the ride's samples.
@@ -29,7 +30,7 @@ struct ShareRideView: View {
             when: "\(ride.start.formatted(.dateTime.weekday(.wide))) · \(ride.start.formatted(date: .omitted, time: .shortened)) – \(ride.end.formatted(date: .omitted, time: .shortened))",
             line: (hideEnds ? f.inner : f.route) ?? f.speed,
             tiles: RideCard.tiles(km: ride.distanceKm, seconds: ride.duration, topKmh: ride.topSpeedKmh, top: top),
-            fuel: fuel ? fuelLine : nil, demo: ride.demo, style: style)
+            fuel: fuel ? fuelLine : nil, demo: ride.demo, style: style, bike: SharedBike(ride.bikeKey, of: bike), withBike: withBike)
     }
 
     private var fuelLine: String? {
@@ -46,6 +47,7 @@ struct ShareRideView: View {
                 VStack(alignment: .leading, spacing: Space.s8) {
                     Text("On the card").labelStyle()
                     VStack(spacing: Space.s12) {
+                        PictureBikeSwitch(bike: SharedBike(ride.bikeKey, of: bike), on: $withBike)
                         if facts?.route != nil {
                             PictureSwitch(title: "Hide start and finish", detail: endsText, on: $hideEnds)
                                 .accessibilityIdentifier("picture-hide-ends")
@@ -71,7 +73,7 @@ struct ShareRideView: View {
         .onAppear { if facts == nil { read() } }
         .task(id: card) {
             guard let card else { return }
-            let image = await Task.detached { card.draw() }.value
+            let image = await Task.detached { await card.draw() }.value
             if !Task.isCancelled { drawn = (card, image) }
         }
     }
@@ -109,17 +111,24 @@ struct ShareRideView: View {
 
 /// Everything on the picture of one ride, laid out as Android's card is.
 struct RidePictureCard: Equatable, Sendable {
+    /// Where the route ends when the bike is under it.
+    private static let parkedTop: CGFloat = 719
+
     let title, date, when: String
     let line: RideOutline?
     let tiles: [PictureTile]
     let fuel: String?
     let demo: Bool
     let style: PictureStyle
+    let bike: SharedBike
+    let withBike: Bool
 
-    func draw() -> UIImage {
-        PictureCard.page(style, corner: date) { pen, c in
+    func draw() async -> UIImage {
+        // The bike stands side on, with its wheels on the line over the figures, and the route keeps clear of it.
+        let parked = withBike ? await bike.still() : nil
+        // Invented riding never passes as real.
+        return PictureCard.page(style, corner: date, foot: (demo ? "Demo · " : "") + bike.name) { pen, c in
             typealias Pen = PictureCard.Pen
-            let right = PictureCard.size.width - Pen.edge
             func heading(_ size: CGFloat) -> Pen.TextType { pen.type(size, style.ink, width: 112, weight: 700, tracking: -0.015) }
             // Place names can run long: they shrink to the card's width, and past reading size they are cut short.
             var name = title
@@ -127,25 +136,25 @@ struct RidePictureCard: Equatable, Sendable {
             while pen.width(name, heading(size)) > Pen.inner + 1 { name = name.dropLast(name.hasSuffix("…") ? 2 : 1).trimmingCharacters(in: .whitespaces) + "…" }
             pen.text(name, x: Pen.edge, y: 208, heading(size))
             pen.text(when, x: Pen.edge, y: 268, pen.type(34, style.ink2, width: 100, weight: 400))
-            rings(c)
-            if let line { stroke(line, in: CGRect(x: 120, y: 350, width: 840, height: 650), c) }
+            rings(c, up: parked == nil ? 0 : 130)
+            let box = CGRect(x: 120, y: 350, width: 840, height: (parked == nil ? 1000 : Self.parkedTop) - 350)
+            if let line { stroke(line, in: box, c) }
             // A speed line can look like a road.
-            if line?.isRoute == false { pen.text("SPEED OVER THE RIDE", x: Pen.edge, y: 1048, pen.label(style.ink2, 22)) }
+            if line?.isRoute == false { pen.text("SPEED OVER THE RIDE", x: Pen.edge, y: box.maxY + 48, pen.label(style.ink2, 22)) }
+            parked?.draw(right: PictureCard.size.width - 92, floor: 1071, width: 552)
             style.ink.withAlphaComponent(0.16).setFill()
             UIRectFill(CGRect(x: Pen.edge, y: 1070, width: Pen.inner, height: 2))
             pen.tiles(tiles, across: tiles.count, top: 1100, rowStep: 0, size: 66, labelSize: 24)
             if let fuel { pen.text(fuel, x: Pen.edge, y: 1250, pen.type(30, style.ink, width: 100, weight: 500)) }
-            // Invented riding never passes as real.
-            if demo { pen.text("DEMO", right: right, y: 1308, pen.label(style.ink2)) }
         }
     }
 
     /// Faint contours, as on a map of hills.
-    private func rings(_ c: CGContext) {
+    private func rings(_ c: CGContext, up: Double) {
         c.setStrokeColor(style.ink.withAlphaComponent(0.07).cgColor)
         c.setLineWidth(2)
         for (x, y, radii) in [(389.0, 680.0, [140.0, 230, 320]), (756, 750, [90, 160])] {
-            for r in radii { c.strokeEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2)) }
+            for r in radii { c.strokeEllipse(in: CGRect(x: x - r, y: y - up - r, width: r * 2, height: r * 2)) }
         }
     }
 

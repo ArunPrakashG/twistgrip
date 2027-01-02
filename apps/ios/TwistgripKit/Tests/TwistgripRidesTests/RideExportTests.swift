@@ -20,9 +20,10 @@ final class RideExportTests: XCTestCase {
         let expected = """
         <?xml version="1.0" encoding="UTF-8"?>
         <gpx version="1.1" creator="Twistgrip" xmlns="http://www.topografix.com/GPX/1/1">
-          <metadata><name>Morning ride</name><time>2026-12-15T02:40:00Z</time></metadata>
+          <metadata><name>Home to &lt;Hills&gt; &amp; back</name><link href="https://twistgrip.arunprakashg.com"><text>Twistgrip</text></link><time>2026-12-15T02:40:00Z</time></metadata>
           <trk>
-            <name>Morning ride</name>
+            <name>Home to &lt;Hills&gt; &amp; back</name>
+            <desc>Apache RTR 310, logged with Twistgrip</desc>
             <trkseg>
               <trkpt lat="12.971600" lon="77.594600"><ele>920.0</ele><time>2026-12-15T02:40:00Z</time><extensions><speed>0.00</speed></extensions></trkpt>
               <trkpt lat="12.971612" lon="77.594750"><time>2026-12-15T02:40:01.250Z</time><extensions><speed>10.00</speed></extensions></trkpt>
@@ -31,7 +32,7 @@ final class RideExportTests: XCTestCase {
         </gpx>
 
         """
-        XCTAssertEqual(RideExport.gpx(title: "Morning ride", startMs: start, samples: samples), expected)
+        XCTAssertEqual(RideExport.gpx(title: "Home to <Hills> & back", bike: "Apache RTR 310", startMs: start, samples: samples), expected)
     }
 
     func testCsvMatchesAndroid() {
@@ -58,7 +59,7 @@ final class RideExportTests: XCTestCase {
 
     func testNames() {
         let utc = TimeZone(identifier: "UTC")!
-        XCTAssertEqual(RideExport.baseName(start: Date(timeIntervalSince1970: 1_797_302_400), timeZone: utc), "ride-20261215-0240")
+        XCTAssertEqual(RideExport.baseName(start: Date(timeIntervalSince1970: 1_797_302_400), timeZone: utc), "twistgrip-ride-20261215-0240")
         XCTAssertEqual(RideExport.instant(0), "1970-01-01T00:00:00Z")
         XCTAssertEqual(RideExport.instant(1_797_302_400_007), "2026-12-15T02:40:00.007Z")
         XCTAssertFalse(RideExport.hasRoute([samples[2]]))

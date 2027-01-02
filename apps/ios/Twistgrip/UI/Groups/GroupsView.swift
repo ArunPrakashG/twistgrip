@@ -150,7 +150,7 @@ struct GroupsView: View {
         } else {
             GroupSection(title: "Your name") {
                 Button { name = account.riderName; form = .rename } label: {
-                    ListRow(title: account.riderName, detail: "Your groups and your cluster show it", systemImage: "pencil") {
+                    ListRow(title: account.riderName, detail: bike.profile.clusterFeatures ? "Your groups and your cluster show it" : "Your groups see it", systemImage: "pencil") {
                         Image(systemName: "chevron.right").foregroundStyle(Pal.tx3)
                     }
                 }

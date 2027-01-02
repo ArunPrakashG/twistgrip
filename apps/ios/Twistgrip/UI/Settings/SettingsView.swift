@@ -109,13 +109,14 @@ struct SettingsView: View {
 
                 section("Cluster") {
                     VStack(alignment: .leading, spacing: Space.s8) {
-                        Text("Your name under WELCOME").font(TGFont.body).foregroundStyle(Pal.tx1)
+                        Text(bike.profile.clusterFeatures ? "Your name under WELCOME" : "Your name").font(TGFont.body).foregroundStyle(Pal.tx1)
                         TextField("", text: $riderName, prompt: Text("Not set").foregroundStyle(Pal.tx4))
                             .font(TGFont.body).foregroundStyle(Pal.tx1)
                             .padding(Space.s12)
                             .background(Pal.bg2, in: RoundedRectangle(cornerRadius: 12))
                             .onSubmit { bike.ble.sendRiderName(riderName); uploads.kick() }
-                        Text("Sent when the bike connects. Letters, numbers and spaces, up to 17." + (account.exists ? " Your groups see it too." : ""))
+                        Text((bike.profile.clusterFeatures ? "Sent when the bike connects. Letters, numbers and spaces, up to 17."
+                              : "Twistgrip doesn't send it to the \(bike.profile.shortName): what its display takes isn't known yet.") + (account.exists ? " Your groups see it too." : ""))
                             .font(TGFont.caption).foregroundStyle(Pal.tx3)
                     }
                     .padding(.vertical, Space.s4)

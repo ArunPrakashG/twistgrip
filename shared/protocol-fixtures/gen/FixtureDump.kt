@@ -98,4 +98,23 @@ fun main(args: Array<String>) {
             w.println("$h 7 42 15 12 2026 1 3 $layout ${hex(ka)}")
         }
     }
+    // The turns both apps can read in a route file, by the name Swift gives them. A roundabout has no side, so it is UNKNOWN.
+    val turns = listOf(
+        "left" to Maneuver.LEFT, "right" to Maneuver.RIGHT, "sharpLeft" to Maneuver.SHARP_LEFT, "sharpRight" to Maneuver.SHARP_RIGHT,
+        "slightLeft" to Maneuver.SLIGHT_LEFT, "slightRight" to Maneuver.SLIGHT_RIGHT, "keepLeft" to Maneuver.KEEP_LEFT, "keepRight" to Maneuver.KEEP_RIGHT,
+        "uTurnLeft" to Maneuver.UTURN_LEFT, "uTurnRight" to Maneuver.UTURN_RIGHT, "roundabout" to Maneuver.UNKNOWN, "end" to Maneuver.DESTINATION,
+    )
+    File(out, "turns.txt").printWriter().use { w ->
+        w.println("# 5A 4E turns from the Kotlin core: turn, metres to it, metres to the end, then the plain bytes")
+        for ((name, m) in turns) for ((to, left) in listOf(70_000 to 20_000_000, 1_400 to 86_200, 240 to 6_200, 40 to 900, 30 to 60, 10 to 15)) {
+            // As the app's Guidance.Step builds it.
+            val arriving = left <= Nav.ARRIVING_M
+            val f = ClusterFrames.nav(
+                to, 0, left, if (arriving) Nav.ARRIVED else m.code,
+                if (arriving) Nav.PREFIX_NONE else Nav.prefix(to, m.side), navigating = left > Nav.ARRIVED_M,
+            )
+            w.println("$name $to $left ${hex(f)}")
+        }
+        w.println("off 0 0 ${hex(ClusterFrames.navOff())}")
+    }
 }

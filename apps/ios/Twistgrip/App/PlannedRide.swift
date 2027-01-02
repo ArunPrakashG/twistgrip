@@ -97,6 +97,15 @@ final class PlannedRide {
     private(set) var files: [RouteFile] = []
     private(set) var following: Following?
     private(set) var now = RouteNow.waiting
+    /// What the bike's display is told now; nil when there is no turn to show, or that is switched off.
+    private(set) var step: TurnStep?
+    /// Off until the rider turns it on: nobody has seen it work on a bike yet.
+    var turnsOnBike = UserDefaults.standard.bool(forKey: Prefs.turnsOnBike) {
+        didSet {
+            UserDefaults.standard.set(turnsOnBike, forKey: Prefs.turnsOnBike)
+            tellBike()
+        }
+    }
     /// A file another app handed over, until the page has read it.
     var incoming: URL?
 
@@ -161,6 +170,14 @@ final class PlannedRide {
         forget()
         lost?.cancel()
         (following, follower, now) = (nil, nil, .waiting)
+        tellBike()
+    }
+
+    /// The demo bike's turns are for the phone only, whatever is connected.
+    private func tellBike() {
+        let s = turnsOnBike && bike.profile.clusterFeatures ? following.flatMap { TurnStep(now, on: $0.route) } : nil
+        if s != step { step = s }
+        bike.ble.showTurn(bike.source == .bike ? s?.frame : nil)
     }
 
     /// Goes on with the route a ride was following when the app was last closed.
@@ -176,6 +193,7 @@ final class PlannedRide {
     private func begin(_ f: Following) {
         lost?.cancel()
         (following, follower, now) = (f, RouteFollower(f.route), .waiting)
+        tellBike()
     }
 
     private func forget() { [Self.idKey, Self.reversedKey, Self.sinceKey].forEach(UserDefaults.standard.removeObject) }
@@ -183,6 +201,7 @@ final class PlannedRide {
     private func place(_ lat: Double, _ lon: Double, _ accuracy: Double) {
         guard follower?.place(lat, lon, accuracyM: accuracy) == true, let n = follower?.now else { return }
         if n != now { now = n }
+        tellBike()
         lost?.cancel()
         if case .arrived = n { return forget() }
         lost = Task { [weak self] in
@@ -193,6 +212,7 @@ final class PlannedRide {
                 if self.recorder.current != nil, self.bike.isLive(), self.bike.telemetry.value(Field.speedKmh) == 0 { continue }
                 self.follower?.lost()
                 if let n = self.follower?.now { self.now = n }
+                self.tellBike()
                 return
             }
         }
@@ -225,7 +245,7 @@ final class PlannedRide {
         }
         switch how {
         case "off": [700, 760].forEach { ride($0) }; [780, 800].forEach { ride($0, north: 340) }
-        case "nofix": [700, 760].forEach { ride($0) }; follower?.lost(); now = follower?.now ?? .waiting; lost?.cancel()
+        case "nofix": [700, 760].forEach { ride($0) }; follower?.lost(); now = follower?.now ?? .waiting; tellBike(); lost?.cancel()
         case "arrived": [3_900, 4_100, DemoRoute.lengthM - 1_005].forEach { ride($0) }
         case "waiting": break
         default: [700, 760].forEach { ride($0) }

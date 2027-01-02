@@ -124,4 +124,43 @@ final class PlannedRouteTests: XCTestCase {
         }
         XCTAssertEqual(f.now.at?.alongM ?? 0, 1_500, accuracy: 60)
     }
+
+    /// What the bike's display is sent for a turn must match Android byte for byte.
+    func testTurnFramesMatchKotlin() throws {
+        let kinds: [String: RouteTurn.Kind] = ["left": .left, "right": .right, "sharpLeft": .sharpLeft, "sharpRight": .sharpRight, "slightLeft": .slightLeft,
+                                               "slightRight": .slightRight, "keepLeft": .keepLeft, "keepRight": .keepRight, "uTurnLeft": .uTurnLeft,
+                                               "uTurnRight": .uTurnRight, "roundabout": .roundabout]
+        let repo = (0..<6).reduce(URL(fileURLWithPath: #filePath)) { u, _ in u.deletingLastPathComponent() }
+        let text = try String(contentsOf: repo.appendingPathComponent("shared/protocol-fixtures/turns.txt"), encoding: .utf8)
+        var seen = Set<String>()
+        for line in text.split(separator: "\n") where !line.hasPrefix("#") {
+            let p = line.split(separator: " ", maxSplits: 3)
+            let want = p[3].split(separator: " ").compactMap { UInt8($0, radix: 16) }
+            let name = String(p[0])
+            seen.insert(name)
+            if name == "off" { XCTAssertEqual(ClusterFrames.navOff, want); continue }
+            XCTAssertTrue(name == "end" || kinds[name] != nil, name)
+            XCTAssertEqual(TurnStep(distanceM: Int(p[1])!, turn: kinds[name], remainingM: Int(p[2])!).frame, want, String(line))
+        }
+        XCTAssertEqual(seen, Set(kinds.keys).union(["end", "off"]))
+    }
+
+    /// The bike shows a turn only while the phone does.
+    func testTheBikeIsShownNothingOffTheRoute() throws {
+        let route = try Gpx.read(withTurns, fallbackName: "x")
+        var f = RouteFollower(route)
+        XCTAssertNil(TurnStep(f.now, on: route))
+        ride(&f, 100)
+        let step = try XCTUnwrap(TurnStep(f.now, on: route))
+        XCTAssertEqual(step.turn, .left)
+        XCTAssertEqual(Double(step.distanceM), 900, accuracy: 15)
+        ride(&f, 3_000)
+        XCTAssertNil(try XCTUnwrap(TurnStep(f.now, on: route)).turn)
+        f.lost()
+        XCTAssertNil(TurnStep(f.now, on: route))
+        ride(&f, 3_020)
+        XCTAssertNotNil(TurnStep(f.now, on: route))
+        for _ in 0..<2 { ride(&f, 3_040, north: 400) }
+        XCTAssertNil(TurnStep(f.now, on: route))
+    }
 }

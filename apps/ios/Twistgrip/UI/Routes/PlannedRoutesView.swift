@@ -175,6 +175,7 @@ struct PlannedRouteView: View {
                 MetricTile(label: "Turns", value: "\(r.turns.count)")
             }
         }
+        if !r.turns.isEmpty { OnTheBike(following: false) }
         LocationNeeded()
         Button("Follow this route") { planned.follow(id, r, reversed: false) }
             .buttonStyle(PrimaryButtonStyle()).accessibilityIdentifier("route-follow")
@@ -213,6 +214,7 @@ struct PlannedRouteView: View {
         case .waiting, .noFix: LocationNeeded()
         default: EmptyView()
         }
+        if !f.route.turns.isEmpty { OnTheBike(following: true) }
         Button(isArrived(now) ? "Done" : "Stop following") { planned.stop() }
             .buttonStyle(SecondaryButtonStyle()).accessibilityIdentifier("route-stop")
         CareNote(f.route.turns.isEmpty ? "This file has no turns in it, so there are no arrows. It doesn't work out a new way if you leave the line."
@@ -220,6 +222,53 @@ struct PlannedRouteView: View {
     }
 
     private func isArrived(_ n: RouteNow) -> Bool { if case .arrived = n { true } else { false } }
+}
+
+/// The switch for the turns on the bike's display, and what the bike is being shown.
+private struct OnTheBike: View {
+    let following: Bool
+    @Environment(BikeModel.self) private var bike
+    @Environment(PlannedRide.self) private var planned
+
+    var body: some View {
+        @Bindable var planned = planned
+        if bike.profile.clusterFeatures {
+            VStack(alignment: .leading, spacing: Space.s8) {
+                Text("On the bike's display").labelStyle()
+                if following, planned.turnsOnBike { display }
+                Toggle(isOn: $planned.turnsOnBike) {
+                    ListRow(title: "Show the turns there too", detail: "Experimental. Nobody has seen it work on a bike yet, so it may not, or get a turn wrong.")
+                }
+                .tint(Pal.volt)
+                .card(padding: Space.s16)
+                .accessibilityIdentifier("route-on-bike")
+            }
+            .padding(.vertical, Space.s8)
+        }
+    }
+
+    /// In white on black, as the cluster draws it, and in metres and kilometres, as the frame carries it.
+    private var display: some View {
+        let on = bike.source != .none
+        return HStack(spacing: Space.s20) {
+            if on, let s = planned.step {
+                Image(systemName: s.arriving ? "flag" : s.turn.map(RideTo.arrow) ?? "flag").font(.system(size: 36, weight: .medium)).foregroundStyle(.white)
+                    .frame(width: 44).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(s.distanceM < 1000 ? "\(s.distanceM)\u{00A0}m" : "\(Fmt.km(Double(s.distanceM) / 1000))\u{00A0}km").font(TGFont.numM).monospacedDigit().foregroundStyle(.white)
+                    Text("\(RideTo.words(Double(s.remainingM))) left").font(TGFont.bodyS).foregroundStyle(Pal.tx2)
+                }
+            } else {
+                Text(on ? "Nothing to show" : "The bike isn't connected").font(TGFont.bodyS).foregroundStyle(Pal.tx2)
+            }
+        }
+        .frame(maxWidth: .infinity, minHeight: 88)
+        .padding(.horizontal, Space.s16)
+        .background(.black, in: RoundedRectangle(cornerRadius: Space.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Space.card, style: .continuous).strokeBorder(Pal.bg3, lineWidth: 4))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("route-display")
+    }
 }
 
 /// On its own, because the bike sends about ten readings a second.

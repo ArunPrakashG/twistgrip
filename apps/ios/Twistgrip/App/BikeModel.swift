@@ -329,6 +329,7 @@ extension EngineTemp {
 enum Prefs {
     static let modelID = "modelID"
     static let riderName = "riderName"
+    static let turnsOnBike = "turnsOnBike"
     static let backgroundLocation = "backgroundLocation"
     static let firstRunDone = "firstRunDone"
     static let sendTime = "sendClusterTime"
